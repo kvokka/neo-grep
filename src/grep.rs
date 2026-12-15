@@ -296,7 +296,11 @@ impl<'a> Worker<'a> {
             if self.output.is_some() && self.output == Some(identity(&file.metadata()?)) {
                 return Ok(false);
             }
-            self.printer.search(&mut self.searcher, self.matcher, &file, shown, self.in_memory)
+            let matched = self.printer.search(&mut self.searcher, self.matcher, &file, shown, self.in_memory)?;
+            if (&file).stream_position()? > MAX_KEPT as u64 {
+                self.searcher = build_searcher(self.args, true); // its buffer grows with the longest line
+            }
+            Ok(matched)
         });
         match result {
             Ok(matched) => matched,
