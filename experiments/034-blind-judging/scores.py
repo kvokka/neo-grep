@@ -14,6 +14,7 @@ sys.path[:0] = [str(HERE.parent / "bench"), str(HERE.parent / "021-heldout-sets"
 import t3  # noqa: E402
 from repos import REPOS  # noqa: E402
 
+REPOS = {r: REPOS[r] for r in ("juju", "otp", "iggy", "galaxy")}  # the sets of this round, there are more now
 MINE, OTHERS = "neo-grep", ("semble", "semble-all", "zvec-grep", "zvec-grep-short")
 POOLED = [json.loads(t) for t in (HERE / "pooled.jsonl").read_text().splitlines()]
 number = lambda v: f"{v:.3f}".replace("0.", ".", 1)  # noqa: E731

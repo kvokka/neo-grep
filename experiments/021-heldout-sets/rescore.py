@@ -26,5 +26,6 @@ for repo in t3.REPOS:
         rows = [[r for r in run["queries"] if (r["id"] in plain) == want] for want in (True, False)]
         print(f"{run['tool']} ({repo}), NDCG@10 file / span: no word of the target {mean('file', rows[0]):.3f} / {mean('span', rows[0]):.3f} (n={len(rows[0])}), "
               f"other queries {mean('file', rows[1]):.3f} / {mean('span', rows[1]):.3f} (n={len(rows[1])})")
-    t3.print_tables(paths)
+    if paths:  # the runs of 036 are in its own directory
+        t3.print_tables(paths)
     print()
