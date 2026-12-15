@@ -1,0 +1,101 @@
+
+### t3code
+
+| | `ng search` | semble, default | semble, all content | zvec-grep 0.3.1 |
+| --- | ---: | ---: | ---: | ---: |
+| files indexed | 10,083 | 9,196 | 9,518 | 9,778 |
+| **cold build**, wall | 3.15 s (3.11 s to 3.60 s) | 13.8 s (13.7 s to 14.5 s) | 13.1 s (12.2 s to 13.6 s) | 141.8 s (135.4 s to 142.7 s) |
+| cold build, CPU | 21.6 s (21.5 s to 25.8 s) | 29.0 s (28.5 s to 30.1 s) | 29.2 s (27.5 s to 29.5 s) | 332.8 s (320.6 s to 341.0 s) |
+| cold build, peak RSS | 333 MB (329 MB to 335 MB) | 2,597 MB (2,589 MB to 2,609 MB) | 2,658 MB (2,657 MB to 2,666 MB) | 2,082 MB (2,031 MB to 2,101 MB) |
+| index on disk | 72 MB | 535 MB | 546 MB | 1,053 MB |
+| **warm query, one process each**, wall | 11.9 ms (21.9 ms) | 1.99 s (2.29 s) | 2.00 s (2.27 s) | 834 ms (930 ms) |
+| the same, medians of the 5 rounds | 10.7 ms to 15.7 ms | 1.97 s to 2.07 s | 1.97 s to 2.04 s | 821 ms to 869 ms |
+| the same, CPU | 25.3 ms (35.6 ms) | 3.36 s (3.61 s) | 3.37 s (3.62 s) | 926 ms (1.03 s) |
+| the same, peak RSS | 29 MB (34 MB) | 926 MB (927 MB) | 944 MB (945 MB) | 642 MB (669 MB) |
+| **resident mode**, wall | none; one process each: 11.9 ms (30.6 ms) | 10.9 ms (104 ms) | 12.2 ms (114 ms) | 27.0 ms (48.9 ms) |
+| the same, CPU, mean | one process each: 30.8 ms | 344 ms | 353 ms | 32.7 ms |
+| memory between queries: RSS (of it anonymous) | 0 | 757 MB (733 MB) | 766 MB (742 MB) | 813 MB (462 MB) |
+| **first query after an edit**, wall | 25.3 ms (16.3 ms to 351 ms) | 4.82 s (4.40 s to 5.24 s) | 4.60 s (4.36 s to 5.50 s) | 12.1 s (11.7 s to 14.9 s) with `--refresh wait` |
+| the same, CPU | 48.5 ms (30.9 ms to 426 ms) | 6.19 s (5.79 s to 6.62 s) | 5.98 s (5.74 s to 6.68 s) | 19.6 s (18.3 s to 22.4 s) |
+| shows the edit: comment, function | 5 of 5, 5 of 5 | 5 of 5, 5 of 5 | 5 of 5, 5 of 5 | 0 of 5, 5 of 5 |
+
+- zvec-grep without a flag, one process: 899 ms (833 ms to 1.48 s), shows the edit 0 of 10.
+- zvec-grep's daemon without a flag: 28.1 ms (25.5 ms to 30.2 ms), shows the edit 0 of 5; it does after 10.9 s (10.4 to 11.2) and 18.1 s of CPU time. With `--refresh wait`: 11.3 s (11.1 s to 11.6 s), shows it 5 of 5.
+- zvec-grep's daemon: 52 MB before the first query, 813 MB after 150 queries, 3,063 MB (2,813 MB anonymous) after 10 refreshes; 7.0 ms of CPU time per second when idle.
+- Second query after the edit: `ng` 15.4 ms (14.4 ms to 19.1 ms), semble 1.76 s (1.64 s to 1.94 s), all content 1.93 s (1.71 s to 2.09 s). `ng` rebuilt its index: False.
+- `ng index --only semantic`: 2.92 s (2.87 s to 3.52 s), CPU 20.7 s, 52 MB of the index (20 MB are the text index). `ng search` with no index at all: 2.50 s (2.40 s to 2.59 s).
+- Memory of all processes of a build together: ng 332 MB, semble 2,595 MB, semble-all 2,637 MB, zvec 2,080 MB. Model of zvec-grep: `local/potion-code-16m-v2`.
+- Load average at the start and the end: build 2.3 to 5.9; query 1.5 to 2.1; resident 3.8 to 2.4; edit 2.6 to 1.8. Edited file: `apps/server/src/environment/ServerEnvironment.ts`, 15,159 bytes.
+
+### juju
+
+| | `ng search` | semble, default | semble, all content | zvec-grep 0.3.1 |
+| --- | ---: | ---: | ---: | ---: |
+| files indexed | 9,595 | 7,927 | 8,953 | 9,391 |
+| **cold build**, wall | 1.88 s (1.83 s to 1.93 s) | 9.61 s (9.35 s to 10.1 s) | 8.88 s (8.74 s to 8.93 s) | 85.4 s (85.0 s to 88.6 s) |
+| cold build, CPU | 12.9 s (12.7 s to 13.5 s) | 20.8 s (20.4 s to 21.7 s) | 19.9 s (19.4 s to 20.3 s) | 192.6 s (187.3 s to 197.5 s) |
+| cold build, peak RSS | 207 MB (204 MB to 208 MB) | 1,819 MB (1,818 MB to 1,822 MB) | 1,881 MB (1,880 MB to 1,882 MB) | 1,822 MB (1,820 MB to 1,828 MB) |
+| index on disk | 45 MB | 361 MB | 373 MB | 669 MB |
+| **warm query, one process each**, wall | 9.5 ms (14.7 ms) | 1.40 s (1.54 s) | 1.44 s (1.58 s) | 732 ms (800 ms) |
+| the same, medians of the 5 rounds | 9.4 ms to 9.8 ms | 1.39 s to 1.41 s | 1.42 s to 1.46 s | 729 ms to 736 ms |
+| the same, CPU | 21.5 ms (27.2 ms) | 2.76 s (2.87 s) | 2.81 s (2.95 s) | 822 ms (897 ms) |
+| the same, peak RSS | 32 MB (36 MB) | 651 MB (652 MB) | 671 MB (671 MB) | 590 MB (610 MB) |
+| **resident mode**, wall | none; one process each: 10.9 ms (22.5 ms) | 7.5 ms (83.7 ms) | 7.9 ms (80.2 ms) | 23.1 ms (82.7 ms) |
+| the same, CPU, mean | one process each: 27.8 ms | 195 ms | 201 ms | 37.4 ms |
+| memory between queries: RSS (of it anonymous) | 0 | 587 MB (556 MB) | 583 MB (552 MB) | 710 MB (408 MB) |
+| **first query after an edit**, wall | 20.6 ms (15.2 ms to 34.1 ms) | 3.37 s (2.83 s to 3.83 s) | 3.27 s (3.01 s to 3.98 s) | 9.35 s (8.86 s to 11.3 s) with `--refresh wait` |
+| the same, CPU | 33.6 ms (26.9 ms to 49.1 ms) | 4.72 s (4.23 s to 5.16 s) | 4.62 s (4.30 s to 5.19 s) | 14.4 s (13.7 s to 17.5 s) |
+| shows the edit: comment, function | 5 of 5, 5 of 5 | 5 of 5, 5 of 5 | 5 of 5, 5 of 5 | 0 of 5, 5 of 5 |
+
+- zvec-grep without a flag, one process: 779 ms (742 ms to 919 ms), shows the edit 0 of 10.
+- zvec-grep's daemon without a flag: 26.8 ms (25.4 ms to 28.3 ms), shows the edit 0 of 5; it does after 8.1 s (7.8 to 8.6) and 12.8 s of CPU time. With `--refresh wait`: 7.94 s (7.71 s to 8.26 s), shows it 5 of 5.
+- zvec-grep's daemon: 54 MB before the first query, 710 MB after 150 queries, 2,325 MB (2,153 MB anonymous) after 10 refreshes; 6.7 ms of CPU time per second when idle.
+- Second query after the edit: `ng` 14.7 ms (13.2 ms to 17.6 ms), semble 1.35 s (1.27 s to 2.12 s), all content 1.43 s (1.33 s to 2.08 s). `ng` rebuilt its index: False.
+- `ng index --only semantic`: 1.80 s (1.63 s to 1.89 s), CPU 13.1 s, 32 MB of the index (13 MB are the text index). `ng search` with no index at all: 1.50 s (1.39 s to 1.53 s).
+- Memory of all processes of a build together: ng 203 MB, semble 1,790 MB, semble-all 1,874 MB, zvec 1,821 MB. Model of zvec-grep: `local/potion-code-16m-v2`.
+- Load average at the start and the end: build 5.9 to 4.5; query 2.1 to 1.5; resident 2.4 to 0.8; edit 1.8 to 1.5. Edited file: `cmd/juju/commands/upgradecontroller.go`, 15,336 bytes.
+
+### galaxy
+
+| | `ng search` | semble, default | semble, all content | zvec-grep 0.3.1 |
+| --- | ---: | ---: | ---: | ---: |
+| files indexed | 8,964 | 5,671 | 7,627 | 8,157 |
+| **cold build**, wall | 1.38 s (1.37 s to 1.42 s) | 5.50 s (5.48 s to 5.78 s) | 6.38 s (6.27 s to 6.90 s) | 71.6 s (70.1 s to 73.6 s) |
+| cold build, CPU | 8.88 s (8.75 s to 9.02 s) | 12.8 s (12.8 s to 13.2 s) | 14.9 s (14.8 s to 15.6 s) | 158.0 s (157.2 s to 163.2 s) |
+| cold build, peak RSS | 258 MB (257 MB to 265 MB) | 1,196 MB (1,196 MB to 1,197 MB) | 1,453 MB (1,453 MB to 1,454 MB) | 1,764 MB (1,736 MB to 1,769 MB) |
+| index on disk | 45 MB | 225 MB | 278 MB | 614 MB |
+| **warm query, one process each**, wall | 10.4 ms (16.7 ms) | 1.27 s (1.38 s) | 1.36 s (1.54 s) | 739 ms (826 ms) |
+| the same, medians of the 5 rounds | 9.9 ms to 10.7 ms | 1.23 s to 1.29 s | 1.33 s to 1.39 s | 723 ms to 754 ms |
+| the same, CPU | 21.7 ms (28.7 ms) | 2.64 s (2.72 s) | 2.73 s (2.86 s) | 833 ms (919 ms) |
+| the same, peak RSS | 28 MB (34 MB) | 454 MB (455 MB) | 532 MB (533 MB) | 584 MB (604 MB) |
+| **resident mode**, wall | none; one process each: 11.6 ms (30.8 ms) | 4.7 ms (51.6 ms) | 5.8 ms (59.2 ms) | 35.9 ms (428 ms) |
+| the same, CPU, mean | one process each: 31.7 ms | 102 ms | 124 ms | 133 ms |
+| memory between queries: RSS (of it anonymous) | 0 | 429 MB (411 MB) | 472 MB (453 MB) | 1,117 MB (1,071 MB) |
+| **first query after an edit**, wall | 16.0 ms (13.2 ms to 28.7 ms) | 2.39 s (2.24 s to 3.02 s) | 2.92 s (2.55 s to 3.62 s) | 8.89 s (8.23 s to 12.8 s) with `--refresh wait` |
+| the same, CPU | 27.3 ms (21.3 ms to 37.9 ms) | 3.78 s (3.62 s to 4.41 s) | 4.32 s (3.92 s to 5.01 s) | 12.9 s (12.2 s to 14.9 s) |
+| shows the edit: comment, function | 5 of 5, 5 of 5 | 5 of 5, 5 of 5 | 5 of 5, 5 of 5 | 0 of 5, 5 of 5 |
+
+- zvec-grep without a flag, one process: 776 ms (716 ms to 880 ms), shows the edit 0 of 10.
+- zvec-grep's daemon without a flag: 116 ms (45.9 ms to 117 ms), shows the edit 0 of 5; it does after 7.6 s (7.2 to 8.6) and 11.4 s of CPU time. With `--refresh wait`: 8.49 s (8.13 s to 9.29 s), shows it 0 of 5 (exit code 1 and no results 5 times).
+- zvec-grep's daemon: 53 MB before the first query, 1,117 MB after 150 queries, 2,555 MB (2,511 MB anonymous) after 10 refreshes; 6.0 ms of CPU time per second when idle.
+- Second query after the edit: `ng` 11.8 ms (11.0 ms to 13.3 ms), semble 1.27 s (1.21 s to 1.35 s), all content 1.35 s (1.29 s to 1.58 s). `ng` rebuilt its index: False.
+- `ng index --only semantic`: 1.22 s (1.19 s to 1.26 s), CPU 8.44 s, 31 MB of the index (13 MB are the text index). `ng search` with no index at all: 1.04 s (967 ms to 1.05 s).
+- Memory of all processes of a build together: ng 248 MB, semble 1,163 MB, semble-all 1,448 MB, zvec 1,762 MB. Model of zvec-grep: `local/potion-code-16m-v2`.
+- Load average at the start and the end: build 2.1 to 3.8; query 1.5 to 3.8; resident 0.8 to 0.5; edit 1.9 to 1.5. Edited file: `lib/galaxy/security/vault.py`, 15,157 bytes.
+
+### Ratios: the tool divided by `ng`, t3code / juju / galaxy
+
+| | semble, default | semble, all content | zvec-grep 0.3.1 |
+| --- | ---: | ---: | ---: |
+| cold build, wall | 4.4x / 5.1x / 4.0x | 4.2x / 4.7x / 4.6x | 45x / 46x / 52x |
+| cold build, CPU | 1.3x / 1.6x / 1.4x | 1.4x / 1.5x / 1.7x | 15x / 15x / 18x |
+| cold build, peak RSS | 7.8x / 8.8x / 4.6x | 8.0x / 9.1x / 5.6x | 6.3x / 8.8x / 6.8x |
+| index on disk | 7.4x / 8.0x / 5.0x | 7.5x / 8.3x / 6.3x | 15x / 15x / 14x |
+| warm query, one process each, wall | 168x / 147x / 122x | 168x / 152x / 130x | 70x / 77x / 71x |
+| warm query, p95 | 105x / 105x / 82x | 104x / 107x / 92x | 43x / 54x / 49x |
+| warm query, CPU | 132x / 128x / 121x | 133x / 131x / 125x | 37x / 38x / 38x |
+| warm query, peak RSS | 32x / 20x / 16x | 32x / 21x / 19x | 22x / 18x / 21x |
+| resident mode against one `ng` process, wall | 0.9x / 0.7x / 0.4x | 1.0x / 0.7x / 0.5x | 2.3x / 2.1x / 3.1x |
+| resident mode against one `ng` process, CPU | 11x / 7.0x / 3.2x | 11x / 7.3x / 3.9x | 1.1x / 1.3x / 4.2x |
+| first query that shows an edit, wall | 190x / 164x / 149x | 182x / 159x / 182x | 479x / 455x / 555x |
+| the same edit, CPU | 128x / 141x / 138x | 123x / 138x / 158x | 405x / 429x / 473x |

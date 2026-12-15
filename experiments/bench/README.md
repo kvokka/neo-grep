@@ -3,7 +3,7 @@
 ```bash
 cd experiments/bench
 mise x -- uv run bench.py sync              # once: 63 pinned repos -> experiments/_data/semble-bench (1.3 GB)
-mise x -- uv run bench.py run neo-grep      # or: semble, semble-cli, ripgrep
+mise x -- uv run bench.py run neo-grep      # or: semble, semble-cli, ripgrep, zvec-grep, zvec-grep-short
 ```
 
 The run prints NDCG@10, recall@10 and MRR@10 per repo, per language, per query category and overall, and writes
@@ -39,6 +39,11 @@ to `repo_path`. `start_line`/`end_line` may be `None` (the hit covers the whole 
 | `semble-cli` | `semble search Q PATH -k K --max-snippet-lines 0` per query (process start + index load each time) |
 | `ripgrep` | floor: query words (len > 2, minus stopwords) as `rg -i -F -e w1 -e w2 ...`, files ranked by match count |
 | `neo-grep` | stub: `ng search --json -k K QUERY` in the repo dir, one JSON object per line: `{"path", "start_line", "end_line", "score"}`. `NG_BIN` overrides the command (e.g. `NG_BIN="/path/to/ng"`) |
+| `zvec-grep` | zvec-grep 0.3.1, one process per query (direct mode), a hit is the whole entity. Needs the install of [002](../002-zvec-grep/README.md) in `_data/zg-install` |
+| `zvec-grep-short` | the same, a hit is the lines that the CLI prints. On this benchmark only 34 targets have lines, and 9 of 1251 queries score differently |
+
+zvec-grep writes its index into the tree, so its adapters copy each repository to `_data/semble-bench-zg/` (a reflink on btrfs) and
+index the benchmark root there on the first query. Delete that directory for a build from nothing.
 
 Latency in the result file (`first_ms`, `p50_ms`) is wall time per adapter call on a shared machine: use it to
 compare tools run back to back, not as an absolute number.
@@ -47,10 +52,15 @@ compare tools run back to back, not as an absolute number.
 
 | tool | NDCG@10 | recall@10 | MRR@10 |
 | --- | ---: | ---: | ---: |
+| `ng search`, recipe 024 | 0.8856 | 0.9703 | 0.8773 |
 | semble (API) | 0.8556 | 0.9653 | 0.8374 |
+| zvec-grep 0.3.1, whole entities | 0.7922 | 0.9418 | 0.7624 |
+| zvec-grep 0.3.1, printed lines | 0.7858 | 0.9349 | 0.7563 |
 | ripgrep floor | 0.5926 | 0.8332 | 0.5319 |
 
-Files: `results/semble-full.json`, `results/ripgrep-full.json`.
+Files: `results/semble-full.json`, `results/ripgrep-full.json`, `../028-recipe-024-port/results/024-semble-bench.json`,
+`../029-search-cost/results/bench-zvec-grep*.json`. semble's README has 0.670 for zvec-grep: that is version 0.2.1, see
+[029](../029-search-cost/README.md#why-sembles-readme-says-670).
 
 ## t3code query set (`t3.py`)
 

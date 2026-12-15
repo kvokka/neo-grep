@@ -369,3 +369,15 @@ Rules:
 - Lesson: grep-searcher reads a file whole for `-U` before it looks for a NUL byte at its start.
 - Open: a path in a hidden directory without `--hidden` walks. `-a -uuu` differs from ripgrep (also before this).
 - Details: experiments/027-hidden-index/README.md
+## 029-search-cost — BASELINE
+- Question: what do `ng search`, semble 0.9.1 and zvec-grep 0.3.1 cost for the same work on t3code, juju and galaxy, and how accurate is zvec-grep on semble's benchmark?
+- Cost, `ng` (`main` at 875a0ce) / semble default / zvec-grep, t3code: warm query as a command 11.9 ms / 1.99 s / 834 ms wall, 25 ms / 3.36 s / 926 ms CPU, 29 / 926 / 642 MB RSS; cold build 3.15 / 13.8 / 142 s,
+  333 / 2,597 / 2,082 MB; index 72 / 535 / 1,053 MB; query that shows an edit 25 ms / 4.8 s / 12.1 s. juju and galaxy have the same ratios: 70x to 168x for the query, 4x to 52x for the build, 5x to 15x for the index.
+- Resident: semble in one Python process 4.7 to 12 ms with 430 to 770 MB, without a look at the disk: level with one process of `ng` (11 to 12 ms) or up to 2.5x faster. The daemon of zvec-grep 23 to 36 ms with 0.7 to 1.1 GB,
+  2.3 to 3.1 GB after ten edits; it answers from the old index for 7.6 to 11 s after an edit.
+- semble's benchmark, NDCG@10 / recall@10 / MRR@10: zvec-grep 0.3.1 .7922 / .9418 / .7624 (printed lines .7858), semble .8556, `ng` .8856 (confirmed). `ng` minus zvec-grep +.093 [+.072, +.116], on the 22 repositories not
+  tuned on +.086 [+.046, +.132]; symbols are a tie. The .670 in semble's README is version 0.2.1: .6709 here with semble's way of counting.
+- Decision: quote .792 and not .670 for zvec-grep. Say "one process per query" or "resident" with every latency: `ng` does not beat a resident semble on latency, it beats it on memory and freshness.
+- Lesson: in a fixed cycle A, B, C every tool always has the same neighbour. `ng` right behind a resident semble took 2x the time, because BLAS threads go on spinning after an answer. Shuffle the order, or run resident tools in blocks.
+- Lesson: zvec-grep 0.3.1 does not index a comment that stands alone at the end of a file, and its daemon refuses `--refresh wait` when one file of the repository has failed. Test freshness with a function.
+- Details: experiments/029-search-cost/README.md

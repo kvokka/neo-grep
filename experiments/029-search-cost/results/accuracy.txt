@@ -1,0 +1,64 @@
+## A hit is a chunk or entity (the rule of bench.py)
+
+| | NDCG@10 | recall@10 | MRR@10 | success@1 |
+| --- | ---: | ---: | ---: | ---: |
+| `ng search` | .8856 | .9703 | .8773 | .8038 |
+| semble 0.9.1, default | .8556 | .9653 | .8374 | .7463 |
+| zvec-grep 0.3.1, whole entities | .7922 | .9418 | .7624 | .6477 |
+| zvec-grep 0.3.1, printed lines | .7858 | .9349 | .7563 | .6420 |
+| zvec-grep 0.2.1 | .6462 | .8402 | .6071 | .4738 |
+
+whole entities against printed lines: 9 of 1251 queries have another score
+
+- `ng` minus semble 0.9.1, default: NDCG@10 +0.030 [+0.013, +0.048], recall@10 +0.005 [-0.008, +0.017], MRR@10 +0.040 [+0.018, +0.063], success@1 +0.057 [+0.023, +0.095]
+- `ng` minus zvec-grep 0.3.1, whole entities: NDCG@10 +0.093 [+0.072, +0.116], recall@10 +0.028 [+0.014, +0.045], MRR@10 +0.115 [+0.087, +0.143], success@1 +0.156 [+0.115, +0.197]
+- `ng` minus zvec-grep 0.3.1, printed lines: NDCG@10 +0.100 [+0.077, +0.123], recall@10 +0.035 [+0.020, +0.052], MRR@10 +0.121 [+0.093, +0.150], success@1 +0.162 [+0.120, +0.203]
+- `ng` minus zvec-grep 0.2.1: NDCG@10 +0.239 [+0.206, +0.273], recall@10 +0.130 [+0.100, +0.162], MRR@10 +0.270 [+0.232, +0.309], success@1 +0.330 [+0.280, +0.382]
+- zvec-grep 0.3.1 minus semble: -0.063 [-0.088, -0.039]
+- repositories where `ng` is ahead of zvec-grep, level, behind: 60, 0, 3
+- dev, 41 repositories: `ng search` .8906, semble 0.9.1, default .8661, zvec-grep 0.3.1, whole entities .7934; `ng` minus zvec-grep +0.097 [+0.073, +0.123]
+- test, 22 repositories: `ng search` .8762, semble 0.9.1, default .8361, zvec-grep 0.3.1, whole entities .7899; `ng` minus zvec-grep +0.086 [+0.046, +0.132]
+
+NDCG@10 / recall@10 / MRR@10:
+
+| category (queries) | `ng search` | semble 0.9.1, default | zvec-grep 0.3.1, whole entities | `ng` minus zvec-grep |
+| --- | ---: | ---: | ---: | ---: |
+| architecture (344) | .830 / .943 / .837 | .802 / .939 / .797 | .739 / .906 / .722 | +0.099 [+0.058, +0.141] |
+| semantic (703) | .895 / .979 / .879 | .853 / .969 / .826 | .783 / .948 / .745 | +0.110 [+0.081, +0.141] |
+| symbol (204) | .950 / .985 / .939 | .956 / .995 / .946 | .914 / .980 / .892 | +0.035 [-0.009, +0.082] |
+
+| language (queries) | `ng search` | semble 0.9.1, default | zvec-grep 0.3.1, whole entities | `ng` minus zvec-grep |
+| --- | ---: | ---: | ---: | ---: |
+| bash (60) | .914 / .958 / .910 | .867 / .975 / .847 | .698 / .942 / .645 | +0.216 |
+| c (60) | .818 / .958 / .792 | .761 / .917 / .727 | .704 / .883 / .674 | +0.115 |
+| cpp (60) | .919 / 1.0 / .903 | .840 / 1.0 / .801 | .841 / .975 / .803 | +0.078 |
+| csharp (60) | .897 / .983 / .872 | .845 / .967 / .804 | .749 / .944 / .696 | +0.148 |
+| elixir (58) | .925 / 1.0 / .902 | .924 / 1.0 / .898 | .906 / 1.0 / .876 | +0.019 |
+| go (58) | .882 / .992 / .858 | .920 / .983 / .921 | .826 / .957 / .797 | +0.056 |
+| haskell (60) | .830 / .958 / .798 | .716 / .950 / .640 | .731 / .917 / .676 | +0.099 |
+| java (61) | .858 / .942 / .850 | .855 / .942 / .838 | .784 / .967 / .736 | +0.074 |
+| javascript (60) | .903 / .975 / .902 | .898 / .975 / .885 | .838 / .983 / .800 | +0.066 |
+| kotlin (60) | .858 / .983 / .839 | .823 / .967 / .801 | .750 / .942 / .700 | +0.108 |
+| lua (60) | .938 / 1.0 / .927 | .835 / .958 / .803 | .860 / .942 / .853 | +0.078 |
+| php (60) | .890 / .942 / .917 | .885 / .967 / .879 | .734 / .892 / .709 | +0.156 |
+| python (184) | .900 / .967 / .920 | .870 / .960 / .882 | .845 / .958 / .849 | +0.055 |
+| ruby (58) | .921 / .975 / .931 | .911 / .958 / .916 | .849 / .942 / .842 | +0.072 |
+| rust (60) | .811 / .908 / .790 | .856 / .992 / .820 | .779 / .883 / .756 | +0.032 |
+| scala (59) | .938 / .975 / .937 | .925 / .967 / .927 | .853 / .957 / .823 | +0.086 |
+| swift (53) | .878 / .974 / .872 | .851 / .958 / .838 | .807 / .953 / .790 | +0.070 |
+| typescript (60) | .771 / .950 / .734 | .738 / .933 / .708 | .628 / .858 / .589 | +0.143 |
+| zig (60) | .946 / 1.0 / .929 | .910 / .983 / .885 | .764 / .967 / .696 | +0.183 |
+
+## A hit is a file (the rule of semble's harness for other tools)
+
+| | NDCG@10 | recall@10 | MRR@10 | success@1 |
+| --- | ---: | ---: | ---: | ---: |
+| `ng search` | .8924 | .9719 | .8832 | .8101 |
+| semble 0.9.1, default | .8570 | .9653 | .8392 | .7487 |
+| zvec-grep 0.3.1, whole entities | .7957 | .9422 | .7671 | .6532 |
+| zvec-grep 0.3.1, printed lines | .7957 | .9422 | .7671 | .6532 |
+| zvec-grep 0.2.1 | .6709 | .8469 | .6329 | .4801 |
+
+- `ng` minus zvec-grep 0.3.1: NDCG@10 +0.097 [+0.075, +0.119]
+- zvec-grep 0.2.1 minus the number that semble published, per repository: mean +0.0008, largest 0.037, equal to .001 on 45 of 63
+- zvec-grep 0.3.1, whole entities minus the number that semble published, per repository: mean +0.1256, largest 0.419, equal to .001 on 0 of 63
