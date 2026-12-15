@@ -1,7 +1,10 @@
 //! The on-disk index: a file table to check freshness with `stat` alone, and trigram postings to pick the candidate
 //! files of an exact search.
 //!
-//! Layout of the one index file (little endian):
+//! What is in hidden directories, which only `ng search` covers, has a file table of its own: the same format, without
+//! postings, next to the first.
+//!
+//! Layout of an index file (little endian):
 //! header | file, dir, pruned-dir and rule-file tables | dict top (first trigram and checksum of every block) | dict |
 //! postings.
 //! Only the header, the tables and the dict top are read on open; the rest is fetched with `read_at`
@@ -18,7 +21,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 use std::io::{self, Write};
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
 use ignore::{WalkBuilder, WalkState};
 
@@ -79,7 +82,7 @@ pub struct Stamp {
 }
 
 impl Stamp {
-    fn new(meta: io::Result<Metadata>) -> io::Result<Self> {
+    pub fn new(meta: io::Result<Metadata>) -> io::Result<Self> {
         let meta = match meta {
             Ok(meta) => meta,
             Err(err) if matches!(err.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
@@ -103,7 +106,7 @@ impl Stamp {
         })
     }
 
-    fn lstat(path: &Path) -> io::Result<Self> {
+    pub fn lstat(path: &Path) -> io::Result<Self> {
         Self::new(std::fs::symlink_metadata(path))
     }
 
@@ -113,7 +116,7 @@ impl Stamp {
     }
 
     /// Whether a later change could have left the same stamp.
-    fn is_racy(&self, built: u64) -> bool {
+    pub fn is_racy(&self, built: u64) -> bool {
         self.mtime >= built.saturating_sub(RACY_NS) || self.changed_during(built)
     }
 
@@ -130,15 +133,30 @@ pub struct Entry {
     pub flags: u8,
 }
 
+impl Entry {
+    pub fn write(&self, out: &mut Vec<u8>) {
+        let Self { path, stamp, flags } = self;
+        for n in [stamp.dev, stamp.ino, stamp.ctime, stamp.mtime, stamp.size] {
+            out.extend_from_slice(&n.to_le_bytes());
+        }
+        out.extend_from_slice(&[stamp.kind, *flags]);
+        out.extend_from_slice(&(path.len() as u32).to_le_bytes());
+        out.extend_from_slice(path.as_bytes());
+    }
+}
+
 pub struct Index {
     file: File,
     /// Where to `stat` the paths: the root, or `.` when that is the current directory.
     base: PathBuf,
     root: PathBuf,
-    built: u64,
+    /// Whether this is the table of the hidden directories.
+    hidden: bool,
+    pub built: u64,
     pub files: Vec<Entry>,
-    dirs: Vec<Entry>,
-    /// Directories that the default filters skip. Nothing below them is known.
+    pub dirs: Vec<Entry>,
+    /// Directories that the default filters skip, the ones that are only hidden with `FLAG_HIDDEN`. Nothing below them
+    /// is known.
     pub pruned: Vec<Entry>,
     /// Every file that decides which files are ignored, also when it does not exist.
     rules: Vec<Entry>,
@@ -152,19 +170,24 @@ pub struct Index {
 /// What changed on disk since the index was built.
 #[derive(Debug, Default)]
 pub struct Delta {
-    /// Ids of indexed files that are modified, with their size now.
-    pub changed: HashMap<u32, u64>,
+    /// Ids of indexed files that are modified, with their stamp now.
+    pub changed: HashMap<u32, Stamp>,
     /// Ids of indexed files that no longer exist or are no longer regular files.
     pub gone: HashSet<u32>,
     /// Files that the index does not know, with their flags.
     pub added: Vec<(String, u8)>,
-    /// Skipped directories that the index does not know.
-    pub pruned: Vec<String>,
+    /// The skipped directories in the directories that have changed, with their flags.
+    pub pruned: Vec<(String, u8)>,
 }
 
 /// The repository root above `dir` (the nearest directory with `.git`), or `dir` itself.
 pub fn find_root(dir: &Path) -> PathBuf {
     dir.ancestors().find(|d| d.join(".git").exists()).unwrap_or(dir).to_path_buf()
+}
+
+/// Where the table of the hidden directories is, next to the index at `path`.
+pub fn hidden_path(path: &Path) -> PathBuf {
+    path.with_extension("hidden")
 }
 
 /// Where the index of `root` lives. `NG_INDEX_DIR` overrides the cache directory.
@@ -195,7 +218,8 @@ struct Listing {
     files: Vec<(String, u8)>,
     /// Directories that the default filters enter, with their flags.
     dirs: Vec<(String, u8)>,
-    pruned: Vec<String>,
+    /// `FLAG_HIDDEN` on the ones that no ignore rule skips.
+    pruned: Vec<(String, u8)>,
     /// An ignore file above a start directory has an invalid line.
     bad_outer_rule: bool,
 }
@@ -206,28 +230,32 @@ fn utf8(path: &Path) -> io::Result<String> {
     path.to_str().map(str::to_owned).ok_or_else(|| invalid(&format!("path is not UTF-8: {}", path.display())))
 }
 
-/// Lists the trees at `starts`, or with `shallow` only the direct children of `starts`. An error means that the result
-/// would have a hole.
-fn list(root: &Path, starts: &[PathBuf], shallow: bool) -> io::Result<Listing> {
-    let depth = shallow.then_some(1);
+/// Lists the trees at `starts`, or with `shallow` only the direct children of `starts`. With `hidden` the walk enters
+/// hidden directories too. An error means that the result would have a hole.
+fn list(root: &Path, starts: &[PathBuf], shallow: bool, hidden: bool) -> io::Result<Listing> {
+    let walker = |hidden| {
+        let mut walker = base_walker(starts, hidden, true);
+        walker.max_depth(shallow.then_some(1));
+        // What git keeps for itself is nobody's source code.
+        walker.filter_entry(|entry| entry.file_name() != ".git" || !entry.file_type().is_some_and(|t| t.is_dir()));
+        walker
+    };
     let mut listing = Listing::default();
-    walk(root, base_walker(starts, false, true).max_depth(depth), &mut listing)?;
-
-    // The same walk with hidden files shows which files are skipped only for their name.
-    let dirs: Arc<HashSet<PathBuf>> = Arc::new(listing.dirs.iter().map(|(dir, _)| root.join(dir)).collect());
-    let mut all = Listing::default();
-    let enter = Arc::clone(&dirs);
-    let mut walker = base_walker(starts, true, true);
-    walker
-        .max_depth(depth)
-        .filter_entry(move |entry| !entry.file_type().is_some_and(|t| t.is_dir()) || enter.contains(entry.path()));
-    walk(root, &mut walker, &mut all)?;
-    let visible: HashSet<&str> = listing.files.iter().map(|(path, _)| path.as_str()).collect();
-    all.files.retain(|(path, _)| !visible.contains(path.as_str()));
-    listing.files.extend(all.files.into_iter().map(|(path, _)| (path, FLAG_HIDDEN)));
+    walk(root, &mut walker(hidden), None, &mut listing)?;
+    let dirs: HashSet<PathBuf> = listing.dirs.iter().map(|(dir, _)| root.join(dir)).collect();
+    if !hidden {
+        // The same walk with hidden files shows what is skipped only for its name.
+        let mut all = Listing::default();
+        walk(root, &mut walker(true), Some(&dirs), &mut all)?;
+        let visible: HashSet<&str> = listing.files.iter().map(|(path, _)| path.as_str()).collect();
+        all.files.retain(|(path, _)| !visible.contains(path.as_str()));
+        listing.files.extend(all.files.into_iter().map(|(path, _)| (path, FLAG_HIDDEN)));
+        listing.pruned = all.pruned;
+    }
 
     // What is left in each directory is ignored by a rule.
     let known: HashSet<&str> = listing.files.iter().map(|(path, _)| path.as_str()).collect();
+    let only_hidden: HashSet<String> = listing.pruned.iter().map(|(dir, _)| dir.clone()).collect();
     let mut ignored = Vec::new();
     let starts: HashSet<&PathBuf> = starts.iter().collect();
     for (dir, flags) in &mut listing.dirs {
@@ -242,7 +270,10 @@ fn list(root: &Path, starts: &[PathBuf], shallow: bool) -> io::Result<Listing> {
             }
             let (kind, path) = (entry.file_type()?, path.join(entry.file_name()));
             if kind.is_dir() && !dirs.contains(&path) {
-                listing.pruned.push(shown(root, &path)?);
+                let path = shown(root, &path)?;
+                if !only_hidden.contains(&path) {
+                    listing.pruned.push((path, 0));
+                }
             } else if kind.is_file() {
                 let path = shown(root, &path)?;
                 if !known.contains(path.as_str()) {
@@ -252,9 +283,10 @@ fn list(root: &Path, starts: &[PathBuf], shallow: bool) -> io::Result<Listing> {
         }
     }
     listing.files.extend(ignored);
-    listing.files.sort_unstable();
-    listing.files.dedup();
-    listing.dirs.sort_unstable();
+    for table in [&mut listing.files, &mut listing.dirs, &mut listing.pruned] {
+        table.sort_unstable();
+        table.dedup();
+    }
     Ok(listing)
 }
 
@@ -263,8 +295,13 @@ fn shown(root: &Path, path: &Path) -> io::Result<String> {
     utf8(path.strip_prefix(root).map_err(|_| invalid("path outside of the root"))?)
 }
 
-/// Adds the files and directories that `builder` yields to `listing`.
-fn walk(root: &Path, builder: &mut WalkBuilder, listing: &mut Listing) -> io::Result<()> {
+/// Adds the files and directories that `builder` yields to `listing`. A directory that is not in `enter` is pruned.
+fn walk(
+    root: &Path,
+    builder: &mut WalkBuilder,
+    enter: Option<&HashSet<PathBuf>>,
+    listing: &mut Listing,
+) -> io::Result<()> {
     let found = Mutex::new((listing, Ok(())));
     // Global ignore rules are relative to the current directory. The index answers for the root.
     builder.current_dir(root).build_parallel().run(|| {
@@ -280,6 +317,10 @@ fn walk(root: &Path, builder: &mut WalkBuilder, listing: &mut Listing) -> io::Re
             let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
             match (item, entry) {
                 (Ok(path), Ok(entry)) => match entry.file_type() {
+                    Some(kind) if kind.is_dir() && enter.is_some_and(|dirs| !dirs.contains(entry.path())) => {
+                        found.0.pruned.push((path, FLAG_HIDDEN));
+                        return WalkState::Skip;
+                    }
                     Some(kind) if kind.is_dir() => {
                         found.0.dirs.push((path, if entry.error().is_some() { DIR_BAD_RULE } else { 0 }));
                     }
@@ -326,37 +367,68 @@ fn git_rules(root: &Path, dir: &Path) -> (Vec<PathBuf>, bool) {
 // ---------------------------------------------------------------------------------------------------------------
 // Build
 
-/// Starts `ng index` for the repository `root` in the background; the next queries find the index ready.
-/// `NG_AUTO_INDEX=0` turns this off.
-pub fn spawn_build(root: &Path) {
+/// Starts `ng index` for the repository `root` in the background; the next queries find the index ready. With `search`
+/// it builds the semantic index of that directory too. `NG_AUTO_INDEX=0` turns this off.
+pub fn spawn_build(root: &Path, search: Option<&Path>) {
     // Only a repository is indexed unasked: the current directory could as well be `$HOME`.
     if std::env::var_os("NG_AUTO_INDEX").is_some_and(|v| v == "0") || !root.join(".git").exists() {
         return;
     }
+    let path = index_path(root);
     let null = std::process::Stdio::null;
     if let Ok(exe) = std::env::current_exe() {
+        let mut command = std::process::Command::new(exe);
+        command.arg("index");
+        if let Some(dir) = search {
+            // From here: the current directory decides which ignore files above `dir` count.
+            command.arg(dir);
+        } else {
+            command.current_dir(root);
+            // The semantic index costs much more, so only `ng search` starts the first one. It is bound to this index.
+            if !path.with_extension("sem").exists() {
+                command.args(["--only", "text"]);
+            }
+        }
         // Not waited for: the build outlives this query. A failure only means the next query walks again.
-        let _ = std::process::Command::new(exe)
-            .arg("index")
-            .current_dir(root)
-            .env("NG_INDEX_DIR", index_path(root).with_file_name(""))
-            .stdin(null())
-            .stdout(null())
-            .stderr(null())
-            .spawn();
+        let _ =
+            command.env("NG_INDEX_DIR", path.with_file_name("")).stdin(null()).stdout(null()).stderr(null()).spawn();
     }
 }
 
-/// Builds the index of `root` at `path` and replaces the old one atomically. `Ok(false)`: another process
-/// is building it right now.
-pub fn build(root: &Path, path: &Path) -> io::Result<bool> {
+/// The right to write the indexes of the repository whose index is at `path`, until the file is dropped. `None`: another
+/// process is building right now.
+pub fn lock(path: &Path) -> io::Result<Option<File>> {
     std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
     let lock = File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
     match lock.try_lock() {
-        Ok(()) => {}
-        Err(TryLockError::WouldBlock) => return Ok(false),
-        Err(TryLockError::Error(err)) => return Err(err),
+        Ok(()) => Ok(Some(lock)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(err)) => Err(err),
     }
+}
+
+/// Opens a file to write that only the user can read: the index of a private file tells its content.
+pub fn create_private(path: &Path) -> io::Result<File> {
+    File::options().create(true).read(true).write(true).truncate(true).mode(0o600).open(path)
+}
+
+/// Whether the index of `root` at `path` still serves well enough to keep. The semantic indexes of the repository are
+/// bound to it, so a new one makes all of them slower until they are built again.
+pub fn is_current(root: &Path, path: &Path) -> bool {
+    [Index::open(root, path), Index::open_hidden(root, path)].into_iter().all(|index| {
+        index.unwrap_or_default().is_some_and(|index| index.delta().is_some_and(|delta| !index.is_outdated(&delta)))
+    })
+}
+
+/// Builds the index of `root` at `path`, and the table of its hidden directories, and replaces the old ones. The caller
+/// holds the lock.
+pub fn build(root: &Path, path: &Path) -> io::Result<()> {
+    let hidden = build_part(root, path, &[root.to_path_buf()], false)?;
+    build_part(root, &hidden_path(path), &hidden, true).map(drop)
+}
+
+/// Writes one index file for the trees at `starts`. Returns the directories that are skipped only for their name.
+fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io::Result<Vec<PathBuf>> {
     let built = now_ns();
 
     let rule = |path: PathBuf, flags| Ok(Entry { stamp: Stamp::stat(&path)?, path: utf8(&path)?, flags });
@@ -370,7 +442,7 @@ pub fn build(root: &Path, path: &Path) -> io::Result<bool> {
         above.chain(git_rules(root, root).0).map(|path| rule(path, 0)).collect::<io::Result<_>>()?;
     rules.push(rule(global_excludes(), RULE_GLOBAL)?);
 
-    let mut listing = list(root, &[root.to_path_buf()], false)?;
+    let mut listing = list(root, starts, false, hidden)?;
     if listing.bad_outer_rule {
         return Err(invalid("an ignore file above the root has an invalid line"));
     }
@@ -400,18 +472,13 @@ pub fn build(root: &Path, path: &Path) -> io::Result<bool> {
     };
     let (mut files, dirs) = (stamped(&listing.files)?, stamped(&listing.dirs)?);
     let pruned: Vec<Entry> =
-        listing.pruned.into_iter().map(|path| Entry { path, stamp: Stamp::default(), flags: 0 }).collect();
-    let postings = build_postings(root, &mut files);
+        listing.pruned.into_iter().map(|(path, flags)| Entry { path, stamp: Stamp::default(), flags }).collect();
+    let postings = if hidden { Vec::new() } else { build_postings(root, &mut files) };
 
     let mut head = Vec::new();
     for table in [&files, &dirs, &pruned, &rules] {
-        for Entry { path, stamp, flags } in table {
-            for n in [stamp.dev, stamp.ino, stamp.ctime, stamp.mtime, stamp.size] {
-                head.extend_from_slice(&n.to_le_bytes());
-            }
-            head.extend_from_slice(&[stamp.kind, *flags]);
-            head.extend_from_slice(&(path.len() as u32).to_le_bytes());
-            head.extend_from_slice(path.as_bytes());
+        for entry in table {
+            entry.write(&mut head);
         }
     }
     let tables_len = head.len();
@@ -438,25 +505,23 @@ pub fn build(root: &Path, path: &Path) -> io::Result<bool> {
     let sum = checksum(checksum(0, &header), &head);
     header.extend_from_slice(&sum.to_le_bytes());
 
-    let tmp = path.with_extension("tmp");
-    // The trigrams of a private file tell its content, so the index is as private.
-    let mut out =
-        File::options().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map(io::BufWriter::new)?;
+    let tmp = path.with_extension(if hidden { "hidden.tmp" } else { "tmp" });
+    let mut out = create_private(&tmp).map(io::BufWriter::new)?;
     for part in [&header, &head, &dict].into_iter().chain(postings.iter().map(|(_, data)| data)) {
         out.write_all(part)?;
     }
     out.into_inner()?.sync_data()?;
     std::fs::rename(&tmp, path)?;
-    Ok(true)
+    Ok(pruned.iter().filter(|dir| dir.flags == FLAG_HIDDEN).map(|dir| root.join(&dir.path)).collect())
 }
 
-fn now_ns() -> u64 {
+pub fn now_ns() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
 }
 
 /// Finds damage, not attacks. Every step maps the state one to one, so data with one changed word never has the same
 /// 64-bit sum. `seed` binds the data to its place in the file.
-fn checksum(seed: u64, data: &[u8]) -> u64 {
+pub fn checksum(seed: u64, data: &[u8]) -> u64 {
     let step = |state: u64, word: u64| (state ^ word).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
     let (words, tail) = data.as_chunks::<8>();
     let state = words.iter().fold(step(seed, data.len() as u64), |state, word| step(state, u64::from_le_bytes(*word)));
@@ -489,7 +554,7 @@ struct Posting {
     data: Vec<u8>,
 }
 
-fn push_varint(out: &mut Vec<u8>, mut n: u32) {
+pub fn push_varint(out: &mut Vec<u8>, mut n: u32) {
     while n >= 0x80 {
         out.push(n as u8 | 0x80);
         n >>= 7;
@@ -498,8 +563,15 @@ fn push_varint(out: &mut Vec<u8>, mut n: u32) {
 }
 
 /// `None` when the bytes at `pos` are not a whole varint.
-fn read_varint(data: &[u8], pos: &mut usize) -> Option<u32> {
+pub fn read_varint(data: &[u8], pos: &mut usize) -> Option<u32> {
     let mut n = 0u64;
+    // Most gaps are short.
+    if let Some(&byte) = data.get(*pos)
+        && byte < 0x80
+    {
+        *pos += 1;
+        return Some(u32::from(byte));
+    }
     for shift in (0..35).step_by(7) {
         let byte = *data.get(*pos)?;
         *pos += 1;
@@ -616,11 +688,11 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
 // ---------------------------------------------------------------------------------------------------------------
 // Open and query
 
-fn invalid(what: &str) -> io::Error {
+pub fn invalid(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
 
-struct Reader<'a>(&'a [u8]);
+pub struct Reader<'a>(pub &'a [u8]);
 
 impl Reader<'_> {
     fn take<const N: usize>(&mut self) -> io::Result<[u8; N]> {
@@ -628,23 +700,22 @@ impl Reader<'_> {
         self.0 = tail;
         Ok(*head)
     }
-    fn u64(&mut self) -> io::Result<u64> {
+    pub fn u64(&mut self) -> io::Result<u64> {
         self.take().map(u64::from_le_bytes)
     }
-    fn u32(&mut self) -> io::Result<u32> {
+    pub fn u32(&mut self) -> io::Result<u32> {
         self.take().map(u32::from_le_bytes)
     }
-    fn table(&mut self, n: u64) -> io::Result<Vec<Entry>> {
-        (0..n)
-            .map(|_| {
-                let (dev, ino, ctime, mtime, size) = (self.u64()?, self.u64()?, self.u64()?, self.u64()?, self.u64()?);
-                let ([kind, flags], len) = (self.take()?, self.u32()? as usize);
-                let (path, tail) = self.0.split_at_checked(len).ok_or_else(|| invalid("truncated index"))?;
-                let path = str::from_utf8(path).map_err(|_| invalid("path is not UTF-8"))?.to_owned();
-                self.0 = tail;
-                Ok(Entry { path, stamp: Stamp { kind, dev, ino, ctime, mtime, size }, flags })
-            })
-            .collect()
+    pub fn table(&mut self, n: u64) -> io::Result<Vec<Entry>> {
+        (0..n).map(|_| self.entry()).collect()
+    }
+    pub fn entry(&mut self) -> io::Result<Entry> {
+        let (dev, ino, ctime, mtime, size) = (self.u64()?, self.u64()?, self.u64()?, self.u64()?, self.u64()?);
+        let ([kind, flags], len) = (self.take()?, self.u32()? as usize);
+        let (path, tail) = self.0.split_at_checked(len).ok_or_else(|| invalid("truncated index"))?;
+        let path = str::from_utf8(path).map_err(|_| invalid("path is not UTF-8"))?.to_owned();
+        self.0 = tail;
+        Ok(Entry { path, stamp: Stamp { kind, dev, ino, ctime, mtime, size }, flags })
     }
 }
 
@@ -666,6 +737,15 @@ struct Place {
 impl Index {
     /// Opens the index of `root` stored at `path`. `Ok(None)` when there is none yet.
     pub fn open(root: &Path, path: &Path) -> io::Result<Option<Self>> {
+        Self::open_part(root, path, false)
+    }
+
+    /// Opens the table of the hidden directories, next to the index at `path`.
+    pub fn open_hidden(root: &Path, path: &Path) -> io::Result<Option<Self>> {
+        Self::open_part(root, &hidden_path(path), true)
+    }
+
+    fn open_part(root: &Path, path: &Path, hidden: bool) -> io::Result<Option<Self>> {
         let file = match File::open(path) {
             Ok(file) => file,
             Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -713,6 +793,7 @@ impl Index {
             file,
             base: if here { PathBuf::from(".") } else { root.to_path_buf() },
             root: root.to_path_buf(),
+            hidden,
             built,
             files,
             dirs,
@@ -878,12 +959,12 @@ impl Index {
         let files = par_filter_map(&self.files, |id, file| match Stamp::lstat(&self.base.join(&file.path)) {
             Ok(now) if now.kind != KIND_FILE => Some(Ok((id, None))),
             Ok(now) if now == file.stamp && !now.is_racy(self.built) => None,
-            Ok(now) => Some(Ok((id, Some(now.size)))),
+            Ok(now) => Some(Ok((id, Some(now)))),
             Err(err) => Some(Err(err)),
         });
         for file in files {
             match file.ok()? {
-                (id, Some(size)) => drop(delta.changed.insert(id, size)),
+                (id, Some(now)) => drop(delta.changed.insert(id, now)),
                 (id, None) => drop(delta.gone.insert(id)),
             }
         }
@@ -910,11 +991,16 @@ impl Index {
         Some(delta)
     }
 
+    /// Whether a rebuild pays off: changed files are searched directly, which is right but slow once there are many.
+    pub fn is_outdated(&self, delta: &Delta) -> bool {
+        delta.changed.len() + delta.added.len() > (self.files.len() / 20).max(256)
+    }
+
     /// Lists the changed directories `dirs`, sorted by path, again and adds what is new in them to `delta`.
     fn relist(&self, dirs: &[&Entry], delta: &mut Delta) -> Option<()> {
         let at = |dir: &str| self.root.join(dir);
         let starts: Vec<PathBuf> = dirs.iter().map(|dir| at(&dir.path)).collect();
-        let mut children = list(&self.root, &starts, true).ok()?;
+        let mut children = list(&self.root, &starts, true, self.hidden).ok()?;
         for (path, flags) in &children.dirs {
             let known = dirs.binary_search_by(|dir| dir.path.as_str().cmp(path));
             if known.is_ok_and(|at| (dirs[at].flags ^ flags) & RULES_MASK != 0) {
@@ -925,7 +1011,7 @@ impl Index {
         children.dirs.retain(|(path, _)| find(&self.dirs, path).is_none());
         let starts: Vec<PathBuf> = children.dirs.iter().map(|(path, _)| at(path)).collect();
         if !starts.is_empty() {
-            let new = list(&self.root, &starts, false).ok()?;
+            let new = list(&self.root, &starts, false, self.hidden).ok()?;
             children.files.extend(new.files);
             children.pruned.extend(new.pruned);
         }
@@ -944,7 +1030,7 @@ impl Index {
 }
 
 /// The entry for `path` in a table, which is sorted by path.
-fn find<'a>(table: &'a [Entry], path: &str) -> Option<&'a Entry> {
+pub fn find<'a>(table: &'a [Entry], path: &str) -> Option<&'a Entry> {
     table.binary_search_by(|entry| entry.path.as_str().cmp(path)).ok().map(|at| &table[at])
 }
 
@@ -1031,10 +1117,10 @@ mod tests {
         // The change time cannot be set, only outwaited.
         std::thread::sleep(std::time::Duration::from_nanos(2 * TICK_NS));
         let at = root.with_extension("idx");
-        assert!(build(root, &at).unwrap());
+        build(root, &at).unwrap();
         let index = Index::open(root, &at).unwrap().unwrap();
+        std::fs::remove_file(hidden_path(&at)).unwrap();
         std::fs::remove_file(&at).unwrap();
-        std::fs::remove_file(at.with_extension("lock")).unwrap();
         index
     }
 
@@ -1079,7 +1165,7 @@ mod tests {
         assert_eq!(names(&index, delta.gone), ["c.txt"]);
         let added = [("fresh/x.rs", 0), ("src/deep/.hidden.rs", FLAG_HIDDEN), ("src/deep/new.rs", 0)];
         assert_eq!(delta.added, added.map(|(path, flags)| (path.to_owned(), flags)));
-        assert_eq!(delta.pruned, ["fresh/.hidden"]);
+        assert_eq!(delta.pruned, [("fresh/.hidden".to_owned(), FLAG_HIDDEN)]);
 
         std::fs::write(root.join(".ignore"), "fresh/\n").unwrap();
         assert!(index.delta().is_none(), "a new ignore file can hide any file below it");
@@ -1143,8 +1229,8 @@ mod tests {
             check(&bytes[..len], &format!("cut to {len} bytes"));
         }
         assert!(used > 0, "damage in the dictionary or the postings shows only when they are read");
+        std::fs::remove_file(hidden_path(&at)).unwrap();
         std::fs::remove_file(&at).unwrap();
-        std::fs::remove_file(at.with_extension("lock")).unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -1159,16 +1245,12 @@ mod tests {
 
     #[test]
     fn one_build_at_a_time() {
-        let root = temp_repo("lock");
-        let at = root.with_extension("idx");
-        let lock = File::create(at.with_extension("lock")).unwrap();
-        lock.lock().unwrap();
-        assert!(!build(&root, &at).unwrap());
-        drop(lock);
-        assert!(build(&root, &at).unwrap(), "a lock file without an owner does not block");
-        std::fs::remove_file(&at).unwrap();
+        let at = std::env::temp_dir().join(format!("ng-index-test-lock-{}.idx", std::process::id()));
+        let held = lock(&at).unwrap();
+        assert!(held.is_some() && lock(&at).unwrap().is_none());
+        drop(held);
+        assert!(lock(&at).unwrap().is_some(), "a lock file without an owner does not block");
         std::fs::remove_file(at.with_extension("lock")).unwrap();
-        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

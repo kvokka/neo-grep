@@ -168,15 +168,26 @@ fn is_cjk(c: char) -> bool {
         | 0x2B920..=0x2CEAF | 0xF900..=0xFAFF | 0x2F800..=0x2FA1F)
 }
 
-/// The unit-length mean of the tokens' rows; zeros without tokens.
-pub fn dense_vector(tokens: &[u32]) -> [f32; DIM] {
+/// The sum of the tokens' rows: what the index keeps of a chunk. Scaled down when a chunk of thousands of tokens does not
+/// fit, since only the direction counts.
+pub type Row = [i16; DIM];
+
+#[allow(clippy::cast_possible_truncation)] // the shift makes it fit
+pub fn dense_row(tokens: &[u32]) -> Row {
     let mut sums = [0_i32; DIM];
     for &token in tokens {
         for (sum, &value) in sums.iter_mut().zip(&DENSE_ROWS[token as usize]) {
             *sum += i32::from(value.cast_signed());
         }
     }
-    let mut vector = sums.map(|sum| sum as f32);
+    let max = sums.iter().map(|sum| sum.unsigned_abs()).max().unwrap_or_default();
+    let shift = (32 - max.leading_zeros()).saturating_sub(15);
+    sums.map(|sum| (sum >> shift) as i16)
+}
+
+/// The unit vector in the direction of `row`: the mean of the tokens at length one. Zeros stay zeros.
+pub fn unit(row: &Row) -> [f32; DIM] {
+    let mut vector = row.map(f32::from);
     let norm = vector.iter().map(|x| x * x).sum::<f32>().sqrt();
     if norm > 0.0 {
         for x in &mut vector {
@@ -184,6 +195,67 @@ pub fn dense_vector(tokens: &[u32]) -> [f32; DIM] {
         }
     }
     vector
+}
+
+/// A row in two bits per dimension, for a first look at all chunks: the bits are one of -1.5, -0.5, 0.5, 1.5, all high
+/// bits first, and the last four bytes are the factor (f32) that scales the estimate to a cosine.
+pub type Code = [u8; CODE_LEN];
+pub const CODE_LEN: usize = DIM / 8 * 2 + 4;
+/// Values from this part of the largest one on are 1.5. experiments/016 has the recall.
+const LARGE: f32 = 0.3;
+
+pub fn code(row: &Row) -> Code {
+    let vector = unit(row);
+    let large = LARGE * vector.iter().fold(0.0, |max: f32, x| max.max(x.abs()));
+    let mut code = [0; CODE_LEN];
+    let mut cosine = 0.0;
+    for (i, x) in vector.into_iter().enumerate() {
+        let (positive, is_large) = (x > 0.0, x.abs() >= large);
+        code[i / 8] |= u8::from(positive) << (i % 8);
+        code[(DIM + i) / 8] |= u8::from(positive == is_large) << (i % 8);
+        cosine += x.abs() * if is_large { 1.5 } else { 0.5 };
+    }
+    let factor: f32 = if cosine > 0.0 { 1.0 / cosine } else { 0.0 };
+    code[DIM / 4..].copy_from_slice(&factor.to_le_bytes());
+    code
+}
+
+/// 1 as a fixed-point number: integers add up faster, and in any order.
+const FIXED_ONE: f32 = 1_048_576.0;
+
+/// Estimates the product of a query vector with rows from their codes.
+pub struct Estimator {
+    /// Per byte of eight dimensions: the sum of the query's values where a bit is set, in fixed point.
+    sums: Vec<[i32; 256]>,
+    /// What a code without any bit stands for.
+    base: i32,
+}
+
+impl Estimator {
+    pub fn new(query: &[f32; DIM]) -> Self {
+        #[allow(clippy::cast_possible_truncation)] // the values of a unit vector are at most 1
+        let fixed = query.map(|x| (x * FIXED_ONE) as i32);
+        let sums = fixed.as_chunks::<8>().0.iter().map(|values| {
+            let mut sums = [0; 256];
+            for bits in 1..256_usize {
+                sums[bits] = sums[bits & (bits - 1)] + values[bits.trailing_zeros() as usize];
+            }
+            sums
+        });
+        Self { sums: sums.collect(), base: fixed.iter().sum::<i32>() / 2 * 3 }
+    }
+
+    pub fn estimate(&self, code: &Code) -> f32 {
+        let (high, rest) = code.split_at(DIM / 8);
+        let (low, factor) = rest.split_at(DIM / 8);
+        let sum = self
+            .sums
+            .iter()
+            .zip(high)
+            .zip(low)
+            .fold(0, |sum, ((sums, &high), &low)| sum + 2 * sums[usize::from(high)] + sums[usize::from(low)]);
+        (sum - self.base) as f32 / FIXED_ONE * factor.first_chunk().map_or(0.0, |bytes| f32::from_le_bytes(*bytes))
+    }
 }
 
 pub fn dot(a: &[f32], b: &[f32]) -> f32 {
@@ -248,4 +320,30 @@ pub fn sparse_query(tokens: &[u32]) -> Vec<(u32, f32)> {
         .chunk_by(PartialEq::eq)
         .map(|same| (same[0], (same.len() as f32).sqrt() * u32_f32(SPARSE_TOKENS[same[0] as usize]).1))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_code_estimates_the_cosine() {
+        let texts =
+            ["open a file and read all lines", "fn read_lines(path: &Path) -> Vec<String>", "class Invoice", ""];
+        let rows = texts.map(|text| dense_row(&Tokens::of(text).dense));
+        for query in &rows {
+            let estimator = Estimator::new(&unit(query));
+            for row in &rows {
+                let (estimate, exact) = (estimator.estimate(&code(row)), dot(&unit(row), &unit(query)));
+                assert!((estimate - exact).abs() < 0.1, "{estimate} for {exact}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_row_of_a_huge_chunk_keeps_its_direction() {
+        let tokens = Tokens::of("open a file and read all lines").dense;
+        let (small, huge) = (unit(&dense_row(&tokens)), unit(&dense_row(&tokens.repeat(10_000))));
+        assert!(small.iter().zip(huge).all(|(a, b)| (a - b).abs() < 1e-3));
+    }
 }

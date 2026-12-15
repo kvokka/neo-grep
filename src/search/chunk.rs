@@ -6,6 +6,8 @@ use std::path::Path;
 use ast_grep_language::{LanguageExt, SupportLang};
 use tree_sitter::{Language, Node, Parser};
 
+use super::index::{PARSING, timed};
+
 /// Bytes when cut along a syntax tree, characters when cut by lines.
 const TARGET: usize = 750;
 /// Nodes shorter than this are not split further.
@@ -83,7 +85,7 @@ pub fn chunks(parser: &mut Parser, path: &Path, source: &str) -> Vec<Span> {
     let tree = extension(path)
         .and_then(|ext| grammar(&ext))
         .filter(|language| parser.set_language(language).is_ok())
-        .and_then(|_| parser.parse(source, None));
+        .and_then(|_| timed(&PARSING, || parser.parse(source, None)));
     let ranges = if let Some(tree) = tree {
         let mut groups = Vec::new();
         split(tree.root_node(), 0, &mut groups);

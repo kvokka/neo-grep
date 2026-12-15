@@ -6,13 +6,18 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 
-use super::index::{self, Index};
+use super::index::Index;
 use super::model::Tokens;
-use super::query;
+use super::query::{self, Query};
+use super::walk::Rules;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/search");
 /// Rounding differs: numpy adds and raises to powers in another order and width.
 const ROUNDING: f64 = 1e-5;
+
+fn in_memory(root: &Path) -> Index {
+    Index::in_memory(&Rules::new(root, root)).unwrap()
+}
 
 fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
@@ -30,9 +35,9 @@ fn check_rankings(index: &Index, expected: &Value) {
     };
     for q in expected["queries"].as_array().unwrap() {
         let text = q["query"].as_str().unwrap();
-        let tokens = Tokens::of(text);
+        let query = Query::new(text);
         for (stage, ours) in
-            [("sparse", query::sparse(index, &tokens, 50)), ("dense", query::dense(index, &tokens, 50))]
+            [("sparse", query::sparse(index, &query, 50)), ("dense", query::dense(index, &query, 50).unwrap())]
         {
             let ours: Vec<_> = ours.into_iter().map(|(chunk, score)| (chunk, f64::from(score))).collect();
             let expected = hits(&q[stage]);
@@ -43,19 +48,18 @@ fn check_rankings(index: &Index, expected: &Value) {
             (query::fuse(index, text, &candidates("dense"), &candidates("sparse"), 10), hits(&q["final"]));
         assert!(same_scores(&fused, &expected, 1e-12), "{text}: final\n{fused:?}\n{expected:?}");
         // The fixture has no such ties.
-        let ours = query::search(index, text, 10);
+        let ours = query::search(index, &query, 10).unwrap();
         assert!(same_scores(&ours, &expected, 1e-12), "{text}: search\n{ours:?}\n{expected:?}");
     }
 }
 
 #[test]
 fn every_stage_matches_semble_on_the_fixture() {
-    let index = index::build(&Path::new(FIXTURE).join("repo").canonicalize().unwrap()).unwrap();
+    let index = in_memory(&Path::new(FIXTURE).join("repo").canonicalize().unwrap());
     let expected = read_json(&Path::new(FIXTURE).join("semble.json"));
-    let chunks: Vec<Value> = index
-        .chunks
-        .iter()
-        .map(|c| json!([index.files[c.file as usize].path, c.start_line, c.end_line, c.end - c.start]))
+    let chunks: Vec<Value> = (0..index.len)
+        .map(|chunk| (index.path(chunk), index.chunk(chunk)))
+        .map(|(path, c)| json!([path, c.start_line, c.end_line, c.end - c.start]))
         .collect();
     assert_eq!(json!(chunks), expected["chunks"]);
     check_rankings(&index, &expected);

@@ -188,13 +188,13 @@ impl Scope {
         let Some(roots) = search_roots(paths, base) else { return Ok(None) };
         let unusable = |err: &std::io::Error| {
             eprintln!("ng: the index is not used: {err}");
-            index::spawn_build(&root);
+            index::spawn_build(&root, None);
         };
         let index = match Index::open(&root, &index::index_path(&root)) {
             Ok(Some(index)) => index,
             // No index yet: walk this time and have the index ready for the next query.
             Ok(None) => {
-                index::spawn_build(&root);
+                index::spawn_build(&root, None);
                 return Ok(None);
             }
             Err(err) => {
@@ -208,19 +208,18 @@ impl Scope {
         }
         // The file list itself is in doubt.
         let Some(delta) = index.delta() else {
-            index::spawn_build(&root);
+            index::spawn_build(&root, None);
             return Ok(None);
         };
         trace("freshness");
-        // Changed files are searched directly, which is right but slow once there are many of them.
-        if delta.changed.len() + delta.added.len() > (index.files.len() / 20).max(256) {
-            index::spawn_build(&root);
+        if index.is_outdated(&delta) {
+            index::spawn_build(&root, None);
         }
 
         let overrides = self.overrides()?;
         // A glob that selects a directory brings back all of it, and the index knows nothing below these.
         if overrides.num_whitelists() > 0
-            && index.pruned.iter().map(|dir| &dir.path).chain(&delta.pruned).any(|dir| {
+            && index.pruned.iter().map(|dir| &dir.path).chain(delta.pruned.iter().map(|(dir, _)| dir)).any(|dir| {
                 roots.iter().any(|root| is_below(dir, &root.dir))
                     && overrides.matched(relative(dir, base), true).is_whitelist()
             })
@@ -272,7 +271,7 @@ impl Scope {
             if delta.gone.contains(&id) {
                 return None;
             }
-            let size = *delta.changed.get(&id).unwrap_or(&file.stamp.size);
+            let size = delta.changed.get(&id).unwrap_or(&file.stamp).size;
             Some(Target { path: shown(&file.path, file.flags)?, size })
         };
         let added = delta.added.iter().filter_map(|(path, flags)| Some(Target { path: shown(path, *flags)?, size: 0 }));

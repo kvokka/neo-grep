@@ -207,3 +207,17 @@ Rules:
   theirs and are cut by lines; Starlark uses Python's. Never add a grammar crate that ast-grep-language already brings.
   `-fno-strict-aliasing` stays: six of its scanners have the same bug that crashed the old Haskell grammar.
 - Details: experiments/013-structural-prefilter/README.md, "One grammar set"
+## 016-semantic-index — ADOPTED
+- Question: can `ng search` answer from an index on disk, with the results of the in-memory pipeline, in milliseconds?
+- Result: t3code without `.repos/` (9,200 files, 169k chunks), load 12: 8.0 ms min / 9.7 ms median wall, 26 ms CPU, 41 MB,
+  against 5.2 s and 925 MB in memory. With `.repos/` (30k files, 380k chunks): 18.7 / 23.5 ms, 70 ms CPU, 55 MB, against
+  8.3 s and 2.0 GB; the target of 15 ms is missed there, `lstat` of 40k paths is half of the CPU time. Right after an
+  edit of a 15 KB file: +2 ms. Cold build 7.5 s and 379 MB, 64% of it tree-sitter parsing. Index 552 MB (postings 319, rows 196,
+  codes 26). Output byte for byte equal on 1251 of 1251 benchmark queries and 479 of 480 t3code queries at k=10; gate 0.8551.
+- 009's sign bits with the top 512 rescored keep NDCG but not the results: 42 of 240 t3code queries had the same output.
+  Two bits per dimension against the exact query with 1024 exact i16 rows fix that for 1 ms. int8 rows and 8-bit posting
+  weights also change the order; 16-bit weights do not (6 of 240 differ in score digits) and would save 128 MB.
+- Decision: the file list and the freshness check are the text index's, which now also has a table of the hidden
+  directories. Any doubt or damage means the in-memory pipeline and a rebuild. `NG_EXACT=1` is the reference for parity.
+  Dropping the dense branch would remove 40% of the index.
+- Details: experiments/016-semantic-index/README.md

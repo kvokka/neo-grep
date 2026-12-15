@@ -9,7 +9,7 @@ use std::path::Path;
 
 use regex::Regex;
 
-use super::index::{Chunk, Index};
+use super::index::Index;
 use super::query::Hit;
 
 /// Added to the best chunk of a file, for the file with the highest sum of scores.
@@ -53,13 +53,9 @@ pub fn rerank(index: &Index, query: &str, mut candidates: Vec<Hit>, k: usize) ->
         }
     }
     for (chunk, score) in &mut candidates {
-        *score *= path_penalty(path(index, *chunk));
+        *score *= path_penalty(index.path(*chunk));
     }
     select(index, candidates, k)
-}
-
-fn path(index: &Index, chunk: u32) -> &str {
-    &index.files[index.chunks[chunk as usize].file as usize].path
 }
 
 fn max_score(candidates: &[Hit]) -> f64 {
@@ -94,9 +90,9 @@ fn embedded_symbols(query: &str) -> HashSet<&str> {
 
 fn boost_coherent_files(index: &Index, candidates: &mut [Hit]) {
     // Per file: the sum of its scores, and the position of its best chunk.
-    let mut files: HashMap<u32, (f64, usize)> = HashMap::new();
+    let mut files: HashMap<usize, (f64, usize)> = HashMap::new();
     for (i, &(chunk, score)) in candidates.iter().enumerate() {
-        let (sum, best) = files.entry(index.chunks[chunk as usize].file).or_insert((0.0, i));
+        let (sum, best) = files.entry(index.file_of(chunk)).or_insert((0.0, i));
         *sum += score;
         if score > candidates[*best].1 {
             *best = i;
@@ -120,20 +116,21 @@ fn boost_definitions(
 ) {
     let definition = definition_of(names);
     let stems: Vec<String> = index.files.iter().map(|file| stem(&file.path).to_lowercase()).collect();
-    let boost_of = |chunk: &Chunk| {
-        let stem = &stems[chunk.file as usize];
+    let boost_of = |chunk: u32| {
+        let stem = &stems[index.file_of(chunk)];
         let in_named_file = || names.iter().any(|name| names_symbol(stem, &name.to_lowercase()));
         definition
             .is_match(index.text(chunk))
             .then(|| if in_named_file() { boost * DEFINITION_IN_NAMED_FILE } else { boost })
     };
     for (chunk, score) in candidates.iter_mut() {
-        *score += boost_of(&index.chunks[*chunk as usize]).unwrap_or(0.0);
+        *score += boost_of(*chunk).unwrap_or(0.0);
     }
     let known: HashSet<u32> = candidates.iter().map(|hit| hit.0).collect();
-    let scanned: Vec<bool> = stems.iter().map(|stem| about_symbol(stem)).collect();
-    let others = (0..).zip(&index.chunks).filter(|(i, chunk)| scanned[chunk.file as usize] && !known.contains(i));
-    candidates.extend(others.filter_map(|(i, chunk)| Some((i, boost_of(chunk)?))));
+    let scanned = index.files.iter().zip(&stems).filter(|(_, stem)| about_symbol(stem));
+    let others =
+        scanned.flat_map(|(file, _)| file.first..file.first + file.count).filter(|chunk| !known.contains(chunk));
+    candidates.extend(others.filter_map(|chunk| Some((chunk, boost_of(chunk)?))));
 }
 
 fn definition_of(names: &HashSet<&str>) -> Regex {
@@ -166,7 +163,7 @@ fn boost_named_files(index: &Index, candidates: &mut [Hit], query: &str, boost: 
         return;
     }
     for (chunk, score) in candidates {
-        let path = Path::new(path(index, *chunk));
+        let path = Path::new(index.path(*chunk));
         let dir = path.parent().and_then(Path::file_name).and_then(|dir| dir.to_str()).unwrap_or_default();
         let stem = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
         let parts: Vec<String> = [stem, dir].into_iter().filter(|name| !name.is_empty()).flat_map(name_parts).collect();
@@ -265,13 +262,13 @@ fn is_test_file(name: &str) -> bool {
 /// Take the best chunks in order; each further chunk of the same file counts for less.
 fn select(index: &Index, mut candidates: Vec<Hit>, k: usize) -> Vec<Hit> {
     candidates.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let mut taken: HashMap<u32, i32> = HashMap::new();
+    let mut taken: HashMap<usize, i32> = HashMap::new();
     let mut selected: Vec<Hit> = Vec::new();
     for (chunk, score) in candidates {
         if selected.len() >= k && selected.iter().all(|hit| score <= hit.1) {
             break;
         }
-        let before = taken.entry(index.chunks[chunk as usize].file).or_default();
+        let before = taken.entry(index.file_of(chunk)).or_default();
         selected.push((chunk, score * SAME_FILE_DECAY.powi(*before)));
         *before += 1;
     }
