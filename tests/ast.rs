@@ -123,6 +123,18 @@ fn prefilter_and_index_do_not_change_the_result() {
             assert!(got.stdout == reference.stdout, "{env} {query}");
         }
     }
+
+    // With `--hidden` too, which has an index of its own.
+    assert!(ng(&["index", "--only", "text", "--hidden"], "NG_TRACE").status.success());
+    for query in queries() {
+        let args = [vec!["ast"], arguments(&query), vec!["--json=stream", "--hidden"]].concat();
+        let (walked, indexed) = (ng(&args, "NG_NO_INDEX"), ng(&args, "NG_WITH_INDEX"));
+        assert_eq!(indexed.status, walked.status, "--hidden {query}");
+        assert!(indexed.stdout == walked.stdout, "--hidden {query}");
+    }
+    let found = ng(&["ast", "-l", "ts", "-p", "console.log(1)", "--hidden"], "NG_TRACE");
+    assert!(String::from_utf8_lossy(&found.stderr).contains("candidates"), "the index is not used");
+    assert!(String::from_utf8_lossy(&found.stdout).contains("src/.cache/inside.ts"));
     std::fs::remove_dir_all(&work).expect("remove the test tree");
 }
 

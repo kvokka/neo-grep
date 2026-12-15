@@ -361,3 +361,11 @@ Rules:
 - Open: nl-code on the held-out sets (.076 / .051 against zvec-grep's .092 / .063) and otp symbols at span level (.942 against .995). 18 of 3,000 results in the top 5 have no label and were never judged
   (unjudged.jsonl), so the held-out numbers are a lower bound. semble's repositories from their root, where documents come first, are unchanged.
 - Details: experiments/028-recipe-024-port/README.md
+## 027-hidden-index — ADOPTED
+- Question: can the index answer `--hidden`, which Claude Code's Grep tool passes on every search, exactly, and at no cost for a search without it?
+- Result (t3code, 31 queries of 003 with `--hidden`, output identical): CPU 14585 -> 4946 ms against ripgrep, lower on 31 of 31; wall 4469 -> 2076 ms, higher on rgh13, rgh15 and rgh19 (1.08x to 1.40x: lines of megabytes, one at a time). `-U --hidden`: 1.8 GB -> 42 MiB. Default scope against `main`: CPU 2326 -> 2011 ms, same index and build. 48,000 fuzzed comparisons, 7,151 with `--hidden` from the index, no difference.
+- Decision: a second index for hidden directories, `.git/` included, built at the first `--hidden` (36.6 MB, +1.4 s of CPU) and with every build after that. One index with a flag bit would make every query read 4 times the rows. `--no-ignore`, `-u` and `-uu` walk: the index does not know what is in an ignored directory. `--sort modified|accessed|created` reads the times at the search.
+- Lesson: one clone of the regex per thread after all. With one pool of caches for all threads the CPU time of a query depends on the memory layout (30 ms on rg13), so 018 could not see it on rg14. A change that moves CPU time for no reason: try a flag without effect before looking for the cause in the code.
+- Lesson: grep-searcher reads a file whole for `-U` before it looks for a NUL byte at its start.
+- Open: a path in a hidden directory without `--hidden` walks. `-a -uuu` differs from ripgrep (also before this).
+- Details: experiments/027-hidden-index/README.md

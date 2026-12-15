@@ -1,5 +1,6 @@
 //! Exact search. It runs ripgrep's own library crates, so the results match ripgrep.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{File, Metadata};
@@ -11,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use grep_matcher::{LineTerminator, Matcher};
@@ -139,10 +140,10 @@ pub struct GrepArgs {
     #[arg(long)]
     #[expect(dead_code, reason = "accepted for ripgrep's users")]
     line_buffered: bool,
-    /// Sort the results by path, one directory level after the other
+    /// Sort the results by path, one directory level after the other, or by a time of the file
     #[arg(long, value_enum, value_name = "KEY", overrides_with = "sortr")]
     sort: Option<SortKey>,
-    /// Sort the results by path, in descending order
+    /// --sort, in descending order
     #[arg(long, value_enum, value_name = "KEY")]
     sortr: Option<SortKey>,
     /// Print results as JSON Lines, in ripgrep's format but without its last record, the summary
@@ -187,6 +188,9 @@ enum When {
 #[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
 enum SortKey {
     Path,
+    Modified,
+    Accessed,
+    Created,
     None,
 }
 
@@ -241,9 +245,30 @@ impl GrepArgs {
         ColorSpecs::new(&[default_color_specs(), self.colors.clone()].concat())
     }
 
-    /// Whether the order is ripgrep's `--sort path` or `--sortr path`.
+    /// Whether `--sort` or `--sortr` decides the order.
     fn is_sorted(&self) -> bool {
-        [self.sort, self.sortr].contains(&Some(SortKey::Path))
+        self.sort.or(self.sortr).is_some_and(|key| key != SortKey::None)
+    }
+
+    /// Puts `files` into the order of `--sort modified` and the like. Files with the same time stay as they are.
+    /// Returns whether a time decides the order.
+    fn sort_by_time<T>(&self, files: &mut [T], path: impl Fn(&T) -> &Path) -> bool {
+        let read: fn(&Metadata) -> io::Result<SystemTime> = match self.sort.or(self.sortr) {
+            Some(SortKey::Modified) => Metadata::modified,
+            Some(SortKey::Accessed) => Metadata::accessed,
+            Some(SortKey::Created) => Metadata::created,
+            _ => return false,
+        };
+        let key = |file: &T| {
+            let time = path(file).metadata().and_then(|meta| read(&meta)).ok();
+            (time.is_none(), time) // what has no time comes last
+        };
+        if self.sortr.is_some() {
+            files.sort_by_cached_key(|file| Reverse(key(file)));
+        } else {
+            files.sort_by_cached_key(key);
+        }
+        true
     }
 
     /// Whether one match in a file is enough.
@@ -332,12 +357,16 @@ impl Printer {
         // shortcut: a file with one takes as much memory as it is long, map it once there is a safe way.
         let size = if in_memory { file.metadata()?.len() } else { 0 };
         let in_memory = size > 0 && (size < STREAM_MIN || has_nul(file)?);
-        let content = in_memory
-            .then(|| {
-                let mut content = Vec::new();
-                file.read_to_end(&mut content).map(|_| content)
-            })
-            .transpose()?;
+        let content = if in_memory {
+            let mut content = Vec::new();
+            file.read_to_end(&mut content)?;
+            Some(content)
+        } else if searcher.multi_line_with_matcher(matcher) && searcher.binary_detection().quit_byte().is_some() {
+            // The searcher reads all of a file, a git pack of gigabytes too, before it looks at the start of it and quits.
+            binary_start(file)?
+        } else {
+            None
+        };
         macro_rules! search {
             ($printer:expr) => {{
                 let mut sink = $printer.sink_with_path(matcher, shown);
@@ -354,6 +383,16 @@ impl Printer {
             Self::Json(p) => search!(p),
         })
     }
+}
+
+/// The first bytes of `file` if there is a NUL byte in them that is not UTF-16. They are fewer than the 64 KiB in which a
+/// search over several lines looks for one, so it ends there as it would in the whole file.
+fn binary_start(file: &File) -> io::Result<Option<Vec<u8>>> {
+    let mut start = vec![0; 8 << 10];
+    let len = file.read_at(&mut start, 0)?;
+    start.truncate(len);
+    let is_utf16 = start.starts_with(&[0xFF, 0xFE]) || start.starts_with(&[0xFE, 0xFF]);
+    Ok((!is_utf16 && start.contains(&0)).then_some(start))
 }
 
 /// Whether there is a NUL byte in `file`. Leaves the position at the start.
@@ -607,13 +646,16 @@ fn walk_and_search(
     Ok((found.into_inner(), searched.into_inner()))
 }
 
-/// The files of the walk in the order of `--sort path` or `--sortr path`.
+/// The files of the walk in the order of `--sort` or `--sortr`, or by path.
 fn walk_sorted(args: &GrepArgs, walker: &mut WalkBuilder) -> Vec<DirEntry> {
-    walker.sort_by_file_name(Ord::cmp);
+    if args.sort.or(args.sortr).is_none_or(|key| matches!(key, SortKey::Path | SortKey::None)) {
+        walker.sort_by_file_name(Ord::cmp);
+    }
     let mut files: Vec<_> = walker.build().filter_map(|entry| entry.map_err(report).ok()).filter(is_searched).collect();
     if args.sortr == Some(SortKey::Path) {
         files.sort_by(|a, b| b.path().cmp(a.path()));
     }
+    args.sort_by_time(&mut files, |entry| entry.path());
     files
 }
 
@@ -625,6 +667,10 @@ fn sort_targets(args: &GrepArgs, paths: &[PathBuf], targets: &mut [Target]) {
         // The walk takes the arguments one by one, and no file is below two of them.
         let key = |target: &Target| paths.iter().position(|path| Path::new(&target.path).starts_with(path));
         targets.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| Path::new(&a.path).cmp(Path::new(&b.path))));
+    } else {
+        // Read now: a file that is searched in any case was not looked at. ripgrep leaves files with the same time in the
+        // order of their directory, which nothing defines.
+        args.sort_by_time(targets, |target| Path::new(&target.path));
     }
 }
 
@@ -985,6 +1031,9 @@ fn search_targets(
     std::thread::scope(|scope| {
         let (output, tasks, next, found) = (&output, &tasks, &next, &found);
         let work = move |ahead: bool| {
+            // A regex has one pool of caches for its threads, and the first of them writes to it on every search. What
+            // shares a cache line with that is slow for all of them, so each thread has a pool of its own.
+            let matcher = &matcher.clone();
             let mut worker = Worker::new(args, matcher, writer, with_path, found);
             worker.output = stdout;
             let mut run = |order: usize, ahead| {

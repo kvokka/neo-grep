@@ -127,9 +127,10 @@ impl Rules {
         let mut found = Vec::with_capacity(parts[0].files.len() as usize);
         let (mut hidden_dirs, mut known_dirs) = (Vec::new(), None);
         for (i, part) in parts.into_iter().enumerate() {
-            // What is not searched can change as it likes.
-            let is_searched =
-                |id: &u32| part.files.flags(*id) & FLAG_IGNORED == 0 && !is_noise(name_of(part.files.path(*id)));
+            // What is not searched, such as all of `.git`, can change as it likes.
+            let is_searched = |id: &u32| {
+                part.files.flags(*id) & FLAG_IGNORED == 0 && self.selects(&part.files.path(*id)[base.len()..])
+            };
             let files: Vec<u32> = part.files.below(root).filter(is_searched).collect();
             let Delta { changed, gone, added, pruned } = part.delta_below(&[root], files.clone())?;
             for id in files.into_iter().filter(|id| !gone.contains(id)) {
@@ -137,7 +138,7 @@ impl Rules {
                 found.push(Found { path, stamp: changed.get(&id).copied().unwrap_or_else(|| part.files.stamp(id)) });
             }
             for (path, _) in added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
-                if let Some(path) = path.strip_prefix(&base).filter(|path| !is_noise(name_of(path))) {
+                if let Some(path) = path.strip_prefix(&base).filter(|path| self.selects(path)) {
                     let stamp = Stamp::lstat(&self.root.join(path)).ok()?;
                     found.push(Found { path: path.to_owned(), stamp });
                 }
@@ -148,7 +149,6 @@ impl Rules {
                 known_dirs = Some(part.dirs);
             }
         }
-        found.retain(|file| self.enters(dir_of(&file.path)));
         hidden_dirs.retain(|dir| {
             known_dirs.as_ref().is_none_or(|dirs| find(dirs, dir).is_none())
                 && dir.strip_prefix(&base).is_some_and(|dir| self.enters(dir))

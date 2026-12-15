@@ -68,6 +68,7 @@ differences:
 
 - Line numbers are on by default, also in a pipe. `-N` turns them off.
 - With the index, files are printed in path order. ripgrep's order changes from run to run.
+- With the index, `--sort modified`, `accessed` and `created` put files with the same time in path order.
 - `--json` prints no final `summary` record.
 - With no path argument, `ng grep` searches the current directory. It never reads standard input.
 
@@ -96,6 +97,9 @@ Files larger than 1 MB and lock files are not searched.
 
 `ng` keeps two files per repository in `$XDG_CACHE_HOME/neo-grep` (default `~/.cache/neo-grep`): one for `ng grep`
 and `ng ast`, one for `ng search`. Nothing is written into the repository.
+
+The first search with `--hidden` adds a third one, with the files in hidden directories, `.git` included. From then on it
+is rebuilt with the first.
 
 - **Freshness.** Every query compares the size, times and inode of each indexed file and directory with the disk.
   A changed or new file is read directly for that query. A deleted file is dropped. A change of an ignore file
@@ -126,7 +130,8 @@ and `ng ast`, one for `ng search`. Nothing is written into the repository.
 - Built and tested on Linux (aarch64) only.
 - File names that are not UTF-8, and a directory that cannot be read, keep a repository from getting an index:
   every query then walks the tree.
-- `ng grep --hidden` and `-u` are not served by the index. They are as fast as ripgrep, not faster.
+- `--no-ignore`, `-u` and `-uu` are not served by the index, which knows nothing of what is in an ignored directory. They
+  are as fast as ripgrep, not faster.
 - The binary is about 67 MB: it carries a parser for every language that `ng ast` knows and two model tables.
 
 ## Measurements

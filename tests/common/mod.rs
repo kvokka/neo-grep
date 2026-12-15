@@ -47,10 +47,19 @@ impl Fixture {
     /// Builds the index, after the files got an old modification time: a file written a moment ago counts as changed
     /// and is always searched, which would hide a candidate that the index lost.
     pub fn index(&self) -> &Self {
+        self.index_with(&[])
+    }
+
+    /// `index` with what `ng grep --hidden` needs.
+    pub fn index_hidden(&self) -> &Self {
+        self.index_with(&["--only", "text", "--hidden"])
+    }
+
+    fn index_with(&self, args: &[&str]) -> &Self {
         age(&self.dir);
         // The kernel sets the change time, so that can only be outwaited.
         std::thread::sleep(Duration::from_millis(50));
-        let run = self.command(env!("CARGO_BIN_EXE_ng"), "").arg("index").output().unwrap();
+        let run = self.command(env!("CARGO_BIN_EXE_ng"), "").arg("index").args(args).output().unwrap();
         assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
         self
     }
