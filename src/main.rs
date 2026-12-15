@@ -43,7 +43,10 @@ fn main() -> ExitCode {
 fn build_index() -> anyhow::Result<bool> {
     let root = index::find_root(&std::env::current_dir()?);
     let path = index::index_path(&root);
-    index::build(&root, &path)?;
-    eprintln!("ng: index written to {}", path.display());
+    if index::build(&root, &path)? {
+        eprintln!("ng: index written to {}", path.display());
+    } else {
+        eprintln!("ng: another process is building the index");
+    }
     Ok(true)
 }

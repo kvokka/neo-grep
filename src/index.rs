@@ -141,8 +141,56 @@ fn ignore_files(root: &Path, dirs: &[Entry]) -> Vec<Entry> {
     out
 }
 
-/// Builds the index of `root` at `path` and replaces the old one atomically.
-pub fn build(root: &Path, path: &Path) -> io::Result<()> {
+/// Marks a build in progress, so that two processes do not build the same index at once.
+struct Lock(PathBuf);
+
+impl Lock {
+    /// `None` when another build holds the lock. A lock older than ten minutes was left by a crash.
+    fn take(index: &Path) -> io::Result<Option<Self>> {
+        let path = index.with_extension("lock");
+        let abandoned = |path: &Path| {
+            path.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age.as_secs() > 600))
+        };
+        match File::create_new(&path) {
+            Ok(_) => Ok(Some(Self(path))),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists && !abandoned(&path) => Ok(None),
+            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(Some(Self(path))),
+            Err(err) => Err(err),
+        }
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// Starts `ng index` for the repository `root` in the background; the next queries find the index ready.
+/// `NG_AUTO_INDEX=0` turns this off.
+pub fn spawn_build(root: &Path) {
+    // Only a repository is indexed unasked: the current directory could as well be `$HOME`.
+    if std::env::var_os("NG_AUTO_INDEX").is_some_and(|v| v == "0") || !root.join(".git").exists() {
+        return;
+    }
+    let null = std::process::Stdio::null;
+    if let Ok(exe) = std::env::current_exe() {
+        // Not waited for: the build outlives this query. A failure only means the next query walks again.
+        let _ = std::process::Command::new(exe)
+            .arg("index")
+            .current_dir(root)
+            .stdin(null())
+            .stdout(null())
+            .stderr(null())
+            .spawn();
+    }
+}
+
+/// Builds the index of `root` at `path` and replaces the old one atomically. `Ok(false)`: another process
+/// is building it right now.
+pub fn build(root: &Path, path: &Path) -> io::Result<bool> {
+    std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
+    let Some(_lock) = Lock::take(path)? else { return Ok(false) };
     let built = now_ns();
     let (mut files, mut dirs) = walk(root, root, None);
     files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
@@ -173,7 +221,6 @@ pub fn build(root: &Path, path: &Path) -> io::Result<()> {
         offset += data.len() as u64;
     }
 
-    std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
     let tmp = path.with_extension(format!("tmp{}", std::process::id()));
     let mut out = io::BufWriter::new(File::create(&tmp)?);
     out.write_all(&MAGIC)?;
@@ -189,7 +236,8 @@ pub fn build(root: &Path, path: &Path) -> io::Result<()> {
         out.write_all(data)?;
     }
     out.into_inner()?.sync_data()?;
-    std::fs::rename(&tmp, path)
+    std::fs::rename(&tmp, path)?;
+    Ok(true)
 }
 
 fn now_ns() -> u64 {

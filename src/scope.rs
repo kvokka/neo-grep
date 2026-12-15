@@ -121,10 +121,21 @@ impl Scope {
             };
             prefixes.push(text.trim_start_matches("./").trim_end_matches('/'));
         }
-        let Some(index) = Index::open(&root, &index::index_path(&root))? else { return Ok(None) };
+        // No index yet, or its file list is in doubt: walk this time and have the index ready for the next query.
+        let Some(index) = Index::open(&root, &index::index_path(&root))? else {
+            index::spawn_build(&root);
+            return Ok(None);
+        };
         trace("index open");
-        let Some(delta) = index.delta() else { return Ok(None) };
+        let Some(delta) = index.delta() else {
+            index::spawn_build(&root);
+            return Ok(None);
+        };
         trace("freshness");
+        // Changed files are searched directly, which is right but slow once there are many of them.
+        if delta.stale.len() + delta.added.len() > (index.files.len() / 20).max(256) {
+            index::spawn_build(&root);
+        }
 
         let ids: Vec<u32> = match index.candidates(query)? {
             Some(mut ids) => {
