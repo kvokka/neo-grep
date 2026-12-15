@@ -1,6 +1,7 @@
 //! Which files a search covers: ripgrep's filter flags, answered by the index when it can be and by a walk
 //! of the tree otherwise.
 
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -257,9 +258,10 @@ impl Scope {
             return Ok(None);
         }
         let cwd = std::env::current_dir()?;
-        let root = index::find_root(&cwd);
-        let Some(base) = cwd.strip_prefix(&root).ok().and_then(Path::to_str) else { return Ok(None) };
-        let Some(roots) = search_roots(paths, base) else { return Ok(None) };
+        // The repository that holds the search; `components` leaves out a slash at the end.
+        let absolute = paths.first().filter(|path| path.is_absolute());
+        let root = index::find_root(&absolute.map_or(cwd.clone(), |path| path.components().collect()));
+        let Some(roots) = search_roots(paths, &cwd, &root) else { return Ok(None) };
         let unusable = |err: &std::io::Error| {
             eprintln!("ng: the index is not used: {err}");
             rebuild(&root, false);
@@ -277,10 +279,13 @@ impl Scope {
             }
         };
         trace("index open");
-        if !roots.iter().all(|root| Index::covers(&parts, base, &root.dir)) {
+        if !roots.iter().all(|root| Index::covers(&parts, &cwd, &root.dir)) {
             return Ok(None);
         }
-        let filters = Filters { overrides: self.overrides()?, types, base, hidden: self.hidden };
+        // `None` when the walk shows the globs absolute paths.
+        let base = cwd.strip_prefix(&root).ok().and_then(Path::to_str);
+        let base = base.filter(|base| roots.iter().all(|root| root.dir == *base || is_below(&root.dir, base)));
+        let filters = Filters { overrides: self.overrides()?, types, root: &root, base, hidden: self.hidden };
         let dirs: Vec<&str> = roots.iter().map(|root| &*root.dir).collect();
         let shown = |path: &str| {
             let root = roots.iter().find(|root| is_below(path, &root.dir))?;
@@ -358,7 +363,7 @@ impl Scope {
             let now = delta.pruned.iter().map(|(dir, flags)| (&**dir, *flags));
             for (dir, flags) in index.pruned.iter().map(|dir| (dir.path, dir.flags)).chain(now) {
                 let Some(root) = dirs.iter().find(|root| is_below(dir, root)) else { continue };
-                let glob = filters.overrides.matched(relative(dir, base), true);
+                let glob = filters.overrides.matched(&*filters.glob_path(dir), true);
                 let is_hidden = self.hidden && flags == FLAG_HIDDEN;
                 let is_entered = if is_hidden {
                     // Newer than the index of the hidden directories, or else that has its files.
@@ -405,9 +410,9 @@ fn rebuild(root: &Path, hidden: bool) {
     let args: &[&OsStr] = if hidden {
         &["--only".as_ref(), "text".as_ref(), "--hidden".as_ref(), root.as_ref()]
     } else if has_semantic {
-        &[]
+        &[root.as_ref()]
     } else {
-        &["--only".as_ref(), "text".as_ref()]
+        &["--only".as_ref(), "text".as_ref(), root.as_ref()]
     };
     index::spawn_build(root, args);
 }
@@ -416,24 +421,38 @@ fn rebuild(root: &Path, hidden: bool) {
 struct Filters<'a> {
     overrides: Override,
     types: &'a Types,
-    /// The current directory, which globs are relative to.
-    base: &'a str,
+    /// The index root.
+    root: &'a Path,
+    /// The current directory, which globs are relative to, when the search stays inside of it.
+    base: Option<&'a str>,
     /// `--hidden`
     hidden: bool,
 }
 
 impl Filters<'_> {
+    /// `path` as the globs see it. They cut the current directory off an absolute path themselves.
+    fn glob_path<'a>(&self, path: &'a str) -> Cow<'a, Path> {
+        match self.base {
+            Some(base) => Cow::Borrowed(Path::new(relative(path, base))),
+            None => Cow::Owned(self.root.join(path)),
+        }
+    }
+
     /// Whether the walk from `root` finds the file `path`. `last` is a directory and whether the walk enters it, for the
     /// next file in it: globs cost more than everything else here.
     fn select<'a>(&self, path: &'a str, flags: u8, root: &str, last: &mut (&'a str, bool)) -> bool {
         // The same decision as `ignore::dir::Ignore::matched`: globs, then ignore rules, then types, then hidden.
-        let from_cwd = relative(path, self.base);
-        let selected = match self.overrides.matched(from_cwd, false) {
-            Match::Whitelist(_) => true,
-            Match::Ignore(_) => false,
+        let by_glob = if self.overrides.is_empty() {
+            Match::None
+        } else {
+            self.overrides.matched(&*self.glob_path(path), false).map(drop)
+        };
+        let selected = match by_glob {
+            Match::Whitelist(()) => true,
+            Match::Ignore(()) => false,
             Match::None => {
                 flags & FLAG_IGNORED == 0
-                    && match self.types.matched(from_cwd, false) {
+                    && match self.types.matched(path, false) {
                         Match::Whitelist(_) => true,
                         Match::Ignore(_) => false,
                         Match::None => self.hidden || flags & FLAG_HIDDEN == 0,
@@ -452,31 +471,37 @@ impl Filters<'_> {
 
     /// Whether the walk from `root` gets to the directory that holds `path`. It tests a glob on each directory on the way.
     fn enters_parent(&self, path: &str, root: &str) -> bool {
-        let (from_cwd, below) = (relative(path, self.base), relative(path, root));
-        let skipped = from_cwd.len() - below.len();
-        let mut dirs = below.match_indices('/').map(|(at, _)| &from_cwd[..skipped + at]);
-        dirs.all(|dir| !self.overrides.matched(dir, true).is_ignore())
+        let below = relative(path, root);
+        let skipped = path.len() - below.len();
+        let mut dirs = below.match_indices('/').map(|(at, _)| &path[..skipped + at]);
+        dirs.all(|dir| !self.overrides.matched(&*self.glob_path(dir), true).is_ignore())
     }
 }
 
-/// The start directories for `paths`, or `None` for a path that only a walk gets right: a file, a path outside the
-/// current directory, an unusual spelling, or overlapping directories, whose files ripgrep searches twice.
-fn search_roots(paths: &[PathBuf], base: &str) -> Option<Vec<Root>> {
+/// The start directories in the index root for `paths`, or `None` for a path that only a walk gets right: a file, a path
+/// outside the root, an unusual spelling, or overlapping directories, whose files ripgrep searches twice.
+fn search_roots(paths: &[PathBuf], cwd: &Path, root: &Path) -> Option<Vec<Root>> {
+    let in_root = |path: &Path| Some(path.strip_prefix(root).ok()?.to_str()?.to_owned());
     if paths.is_empty() {
-        return Some(vec![Root { dir: base.to_owned(), shown: String::new() }]);
+        return Some(vec![Root { dir: in_root(cwd)?, shown: String::new() }]);
     }
     let mut roots: Vec<Root> = Vec::new();
     for path in paths {
         let text = path.to_str()?;
         let dir = if text == "." || text == "./" {
-            base.to_owned()
+            in_root(cwd)?
         } else {
-            let name = text.strip_prefix("./").unwrap_or(text);
+            let name = text.strip_prefix(if path.is_absolute() { "/" } else { "./" }).unwrap_or(text);
             let name = name.strip_suffix('/').unwrap_or(name);
             if name.split('/').any(|part| matches!(part, "" | "." | "..")) {
                 return None;
             }
-            if base.is_empty() { name.to_owned() } else { format!("{base}/{name}") }
+            if path.is_absolute() {
+                // shortcut: through a symbolic link it walks, find its place in the index when that gets common.
+                in_root(&path.canonicalize().ok().filter(|real| real == path)?)?
+            } else {
+                in_root(&cwd.join(name))?
+            }
         };
         if roots.iter().any(|other| other.dir == dir || is_below(&other.dir, &dir) || is_below(&dir, &other.dir)) {
             return None;
@@ -526,18 +551,23 @@ fn run_workers<I: Sync, S, T: Send>(
     init: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, &I) -> Option<T> + Sync,
 ) -> Vec<T> {
-    // Heaviest first: the one huge item must not start last, when it alone decides the wall time.
+    // One thread takes the heaviest first: the one huge item must not start last, when it alone decides the wall time.
+    // The others take the lightest first. If all began with the heaviest, they would hold the most memory at once.
     let mut schedule: Vec<usize> = (0..items.len()).collect();
     schedule.sort_by_key(|&i| std::cmp::Reverse(weight(&items[i])));
-    let next = AtomicUsize::new(0);
+    let (taken, light) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let (next, schedule, init, work) = (&next, &schedule, &init, &work);
+        let (taken, light, schedule, init, work) = (&taken, &light, &schedule, &init, &work);
         let workers: Vec<_> = (0..threads)
-            .map(|_| {
+            .map(|worker| {
                 scope.spawn(move || {
                     let mut state = init();
                     let mut results = Vec::new();
-                    while let Some(&order) = schedule.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let mut heavy = 0..schedule.len();
+                    while taken.fetch_add(1, Ordering::Relaxed) < schedule.len() {
+                        let at = if worker == 0 { heavy.next() } else { None };
+                        let at = at.unwrap_or_else(|| schedule.len() - 1 - light.fetch_add(1, Ordering::Relaxed));
+                        let order = schedule[at];
                         results.extend(work(&mut state, &items[order]).map(|result| (order, result)));
                     }
                     results

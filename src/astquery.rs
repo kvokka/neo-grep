@@ -228,6 +228,7 @@ mod tests {
         let list = |parts: &[LitQuery], sep: &str| parts.iter().map(show).collect::<Vec<_>>().join(sep);
         match query {
             LitQuery::All => "*".into(),
+            LitQuery::NonAscii => "NON_ASCII".into(),
             LitQuery::Lit(text) => String::from_utf8_lossy(text).into_owned(),
             LitQuery::And(parts) => list(parts, " "),
             LitQuery::Or(parts) => format!("({})", list(parts, " | ")),

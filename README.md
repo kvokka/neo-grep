@@ -130,8 +130,7 @@ Only the first argument of each is required. `grep` and `ast` return at most 1,0
 more. `max_results` of `grep` changes the number of lines. Of their warnings, such as one per unreadable file, the first
 16 KB follow the results.
 
-A relative `path` starts at the directory of the server. For `grep` and `ast`, prefer it to an absolute one, which makes
-them walk the tree.
+A relative `path` starts at the directory of the server.
 
 `search` runs in the server, which keeps the index open between calls and takes about 50 MB of memory. Every call compares
 the index with the disk as the command does, so it sees an edit made a moment before. `grep` and `ast` run as a child

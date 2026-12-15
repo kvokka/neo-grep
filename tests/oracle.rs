@@ -41,6 +41,15 @@ const INDEXED: &[&str] = &[
     "xy",
     "é",
     "[a&&b]",
+    // No literal, but a byte outside of ASCII
+    r"[^\x00-\x7F]",
+    r"[^\x00-\x7F]~needle",
+    r"[\x{2100}-\x{214F}]elvin",
+    r"-i \p{Latin}~needle",
+    r"-a [^\x00-\x7F]",
+    r"-v [^\x00-\x7F]",
+    r"-U [^\x00-\x7F]\w*\n",
+    r"(?-u:[\x80-\xFF])",
     // Multiline and text
     "-U needle",
     r"-U needle\nend",
@@ -719,6 +728,121 @@ fn prints_what_ripgrep_prints() {
             assert_eq!(indexed, !["nested", "skip"].contains(cwd), "--hidden {args} in {cwd}");
         }
     }
+}
+
+/// Argument lists with absolute paths: `@` is the root of the tree.
+const ABSOLUTE: &[&str] = &[
+    "needle @",
+    "needle @/",
+    "needle @/src",
+    "needle @/src/ @/docs",
+    "needle @/src/deep",
+    "absent-everywhere @",
+    "-l needle @/docs",
+    "-C1 needle @/src",
+    "--heading needle @/src",
+    "--json needle @/src",
+    "-c needle @",
+    "--files @",
+    "--files @/docs",
+    "--sort path needle @",
+    "--sortr path needle @/docs @/src",
+    "--sort path --files @",
+    "-t rust needle @",
+    "-T rust needle @/src",
+    "-g *.rs needle @",
+    "-g !*.rs needle @",
+    "-g src/** needle @",
+    "-g /src/** needle @",
+    "-g !src needle @",
+    "-g !/src needle @",
+    "-g !deep/ needle @/src",
+    "-g **/deep/** needle @",
+    "-g @/src/** needle @",
+    "-g !@/src needle @",
+    "--iglob SRC/** needle @",
+    "--hidden needle @",
+    "--hidden needle @/.secret @/src",
+    "--hidden -g !.git needle @",
+    "--hidden -g .secret/** needle @",
+    "--hidden --files @/.git/info",
+];
+
+/// Absolute paths that the index does not answer.
+const ABSOLUTE_WALKED: &[&str] = &[
+    "needle @/src/../src",
+    "needle @//src",
+    "needle @/./src",
+    "needle @ @/src",
+    "needle @/skip",
+    "needle @/.secret",
+    "needle @/link",
+    "needle @/b.txt",
+    "needle @/missing",
+    "needle @/..",
+];
+
+#[test]
+fn absolute_paths() {
+    if !has_rg() {
+        return;
+    }
+    let fixture = tree("absolute");
+    symlink("root", fixture.root.join("../alias")).unwrap();
+    fixture.index_hidden();
+    let root = fixture.root.to_str().unwrap();
+    // The last three are outside of the repository.
+    let directories = ["", "src", "src/deep", "docs", "..", "../home", "../home/.config"];
+    for cwd in directories {
+        in_parallel(ABSOLUTE, |args| {
+            let indexed = compare(&fixture, cwd, &args.replace('@', root), "fresh");
+            assert!(indexed, "the index did not answer {args} in {cwd:?}");
+        });
+        in_parallel(ABSOLUTE_WALKED, |args| {
+            let indexed = compare(&fixture, cwd, &args.replace('@', root), "fresh");
+            assert!(!indexed, "{args} in {cwd:?}");
+        });
+        compare(&fixture, cwd, &format!("needle {root}/nested"), "a repository in the repository");
+        compare(&fixture, cwd, &format!("needle {}/alias", fixture.root.parent().unwrap().display()), "by a link");
+    }
+    assert!(compare(&fixture, "", &format!("needle src {root}/docs"), "a relative path too"));
+    // A rule with a slash is about the current directory, and not about an absolute path outside of it.
+    for rules in [
+        "/src/a.rs\n",
+        "src/*.rs\n",
+        "deep/c.rs\n",
+        "**/root/b.txt\n",
+        "**/src/a.rs\n",
+        "*.md\n",
+        "/docs\n",
+        "root/b.txt\n",
+    ] {
+        fixture.write("../home/.config/git/ignore", rules);
+        fixture.index_hidden();
+        for cwd in directories {
+            for args in ["needle @", "needle @/src", "--files @/docs", "--hidden needle @"] {
+                compare(&fixture, cwd, &args.replace('@', root), &format!("global rule {rules:?}"));
+            }
+        }
+    }
+}
+
+/// The first search by an absolute path has the index built, from whatever directory it starts.
+#[test]
+fn an_absolute_path_gets_its_index() {
+    let fixture = tree("absolute-build");
+    common::age(&fixture.root);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    let root = fixture.root.to_str().unwrap();
+    let run = || fixture.ng_in("../home", &["needle", root], &[("NG_AUTO_INDEX", "1")]);
+    assert!(!run().indexed);
+    for _ in 0..200 {
+        if run().indexed {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("no index");
 }
 
 /// One change on disk, and whether the index still answers after it.

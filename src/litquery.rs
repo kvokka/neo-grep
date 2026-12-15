@@ -25,6 +25,8 @@ pub enum LitQuery {
     Or(Vec<LitQuery>),
     /// The folded file content contains this byte string. Always at least `min_len` bytes.
     Lit(Vec<u8>),
+    /// The file, before folding, has a byte outside of ASCII.
+    NonAscii,
 }
 
 /// Appends `input` to `out`, folded the way the index does. Shared by the indexer and the query side.
@@ -53,7 +55,7 @@ pub fn fold(input: &[u8], out: &mut Vec<u8>) {
     }
 }
 
-/// Contract: if `hir` matches anywhere in `haystack`, then `fold(haystack)` satisfies the returned query.
+/// Contract: if `hir` matches anywhere in `haystack`, then `haystack` satisfies the returned query.
 pub fn from_hir(hir: &Hir, min_len: usize) -> LitQuery {
     let min_len = min_len.max(1);
     Info::new(hir, min_len).into_query(min_len)
@@ -66,14 +68,25 @@ impl LitQuery {
             Self::All => true,
             Self::And(parts) => parts.iter().all(Self::is_all),
             Self::Or(parts) => parts.iter().any(Self::is_all),
-            Self::Lit(_) => false,
+            Self::Lit(_) | Self::NonAscii => false,
         }
     }
 
-    /// The reference semantics; the index answers the same question from postings.
+    /// Folded strings of which every match has one. `None` when it has no such strings.
+    pub fn needles(&self) -> Option<Vec<&[u8]>> {
+        match self {
+            Self::All | Self::NonAscii => None,
+            Self::Lit(lit) => Some(vec![lit]),
+            Self::And(parts) => parts.iter().filter_map(Self::needles).min_by_key(Vec::len),
+            Self::Or(parts) => parts.iter().map(Self::needles).collect::<Option<Vec<_>>>().map(|all| all.concat()),
+        }
+    }
+
+    /// The reference semantics; the index answers the same question from postings, and `NonAscii` too, which folding can
+    /// hide.
     pub fn matches(&self, folded: &[u8]) -> bool {
         match self {
-            Self::All => true,
+            Self::All | Self::NonAscii => true,
             Self::And(parts) => parts.iter().all(|q| q.matches(folded)),
             Self::Or(parts) => parts.iter().any(|q| q.matches(folded)),
             Self::Lit(lit) => contains(folded, lit),
@@ -113,13 +126,14 @@ impl LitQuery {
     /// May return false for a true implication, never the reverse.
     fn implies(&self, other: &Self) -> bool {
         match (self, other) {
-            (_, Self::All) => true,
+            (_, Self::All) | (Self::NonAscii, Self::NonAscii) => true,
             (Self::Or(xs), _) => xs.len() <= MAX_SET && xs.iter().all(|x| x.implies(other)),
             (_, Self::And(ys)) => ys.iter().all(|y| self.implies(y)),
             (Self::And(xs), _) => xs.iter().any(|x| x.implies(other)),
             (_, Self::Or(ys)) => ys.iter().any(|y| self.implies(y)),
             (Self::Lit(x), Self::Lit(y)) => contains(x, y),
-            (Self::All, Self::Lit(_)) => false,
+            (Self::Lit(x), Self::NonAscii) => !x.is_ascii(),
+            (Self::All | Self::NonAscii, _) => false,
         }
     }
 }
@@ -169,7 +183,13 @@ impl Info {
                 let chunks = folded.chunks(MAX_LEN).map(|chunk| Self::exact(Set::from([chunk.to_vec()])));
                 Self::concat(chunks, min_len)
             }
-            HirKind::Class(class) => class_members(class).map_or_else(Self::any, Self::exact),
+            HirKind::Class(class) => class_members(class).map_or_else(
+                || Self {
+                    query: if is_ascii_free(class) { vec![LitQuery::NonAscii] } else { Vec::new() },
+                    ..Self::any()
+                },
+                Self::exact,
+            ),
             HirKind::Capture(capture) => Self::new(&capture.sub, min_len),
             HirKind::Concat(subs) => Self::concat(subs.iter().map(|sub| Self::new(sub, min_len)), min_len),
             HirKind::Alternation(subs) => {
@@ -286,6 +306,13 @@ fn class_members(class: &Class) -> Option<Set> {
     Some(set)
 }
 
+fn is_ascii_free(class: &Class) -> bool {
+    match class {
+        Class::Unicode(class) => class.iter().all(|range| !range.start().is_ascii()),
+        Class::Bytes(class) => class.iter().all(|range| !range.start().is_ascii()),
+    }
+}
+
 /// Every string of `left` followed by every string of `right`, or `None` over the caps.
 fn cross(left: &Set, right: &Set) -> Option<Set> {
     let longest = |set: &Set| set.iter().map(Vec::len).max().unwrap_or(0);
@@ -309,12 +336,14 @@ fn union<'a>(sets: impl Iterator<Item = &'a Set>) -> Option<Set> {
     (out.len() <= MAX_SET).then_some(out)
 }
 
-/// The file contains one of these strings. One string that is too short for a literal makes that no condition.
+/// The file contains one of these strings. One ASCII string that is too short for a literal makes that no condition.
 fn any_of(set: &Set, min_len: usize) -> LitQuery {
-    let lits = set.iter().map(|s| trim_partial(s));
-    LitQuery::or(
-        lits.map(|lit| if lit.len() < min_len { LitQuery::All } else { LitQuery::Lit(lit.to_vec()) }).collect(),
-    )
+    let condition = |text: &Vec<u8>| match trim_partial(text) {
+        lit if lit.len() >= min_len => LitQuery::Lit(lit.to_vec()),
+        _ if text.is_ascii() => LitQuery::All,
+        _ => LitQuery::NonAscii,
+    };
+    LitQuery::or(set.iter().map(condition).collect())
 }
 
 /// Cuts edge bytes that may be a part of U+212A or U+017F in the file. `(?-u)\xE2` matches inside a KELVIN SIGN, and
@@ -348,6 +377,7 @@ mod tests {
         let join = |parts: &[LitQuery], sep| format!("({})", parts.iter().map(show).collect::<Vec<_>>().join(sep));
         match query {
             LitQuery::All => "*".into(),
+            LitQuery::NonAscii => "NON_ASCII".into(),
             LitQuery::And(parts) => join(parts, " & "),
             LitQuery::Or(parts) => join(parts, " | "),
             LitQuery::Lit(lit) => {
@@ -396,7 +426,14 @@ mod tests {
         (r"(?-u)\xFF\xFEabc", r"\xff\xfeabc"),
         (r"(?-u)\xAAabc\xE2\x84", "abc"),
         (r"(?-u)ab\xE2\x84(?:\xAA)", "abk"),
-        (r"(?-u)ab\xE2\x84", "*"),
+        (r"(?-u)ab\xE2\x84", "NON_ASCII"),
+        (r"\p{Cyrillic}+", "NON_ASCII"),
+        (r"\p{Han}*x", "*"),
+        (r"[^\x00-\x7F] error", "( error & NON_ASCII)"),
+        (r"[^\x00-\x7E]", "*"),
+        ("[éè]", "NON_ASCII"),
+        ("é|ab", "*"),
+        ("é.*привет", "привет"),
         ("[a&&b]foo", "()"),
         ("ab", "*"),
         ("a.b", "*"),
@@ -482,6 +519,8 @@ mod tests {
             "_",
             ".",
             r"\w",
+            r"\p{Greek}",
+            r"[^\x00-\x7F]",
             r"\d",
             r"\s",
             "[a-c]",
@@ -591,6 +630,16 @@ mod tests {
         out
     }
 
+    /// What is left of `query` for a file with nothing but ASCII.
+    fn of_ascii(query: &LitQuery) -> LitQuery {
+        match query {
+            LitQuery::NonAscii => LitQuery::Or(Vec::new()),
+            LitQuery::And(parts) => LitQuery::And(parts.iter().map(of_ascii).collect()),
+            LitQuery::Or(parts) => LitQuery::Or(parts.iter().map(of_ascii).collect()),
+            other => other.clone(),
+        }
+    }
+
     #[test]
     fn never_a_false_negative() {
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
@@ -629,10 +678,11 @@ mod tests {
         for (pattern, hir) in patterns.iter().zip(&hirs) {
             let regex = regex::bytes::RegexBuilder::new(pattern).multi_line(true).build().expect(pattern);
             let queries = [1, 2, 3, 5].map(|min_len| from_hir(hir, min_len));
+            let in_ascii = queries.clone().map(|query| of_ascii(&query));
             let mut matched = false;
             for (folded, haystack) in haystacks.iter().filter(|(_, haystack)| regex.is_match(haystack)) {
                 matched = true;
-                for query in &queries {
+                for query in if haystack.is_ascii() { &in_ascii } else { &queries } {
                     assert!(query.matches(folded), "{pattern}\n{}\n{}", show(query), haystack.escape_ascii());
                 }
             }
@@ -646,6 +696,9 @@ mod tests {
         let all: Vec<&str> =
             CASES.iter().map(|case| case.0).filter(|p| from_hir(&parse(p), 3) == LitQuery::All).collect();
         // None of these needs three known bytes in a row.
-        assert_eq!(all, ["(foo|bar|)", r"(?-u)ab\xE2\x84", "ab", "a.b", "foo|ab", ".*", "", r"\w{3}"]);
+        assert_eq!(
+            all,
+            ["(foo|bar|)", r"\p{Han}*x", r"[^\x00-\x7E]", "é|ab", "ab", "a.b", "foo|ab", ".*", "", r"\w{3}"]
+        );
     }
 }

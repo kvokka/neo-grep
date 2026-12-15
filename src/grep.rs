@@ -11,8 +11,8 @@ use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::SystemTime;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use grep_matcher::{LineTerminator, Matcher};
@@ -408,10 +408,14 @@ fn has_nul(mut file: &File) -> io::Result<bool> {
     }
 }
 
-/// One thread's searcher and printer. After `search`, the buffer holds the output of that file only.
+/// One thread's searcher and printer. `search` adds the output of a file to the buffer.
 struct Worker<'a> {
     args: &'a GrepArgs,
-    matcher: &'a RegexMatcher,
+    /// A regex has one pool of caches for its threads, and the first of them writes to it on every search. What shares a
+    /// cache line with that is slow for all of them, so each thread has a pool of its own.
+    matcher: RegexMatcher,
+    /// Every match has one of these, see `LitQuery::needles`.
+    needles: Option<&'a [&'a [u8]]>,
     /// Whether anything matched, in any thread.
     found: &'a AtomicBool,
     searcher: Searcher,
@@ -430,17 +434,19 @@ struct Worker<'a> {
 impl<'a> Worker<'a> {
     fn new(
         args: &'a GrepArgs,
-        matcher: &'a RegexMatcher,
+        matcher: &RegexMatcher,
         writer: &'a BufferWriter,
         with_path: bool,
         found: &'a AtomicBool,
     ) -> Self {
+        let matcher = matcher.clone();
         // The lazy DFA uses its literal prefilter only in states that it first met as a start state. For `^literal` the one
         // it is in most of the time, inside of a line, is met as that here, and else in few trees.
         let _ = matcher.shortest_match_at(&[b'x'; 1 << 10], 1);
         Self {
             args,
             matcher,
+            needles: None,
             found,
             searcher: build_searcher(args, true),
             piece_searcher: build_searcher(args, false),
@@ -452,11 +458,18 @@ impl<'a> Worker<'a> {
         }
     }
 
-    /// Leaves the output for a whole file in the printer, or returns what is in a piece, whose text is in `content`.
-    fn search_task(&mut self, task: &Task, path: &str) -> Option<Piece> {
+    /// Leaves the output for whole files in the printer, or returns what is in a piece, whose text is in `content`.
+    fn search_task(&mut self, task: &Task, targets: &[Target]) -> Option<Piece> {
         self.printer.buffer().clear();
+        let targets = &targets[task.targets.clone()];
+        let path = &targets[0].path;
         let whole = |worker: &mut Self| {
-            worker.search(Path::new(path), Path::new(path), true);
+            for path in targets.iter().map(|target| Path::new(&target.path)) {
+                worker.search(path, path, true);
+                if worker.is_done() {
+                    break;
+                }
+            }
             None
         };
         let Some(split) = &task.split else { return whole(self) };
@@ -466,13 +479,14 @@ impl<'a> Worker<'a> {
             return Some(piece);
         }
         let mut search = || {
-            let (lines, _guard) = read_piece(&file, split.stamp.size, task.piece, &mut self.content)?;
+            let (lines, skipped, _guard) =
+                read_piece(&file, split.stamp.size, task.piece, self.needles, &mut self.content)?;
             let mut sink = Collect { piece: &mut piece, args: self.args, start: lines.start };
-            self.piece_searcher.search_slice(self.matcher, &self.content[lines.clone()], &mut sink)?;
+            self.piece_searcher.search_slice(&self.matcher, &self.content[lines.clone()], &mut sink)?;
             if self.args.has_line_numbers() {
                 let (before, from) = piece.lines.last().map_or((0, lines.start), |(line, text)| (*line, text.end));
                 let rest = memchr::memchr_iter(b'\n', &self.content[from..lines.end]).count();
-                piece.newlines = before + rest as u64;
+                piece.newlines = before + rest as u64 + skipped;
             }
             Ok::<_, io::Error>(())
         };
@@ -494,8 +508,12 @@ impl<'a> Worker<'a> {
         if self.printer.buffer().len() > MAX_KEPT {
             self.take_output();
         }
-        if self.content.len() as u64 > 2 * LONG_LINE {
-            *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner) = std::mem::take(&mut self.content);
+        if self.content.len() as u64 > PIECE + TAIL + 1 {
+            let content = std::mem::take(&mut self.content);
+            let mut lines = LongLines::lock();
+            if lines.buffers.len() < MAX_LONG_LINES {
+                lines.buffers.push(content);
+            }
         }
     }
 
@@ -505,12 +523,11 @@ impl<'a> Worker<'a> {
     }
 
     fn search(&mut self, path: &Path, shown: &Path, may_be_gone: bool) {
-        self.printer.buffer().clear();
         let result = File::open(path).and_then(|file| {
             if self.output.is_some() && self.output == Some(identity(&file.metadata()?)) {
                 return Ok(false);
             }
-            let matched = self.printer.search(&mut self.searcher, self.matcher, &file, shown, self.in_memory)?;
+            let matched = self.printer.search(&mut self.searcher, &self.matcher, &file, shown, self.in_memory)?;
             if (&file).stream_position()? > MAX_KEPT as u64 {
                 self.searcher = build_searcher(self.args, true); // its buffer grows with the longest line
             }
@@ -551,7 +568,7 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     // These search past a NUL byte, where the index did not look.
     let past_nul = args.multiline || args.text;
     // The regex compiles while the index picks the candidate files: both cost milliseconds.
-    let (matcher, in_scope) = std::thread::scope(|scope| {
+    let (matcher, query, in_scope) = std::thread::scope(|scope| {
         let matcher = scope.spawn(|| build_matcher(args, patterns));
         // Named files are searched whatever the index says, so it is not even opened.
         let only_files = !paths.is_empty() && paths.iter().all(|path| path.is_file());
@@ -560,7 +577,7 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
         // file: 127 ms on t3code, where the walk takes 111.
         let no_gain = args.scope.hidden && query.is_all();
         let in_scope = if only_files || no_gain { Ok(None) } else { args.scope.find(paths, &query, past_nul) };
-        (matcher.join().expect("regex thread panicked"), in_scope)
+        (matcher.join().expect("regex thread panicked"), query, in_scope)
     });
     let (matcher, in_scope) = (matcher?, in_scope?);
     // ripgrep prints no path when the only target is one file.
@@ -577,7 +594,7 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     let (found, searched) = match in_scope {
         Some(InScope { mut targets, any }) => {
             sort_targets(args, paths, &mut targets);
-            (search_targets(args, &matcher, &writer, &targets, with_path), any)
+            (search_targets(args, &matcher, &query, &writer, &targets, with_path), any)
         }
         None => walk_and_search(args, paths, &matcher, &writer, with_path)?,
     };
@@ -625,6 +642,7 @@ fn walk_and_search(
         move |entry: &DirEntry| {
             searched.store(true, Ordering::Relaxed);
             worker.searcher.set_binary_detection(binary_detection(args, entry.depth() == 0));
+            worker.printer.buffer().clear();
             worker.search(entry.path(), shown(entry.path(), paths), false);
             // An error: stdout is closed.
             if writer.print(worker.printer.buffer()).is_err() || worker.is_done() {
@@ -686,16 +704,21 @@ const STREAM_MIN: u64 = 256 << 20;
 const PIECE: u64 = 120 << 10;
 /// Read with a piece, for the rest of its last line.
 const TAIL: u64 = 4 << 10;
+/// With more of them it is faster to search a long line than to look for them.
+const MAX_NEEDLES: usize = 8;
 /// Output that waits for an earlier file may take this much memory.
 const MAX_EARLY: usize = 1 << 20;
+/// Files up to this number and size together are one task: each task costs a lock, a buffer and a `write`.
+const MAX_GROUP: usize = 16;
+const MAX_GROUP_BYTES: u64 = 256 << 10;
 /// A thread frees its printer's buffer after a file that made it larger than this.
 const MAX_KEPT: usize = 1 << 20;
 
-/// A unit of work: a whole file, or one piece of a split file.
+/// A unit of work: some whole files, or one piece of a split file.
 struct Task {
-    target: usize,
+    targets: Range<usize>,
     piece: u64,
-    /// A whole file has none.
+    /// Whole files have none.
     split: Option<Arc<Split>>,
     taken: AtomicBool,
 }
@@ -786,72 +809,130 @@ impl Sink for Collect<'_> {
     }
 }
 
-/// The right to hold a line of a megabyte or more: a minified file has many, and one per thread takes more memory than
+/// The right to hold a line that goes far beyond its piece, up to megabytes: a minified file has many, and one per thread takes more memory than
 /// everything else. ripgrep holds one per file too.
 struct LongLine;
 
-/// A line with more bytes than this is a long one.
-const LONG_LINE: u64 = 512 << 10;
-/// The buffer for the next one. Freed and made again it would grow the heap of every thread that had one.
-static LONG_LINE_BUFFER: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-static LONG_LINE_HELD: Mutex<bool> = Mutex::new(false);
+/// So many threads hold one.
+const MAX_LONG_LINES: usize = 2;
+/// A literal is found in a megabyte in less time. A slow regex takes longer, and then another buffer costs less.
+const LONG_LINE_WAIT: Duration = Duration::from_millis(2);
+static LONG_LINES: Mutex<LongLines> = Mutex::new(LongLines { held: 0, done: 0, buffers: Vec::new() });
+static LONG_LINE_DONE: Condvar = Condvar::new();
+
+struct LongLines {
+    held: usize,
+    /// How many have been held and are not any more.
+    done: usize,
+    /// For the next ones. Freed and made again they would grow the heap of every thread that had one.
+    buffers: Vec<Vec<u8>>,
+}
+
+impl LongLines {
+    fn lock() -> MutexGuard<'static, Self> {
+        LONG_LINES.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 impl LongLine {
-    /// `None` when another thread has it: waiting for it costs more time than a second buffer costs memory.
+    /// `None` when the other threads keep theirs for long.
     fn take() -> Option<Self> {
-        let mut held = LONG_LINE_HELD.lock().unwrap_or_else(PoisonError::into_inner);
-        (!*held).then(|| {
-            *held = true;
-            Self
-        })
+        let mut lines = LongLines::lock();
+        while lines.held == MAX_LONG_LINES {
+            let before = lines.done;
+            let wait = LONG_LINE_DONE.wait_timeout_while(lines, LONG_LINE_WAIT, |lines| lines.done == before);
+            let (now, timeout) = wait.unwrap_or_else(PoisonError::into_inner);
+            if timeout.timed_out() {
+                return None;
+            }
+            lines = now;
+        }
+        lines.held += 1;
+        Some(Self)
     }
 }
 
 impl Drop for LongLine {
     fn drop(&mut self) {
-        *LONG_LINE_HELD.lock().unwrap_or_else(PoisonError::into_inner) = false;
+        let mut lines = LongLines::lock();
+        (lines.held, lines.done) = (lines.held - 1, lines.done + 1);
+        LONG_LINE_DONE.notify_all();
     }
 }
 
-/// Reads the lines that start in the share `piece` of `file` into `buffer`, and returns where they are there.
+/// Reads the lines that start in the share `piece` of `file` into `buffer`, and returns where they are there. The last one
+/// is left out if it is long and has none of the `needles`; then the number is 1 when it ends with a line break.
 fn read_piece(
     file: &File,
     size: u64,
     piece: u64,
+    needles: Option<&[&[u8]]>,
     buffer: &mut Vec<u8>,
-) -> io::Result<(Range<usize>, Option<LongLine>)> {
+) -> io::Result<(Range<usize>, u64, Option<LongLine>)> {
     // One byte more: the line break in front tells that a line starts right at the edge.
     let from = (piece * PIECE).saturating_sub(1);
     let len_to = |offset: u64| usize::try_from(offset.min(size) - from).map_err(io::Error::other);
     let share = len_to((piece + 1) * PIECE)?;
-    let (mut seen, mut to) = (0, (piece + 1) * PIECE + TAIL);
-    let mut start = None;
-    let (mut is_long, mut long) = (false, None);
+    let mut to = (piece + 1) * PIECE + TAIL;
+    let mut len = len_to(to)?;
+    buffer.resize(buffer.len().max(len), 0);
+    file.read_exact_at(&mut buffer[..len], from)?;
+    let start = if piece == 0 { Some(0) } else { memchr::memchr(b'\n', &buffer[..share]).map(|at| at + 1) };
+    let Some(start) = start.filter(|&start| start < share) else { return Ok((0..0, 0, None)) };
+    // The last byte that can end a line of this piece or be in the middle of one.
+    let mut seen = share - 1;
+    let mut long = None;
     loop {
-        let len = len_to(to)?;
-        buffer.resize(buffer.len().max(len), 0);
-        file.read_exact_at(&mut buffer[seen..len], from + seen as u64)?;
-        if start.is_none() {
-            start = if piece == 0 { Some(0) } else { memchr::memchr(b'\n', &buffer[..share]).map(|at| at + 1) };
-            seen = share - 1; // the last byte that can end a line of this piece or be in the middle of one
-        }
-        let Some(start) = start.filter(|&start| start < share) else { return Ok((0..0, None)) };
         if let Some(at) = memchr::memchr(b'\n', &buffer[seen..len]) {
-            return Ok((start..seen + at + 1, long));
+            return Ok((start..seen + at + 1, 0, long));
         }
         if to >= size {
-            return Ok((start..len, long));
+            return Ok((start..len, 0, long));
         }
-        seen = len;
-        if !is_long && to - from > LONG_LINE {
-            is_long = true;
+        if seen < share {
+            let last = memchr::memrchr(b'\n', &buffer[start..seen]).map_or(start, |at| start + at + 1);
+            if let Some(needles) = needles
+                && let Some(newlines) = skip_line(file, from + last as u64, needles)?
+            {
+                return Ok((start..last, newlines, None));
+            }
             long = LongLine::take();
-            let mut big = std::mem::take(&mut *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner));
+            let mut big = LongLines::lock().buffers.pop().unwrap_or_default();
             big.resize(big.len().max(len), 0);
             big[..len].copy_from_slice(&buffer[..len]);
             *buffer = big;
         }
+        seen = len;
         to += 2 * PIECE;
+        len = len_to(to)?;
+        buffer.resize(buffer.len().max(len), 0);
+        file.read_exact_at(&mut buffer[seen..len], from + seen as u64)?;
+    }
+}
+
+/// Reads the line at `at` in parts: a minified file has lines of megabytes. Returns the number of line breaks at its end,
+/// 0 or 1, or `None` when it may have one of the `needles`.
+fn skip_line(file: &File, mut at: u64, needles: &[&[u8]]) -> io::Result<Option<u64>> {
+    let overlap = needles.iter().map(|needle| needle.len()).max().unwrap_or(0);
+    let mut buffer = vec![0; (32 << 10) + 2 * overlap];
+    let mut kept = 0;
+    loop {
+        let len = kept + file.read_at(&mut buffer[kept..], at)?;
+        let end = memchr::memchr(b'\n', &buffer[kept..len]).map(|end| kept + end);
+        let part = &mut buffer[..end.unwrap_or(len)];
+        // Only these two signs fold to ASCII letters, see `litquery::fold`.
+        let is_odd = memchr::memchr2(0xE2, 0xC5, part).is_some()
+            && ["\u{212A}", "\u{17F}"].iter().any(|sign| memchr::memmem::find(part, sign.as_bytes()).is_some());
+        part.make_ascii_lowercase();
+        if is_odd || needles.iter().any(|needle| memchr::memmem::find(part, needle).is_some()) {
+            return Ok(None);
+        }
+        if end.is_some() || len == kept {
+            return Ok(Some(u64::from(end.is_some())));
+        }
+        at += (len - kept) as u64;
+        kept = overlap.min(len);
+        buffer.copy_within(len - kept..len, 0);
     }
 }
 
@@ -890,14 +971,20 @@ struct Output<'a> {
 
 #[derive(Default)]
 struct OutputState {
-    /// The task whose result is printed next.
+    /// The first task whose result nobody has begun to print.
     next: usize,
     /// Each with its part of `early_bytes`.
     early: HashMap<usize, (usize, Early)>,
     early_bytes: usize,
     /// Threads that wait for their turn.
     waiting: usize,
-    /// Line breaks and matching lines in the pieces of the current file so far.
+    /// Who takes this prints, without the lock: a thread with a result for later must not wait for a `write`.
+    progress: Option<Progress>,
+}
+
+/// Line breaks and matching lines in the pieces of the current file so far.
+#[derive(Default)]
+struct Progress {
     newlines: u64,
     count: u64,
 }
@@ -906,50 +993,67 @@ impl Output<'_> {
     /// Takes the result of task number `order`: what `search_task` returned and left in `worker`.
     /// With `ahead` it never waits, and returns how much memory the result takes until its turn.
     fn put(&self, order: usize, tasks: &[Task], worker: &mut Worker, piece: Option<Piece>, ahead: bool) -> usize {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if order != state.next {
-            let len = piece.as_ref().map_or_else(|| worker.printer.buffer().len(), Piece::text_len);
+        let len = piece.as_ref().map_or_else(|| worker.printer.buffer().len(), Piece::text_len);
+        let mut state = self.lock();
+        let mut progress = loop {
+            if order == state.next
+                && let Some(progress) = state.progress.take()
+            {
+                break progress;
+            }
+            if self.closed.load(Ordering::Relaxed) {
+                return 0;
+            }
             if ahead || state.early_bytes + len <= MAX_EARLY {
                 let counted = if ahead { 0 } else { len };
                 state.early_bytes += counted;
                 state.early.insert(order, (counted, Early::new(worker, piece)));
                 return len;
             }
-            // Tasks start in order, so the thread with the next result never waits here.
+            // Tasks start in order, so the thread with the next result waits for nothing but the one that prints.
             state.waiting += 1;
-            while order != state.next && !self.closed.load(Ordering::Relaxed) {
-                state = self.turn.wait(state).unwrap_or_else(PoisonError::into_inner);
-            }
+            state = self.turn.wait(state).unwrap_or_else(PoisonError::into_inner);
             state.waiting -= 1;
-        }
-        let path = |task: &Task| &self.targets[task.target].path;
-        self.print(&mut state, |state| match piece {
-            Some(piece) => self.print_piece(state, path(&tasks[order]), &piece, &worker.content),
+        };
+        state.next = order + 1;
+        drop(state);
+        let path = |task: &Task| &*self.targets[task.targets.start].path;
+        self.print(|| match piece {
+            Some(piece) => self.print_piece(&mut progress, path(&tasks[order]), &piece, &worker.content),
             None => self.writer.print(worker.printer.buffer()),
         });
-        for (next, task) in tasks.iter().enumerate().skip(order + 1) {
-            let Some((counted, early)) = state.early.remove(&next) else { break };
+        loop {
+            state = self.lock();
+            let next = state.next;
+            if state.waiting > 0 {
+                self.turn.notify_all();
+            }
+            let Some((counted, early)) = state.early.remove(&next) else {
+                state.progress = Some(progress);
+                return 0;
+            };
+            state.next += 1;
             state.early_bytes -= counted;
-            self.print(&mut state, |state| match early {
+            drop(state);
+            self.print(|| match early {
                 Early::File(buffer) => self.writer.print(&buffer),
-                Early::Piece(piece, text) => self.print_piece(state, path(task), &piece, &text),
+                Early::Piece(piece, text) => self.print_piece(&mut progress, path(&tasks[next]), &piece, &text),
             });
         }
-        if state.waiting > 0 {
-            self.turn.notify_all();
-        }
-        0
     }
 
-    fn print(&self, state: &mut OutputState, print: impl FnOnce(&mut OutputState) -> io::Result<()>) {
-        state.next += 1;
-        if !self.closed.load(Ordering::Relaxed) && print(state).is_err() {
+    fn lock(&self) -> MutexGuard<'_, OutputState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn print(&self, print: impl FnOnce() -> io::Result<()>) {
+        if !self.closed.load(Ordering::Relaxed) && print().is_err() {
             self.closed.store(true, Ordering::Relaxed);
         }
     }
 
     /// Prints in the format of ripgrep's printer. The pieces of a file come in order.
-    fn print_piece(&self, state: &mut OutputState, path: &str, piece: &Piece, text: &[u8]) -> io::Result<()> {
+    fn print_piece(&self, progress: &mut Progress, path: &str, piece: &Piece, text: &[u8]) -> io::Result<()> {
         let mut out = io::BufWriter::new(io::stdout().lock());
         let path_end = |end| if self.args.null { '\0' } else { end };
         let write_path = |out: &mut dyn Write| {
@@ -958,7 +1062,7 @@ impl Output<'_> {
         for (line, range) in &piece.lines {
             write_path(&mut out)?;
             if self.args.has_line_numbers() {
-                write!(out, "{}:", state.newlines + line)?;
+                write!(out, "{}:", progress.newlines + line)?;
             }
             let line = &text[range.clone()];
             if self.args.line_limit().is_some_and(|limit| line.len() as u64 > limit) {
@@ -970,17 +1074,17 @@ impl Output<'_> {
                 out.write_all(b"\n")?; // the last line of a file may lack it; the printer adds it too
             }
         }
-        if self.args.files_with_matches && state.count == 0 && piece.count > 0 {
+        if self.args.files_with_matches && progress.count == 0 && piece.count > 0 {
             write!(out, "{path}{}", path_end('\n'))?;
         }
-        state.newlines += piece.newlines;
-        state.count += piece.count;
+        progress.newlines += piece.newlines;
+        progress.count += piece.count;
         if piece.is_last {
-            if self.args.count && state.count > 0 {
+            if self.args.count && progress.count > 0 {
                 write_path(&mut out)?;
-                writeln!(out, "{}", state.count)?;
+                writeln!(out, "{}", progress.count)?;
             }
-            (state.newlines, state.count) = (0, 0);
+            (progress.newlines, progress.count) = (0, 0);
         }
         out.flush()
     }
@@ -991,34 +1095,51 @@ impl Output<'_> {
 fn search_targets(
     args: &GrepArgs,
     matcher: &RegexMatcher,
+    query: &LitQuery,
     writer: &BufferWriter,
     targets: &[Target],
     with_path: bool,
 ) -> bool {
     let plain = args.is_plain() && std::env::var_os("NG_NO_SPLIT").is_none();
-    let mut tasks = Vec::with_capacity(targets.len());
+    // ripgrep prints something between two files, and so does the writer between two buffers.
+    let has_separator = args.summary().is_none() && !args.json && (args.has_heading() || args.context() != (0, 0));
+    let max_group = if has_separator { 1 } else { MAX_GROUP };
+    let mut tasks: Vec<Task> = Vec::new();
+    let mut bytes = 0;
     for (target, file) in targets.iter().enumerate() {
         if let Some(stamp) = file.text.as_deref().filter(|_| plain) {
             let pieces = stamp.size.div_ceil(PIECE);
             let file = Mutex::new(SplitFile::Closed);
             let split = Arc::new(Split { stamp: *stamp, pieces, file, matched: AtomicBool::new(false) });
             tasks.extend((0..pieces).map(|piece| Task {
-                target,
+                targets: target..target + 1,
                 piece,
                 split: Some(split.clone()),
                 taken: AtomicBool::new(false),
             }));
+            continue;
+        }
+        bytes += file.size;
+        if let Some(last) = tasks.last_mut()
+            && last.split.is_none()
+            && last.targets.len() < max_group
+            && bytes <= MAX_GROUP_BYTES
+        {
+            last.targets.end += 1;
         } else {
-            tasks.push(Task { target, piece: 0, split: None, taken: AtomicBool::new(false) });
+            bytes = file.size;
+            tasks.push(Task { targets: target..target + 1, piece: 0, split: None, taken: AtomicBool::new(false) });
         }
     }
+    let needles = query.needles().filter(|needles| needles.len() <= MAX_NEEDLES);
+    let needles = needles.as_deref();
     let found = AtomicBool::new(false);
     let output = Output {
         args,
         writer,
         targets,
         with_path,
-        state: Mutex::default(),
+        state: Mutex::new(OutputState { progress: Some(Progress::default()), ..OutputState::default() }),
         turn: Condvar::new(),
         closed: AtomicBool::new(false),
     };
@@ -1026,21 +1147,18 @@ fn search_targets(
     let stdout = stdout.ok().filter(Metadata::is_file).as_ref().map(identity);
     let next = AtomicUsize::new(0);
     // A thread costs more to start than a handful of small files costs to search.
-    let threads = args.scope.threads().min(tasks.len() / 16 + 1);
+    let threads = args.scope.threads().min(tasks.len().max(targets.len()) / 16 + 1);
     std::thread::scope(|scope| {
         let (output, tasks, next, found) = (&output, &tasks, &next, &found);
         let work = move |ahead: bool| {
-            // A regex has one pool of caches for its threads, and the first of them writes to it on every search. What
-            // shares a cache line with that is slow for all of them, so each thread has a pool of its own.
-            let matcher = &matcher.clone();
             let mut worker = Worker::new(args, matcher, writer, with_path, found);
-            worker.output = stdout;
+            (worker.output, worker.needles) = (stdout, needles);
             let mut run = |order: usize, ahead| {
                 let task = &tasks[order];
                 if task.taken.swap(true, Ordering::Relaxed) {
                     return 0;
                 }
-                let piece = worker.search_task(task, &targets[task.target].path);
+                let piece = worker.search_task(task, targets);
                 if worker.is_done() {
                     output.closed.store(true, Ordering::Relaxed); // and no thread waits: there is no output
                 }

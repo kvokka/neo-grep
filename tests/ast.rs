@@ -124,6 +124,10 @@ fn prefilter_and_index_do_not_change_the_result() {
         }
     }
 
+    let tree = work.join("tree");
+    let absolute = ng(&["ast", "-l", "ts", "-p", "Effect", tree.to_str().unwrap()], "NG_TRACE");
+    assert!(String::from_utf8_lossy(&absolute.stderr).contains("candidates"), "the index is not used");
+
     // With `--hidden` too, which has an index of its own.
     assert!(ng(&["index", "--only", "text", "--hidden"], "NG_TRACE").status.success());
     for query in queries() {
@@ -139,7 +143,7 @@ fn prefilter_and_index_do_not_change_the_result() {
 }
 
 /// Argument lists that `queries.jsonl` has nothing like. A list is split at spaces; `~` stands for a space inside an
-/// argument.
+/// argument, and `@` for the absolute path of the tree.
 const LISTS: &[&str] = &[
     "run -p class~A~{~b~=~1~} --selector public_field_definition -l ts",
     "run -p class~A~{~$B~=~$C~} --selector public_field_definition -l ts",
@@ -160,6 +164,11 @@ const LISTS: &[&str] = &[
     "scan -r ../rules/files.yml",
     "scan -r ../broken.yml",
     "scan -r ../one.yml --inline-rules x",
+    "run -p console.log($A) @",
+    "run -p console.log($A) -l ts @/src",
+    "run -p console.log($A) -l js @/web/ @/src",
+    "scan -r ../rules/many.yml @/src",
+    "scan -r src/files.yml @",
 ];
 
 const RULES: &[(&str, &str)] = &[
@@ -230,7 +239,9 @@ fn prints_what_ast_grep_prints() {
         }
     }
     for list in LISTS {
-        let args: Vec<_> = list.split(' ').map(|arg| arg.replace('~', " ")).collect();
+        let tree = work.join("tree");
+        let args: Vec<_> =
+            list.split(' ').map(|arg| arg.replace('~', " ").replace('@', tree.to_str().unwrap())).collect();
         add(&args.iter().map(String::as_str).collect::<Vec<_>>(), &["--json=stream"]);
     }
     let (next, matched) = (AtomicUsize::new(0), AtomicUsize::new(0));

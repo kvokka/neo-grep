@@ -26,6 +26,7 @@ fn split_search_prints_what_whole_file_search_prints() {
         .write("src/nul-inside.txt", format!("{}\0{}", &text[..half], &text[half..]))
         .write("src/small.txt", "a needle here\n")
         .write("src/long-lines.js", long_lines())
+        .write("src/skipped-lines.js", skipped_lines())
         .index();
 
     for args in [
@@ -49,6 +50,14 @@ fn split_search_prints_what_whole_file_search_prints() {
         &["-C0", "-A1", "line 97 "],
         &["-o", "need[a-z]+"],
         &["-oc", "need[a-z]+"],
+        &["rare Token"],
+        &["-i", "RARE TOKEN"],
+        &["-c", "rare Token"],
+        &["-l", "rare Token"],
+        &["-v", "rare Token"],
+        &["-i", "task kiss"],
+        &["-e", "rare Token", "-e", "Short.*line"],
+        &["Short line"],
     ] {
         let split = fixture.ng(args);
         assert!(split.indexed && split.output.code.is_some_and(|code| code < 2), "{args:?}\n{}", split.stderr);
@@ -66,6 +75,21 @@ fn long_lines() -> String {
     let line = |len: usize| format!("{}needle Service{}", "a ".repeat(len / 4), " b".repeat(len / 4));
     let lines = [10, 700_000, 100, 3_000_000, 120_000, 1_200_000, 50, 600_000].map(line);
     lines.join("\n")
+}
+
+/// Long lines that are read in parts, most of them without a match. The text is at each place around the end of the first
+/// part, and once with signs that only fold to ASCII.
+fn skipped_lines() -> String {
+    let text = (32_760..32_800).map(|at| {
+        format!(
+            "{}rare Token{}\n{}\nShort line",
+            "ab".repeat(at / 2),
+            "x ".repeat(70_000 + at % 2),
+            "y ".repeat(90_000)
+        )
+    });
+    let signs = format!("\n{}ta\u{17F}k \u{212A}iss{}\nShort line\n", "ab".repeat(100_000), "x ".repeat(70_000));
+    text.collect::<Vec<_>>().join("\n") + &signs + &"z".repeat(300_000)
 }
 
 /// The output is not sorted by the test: the results of 8 threads come in path order, also when they are big.

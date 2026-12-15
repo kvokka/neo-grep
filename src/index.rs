@@ -31,7 +31,7 @@ use ignore::{WalkBuilder, WalkState};
 use crate::litquery::{LitQuery, fold};
 use crate::scope::{base_walker, is_below, trace};
 
-const MAGIC: [u8; 8] = *b"ngidx005";
+const MAGIC: [u8; 8] = *b"ngidx006";
 /// Magic, the rows and the path bytes of each table, dict entries, posting bytes, build time, checksum.
 const HEADER_LEN: usize = 8 + 8 * 12;
 /// Table row: device, inode, change time, modification time, size, all u64, then kind u8, flags u8 and the end of the
@@ -43,6 +43,8 @@ const BLOCK: usize = 256;
 const DICT_ENTRY: usize = 20;
 /// Top entry: first trigram of a block u32, checksum of the block u64.
 const TOP_ENTRY: usize = 12;
+/// In place of a trigram, for the files with a byte outside of ASCII.
+const NON_ASCII: u32 = 1 << 24;
 /// A file modified this close to the build can change again inside the same timestamp tick, so it stays dirty.
 /// shortcut: the clock of a network file system must agree with ours within this, probe its clock when one does not.
 const RACY_NS: u64 = 2_000_000_000;
@@ -762,14 +764,14 @@ impl Grams {
             self.raw.truncate(nul.map_or(start + len, |nul| start + nul));
             self.folded.clear();
             fold(&self.raw, &mut self.folded);
-            for w in self.folded.windows(3) {
-                let gram = trigram(w);
+            let non_ascii = (!self.raw.is_ascii()).then_some(NON_ASCII);
+            self.folded.windows(3).map(trigram).chain(non_ascii).for_each(|gram| {
                 let (word, bit) = ((gram >> 6) as usize, 1u64 << (gram & 63));
                 if self.seen[word] & bit == 0 {
                     self.seen[word] |= bit;
                     self.found.push(gram);
                 }
-            }
+            });
             if nul.is_some() {
                 return Ok(FLAG_BINARY);
             }
@@ -806,7 +808,12 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<Vec<(u32, Posting)>> 
         let index_range = |range: Range<usize>| {
             let mut postings = Postings::default();
             let mut flags = Vec::new();
-            let mut grams = Grams { seen: vec![0; 1 << 18], found: Vec::new(), raw: Vec::new(), folded: Vec::new() };
+            let mut grams = Grams {
+                seen: vec![0; (NON_ASCII as usize >> 6) + 1],
+                found: Vec::new(),
+                raw: Vec::new(),
+                folded: Vec::new(),
+            };
             for id in range {
                 // What cannot be read now is for the search to report.
                 let flag = match files[id].stamp.size {
@@ -892,12 +899,8 @@ impl Reader<'_> {
     }
 }
 
-/// What one query has read from the index.
-#[derive(Default)]
-struct Cache {
-    blocks: HashMap<usize, Vec<u8>>,
-    postings: HashMap<u32, Vec<u32>>,
-}
+/// The dict blocks that one query has read.
+type Cache = HashMap<usize, Vec<u8>>;
 
 /// Where the posting list of `gram` is.
 struct Place {
@@ -988,21 +991,35 @@ impl Index {
     }
 
     /// Whether ripgrep, started in `cwd`, finds the same files below `dir` as the walk from the root did for `parts`, the
-    /// index and maybe that of the hidden directories. Both are relative to the root.
-    pub fn covers(parts: &[Self], cwd: &str, dir: &str) -> bool {
+    /// index and maybe that of the hidden directories. `dir` is relative to the root.
+    pub fn covers(parts: &[Self], cwd: &Path, dir: &str) -> bool {
         let flags = |dir: &str| parts.iter().find_map(|part| Some(part.dirs.flags(part.dirs.position(dir)?)));
         let is_cwd_bound = |part: &Self| (0..part.dirs.len()).any(|id| part.dirs.flags(id) & DIR_CWD_EXCLUDE != 0);
         // ripgrep reads the rules above the start directory on their own, and fails on an invalid line there.
         let mut above = dir.match_indices('/').map(|(at, _)| &dir[..at]).chain((!dir.is_empty()).then_some(""));
-        flags(cwd).is_some()
-            && flags(dir).is_some()
-            && !above.any(|dir| flags(dir).is_none_or(|flags| flags & DIR_BAD_RULE != 0))
-            && (cwd.is_empty()
-                || !parts.iter().any(is_cwd_bound)
-                    && std::fs::read(global_excludes()).map_or(true, |rules| {
-                        let exists = |name: &str| parts[0].root.join(cwd).join(name).symlink_metadata().is_ok();
-                        String::from_utf8_lossy(&rules).lines().all(|rule| is_cwd_free(rule, cwd, exists))
-                    }))
+        if flags(dir).is_none() || above.any(|dir| flags(dir).is_none_or(|flags| flags & DIR_BAD_RULE != 0)) {
+            return false;
+        }
+        let root = &parts[0].root;
+        if cwd == root {
+            return true;
+        }
+        // Where `cwd` is in the root, when all of `dir` is below it. Else the global rules see absolute paths, without `cwd`
+        // in front where that is.
+        let inside = cwd.strip_prefix(root).ok().filter(|cwd| root.join(dir).starts_with(root.join(cwd)));
+        let from = inside.map_or_else(|| vec![cwd, root.as_path()], |cwd| vec![cwd]);
+        let exists = |path: &str| {
+            let is_in = |dir: &Path| dir.join(path).symlink_metadata().is_ok();
+            is_in(cwd) || inside.is_none() && is_in(root)
+        };
+        let rules = std::fs::read(global_excludes()).unwrap_or_default();
+        let rules = String::from_utf8_lossy(&rules);
+        !parts.iter().any(is_cwd_bound)
+            && from.iter().all(|from| {
+                let Some(from) = from.to_str() else { return false };
+                let from = from.strip_prefix('/').unwrap_or(from);
+                rules.lines().all(|rule| is_cwd_free(rule, from, exists))
+            })
     }
 
     /// Where the posting list of `gram` is, or `None` when no file has it.
@@ -1010,7 +1027,7 @@ impl Index {
         let Some(block) = self.top.partition_point(|(first, _)| *first <= gram).checked_sub(1) else {
             return Ok(None);
         };
-        if let hash_map::Entry::Vacant(vacant) = cache.blocks.entry(block) {
+        if let hash_map::Entry::Vacant(vacant) = cache.entry(block) {
             let start = block * BLOCK;
             let mut dict = vec![0u8; BLOCK.min(self.dict_entries - start) * DICT_ENTRY];
             self.file.read_exact_at(&mut dict, self.dict_off + (start * DICT_ENTRY) as u64)?;
@@ -1019,34 +1036,48 @@ impl Index {
             }
             vacant.insert(dict);
         }
-        let entries = cache.blocks[&block].as_chunks::<DICT_ENTRY>().0;
+        let entries = cache[&block].as_chunks::<DICT_ENTRY>().0;
         let key = |entry: &[u8; DICT_ENTRY]| u32::from_le_bytes([entry[0], entry[1], entry[2], entry[3]]);
         let Ok(found) = entries.binary_search_by_key(&gram, key) else { return Ok(None) };
         let mut r = Reader(&entries[found][4..]);
         Ok(Some(Place { gram, len: r.u32()?, offset: r.u64()?, sum: r.u32()? }))
     }
 
-    /// The file ids at `place`, ascending.
-    fn posting<'a>(&self, place: &Place, cache: &'a mut Cache) -> io::Result<&'a [u32]> {
-        if let hash_map::Entry::Vacant(vacant) = cache.postings.entry(place.gram) {
-            let mut data = vec![0u8; place.len as usize];
-            self.file.read_exact_at(&mut data, self.post_off.saturating_add(place.offset))?;
-            let mut ids: Vec<u32> = Vec::new();
-            let mut pos = 0;
-            let mut sound = checksum(u64::from(place.gram), &data) as u32 == place.sum;
-            while sound && pos < data.len() {
-                let id = read_varint(&data, &mut pos)
-                    .and_then(|delta| ids.last().map_or(Some(delta), |last| last.checked_add(delta)));
-                let id = id.filter(|id| *id < self.files.len() && ids.last().is_none_or(|last| last < id));
-                sound = id.is_some();
-                ids.extend(id);
-            }
-            if !sound {
-                return Err(invalid("damaged index posting"));
-            }
-            vacant.insert(ids);
+    /// The file ids at `place`, ascending, or the ones of `among` that are there too: a list can be long and leave little.
+    fn posting(&self, place: &Place, among: Option<Vec<u32>>) -> io::Result<Vec<u32>> {
+        let mut data = vec![0u8; place.len as usize];
+        self.file.read_exact_at(&mut data, self.post_off.saturating_add(place.offset))?;
+        if checksum(u64::from(place.gram), &data) as u32 != place.sum {
+            return Err(invalid("damaged index posting"));
         }
-        Ok(&cache.postings[&place.gram])
+        let (mut pos, mut last) = (0, None::<u32>);
+        let mut next = || -> io::Result<Option<u32>> {
+            if pos == data.len() {
+                return Ok(None);
+            }
+            let id = read_varint(&data, &mut pos)
+                .and_then(|delta| last.map_or(Some(delta), |last| last.checked_add(delta)))
+                .filter(|id| *id < self.files.len() && last.is_none_or(|last| last < *id));
+            last = id;
+            id.map(Some).ok_or_else(|| invalid("damaged index posting"))
+        };
+        let mut ids = Vec::new();
+        if let Some(among) = among {
+            let mut id = next()?;
+            for wanted in among {
+                while id.is_some_and(|id| id < wanted) {
+                    id = next()?;
+                }
+                if id == Some(wanted) {
+                    ids.push(wanted);
+                }
+            }
+        } else {
+            while let Some(id) = next()? {
+                ids.push(id);
+            }
+        }
+        Ok(ids)
     }
 
     /// Files that can satisfy `query`, ascending. `None` means "every file".
@@ -1057,7 +1088,8 @@ impl Index {
     fn matching(&self, query: &LitQuery, cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
         match query {
             LitQuery::All => Ok(None),
-            LitQuery::Lit(literal) => self.with_literal(literal, cache),
+            LitQuery::Lit(literal) => self.with_grams(literal.windows(3).map(trigram).collect(), cache),
+            LitQuery::NonAscii => self.with_grams(vec![NON_ASCII], cache),
             LitQuery::And(queries) => {
                 let mut ids: Option<Vec<u32>> = None;
                 for query in queries {
@@ -1085,10 +1117,8 @@ impl Index {
         }
     }
 
-    /// Files whose folded content can contain the folded `literal`: the ones that have all its trigrams.
-    /// `None` means "every file" (a literal under three bytes has no trigram).
-    fn with_literal(&self, literal: &[u8], cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
-        let mut grams: Vec<u32> = literal.windows(3).map(trigram).collect();
+    /// Files that have all `grams`. `None` means "every file": a literal under three bytes has no trigram.
+    fn with_grams(&self, mut grams: Vec<u32>, cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
         grams.sort_unstable();
         grams.dedup();
         let mut places = Vec::new();
@@ -1099,11 +1129,10 @@ impl Index {
         places.sort_unstable_by_key(|place| place.len);
         let mut ids: Option<Vec<u32>> = None;
         for place in &places {
-            ids = Some(match ids {
-                None => self.posting(place, cache)?.to_vec(),
-                Some(ids) if ids.is_empty() => return Ok(Some(ids)),
-                Some(ids) => intersect(ids, self.posting(place, cache)?),
-            });
+            if ids.as_ref().is_some_and(Vec::is_empty) {
+                break;
+            }
+            ids = Some(self.posting(place, ids)?);
         }
         Ok(ids)
     }
@@ -1254,27 +1283,33 @@ pub fn find<'a>(table: &'a Table, path: &str) -> Option<Entry<&'a str>> {
 }
 
 /// Whether a global ignore rule selects the same files for a process in `cwd`, a path relative to the root, as for one
-/// in the root. A rule with a slash is relative to the current directory. `exists` looks for a name in `cwd`.
+/// in the root. A rule with a slash is relative to the current directory. `exists` looks for a path in `cwd`.
 fn is_cwd_free(rule: &str, cwd: &str, exists: impl Fn(&str) -> bool) -> bool {
     let rule = rule.strip_prefix('!').unwrap_or(rule).trim_end().trim_end_matches('/');
     if rule.starts_with('#') || !rule.contains('/') {
         return true;
     }
+    let is_pattern = |part: &str| part.contains(['*', '?', '[', '{', '\\']);
     let anywhere = rule.strip_prefix("**/");
-    let rest = anywhere.unwrap_or(rule.strip_prefix('/').unwrap_or(rule));
-    let first = rest.split('/').next().unwrap_or(rest);
-    if anywhere.is_some() && first == rest {
+    let parts: Vec<&str> = anywhere.unwrap_or(rule.strip_prefix('/').unwrap_or(rule)).split('/').collect();
+    if anywhere.is_some() && parts.len() == 1 {
         return true;
     }
-    if first.contains(['*', '?', '[', '{', '\\']) {
+    if is_pattern(parts[0]) {
         return false;
     }
+    let dirs: Vec<&str> = cwd.split('/').collect();
     if anywhere.is_some() {
-        // `**/a/b` can only tell the difference when the current directory is inside an `a`.
-        cwd.split('/').all(|dir| dir != first)
+        // `**/a/b` can only tell the difference when the current directory is an `a`, and `**/a/**` when it is inside one.
+        let is_end = |len: usize| {
+            let end = dirs.iter().rev().take(len).rev();
+            len <= dirs.len() && end.zip(&parts).all(|(dir, part)| dir == part || is_pattern(part))
+        };
+        if parts.contains(&"**") { !dirs.contains(&parts[0]) } else { !(1..parts.len()).any(is_end) }
     } else {
         // `a/b` is about the `a` of the root for one, and about the `a` of the current directory for the other.
-        cwd.split('/').next() != Some(first) && !exists(first)
+        let known: Vec<&str> = parts.iter().copied().take_while(|part| !is_pattern(part)).collect();
+        dirs[0] != parts[0] && !exists(&known.join("/"))
     }
 }
 
@@ -1291,7 +1326,7 @@ fn intersect(mut ids: Vec<u32>, other: &[u32]) -> Vec<u32> {
 /// Calls `work` with each item, and keeps the results in order. `work` is a `stat` or two.
 fn par_filter_map<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
     // A thread takes as long to start as 50 `stat` calls, and 2 MB of memory where its heap gets a huge page.
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).min(items.len() / 2048 + 1);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8)).min(items.len() / 2048 + 1);
     let run = |part: &[T]| part.iter().filter_map(&work).collect::<Vec<_>>();
     std::thread::scope(|scope| {
         let mut parts = items.chunks(items.len().div_ceil(threads).max(1));
@@ -1357,6 +1392,10 @@ mod tests {
         assert_eq!(literal(&index, "kiss").unwrap(), ["src/deep/b.rs"]);
         assert_eq!(literal(&index, "zzzz").unwrap(), [""; 0]);
         assert_eq!(literal(&index, "ab"), None);
+        assert_eq!(
+            index.candidates(&LitQuery::NonAscii).unwrap().map(|ids| names(&index, ids)).unwrap(),
+            ["src/deep/b.rs"]
+        );
         assert_eq!(names(&index, index.always()), ["utf16.txt"]);
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -1512,14 +1551,23 @@ mod tests {
             ("**/node_modules/", "src", true),
             ("**/.claude/settings.json", "src", true),
             ("**/a/b", "x/a", false),
+            ("**/a/b", "a/x", true),
+            ("**/a/b/c", "x/a/b", false),
+            ("**/a/*/c", "x/a/b", false),
+            ("**/a/b/c", "x/b", true),
+            ("**/a/**", "a/x", false),
+            ("**/a/**/c", "a/x", false),
             ("**/*/b", "src", false),
             ("**/a/", "x/a", true),
             ("/tmp", "src", true),
             ("/there", "src", false),
+            ("there/b", "src", true),
+            ("there/*.b", "src", false),
             ("a/b", "src", true),
             ("a/b", "a/src", false),
             ("a/b", "src/a", true),
-            ("!there/b", "src", false),
+            ("!there/", "src", true),
+            ("!/there/", "src", false),
             (".claude/worktrees/", "src", true),
             ("a*/b", "src", false),
         ] {
