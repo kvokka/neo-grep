@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{self, AtomicU64};
 
-use super::encode::{CHUNKING, Encoded, PARSING, SORTING, WEIGHING, encode};
+use super::encode::{CHUNKING, EMBEDDING, Encoded, PARSING, SORTING, WEIGHING, encode};
 use super::index::{File, reusable};
 use super::segment::{Data, Lists, Outlined, Segment, Writer};
 use super::walk::{Found, Rules};
@@ -28,7 +28,7 @@ use crate::index::{Entry, Reader, checksum, create_private, index_path, invalid,
 use crate::scope::trace;
 
 /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
-/// grammars, the fields, their weights, the stemmer.
+/// grammars, the fields, their weights, the stemmer, the dense model.
 const MAGIC: [u8; 8] = *b"ngsem004";
 
 /// Build time, the number of chunks.
@@ -239,11 +239,12 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     let ms = |counter: &AtomicU64| counter.load(atomic::Ordering::Relaxed) / 1_000_000;
     let sizes = NAMES.iter().zip(&sections).map(|(name, (_, data))| format!("{name} {}", data.len() / 1000));
     trace(&format!(
-        "write; thread time in ms: parsing {}, chunking {}, weighing {}, sorting {}; {} files reused, {} made, {chunks} \
-         chunks; KB: {}",
+        "write; thread time in ms: parsing {}, chunking {}, weighing {} with vectors {}, sorting {}; {} files reused, \
+         {} made, {chunks} chunks; KB: {}",
         ms(&PARSING),
         ms(&CHUNKING),
         ms(&WEIGHING),
+        ms(&EMBEDDING),
         ms(&SORTING),
         places.len() - missing.len(),
         missing.len(),

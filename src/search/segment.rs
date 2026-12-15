@@ -15,6 +15,7 @@ use std::ops::Range;
 use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 
+use super::vector::DIM;
 use super::words::stems;
 use crate::index::{Reader, checksum, invalid, push_varint, read_varint};
 
@@ -393,6 +394,8 @@ pub struct Outline {
     definitions: Vec<(Range<usize>, u32)>,
     /// The headers and names, one after the other.
     text: String,
+    /// See vector.rs. Empty when there is no chunk.
+    pub vector: Vec<i8>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -451,6 +454,9 @@ impl Outline {
             outline.add_chunk(chunk, str::from_utf8(&header).map_err(|_| damaged())?);
             (start, line) = (end, sum(end_line, 1)?);
         }
+        if count > 0 {
+            outline.vector = bytes(data, &mut at, DIM)?.iter().map(|b| b.cast_signed()).collect();
+        }
         while at < data.len() {
             let (line, len) = (number(data, &mut at)? as u32, number(data, &mut at)?);
             outline.add_definition(str::from_utf8(bytes(data, &mut at, len)?).map_err(|_| damaged())?, line);
@@ -475,6 +481,7 @@ impl Outline {
             out.extend(&header.as_bytes()[shared..]);
             (line, last) = (end_line + 1, header);
         }
+        out.extend(self.vector.iter().map(|x| x.cast_unsigned()));
         for (name, line) in self.definitions() {
             push_varint(out, line);
             push_varint(out, name.len() as u32);
@@ -535,7 +542,7 @@ mod tests {
 
     #[test]
     fn an_outline_gives_back_what_was_written() {
-        let mut outline = Outline { words: 300, ..Outline::default() };
+        let mut outline = Outline { words: 300, vector: vec![-1; DIM], ..Outline::default() };
         for (start, end, start_line, end_line, header) in
             [(7, 200, 3, 9, ""), (200, 900, 10, 12, "class Ä {"), (900, 901, 15, 15, "class Ö {")]
         {

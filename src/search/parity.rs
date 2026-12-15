@@ -139,11 +139,9 @@ fn stages(index: &Index, text: &str) -> Value {
         json!([path(file as usize), chunk.start_line, chunk.end_line, score])
     });
     let best: Vec<Value> = best.collect();
-    let features = candidates
-        .files
-        .iter()
-        .zip(&candidates.features)
-        .map(|(&file, f)| (path(file).to_owned(), json!([f.bm, f.dens, f.shimmer, f.def_name, f.lang, f.is_test])));
+    let features = candidates.files.iter().zip(&candidates.features).map(|(&file, f)| {
+        (path(file).to_owned(), json!([f.bm, f.dens, f.shimmer, f.file_vec, f.def_name, f.lang, f.is_test]))
+    });
     let features: serde_json::Map<_, _> = features.collect();
     let hits = search(index, &query, 10).unwrap().into_iter();
     let hits: Vec<_> = hits.map(|h| json!([path(h.file), h.chunk.start_line, h.chunk.end_line, h.score])).collect();
@@ -166,11 +164,8 @@ fn is_close(a: &Value, b: &Value) -> bool {
 fn every_stage_of_a_query_matches_the_reference() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    let mut reference = read_json(&Path::new(FIXTURE).join("reference.json"));
-    for expected in reference["queries"].as_array_mut().unwrap() {
-        for features in expected["files"].as_object_mut().unwrap().values_mut() {
-            features.as_array_mut().unwrap().remove(3); // the file vector, which we do not have
-        }
+    let reference = read_json(&Path::new(FIXTURE).join("reference.json"));
+    for expected in reference["queries"].as_array().unwrap() {
         let ours = stages(&index, expected["query"].as_str().unwrap());
         for stage in ["terms", "bm25f", "files"] {
             let (ours, expected) = (&ours[stage], &expected[stage]);

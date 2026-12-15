@@ -13,6 +13,8 @@ mod shimmer;
 mod stem;
 mod store;
 mod syntax;
+mod tokens;
+mod vector;
 mod vocab;
 mod walk;
 mod words;
@@ -34,7 +36,6 @@ use walk::Rules;
 #[derive(Args)]
 pub struct SearchArgs {
     /// What to look for: a question, keywords or a symbol name
-    #[arg(allow_hyphen_values = true)]
     query: String,
     /// Directory to search
     #[arg(default_value = ".")]

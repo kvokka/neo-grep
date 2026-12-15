@@ -18,6 +18,7 @@ use super::lang;
 use super::recipe::{CODE, COMMENT, DIRECTORIES, Field, HEADER, NAME, STEM};
 use super::segment::{Chunk, Data, Lists, Outline, Outlined, Segment, Writer, pack};
 use super::syntax::{self, Kinds, Syntax};
+use super::vector;
 use super::walk::{Found, Rules};
 use super::words::{exact_term, stems, terms, words};
 use crate::index::{Stamp, checksum};
@@ -32,6 +33,7 @@ const MAX_POSTINGS: usize = 1 << 17;
 pub static PARSING: AtomicU64 = AtomicU64::new(0);
 pub static CHUNKING: AtomicU64 = AtomicU64::new(0);
 pub static WEIGHING: AtomicU64 = AtomicU64::new(0);
+pub static EMBEDDING: AtomicU64 = AtomicU64::new(0);
 pub static SORTING: AtomicU64 = AtomicU64::new(0);
 
 fn timed<T>(counter: &AtomicU64, work: impl FnOnce() -> T) -> T {
@@ -213,6 +215,7 @@ impl Encoder {
                 outline.add_definition(&definition.name, definition.line);
             }
             if !cut.is_empty() {
+                outline.vector = timed(&EMBEDDING, || vector::of_file(text));
                 self.add_names(path, first, &outline);
             }
             let at = self.outlines.len();

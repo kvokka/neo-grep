@@ -14,6 +14,7 @@ use super::lang;
 use super::recipe::{GAP, K1, PATH_K1, PATH_WEIGHT, POOL, TEXT_POOL, WEAK, WEIGHTS};
 use super::segment::{Chunk, Lists, Outline, unpack};
 use super::shimmer;
+use super::vector;
 use super::words::{edits, exact_term, is_stopword, stems, terms, words};
 use crate::scope::{par_map, trace};
 
@@ -44,6 +45,7 @@ pub struct Features {
     pub bm: f64,
     pub dens: f64,
     pub shimmer: f64,
+    pub file_vec: f64,
     pub def_name: f64,
     pub lang: f64,
     pub is_test: f64,
@@ -54,6 +56,7 @@ impl Features {
         self.bm * WEIGHTS.bm
             + self.dens * WEIGHTS.dens
             + self.shimmer * WEIGHTS.shimmer
+            + self.file_vec * WEIGHTS.file_vec
             + self.def_name * WEIGHTS.def_name
             + self.lang * WEIGHTS.lang
             + self.is_test * WEIGHTS.is_test
@@ -308,6 +311,13 @@ impl<'a> Search<'a> {
         trace("add up the files");
         let names = self.names(&corrections, &outlines)?;
         trace("compare the names");
+        let direction = vector::direction(&self.query.text);
+        let mut cosines: Vec<f64> =
+            outlines.iter().map(|outline| vector::cosine(&direction, &outline.vector)).collect();
+        let (low, high) = cosines.iter().fold((f64::MAX, f64::MIN), |(low, high), x| (low.min(*x), high.max(*x)));
+        for cosine in &mut cosines {
+            *cosine = (*cosine - low) / (high - low).max(1e-6);
+        }
         let words: HashSet<String> = self.query.words.iter().map(|(word, _)| word.to_lowercase()).collect();
         let asks_for_tests = words.iter().any(|word| {
             matches!(word.strip_suffix('s').unwrap_or(word), "test" | "testing" | "spec" | "fixture" | "mock")
@@ -320,6 +330,7 @@ impl<'a> Search<'a> {
                 bm: f64::from(scores[i].iter().copied().fold(f32::MIN, f32::max)) / 10.0,
                 dens: density[i],
                 shimmer: shimmer[i],
+                file_vec: cosines[i],
                 def_name: names[i],
                 lang: f64::from(u8::from(is_named)),
                 is_test: f64::from(u8::from(!asks_for_tests && is_test(path))),

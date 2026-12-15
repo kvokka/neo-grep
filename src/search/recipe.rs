@@ -35,10 +35,11 @@ pub struct Weights {
     pub bm: f64,
     pub dens: f64,
     pub shimmer: f64,
+    pub file_vec: f64,
     pub def_name: f64,
     pub lang: f64,
     pub is_test: f64,
 }
 
 pub const WEIGHTS: Weights =
-    Weights { bm: 1.24, dens: 4.53, shimmer: 4.23, def_name: 2.53, lang: 2.59, is_test: -4.01 };
+    Weights { bm: 1.24, dens: 2.68, shimmer: 3.43, file_vec: 2.54, def_name: 2.65, lang: 2.12, is_test: -3.88 };

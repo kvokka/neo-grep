@@ -31,8 +31,8 @@ fn text_shows_the_location_and_the_chunk() {
 }
 
 #[test]
-fn a_query_can_look_like_a_flag() {
-    let out = search(&["--json", "--base-delay", "repo", "-k", "1"]);
+fn the_number_of_results_can_touch_its_flag_and_a_query_can_look_like_one() {
+    let out = search(&["--json", "-k1", "--", "--base-delay", "repo"]);
     let text = String::from_utf8(out.stdout).unwrap();
     assert!(text.starts_with(r#"{"path":"web/httpClient.ts""#) && text.lines().count() == 1, "{text}");
 }
