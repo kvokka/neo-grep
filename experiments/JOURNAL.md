@@ -398,3 +398,17 @@ Rules:
 - Lesson: measure a resident tool with pauses too. After 50 ms without work the cores of this VM sleep, and the same call takes 2.5x to 5x the time, for every tool.
 - Lesson: the MCP specification of 2026-07-28 has no `initialize`. Support both: clients still send it.
 - Details: experiments/030-resident-mode/README.md
+## 031-accuracy-ties — ADOPTED (a symbol's definition first, 40 / n lines for the n-th result); `otp` and nl-code stay ties
+- Question: what wins the ties of 024 (`otp`, `iggy` span, nl-code, semble's symbol queries) without a loss elsewhere?
+- Result, one run per set after freezing, 031 minus the best other tool: `iggy` span **+.044 [+.006, +.085], won**; semble's symbols .950 -> .968 against .956, +.012 [-.007, +.032], a tie; `otp` file +.031 [-.000, +.063], span
+  +.012 [-.025, +.048], ties; nl-code .076 / .051 unchanged, a tie. Against 024: semble's benchmark .8856 -> .8893 (+.004 [+.001, +.008]), t3code span .707 -> .738, 600 held-out queries +.002 file, +.013 [+.007, +.019] span.
+  No class of any set has a lower NDCG. Warm query 7.29 -> 7.32 ms, CPU the same, index the same.
+- Price: 92 lines in the top 5 instead of 64 (held out), 89 instead of 57 (t3code). Accuracy per line is not better: r100L +.023 on the tuning half, -.007 [-.017, +.003] held out, `otp` -.019 [-.038, -.001]. The share of the answer in
+  the top 5 rises, .362 -> .403. `CONTEXT = 0` switches it off.
+- Cause on symbols: constructors have the name of their class and came before it (probe: span .75 -> .96), files that use a symbol came before the one that defines it, partial classes.
+- No gain or rejected: the whole definition around a chunk (+.002 span for 115 lines: the missed label is in the next chunk, not in the same definition), the same lines for every result, `GAP` above 3, a gain for every overload, for names
+  inside a sentence, the gate open for a symbol with several definitions, other weights for prose queries. nl-code fails in the candidates (6 of 19 dev queries have no target there), not in the order.
+- Parked: one lowercase word as a symbol (`between`): +.33 on probes that are drawn from definitions, no labelled query moves. Needs labelled queries of one plain word.
+- Lesson: a span hit is one shared line, so any longer result gains NDCG. Judge it by r100L and lines too, and on sets that did not choose it. Page cache state alone moves RSS by 2 MB between two copies of one binary.
+- Open: `otp` symbols at span level (.953 against .995, a proven loss), not diagnosed to keep the set unread. 77 of 3,000 results in the held-out top 5 were never judged (031/unjudged.jsonl), so these numbers are a lower bound.
+- Details: experiments/031-accuracy-ties/README.md
