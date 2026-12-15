@@ -110,9 +110,11 @@ impl Drop for Fixture {
 
 fn run(command: &mut Command) -> Run {
     let out = command.output().unwrap();
+    // A NUL byte ends a path then, and is content otherwise.
+    let null = command.get_args().any(|arg| arg == "-0" || arg == "--null");
     let mut lines: Vec<String> = out
         .stdout
-        .split_inclusive(|&b| b == b'\n' || b == 0) // `-0` ends a path with a NUL byte
+        .split_inclusive(|&b| b == b'\n' || b == 0 && null)
         .map(|line| line.escape_ascii().to_string())
         .filter(|line| !line.contains(r#"\"elapsed_total\":"#)) // the summary record, which `ng` does not print
         .map(|line| without_elapsed(&line))

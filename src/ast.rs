@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use ast_grep_config::{CombinedScan, GlobalRules, RuleCollection, RuleConfig, Severity, from_yaml_string};
 use ast_grep_core::meta_var::MetaVariable;
 use ast_grep_core::tree_sitter::StrDoc;
-use ast_grep_core::{Node, NodeMatch, Pattern};
+use ast_grep_core::{MatchStrictness, Node, NodeMatch, Pattern};
 use ast_grep_language::{Language, LanguageExt, SupportLang};
 use ignore::WalkState;
 use ignore::types::{Types, TypesBuilder};
@@ -49,15 +49,33 @@ struct RunArgs {
     /// The language of the pattern; without it, the pattern is tried in the language of each file
     #[arg(short, long)]
     lang: Option<SupportLang>,
+    /// Match only the node of this kind in the pattern: the rest of it is context for the parser
+    #[arg(long, value_name = "KIND")]
+    selector: Option<String>,
+    /// How much of the code the pattern must match: cst, smart (the default), ast, relaxed, signature or template
+    #[arg(long)]
+    strictness: Option<MatchStrictness>,
+    /// Lines of context after a match
+    #[arg(short = 'A', long, default_value_t = 0, conflicts_with = "context")]
+    after: usize,
+    /// Lines of context before a match
+    #[arg(short = 'B', long, default_value_t = 0, conflicts_with = "context")]
+    before: usize,
+    /// Lines of context around a match
+    #[arg(short = 'C', long, default_value_t = 0)]
+    context: usize,
     #[command(flatten)]
     common: CommonArgs,
 }
 
 #[derive(clap::Args)]
 struct ScanArgs {
+    /// A YAML file with one rule or more
+    #[arg(short, long, value_name = "FILE")]
+    rule: Option<PathBuf>,
     /// The text of the rules, separated by `---`
-    #[arg(long)]
-    inline_rules: String,
+    #[arg(long, required_unless_present = "rule", conflicts_with = "rule")]
+    inline_rules: Option<String>,
     #[command(flatten)]
     common: CommonArgs,
 }
@@ -78,14 +96,30 @@ enum JsonStyle {
     Stream,
 }
 
+impl RunArgs {
+    fn pattern(&self, lang: SupportLang) -> Result<Pattern> {
+        let text = self.pattern.as_deref().context("no pattern given")?;
+        let pattern = match &self.selector {
+            Some(selector) => Pattern::contextual(text, selector, lang),
+            None => Pattern::try_new(text, lang),
+        };
+        let pattern = pattern.context("invalid pattern")?;
+        Ok(pattern.with_strictness(self.strictness.clone().unwrap_or(MatchStrictness::Smart)))
+    }
+
+    fn context(&self) -> (usize, usize) {
+        (self.before.max(self.context), self.after.max(self.context))
+    }
+}
+
 /// Exit codes follow ast-grep: 0 = match (or a finished scan), 1 = no match (or a match of a rule with the severity
 /// `error`), 8 = invalid pattern or rule.
 pub fn run(args: &AstArgs) -> ExitCode {
     trace("start");
-    let (query, common) = match &args.command {
-        Some(AstCommand::Scan(scan)) => (Query::scan(&scan.inline_rules), &scan.common),
-        Some(AstCommand::Run(run)) => (Query::run(run), &run.common),
-        None => (Query::run(&args.run), &args.run.common),
+    let (query, common, context) = match &args.command {
+        Some(AstCommand::Scan(scan)) => (Query::scan(scan), &scan.common, (0, 0)),
+        Some(AstCommand::Run(run)) => (Query::run(run), &run.common, run.context()),
+        None => (Query::run(&args.run), &args.run.common, args.run.context()),
     };
     let query = match query {
         Ok(query) => query,
@@ -95,7 +129,7 @@ pub fn run(args: &AstArgs) -> ExitCode {
         }
     };
     trace("compile");
-    match search(&query, common) {
+    match search(&query, common, context) {
         Ok(found) => query.exit_code(found),
         Err(err) => {
             eprintln!("ng: {err:#}");
@@ -117,19 +151,22 @@ struct Query {
 enum QueryKind {
     /// The pattern in each language that it is searched in.
     Run(HashMap<SupportLang, Pattern>),
-    Scan(RuleCollection<SupportLang>),
+    Scan {
+        rules: RuleCollection<SupportLang>,
+        /// The directory that `files` and `ignores` of a rule are relative to.
+        base: PathBuf,
+    },
 }
 
 impl Query {
     fn run(args: &RunArgs) -> Result<Self> {
-        let text = args.pattern.as_deref().context("no pattern given")?;
         let mut patterns = HashMap::new();
         let mut files = HashMap::new();
         if let Some(lang) = args.lang {
-            patterns.insert(lang, Pattern::try_new(text, lang).context("invalid pattern")?);
+            patterns.insert(lang, args.pattern(lang)?);
         } else {
             let langs = SupportLang::all_langs().iter();
-            patterns.extend(langs.filter_map(|&lang| Some((lang, Pattern::try_new(text, lang).ok()?))));
+            patterns.extend(langs.filter_map(|&lang| Some((lang, args.pattern(lang).ok()?))));
         }
         for &lang in SupportLang::all_langs() {
             // With no language given, ast-grep skips the files whose own language cannot parse the pattern.
@@ -148,9 +185,23 @@ impl Query {
         Ok(Self { types, broken_pattern, ..Self::new(QueryKind::Run(patterns), files) })
     }
 
-    fn scan(yaml: &str) -> Result<Self> {
-        let rules: Vec<RuleConfig<SupportLang>> =
-            from_yaml_string(yaml, &GlobalRules::default()).context("invalid rule")?;
+    fn scan(args: &ScanArgs) -> Result<Self> {
+        let mut base = std::env::current_dir()?;
+        let yaml = match &args.rule {
+            Some(file) => std::fs::read_to_string(file).with_context(|| file.display().to_string())?,
+            None => args.inline_rules.clone().unwrap_or_default(),
+        };
+        let mut rules: Vec<RuleConfig<SupportLang>> =
+            from_yaml_string(&yaml, &GlobalRules::default()).context("invalid rule")?;
+        if let Some(file) = &args.rule {
+            // A bare file name has the parent "", which does not resolve: the current directory is right.
+            base = file.parent().and_then(|dir| dir.canonicalize().ok()).unwrap_or(base);
+            // ast-grep names a rule without an id after its file.
+            let (name, is_one) = (file.file_stem().unwrap_or_default().to_string_lossy(), rules.len() == 1);
+            for (i, rule) in rules.iter_mut().enumerate().filter(|(_, rule)| rule.id.is_empty()) {
+                rule.id = if is_one { name.to_string() } else { format!("{name}-{i}") };
+            }
+        }
         let prefilters: Vec<_> =
             rules.iter().map(|rule| (rule.language, Prefilter::rule(&rule.core.rule, rule.language))).collect();
         let mut files = HashMap::new();
@@ -164,7 +215,7 @@ impl Query {
         }
         let rules = RuleCollection::try_new(rules).context("invalid glob in a rule")?;
         let types = file_types(&files)?;
-        Ok(Self { types, ..Self::new(QueryKind::Scan(rules), files) })
+        Ok(Self { types, ..Self::new(QueryKind::Scan { rules, base }, files) })
     }
 
     fn new(kind: QueryKind, mut files: HashMap<SupportLang, Prefilter>) -> Self {
@@ -178,7 +229,7 @@ impl Query {
 
     fn exit_code(&self, found: Found) -> ExitCode {
         ExitCode::from(match &self.kind {
-            QueryKind::Scan(_) => u8::from(found.errors),
+            QueryKind::Scan { .. } => u8::from(found.errors),
             QueryKind::Run(_) if !found.any && self.broken_pattern => {
                 eprintln!("ng: the pattern has a syntax error and matches nothing");
                 0
@@ -211,11 +262,9 @@ impl Query {
                     }
                 }
             }
-            QueryKind::Scan(rules) => {
-                // `files` and `ignores` of a rule are relative to the current directory.
+            QueryKind::Scan { rules, base } => {
                 let absolute = Path::new(path).canonicalize().unwrap_or_default();
-                let cwd = std::env::current_dir().unwrap_or_default();
-                let relative = absolute.strip_prefix(cwd).unwrap_or(Path::new(path));
+                let relative = absolute.strip_prefix(base).unwrap_or(Path::new(path));
                 for doc in std::iter::once(&root).chain(&injected) {
                     let scan = CombinedScan::new(rules.get_rule_from_lang(relative, *doc.lang()));
                     for (rule, found) in scan.scan(doc, false).matches {
@@ -257,7 +306,65 @@ struct Found {
     errors: bool,
 }
 
-fn search(query: &Query, args: &CommonArgs) -> Result<Found> {
+/// Matches that share lines, with the lines around them.
+struct Block {
+    lang: SupportLang,
+    text: String,
+    trailing: String,
+    first_line: usize,
+    last_line: usize,
+    /// The offset of the last match's end.
+    end: usize,
+}
+
+impl Block {
+    /// Adds a match to the last block, or prints that and starts the next one: what ast-grep prints into a pipe.
+    fn add(
+        last: &mut Option<Self>,
+        found: &NodeMatch<Doc>,
+        path: &str,
+        content: &str,
+        around: (usize, usize),
+        out: &mut Vec<u8>,
+    ) {
+        let shown = found.display_context(around.0, around.1);
+        let range = found.range();
+        if let Some(block) = last.as_mut().filter(|block| block.lang == *found.lang()) {
+            if range.start < block.end {
+                return;
+            }
+            // ast-grep compares with the end of the first match in the block, also after it has grown.
+            if shown.start_line <= block.last_line + around.1 {
+                block.text += &content[block.end..range.start];
+                block.text += &shown.matched;
+                shown.trailing.clone_into(&mut block.trailing);
+                block.end = range.end;
+                return;
+            }
+            block.print(path, out);
+            out.extend_from_slice(b"--\n");
+        } else if let Some(block) = last {
+            block.print(path, out);
+        }
+        *last = Some(Self {
+            lang: *found.lang(),
+            text: [shown.leading, &shown.matched].concat(),
+            trailing: shown.trailing.to_owned(),
+            first_line: shown.start_line + 1,
+            last_line: found.end_pos().line() + 1,
+            end: range.end,
+        });
+    }
+
+    fn print(&self, path: &str, out: &mut Vec<u8>) {
+        for (i, line) in [&*self.text, &self.trailing].concat().lines().enumerate() {
+            let _ = writeln!(out, "{path}:{}:{line}", self.first_line + i);
+        }
+    }
+}
+
+/// `around`: how many lines to show before and after a match.
+fn search(query: &Query, args: &CommonArgs, around: (usize, usize)) -> Result<Found> {
     let targets = targets(query, args)?;
     trace("targets");
     let errors = AtomicBool::new(false);
@@ -273,19 +380,24 @@ fn search(query: &Query, args: &CommonArgs) -> Result<Found> {
             }
             let content =
                 String::from_utf8(content).ok().filter(|content| !content.is_empty() && !too_large(content))?;
-            let mut out = Vec::new();
+            let (mut out, mut block) = (Vec::new(), None);
             query.search(&target.path, lang, &content, |found, rule| {
                 if rule.is_some_and(|rule| matches!(rule.severity, Severity::Error)) {
                     errors.store(true, Ordering::Relaxed);
                 }
                 if args.json.is_some() {
-                    let _ = writeln!(out, "{}", match_json(&target.path, found, rule));
+                    let _ = writeln!(out, "{}", match_json(&target.path, found, rule, around));
+                } else if around != (0, 0) {
+                    Block::add(&mut block, found, &target.path, &content, around, &mut out);
                 } else {
                     let start = found.start_pos();
                     let (line, column) = (start.line() + 1, start.column(found) + 1);
                     let _ = writeln!(out, "{}:{line}:{column}: {}", target.path, found.text());
                 }
             });
+            if let Some(block) = block {
+                block.print(&target.path, &mut out);
+            }
             (!out.is_empty()).then_some(out)
         },
     );
@@ -347,8 +459,13 @@ fn too_large(content: &str) -> bool {
 }
 
 /// One match in the format of `ast-grep --json=stream`.
-fn match_json(path: &str, found: &NodeMatch<Doc>, rule: Option<&RuleConfig<SupportLang>>) -> Value {
-    let shown = found.display_context(0, 0);
+fn match_json(
+    path: &str,
+    found: &NodeMatch<Doc>,
+    rule: Option<&RuleConfig<SupportLang>>,
+    context: (usize, usize),
+) -> Value {
+    let shown = found.display_context(context.0, context.1);
     let mut out = node_json(found);
     out["file"] = path.into();
     out["lines"] = format!("{}{}{}", shown.leading, shown.matched, shown.trailing).into();

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Compares `ng grep` with `rg -n` on random trees, ignore files, flags and edits.
 
-Usage: fuzz.py NG SEED ROUNDS. Stops at the first difference and prints the seed. Each round is 30 comparisons.
+Usage: fuzz.py NG SEED ROUNDS. Stops at the first difference and prints the seed. Each round is 60 comparisons: 30
+argument lists, each as it is and with NG_NO_INDEX.
 """
 
 import os, random, shutil, subprocess, sys, re, time
@@ -58,6 +59,28 @@ globs = [
     "x.rs",
 ]
 types = ["rust", "ts", "txt", "log", "md"]
+# The flags of experiment 026.
+flags = """-n|-N|-H|-I|--heading|--no-heading|--color always|--color never|--color ansi|--colors match:fg:blue|-s|-v|-x|-w|-M 8|
+-M 30|-M 0|--max-columns-preview|-q|--files-without-match|--trim|--no-messages|-d 1|-d 2|-d 0|--iglob *.RS|--iglob !*.Rs|
+--iglob SRC/**|--iglob !X.RS|--sort path|--sort path|--sort none|--sortr path|-L|-r X$0|-r $1~|--vimgrep|-0|--passthru|
+--no-ignore-vcs|--no-ignore-parent|--max-filesize 10|--max-filesize 1K|--crlf|-b|--line-buffered|-c|-l|-o|-i|-S|-U|-a|--column|
+--count-matches|--json|-m 1|-m 2|-A 1|-B 1|-C 1|-C 2|--multiline-dotall|--hidden|--no-ignore|-u|-uu|-uuu|-j 1"""
+flags = flags.replace("\n", "").split("|")
+WIDER = ("-d", "-L", "--no-ignore", "--max-filesize", "--hidden", "-u")
+of_index = [flag for flag in flags if not flag.startswith(WIDER)]
+BIG = "".join(f"needle {i} end\n" if i % 997 == 0 else f"hay {i}\n" for i in range(120_000))
+contents = [
+    "needle\n",
+    "hay\n",
+    "Needle x\nneedle\n",
+    "",
+    "one\r\nneedle\r\ntwo\r\n",
+    "  \tneedle and a second needle\nhay\nhay\n\nhay\nneedle",
+    "a needle\n\0\nneedle after nul\n",
+    "\0needle\n",
+    "needle " + "long " * 50 + "\nhay\nneedle\n",
+    "\ufeffneedle\n",
+]
 
 
 def env():
@@ -78,9 +101,13 @@ def env():
 E = env()
 
 
-def run(p, a, cwd):
-    r = subprocess.run(p + a, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, env=E)
-    return sorted(r.stdout.split(b"\n")), r.returncode, r.stderr
+def run(p, a, cwd, **more):
+    r = subprocess.run(p + a, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, env=E | more)
+    # The run time, and the summary record, which `ng` does not print.
+    out = re.sub(rb'"elapsed":{[^}]*}', b"", re.sub(rb'{[^\n]*"elapsed_total":[^\n]*\n', b"", r.stdout))
+    lines = re.split(rb"(?<=[\n\0])", out)
+    sort = [x for x, y in zip(a[1:], a) if y in ("--sort", "--sortr")]
+    return lines if sort[-1:] == ["path"] else sorted(lines), r.returncode, r.stderr
 
 
 def put(p, t, old=None):
@@ -117,7 +144,7 @@ def edit(R, root):
     k = R.randrange(12)
     try:
         if k <= 2:
-            put(rfile(R, rdir(R, root)), R.choice(["needle\n", "hay\n", "Needle x\nneedle\n"]), R.random() < 0.5)
+            put(rfile(R, rdir(R, root)), R.choice(contents) if R.random() < 0.97 else BIG, R.random() < 0.5)
         elif k == 3:
             p = rfile(R, rdir(R, root))
             if os.path.isdir(p) and not os.path.islink(p):
@@ -154,18 +181,21 @@ def args(R, root, cwd):
         a += ["-g", R.choice(globs)]
     for _ in range(R.choice([0, 0, 0, 1, 2])):
         a += [R.choice(["-t", "-T"]), R.choice(types)]
-    a += R.choice([[], [], [], ["-c"], ["-l"], ["-o"], ["-S"], ["-i"], ["-j1"], ["-U"]])
+    pool = R.choice([flags, of_index, of_index])
+    for _ in range(R.choice([0, 1, 1, 2, 2, 3, 4])):
+        a += R.choice(pool).split(" ")
     if R.random() < 0.3:
         a += ["--files"]
     else:
-        a += [R.choice(["needle", "needle", "Needle", "hay", "n.*e"])]
+        a += [R.choice(["needle", "needle", "Needle", "hay", "n.*e", "(ne+)dle$", "absent"])]
     for _ in range(R.choice([0, 0, 0, 1, 1, 2])):
         p = os.path.relpath(R.choice([rdir(R, root)] * 4 + [rfile(R, rdir(R, root))]), cwd)
         a += [R.choice(["", "./", "", ""]) + p + R.choice(["", "/", ""])]
     return a
 
 
-idx = tot = 0
+idx = tot = with_output = 0
+codes = [0, 0, 0]
 used_after = 0
 for s in range(seed0, seed0 + rounds):
     R = random.Random(s)
@@ -194,32 +224,21 @@ for s in range(seed0, seed0 + rounds):
         for _ in range(6):
             cwd = root if R.random() < 0.7 else rdir(R, root)
             a = args(R, root, cwd)
-            g = run([N, "grep"], a, cwd)
             r = run(["rg", "-n"], a, cwd)
-            tot += 1
-            ix = b"trace: candidates" in g[2]
-            idx += ix
-            used_after += ix and phase in (1, 2, 4)
-            if g[:2] != r[:2]:
-                print(
-                    "DIFF seed",
-                    s,
-                    "phase",
-                    phase,
-                    "cwd",
-                    cwd[len(root) :],
-                    a,
-                    "index" if ix else "walk",
-                    g[1],
-                    r[1],
-                    "\n  ng only",
-                    [x for x in g[0] if x not in r[0]][:5],
-                    "\n  rg only",
-                    [x for x in r[0] if x not in g[0]][:5],
-                    "\n ",
-                    [l for l in r[2].split(b"\n")][:3],
-                    [l for l in g[2].split(b"\n") if b"trace" not in l][:3],
-                )
-                sys.exit(1)
+            for more in {}, {"NG_NO_INDEX": "1"}:
+                g = run([N, "grep"], a, cwd, **more)
+                tot += 1
+                with_output += len(r[0]) > 1
+                codes[r[1]] += 1
+                ix = b"trace: candidates" in g[2]
+                idx += ix
+                used_after += ix and phase in (1, 2, 4)
+                if g[:2] != r[:2]:
+                    print("DIFF seed", s, "phase", phase, "cwd", cwd[len(root) :], a, "index" if ix else "walk", g[1], r[1])
+                    print("  ng only", [x for x in g[0] if x not in r[0]][:5])
+                    print("  rg only", [x for x in r[0] if x not in g[0]][:5])
+                    print("  rg says", r[2].split(b"\n")[:3])
+                    print("  ng says", [l for l in g[2].split(b"\n") if b"trace" not in l][:3])
+                    sys.exit(1)
 shutil.rmtree(base)
-print("ok", tot, "indexed", idx, "indexed after edits", used_after)
+print("ok", tot, "indexed", idx, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)

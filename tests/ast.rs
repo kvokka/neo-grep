@@ -1,8 +1,9 @@
 //! The literal prefilter and the index must not change a result: every query of `tests/fixtures/ast/queries.jsonl` gives
 //! the same output with them and without. `expected_matches` is the count from ast-grep 0.51.3 on the same tree.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
@@ -34,10 +35,10 @@ fn age(path: &Path) {
     file.set_modified(SystemTime::now() - Duration::from_hours(1)).expect("set the time");
 }
 
-#[test]
-fn prefilter_and_index_do_not_change_the_result() {
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/ast");
-    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("ast-{}", std::process::id()));
+/// The tree that the queries run on, in a new directory `tree` below the returned one, and its index.
+fn fixture(name: &str) -> PathBuf {
+    let fixtures = Path::new(FIXTURES);
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
     let tree = work.join("tree");
     copy(&fixtures.join("tree"), &tree);
     std::fs::create_dir(tree.join(".git")).expect("mark the root of the index");
@@ -61,17 +62,42 @@ fn prefilter_and_index_do_not_change_the_result() {
     // The change time cannot be set; the index waits out one tick of the clock.
     std::thread::sleep(Duration::from_millis(50));
 
-    let ng = |args: &[&str], env: &str| -> Output {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_ng"));
-        command
-            .args(args)
-            .current_dir(&tree)
-            .env("NG_INDEX_DIR", work.join("index"))
-            .env("NG_AUTO_INDEX", "0")
-            .env(env, "1");
-        command.output().expect("run ng")
-    };
-    assert!(ng(&["index"], "NG_TRACE").status.success());
+    assert!(ng(&work, &["index"], "NG_TRACE").status.success());
+    work
+}
+
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/ast");
+
+/// `ng` with the environment variable `env` set to 1.
+fn ng(work: &Path, args: &[&str], env: &str) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ng"));
+    command
+        .args(args)
+        .current_dir(work.join("tree"))
+        .env("NG_INDEX_DIR", work.join("index"))
+        .env("NG_AUTO_INDEX", "0")
+        .env(env, "1");
+    command.output().expect("run ng")
+}
+
+fn queries() -> Vec<Value> {
+    let queries = std::fs::read_to_string(Path::new(FIXTURES).join("queries.jsonl")).expect("read the queries");
+    queries.lines().map(|line| serde_json::from_str(line).expect(line)).collect()
+}
+
+/// The arguments of a query, without the output format.
+fn arguments(query: &Value) -> Vec<&str> {
+    if let Some(rule) = query["rule"].as_str() {
+        return vec!["scan", "--inline-rules", rule];
+    }
+    let pattern = ["run", "-p", query["pattern"].as_str().expect("a pattern or a rule")];
+    pattern.into_iter().chain(query["lang"].as_str().into_iter().flat_map(|lang| ["-l", lang])).collect()
+}
+
+#[test]
+fn prefilter_and_index_do_not_change_the_result() {
+    let work = fixture("ast");
+    let ng = |args: &[&str], env: &str| ng(&work, args, env);
     let traced = ng(&["ast", "-l", "ts", "-p", "Effect"], "NG_TRACE");
     assert!(String::from_utf8_lossy(&traced.stderr).contains("candidates"), "the index is not used");
 
@@ -86,16 +112,8 @@ fn prefilter_and_index_do_not_change_the_result() {
     assert!(walked.contains(&b"src/.config.ts".to_vec()));
     assert_eq!(lines(ng(&grep, "NG_WITH_INDEX")), walked);
 
-    let queries = std::fs::read_to_string(fixtures.join("queries.jsonl")).expect("read the queries");
-    for query in queries.lines().map(|line| serde_json::from_str::<Value>(line).expect(line)) {
-        let mut args = vec!["ast"];
-        if let Some(rule) = query["rule"].as_str() {
-            args.extend(["scan", "--inline-rules", rule]);
-        } else {
-            args.extend(["run", "-p", query["pattern"].as_str().expect("a pattern or a rule")]);
-            args.extend(query["lang"].as_str().into_iter().flat_map(|lang| ["-l", lang]));
-        }
-        args.push("--json=stream");
+    for query in queries() {
+        let args = [vec!["ast"], arguments(&query), vec!["--json=stream"]].concat();
         let reference = ng(&args, "NG_NO_PREFILTER");
         let matches = reference.stdout.split_inclusive(|&b| b == b'\n').count();
         assert_eq!(Some(matches as u64), query["expected_matches"].as_u64(), "{query}");
@@ -106,4 +124,129 @@ fn prefilter_and_index_do_not_change_the_result() {
         }
     }
     std::fs::remove_dir_all(&work).expect("remove the test tree");
+}
+
+/// Argument lists that `queries.jsonl` has nothing like. A list is split at spaces; `~` stands for a space inside an
+/// argument.
+const LISTS: &[&str] = &[
+    "run -p class~A~{~b~=~1~} --selector public_field_definition -l ts",
+    "run -p class~A~{~$B~=~$C~} --selector public_field_definition -l ts",
+    "run -p $A($$$) --selector call_expression",
+    "run -p foo($A) --selector identifier -l ts",
+    "run -p foo($A) --selector arguments -l ts --strictness relaxed",
+    "run -p foo --selector no_such_kind -l ts",
+    "run -p foo --selector class_body -l ts",
+    "run -p foo --selector class_body",
+    "run -p foo --strictness nonsense",
+    "run -p console.log($A) -l js",
+    "run -p console.log($A) -l js web",
+    "scan --rule ../one.yml",
+    "scan -r ../rules/many.yml",
+    "scan -r ../rules/many.yml src",
+    "scan -r inside.yml",
+    "scan -r src/files.yml",
+    "scan -r ../rules/files.yml",
+    "scan -r ../broken.yml",
+    "scan -r ../one.yml --inline-rules x",
+];
+
+const RULES: &[(&str, &str)] = &[
+    ("one.yml", "language: ts\nrule: {pattern: throw new Error($A)}\nmessage: found $A\nseverity: error\n"),
+    (
+        "rules/many.yml",
+        "language: ts\nrule: {kind: import_statement}\n---\nid: named\nlanguage: ts\nrule: {pattern: await $A}\n---\n\
+         language: py\nrule: {pattern: print($A)}\nseverity: off\n---\nlanguage: js\nrule: {pattern: $A($$$)}\n",
+    ),
+    ("tree/inside.yml", "id: inside\nlanguage: ts\nrule: {kind: class_declaration}\nfiles: [src/**]\n"),
+    ("tree/src/files.yml", "id: files\nlanguage: ts\nrule: {pattern: $A($$$)}\nfiles: [calls.ts]\n"),
+    ("rules/files.yml", "id: far\nlanguage: ts\nrule: {pattern: $A($$$)}\nignores: [src/calls.ts]\n"),
+    ("broken.yml", "id: broken\nlanguage: ts\nrule: {pattern: [}\n"),
+];
+
+/// What a run printed, in any order of files, and its exit code.
+fn records(output: &Output) -> (Vec<String>, Option<i32>) {
+    let mut lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| {
+            let Ok(Value::Object(mut record)) = serde_json::from_str(line) else { return line.to_owned() };
+            // `ng` leaves out what only a rule's author needs.
+            for field in ["labels", "note"] {
+                record.remove(field);
+            }
+            Value::Object(record).to_string()
+        })
+        .collect();
+    lines.sort_unstable();
+    (lines, output.status.code())
+}
+
+#[test]
+fn prints_what_ast_grep_prints() {
+    if Command::new("ast-grep").arg("--version").output().is_err() {
+        eprintln!("ast-grep is not on PATH: the comparison with it is skipped");
+        return;
+    }
+    let work = fixture("ast-grep");
+    for (path, rule) in RULES {
+        std::fs::create_dir_all(work.join(path).parent().unwrap()).expect("create a directory");
+        write(&work.join(path), rule.as_bytes());
+    }
+    let queries = queries();
+    let mut lists: Vec<Vec<String>> = Vec::new();
+    let mut add = |args: &[&str], more: &[&str]| {
+        lists.push(args.iter().chain(more).map(|arg| (*arg).to_owned()).collect());
+    };
+    for (query, strictness) in
+        queries.iter().zip(["cst", "smart", "ast", "relaxed", "signature", "template"].iter().cycle())
+    {
+        let args = arguments(query);
+        add(&args, &["--json=stream"]);
+        if args[0] == "run" {
+            for strictness in ["ast", "template", strictness] {
+                add(&args, &["--strictness", strictness, "--json=stream"]);
+            }
+            add(&args, &["-C1", "--json=stream"]);
+            add(&args, &["-B2", "-A", "1", "--json=stream"]);
+            // Without a context `ng` has a text format of its own. ast-grep loses the line break at the end of a match, and
+            // then its line numbers are wrong: the nodes that have one start with `#` here.
+            if query["pattern"].as_str().is_some_and(|pattern| pattern.starts_with('#')) {
+                continue;
+            }
+            for context in [["-C", "1"], ["-A", "2"], ["-B", "1"]] {
+                add(&args, &context);
+            }
+        }
+    }
+    for list in LISTS {
+        let args: Vec<_> = list.split(' ').map(|arg| arg.replace('~', " ")).collect();
+        add(&args.iter().map(String::as_str).collect::<Vec<_>>(), &["--json=stream"]);
+    }
+    let (next, matched) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                while let Some(args) = lists.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                    let expected = Command::new("ast-grep").args(&args).current_dir(work.join("tree")).output();
+                    let expected = records(&expected.expect("run ast-grep"));
+                    matched.fetch_add(usize::from(!expected.0.is_empty()), Ordering::Relaxed);
+                    for env in ["NG_NO_INDEX", "NG_WITH_INDEX"] {
+                        let got = ng(&work, &[&["ast"], &args[..]].concat(), env);
+                        assert_eq!(records(&got), expected, "{args:?} {env}\n{}", String::from_utf8_lossy(&got.stderr));
+                    }
+                }
+            });
+        }
+    });
+    eprintln!("{} argument lists, {} with matches", lists.len(), matched.into_inner());
+    std::fs::remove_dir_all(&work).expect("remove the test tree");
+}
+
+#[test]
+fn rewriting_is_refused() {
+    for flag in ["--rewrite=x", "-rx", "-U", "--update-all"] {
+        let output = ng(Path::new(FIXTURES), &["ast", "-p", "x", flag], "NG_NO_INDEX");
+        assert_eq!(output.status.code(), Some(2), "{flag}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("only searches"), "{flag}");
+    }
 }
