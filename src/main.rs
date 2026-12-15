@@ -41,6 +41,9 @@ struct IndexArgs {
     /// Build only this index
     #[arg(long)]
     only: Option<Only>,
+    /// Build what `ng search --hidden` uses instead of what `ng search` uses
+    #[arg(long)]
+    hidden: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -89,9 +92,13 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
             eprintln!("ng: index written to {}", path.display());
         }
     }
+    if args.hidden && args.only != Some(Only::Semantic) && text.is_ok() {
+        text = index::build_hidden(&root, &path);
+    }
     // It works without a text index too, only slower.
     if args.only != Some(Only::Text) {
-        let path = search::build(&dir).with_context(|| format!("no semantic index for {}", dir.display()))?;
+        let path =
+            search::build(&dir, args.hidden).with_context(|| format!("no semantic index for {}", dir.display()))?;
         eprintln!("ng: semantic index written to {}", path.display());
     }
     text.with_context(fails)?;

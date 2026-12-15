@@ -72,11 +72,9 @@ fn check(f: &Fixture, what: &str) -> bool {
 
 /// Builds the text index and the semantic indexes of the searches that `check` makes. Returns what the builds printed.
 fn build(f: &Fixture) -> String {
-    // The first one asks for the index.
-    search(f, "", &["--hidden", "x"], &[]);
     let mut log = String::new();
-    for (cwd, dir) in [("", "."), ("src", ".")] {
-        let out = f.command(env!("CARGO_BIN_EXE_ng"), cwd).args(["index", dir]).output().unwrap();
+    for (cwd, args) in [("", &["--hidden", "."][..]), ("", &["."]), ("src", &["."])] {
+        let out = f.command(env!("CARGO_BIN_EXE_ng"), cwd).arg("index").args(args).output().unwrap();
         assert!(out.status.success());
         log.push_str(&String::from_utf8(out.stderr).unwrap());
     }
@@ -108,6 +106,8 @@ fn fixture(name: &str) -> Fixture {
         .write(".env.example", "SESSION_STORE=redis\n")
         .write(".github/workflows/mail.yml", "# who sends the welcome mail\nname: mail\n")
         .write(".github/.cache/old.yml", "name: welcome mail\n")
+        .write(".claude/skills/mail.md", "# Mail\n\nHow to send the welcome mail.\n")
+        .write(".claude/worktrees/copy/mail.py", "def who_sends_the_welcome_mail(): pass\n")
         .write("secret/key.py", "class SessionStore:\n    secret = 1\n")
         .write("notes.md", "SessionStore notes\n")
         .write("mixed.txt", b"one\rtwo\r\n\xff session\n\nstore\n")
@@ -142,6 +142,10 @@ fn the_index_gives_the_same_results_as_memory() {
     assert!(check(&f, "after the build"), "a clean tree needs no walk");
     let clean = search(&f, "", &["class"], &[]);
     assert!(clean.stderr.contains("chunk 0 files"), "{}", clean.stderr);
+
+    let mail = |scope: &str| search(&f, "", &["-k20", scope, "who sends the welcome mail"], &[]).stdout;
+    assert!(mail("--json").contains(".claude/skills/mail.md") && !mail("--json").contains("worktrees"));
+    assert!(mail("--hidden").contains("worktrees"), "{}", mail("--hidden"));
 
     let at = |path: &str| f.root.join(path);
     f.write("src/session_store.py", functions("load_session", 3) + "\n\nclass SessionStore:\n    changed = 1\n");
@@ -184,6 +188,11 @@ fn the_index_gives_the_same_results_as_memory() {
     fs::remove_file(at("src/z.py")).unwrap();
     f.write("src/b.py", "class b:\n    again = 1\n");
     assert!(check(&f, "changes after a rebuild"));
+
+    // The table of the hidden directories does not know that the ignore file above them has changed.
+    f.write(".gitignore", "*.lua\nsecret/\nkept.py\n");
+    f.index();
+    assert!(!check(&f, "a newer text index than the table of the hidden directories"));
 }
 
 /// Without a text index, and where it does not know the searched directory, the walk gives the list.

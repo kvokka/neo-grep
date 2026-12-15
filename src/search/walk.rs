@@ -9,8 +9,21 @@ use crate::index::{self, Delta, FLAG_HIDDEN, FLAG_IGNORED, Index, Stamp, find};
 use crate::scope::{base_walker, trace};
 
 /// Searched without `--hidden`. A vendored tree like `.repos/` can be larger than the project.
-const HIDDEN_DIRS: [&str; 8] =
-    [".github", ".gitlab", ".circleci", ".vscode", ".devcontainer", ".husky", ".cargo", ".config"];
+const HIDDEN_DIRS: [&str; 11] = [
+    ".agents",
+    ".cargo",
+    ".circleci",
+    ".claude",
+    ".config",
+    ".cursor",
+    ".devcontainer",
+    ".github",
+    ".gitlab",
+    ".husky",
+    ".vscode",
+];
+/// Claude Code keeps whole copies of the repository here.
+const COPIES: &str = ".claude/worktrees";
 /// Never searched.
 const VERSION_CONTROL: [&str; 4] = [".git", ".hg", ".svn", ".jj"];
 const NOISE: [&str; 9] =
@@ -68,7 +81,10 @@ impl Rules {
         let mut walker = base_walker(starts, true, true);
         walker.current_dir(&self.repo).filter_entry(move |entry| {
             let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
-            !is_dir || entry.depth() == 0 || entry.file_name().to_str().is_none_or(|name| enters(name, hidden))
+            !is_dir
+                || entry.depth() == 0
+                || entry.file_name().to_str().is_none_or(|name| enters(name, hidden))
+                    && (hidden || !entry.path().ends_with(COPIES))
         });
         // What cannot be read, or is gone by now, has nothing to search.
         let files = walker.build().flatten().filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()));
@@ -81,36 +97,44 @@ impl Rules {
         found.collect()
     }
 
+    /// Starts a build of the index for such searches in the background.
+    pub fn spawn_build(&self) {
+        let mut args = vec![self.root.as_os_str()];
+        if self.hidden {
+            args.push("--hidden".as_ref());
+        }
+        index::spawn_build(&self.repo, &args);
+    }
+
     /// The files that `walk` would find, from the text index. `None` when there is none, or when the ignore rules may
     /// have changed since: then a new one helps.
     pub fn list(&self) -> Option<Vec<Found>> {
         // A damaged index is the business of the rebuild that follows.
-        let open = |open: fn(&Path, &Path) -> std::io::Result<Option<Index>>| {
-            open(&self.repo, &index::index_path(&self.repo)).unwrap_or_default()
-        };
+        let path = index::index_path(&self.repo);
         let base = self.root.strip_prefix(&self.repo).ok()?.to_str()?;
-        let mut parts = vec![open(Index::open)?];
-        // The table of the hidden directories also has every vendored tree, so without need it costs more than a look
-        // at the few directories that are searched.
-        if self.hidden || find(&parts[0].dirs, base).is_none() {
-            parts.push(open(Index::open_hidden)?);
+        let mut parts = vec![Index::open(&self.repo, &path).unwrap_or_default()?];
+        if self.hidden {
+            parts.push(parts[0].open_hidden(&path).unwrap_or_default()?);
         }
         if parts.iter().all(|part| find(&part.dirs, base).is_none()) {
-            trace("walk: the directory is ignored");
+            trace("walk: the directory is hidden or ignored");
             return self.walk().ok();
         }
+        let root = base;
         let base = if base.is_empty() { String::new() } else { format!("{base}/") };
         trace("open the text index");
 
         let mut found = Vec::with_capacity(parts[0].files.len() as usize);
         let (mut hidden_dirs, mut known_dirs) = (Vec::new(), None);
         for (i, part) in parts.into_iter().enumerate() {
-            let Delta { changed, gone, added, pruned } = part.delta()?;
-            for (id, file) in (0..).zip(part.files.iter()).filter(|(_, file)| file.flags & FLAG_IGNORED == 0) {
-                if file.path.starts_with(&base) && !gone.contains(&id) && !is_noise(name_of(file.path)) {
-                    let path = file.path[base.len()..].to_owned();
-                    found.push(Found { path, stamp: changed.get(&id).copied().unwrap_or(file.stamp) });
-                }
+            // What is not searched can change as it likes.
+            let is_searched =
+                |id: &u32| part.files.flags(*id) & FLAG_IGNORED == 0 && !is_noise(name_of(part.files.path(*id)));
+            let files: Vec<u32> = part.files.below(root).filter(is_searched).collect();
+            let Delta { changed, gone, added, pruned } = part.delta_below(&[root], files.clone())?;
+            for id in files.into_iter().filter(|id| !gone.contains(id)) {
+                let path = part.files.path(id)[base.len()..].to_owned();
+                found.push(Found { path, stamp: changed.get(&id).copied().unwrap_or_else(|| part.files.stamp(id)) });
             }
             for (path, _) in added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
                 if let Some(path) = path.strip_prefix(&base).filter(|path| !is_noise(name_of(path))) {
@@ -163,6 +187,7 @@ mod tests {
             (".gitignore", "gen/\n*.lua\n"),
             (".git/hooks/a.py", ""),
             (".cargo/config.toml", ""),
+            (".claude/skills/a.md", ""),
             (".github/.hidden/a.yml", ""),
             (".github/workflows/ci.yml", ""),
             (".repos/vendored/.github/a.yml", ""),
@@ -190,7 +215,14 @@ mod tests {
             let found = Rules::new(&root.join(dir), hidden).walk().unwrap();
             found.into_iter().map(|file| file.path).collect::<Vec<_>>()
         };
-        let shown = [".cargo/config.toml", ".github/workflows/ci.yml", ".gitignore", "a.py", "build/a.py"];
+        let shown = [
+            ".cargo/config.toml",
+            ".claude/skills/a.md",
+            ".github/workflows/ci.yml",
+            ".gitignore",
+            "a.py",
+            "build/a.py",
+        ];
         let sub = [".config/a.toml", ".env.example", ".gitignore", ".ignore", "keep.lua"];
         let below = sub.map(|path| format!("sub/{path}"));
         let shown: Vec<_> = shown.into_iter().chain(below.iter().map(String::as_str)).collect();

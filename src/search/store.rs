@@ -60,17 +60,6 @@ fn store_path(rules: &Rules) -> PathBuf {
     index_path(&rules.root).with_extension(if rules.hidden { "hidden.sem" } else { "sem" })
 }
 
-/// Asks the next builds for an index of the hidden directories too, which nobody needs before the first such search.
-pub fn request(rules: &Rules) -> io::Result<()> {
-    let path = store_path(rules);
-    fs::create_dir_all(path.parent().unwrap_or(&path))?;
-    fs::File::options().create(true).append(true).open(path).map(drop)
-}
-
-pub fn is_requested(rules: &Rules) -> bool {
-    store_path(rules).exists()
-}
-
 impl Store {
     /// `Ok(None)` when there is no index yet.
     pub fn open(rules: &Rules) -> io::Result<Option<Self>> {
@@ -80,9 +69,6 @@ impl Store {
             Err(err) => return Err(err),
         };
         let len = file.metadata()?.len();
-        if len == 0 {
-            return Ok(None); // only requested
-        }
         let mut head = [0; 12];
         file.read_exact_at(&mut head, 0)?;
         if head[..8] != MAGIC {

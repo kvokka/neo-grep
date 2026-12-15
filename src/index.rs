@@ -1,8 +1,8 @@
 //! The on-disk index: a file table to check freshness with `stat` alone, and trigram postings to pick the candidate
 //! files of an exact search.
 //!
-//! What is in hidden directories, which only `ng search` covers, has a file table of its own: the same format, without
-//! postings, next to the first.
+//! What is in hidden directories, which only `ng search --hidden` covers, has a file table of its own, built on demand:
+//! the same format, without postings, next to the first.
 //!
 //! Layout of an index file (little endian):
 //! header | file, dir, pruned-dir and rule-file tables, each one as rows of a fixed width and then the paths |
@@ -17,6 +17,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::collections::hash_map::{self, HashMap};
+use std::ffi::OsStr;
 use std::fs::{File, Metadata, TryLockError};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::io::{self, Read, Write};
@@ -308,7 +309,7 @@ pub fn find_root(dir: &Path) -> PathBuf {
 }
 
 /// Where the table of the hidden directories is, next to the index at `path`.
-pub fn hidden_path(path: &Path) -> PathBuf {
+fn hidden_path(path: &Path) -> PathBuf {
     path.with_extension("hidden")
 }
 
@@ -489,31 +490,20 @@ fn git_rules(root: &Path, dir: &Path) -> (Vec<PathBuf>, bool) {
 // ---------------------------------------------------------------------------------------------------------------
 // Build
 
-/// Starts `ng index` for the repository `root` in the background; the next queries find the index ready. With `search`
-/// it builds the semantic index of that directory too. `NG_AUTO_INDEX=0` turns this off.
-pub fn spawn_build(root: &Path, search: Option<&Path>) {
+/// Starts `ng index` with `args` in the background, for the repository `root`, which the current directory or `args` is
+/// in; the next queries find the index ready. `NG_AUTO_INDEX=0` turns this off.
+pub fn spawn_build(root: &Path, args: &[&OsStr]) {
     // Only a repository is indexed unasked: the current directory could as well be `$HOME`.
     if std::env::var_os("NG_AUTO_INDEX").is_some_and(|v| v == "0") || !root.join(".git").exists() {
         return;
     }
-    let path = index_path(root);
     let null = std::process::Stdio::null;
     if let Ok(exe) = std::env::current_exe() {
+        // From here: the current directory decides which ignore files above a directory in `args` count.
         let mut command = std::process::Command::new(exe);
-        command.arg("index");
-        if let Some(dir) = search {
-            // From here: the current directory decides which ignore files above `dir` count.
-            command.arg(dir);
-        } else {
-            command.current_dir(root);
-            // The semantic index costs much more, so only `ng search` starts the first one. It is bound to this index.
-            if !path.with_extension("sem").exists() {
-                command.args(["--only", "text"]);
-            }
-        }
+        command.arg("index").args(args).env("NG_INDEX_DIR", index_path(root).with_file_name(""));
         // Not waited for: the build outlives this query. A failure only means the next query walks again.
-        let _ =
-            command.env("NG_INDEX_DIR", path.with_file_name("")).stdin(null()).stdout(null()).stderr(null()).spawn();
+        let _ = command.stdin(null()).stdout(null()).stderr(null()).spawn();
     }
 }
 
@@ -537,20 +527,26 @@ pub fn create_private(path: &Path) -> io::Result<File> {
 /// Whether the index of `root` at `path` still serves well enough to keep. The semantic indexes of the repository are
 /// bound to it, so a new one makes all of them slower until they are built again.
 pub fn is_current(root: &Path, path: &Path) -> bool {
-    [Index::open(root, path), Index::open_hidden(root, path)].into_iter().all(|index| {
-        index.unwrap_or_default().is_some_and(|index| index.delta().is_some_and(|delta| !index.is_outdated(&delta)))
-    })
+    let index = Index::open(root, path).unwrap_or_default();
+    index.is_some_and(|index| index.delta().is_some_and(|delta| !index.is_outdated(&delta)))
 }
 
-/// Builds the index of `root` at `path`, and the table of its hidden directories, and replaces the old ones. The caller
-/// holds the lock.
+/// Builds the index of `root` at `path` and replaces the old one. The caller holds the lock.
 pub fn build(root: &Path, path: &Path) -> io::Result<()> {
-    let hidden = build_part(root, path, &[root.to_path_buf()], false)?;
-    build_part(root, &hidden_path(path), &hidden, true).map(drop)
+    build_part(root, path, &[root.to_path_buf()], false)
 }
 
-/// Writes one index file for the trees at `starts`. Returns the directories that are skipped only for their name.
-fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io::Result<Vec<PathBuf>> {
+/// Builds the table of the hidden directories that the index of `root` at `path` skips.
+pub fn build_hidden(root: &Path, path: &Path) -> io::Result<()> {
+    let index = Index::open(root, path)?.ok_or_else(|| invalid("no index"))?;
+    let hidden = index.pruned.iter().filter(|dir| dir.flags == FLAG_HIDDEN).map(|dir| root.join(dir.path));
+    // Some can be gone by now: the index is not always new.
+    let hidden: Vec<PathBuf> = hidden.filter(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir())).collect();
+    build_part(root, &hidden_path(path), &hidden, true)
+}
+
+/// Writes one index file for the trees at `starts`.
+fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io::Result<()> {
     let built = now_ns();
 
     let rule = |path: PathBuf, flags| Ok(Entry { stamp: Stamp::stat(&path)?, path: utf8(&path)?, flags });
@@ -634,8 +630,7 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io:
     let out = out.into_inner()?;
     out.write_all_at(&header, 0)?;
     out.sync_data()?;
-    std::fs::rename(&tmp, path)?;
-    Ok(pruned.iter().filter(|dir| dir.flags == FLAG_HIDDEN).map(|dir| root.join(&dir.path)).collect())
+    std::fs::rename(&tmp, path)
 }
 
 pub fn now_ns() -> u64 {
@@ -891,9 +886,10 @@ impl Index {
         Self::open_part(root, path, false)
     }
 
-    /// Opens the table of the hidden directories, next to the index at `path`.
-    pub fn open_hidden(root: &Path, path: &Path) -> io::Result<Option<Self>> {
-        Self::open_part(root, &hidden_path(path), true)
+    /// Opens the table of the hidden directories, next to the index at `path`. An older one than that index does not
+    /// count: only the index knows the ignore rules above these directories, and it has seen them change.
+    pub fn open_hidden(&self, path: &Path) -> io::Result<Option<Self>> {
+        Ok(Self::open_part(&self.root, &hidden_path(path), true)?.filter(|hidden| hidden.built >= self.built))
     }
 
     fn open_part(root: &Path, path: &Path, hidden: bool) -> io::Result<Option<Self>> {
@@ -1304,7 +1300,6 @@ mod tests {
         let at = root.with_extension("idx");
         build(root, &at).unwrap();
         let index = Index::open(root, &at).unwrap().unwrap();
-        std::fs::remove_file(hidden_path(&at)).unwrap();
         std::fs::remove_file(&at).unwrap();
         index
     }
@@ -1451,7 +1446,6 @@ mod tests {
             check(&bytes[..len], &format!("cut to {len} bytes"));
         }
         assert!(used > 0, "damage in the dictionary or the postings shows only when they are read");
-        std::fs::remove_file(hidden_path(&at)).unwrap();
         std::fs::remove_file(&at).unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -12,7 +12,7 @@ use super::encode::{Encoded, MAX_FILE_BYTES, clean, definer_terms, encode};
 use super::segment::{Chunk, Outline, Segment};
 use super::store::Store;
 use super::walk::{Found, Rules};
-use crate::index::{Stamp, invalid, now_ns, spawn_build};
+use crate::index::{Stamp, invalid, now_ns};
 use crate::scope::trace;
 
 /// More changed bytes than this are worth a rebuild: they are encoded again on every query.
@@ -77,7 +77,7 @@ impl Index {
             let missing: Vec<&Found> = found.iter().zip(&reused).filter(|(_, r)| r.is_none()).map(|(f, _)| f).collect();
             let overlay: u64 = missing.iter().map(|file| file.stamp.size.min(MAX_FILE_BYTES)).sum();
             if (in_doubt || overlay > MAX_OVERLAY_BYTES) && now_ns().saturating_sub(built) > MIN_AGE_NS {
-                spawn_build(&rules.repo, Some(&rules.root));
+                rules.spawn_build();
             }
             trace(&format!("chunk {} files", missing.len()));
             let result = if missing.is_empty() && found.len() == index.files.len() {
