@@ -119,4 +119,7 @@ if __name__ == "__main__":
     table("iggy and galaxy (held out, 037 was run there)", ["iggy", "galaxy"])
     for s in (*NEW, "iggy", "galaxy"):
         table(f"{s} (held out)", [s])
+    for s in ("juju", "otp"):
+        table(f"{s} (tuning)", [s])
+    table("t3code, dev half (tuning)", ["fair"], lambda k: k[1] in T3SPLIT["dev"])
     unjudged()
