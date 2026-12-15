@@ -29,8 +29,14 @@ fn u32_f32(record: [u8; 8]) -> (u32, f32) {
     (bits as u32, f32::from_bits((bits >> 32) as u32))
 }
 
-/// The different tokens of a query, sorted, with their weights.
-pub struct Query(Vec<(u32, f32)>);
+pub struct Query {
+    /// The different tokens, sorted, with their weights.
+    tokens: Vec<(u32, f32)>,
+    /// Whether one of them has this rest. That rules out almost every code of a text.
+    rests: [bool; RESTS],
+}
+
+const RESTS: usize = 1024;
 
 impl Query {
     pub fn new(text: &str) -> Self {
@@ -38,18 +44,24 @@ impl Query {
         tokens.sort_unstable();
         // A token of a query stands only for itself.
         let weigh = |same: &[u32]| (same[0], (same.len() as f32).sqrt() * u32_f32(TOKENS[same[0] as usize]).1);
-        Self(tokens.chunk_by(PartialEq::eq).map(weigh).collect())
+        let mut rests = [false; RESTS];
+        for token in &tokens {
+            rests[*token as usize % RESTS] = true;
+        }
+        Self { tokens: tokens.chunk_by(PartialEq::eq).map(weigh).collect(), rests }
     }
 
     pub fn score(&self, text: &str) -> f32 {
-        let (mut length, mut sums) = (0.0, vec![0.0; self.0.len()]);
+        let (mut length, mut sums) = (0.0, vec![0.0; self.tokens.len()]);
         for token in tokens(VOCAB, text) {
             let (start, own) = u32_f32(TOKENS[token as usize]);
             let (end, _) = u32_f32(TOKENS[token as usize + 1]);
             length += own;
             for &code in &CODES[start as usize..end as usize] {
                 let (related, value) = u32_f32(code);
-                if let Ok(at) = self.0.binary_search_by_key(&related, |(token, _)| *token) {
+                if self.rests[related as usize % RESTS]
+                    && let Ok(at) = self.tokens.binary_search_by_key(&related, |(token, _)| *token)
+                {
                     sums[at] += value;
                 }
             }
@@ -59,6 +71,6 @@ impl Query {
             let found = sum.powf(POOL_EXPONENT) * length_norm;
             weight * found * (K1 + 1.0) / (found + K1)
         };
-        sums.into_iter().zip(&self.0).map(score).sum()
+        sums.into_iter().zip(&self.tokens).map(score).sum()
     }
 }

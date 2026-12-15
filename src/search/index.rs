@@ -59,10 +59,11 @@ impl Index {
     }
 
     /// Runs `work` on the index on disk, with the files that have changed since in memory. `None` when there is no
-    /// index. `kept` is what the last call in this process has left.
+    /// index. `kept` is what the last call in this process has left. `warm_up` can read ahead from a segment.
     pub fn with_stored<T>(
         rules: &Rules,
         kept: &mut Kept,
+        warm_up: impl Fn(&Segment) + Sync,
         work: impl Fn(&Self) -> io::Result<T>,
     ) -> io::Result<Option<T>> {
         let Kept { text, opened } = kept;
@@ -74,7 +75,7 @@ impl Index {
         std::thread::scope(|scope| {
             // The freshness check takes as long as a search. Most often nothing has changed, so both run at once.
             let listed = scope.spawn(|| rules.list(text));
-            let Some(mut current) = last.map_or_else(|| Opened::new(rules), |last| Ok(Some(last)))? else {
+            let Some(mut current) = last.map_or_else(|| Opened::new(rules, &warm_up), |last| Ok(Some(last)))? else {
                 return Ok(None);
             };
             trace("open the semantic index");
@@ -95,7 +96,7 @@ impl Index {
             if let Some(found) = found.filter(|found| !current.describes(found)) {
                 if current.index.segments.len() > 1 {
                     // It has the changed files of the last call. Those of this one go on top of the index as it is on disk.
-                    let Some(stored) = Opened::new(rules)? else { return Ok(None) };
+                    let Some(stored) = Opened::new(rules, &warm_up)? else { return Ok(None) };
                     current = stored;
                 }
                 current.update(rules, found)?;
@@ -108,7 +109,7 @@ impl Index {
             {
                 rules.spawn_build();
             }
-            current.index.segments.iter_mut().for_each(Segment::forget);
+            current.index.segments.iter().for_each(Segment::forget);
             *opened = Some(current);
             result.map(Some)
         })
@@ -140,7 +141,7 @@ impl Index {
                 Some(file) => (0, self.files[*file].encoded, true),
                 None => places.next().flatten().map(|(i, encoded)| (self.segments.len() + i, encoded, false))?,
             };
-            Some(File { path, segment, encoded, stamp, is_stored })
+            Some(File { path: path.into_owned(), segment, encoded, stamp, is_stored })
         });
         self.files = files.collect();
         self.segments.extend(segments);
@@ -176,8 +177,8 @@ struct Opened {
 }
 
 impl Opened {
-    fn new(rules: &Rules) -> io::Result<Option<Self>> {
-        Ok(Store::open(rules)?.map(|Store { state, segment, built, files }| Self {
+    fn new(rules: &Rules, warm_up: impl Fn(&Segment) + Sync) -> io::Result<Option<Self>> {
+        Ok(Store::open(rules, &warm_up)?.map(|Store { state, segment, built, files }| Self {
             index: Index::new(rules, files, vec![segment]),
             state,
             built,
@@ -227,7 +228,7 @@ pub fn reusable(files: &[File], found: &[Found], built: u64) -> Vec<Option<usize
     let mut next = 0;
     let mut place_of = |wanted: &Found| {
         while let Some(file) = files.get(next) {
-            match file.path.cmp(&wanted.path) {
+            match file.path.as_str().cmp(&wanted.path) {
                 Ordering::Less => next += 1,
                 Ordering::Equal => return (file.stamp == wanted.stamp && !file.stamp.is_racy(built)).then_some(next),
                 Ordering::Greater => break,

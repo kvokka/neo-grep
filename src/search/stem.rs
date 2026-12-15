@@ -78,7 +78,10 @@ impl Stemmer {
 
     /// The first of `suffixes` that the word has. The longest ones must come first.
     fn suffix<T: Copy>(&self, suffixes: &[(&'static str, T)]) -> Option<(usize, T)> {
-        let (suffix, change) = suffixes.iter().find(|(suffix, _)| self.word.ends_with(suffix))?;
+        // The last letter rules out most, and is faster to compare.
+        let last = self.word.as_bytes().last();
+        let has = |suffix: &str| suffix.as_bytes().last() == last && self.word.ends_with(suffix);
+        let (suffix, change) = suffixes.iter().find(|(suffix, _)| has(suffix))?;
         Some((self.word.len() - suffix.len(), *change))
     }
 

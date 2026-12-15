@@ -8,16 +8,15 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::ops::Range;
-use std::path::Path;
 
 use super::encode::{Encoded, file_name_stems, file_name_term, path_names};
-use super::index::{File, Index, text};
+use super::index::{Index, text};
 use super::lang;
 use super::recipe::{
     DENSITY_K1, FILE_K1, FILE_LENGTH, FILE_POOL, Features, GAP, GATE, K1, LINES_SCALE, PATH_K1, PATH_WEIGHT, POOL,
     SAID, TEXT_POOL, UNDEFINED, WEAK, WEIGHTS,
 };
-use super::segment::{Chunk, Lists, Outline, unpack};
+use super::segment::{Chunk, Lists, Outline, Segment, unpack};
 use super::shimmer;
 use super::stem::start;
 use super::vector;
@@ -119,6 +118,13 @@ impl Query {
         counts
     }
 
+    /// Reads the lists of the terms, which the segment keeps. The search will see an error again.
+    pub fn warm_up(&self, segment: &Segment) {
+        for (term, _) in self.terms(&HashMap::new()) {
+            let _ = segment.lists(&term);
+        }
+    }
+
     /// Names that somebody who writes them like this wants to see defined.
     fn wanted(&self) -> Vec<&str> {
         let is_name = |word: &str| {
@@ -212,6 +218,18 @@ pub struct Candidates {
     /// Per file, its chunks.
     scores: Vec<Vec<f32>>,
     pub features: Vec<Features>,
+}
+
+/// What `Search::look_into` finds, per file.
+#[derive(Default)]
+struct Looked {
+    outlines: Vec<Outline>,
+    /// See `Search::best_name`.
+    names: Vec<f64>,
+    /// The best score of one of its best chunks by their text, as a share of the best of all.
+    shimmer: Vec<f64>,
+    /// The largest share of the parts of the query that one of these chunks says, over all files.
+    said: f64,
 }
 
 /// The `k` best chunks for the query, best first.
@@ -371,7 +389,12 @@ impl<'a> Search<'a> {
             in_text.iter().map(move |score| score + in_path)
         };
         // The best chunk of every file. Without these one long file could take all places in the pool.
-        let top = |file: usize| scores_of(file).fold(0.0, |top, score| if score > top { score } else { top });
+        let top = |file: usize| {
+            let Encoded { first, count, .. } = self.index.files[file].encoded;
+            let in_text = &scores[self.index.files[file].segment][first as usize..(first + count) as usize];
+            // No score is negative, so their bits have the same order, and integers are compared many at a time.
+            f32::from_bits(in_text.iter().map(|score| score.to_bits()).fold(0, u32::max)) + in_paths[file]
+        };
         let all_tops: Vec<f32> = (0..self.index.files.len()).map(top).collect();
         let found = (0..).zip(&all_tops).filter(|(_, score)| **score > 0.0);
         let mut tops = best(found.map(|(file, score)| ((file, 0), *score)), POOL);
@@ -386,28 +409,16 @@ impl<'a> Search<'a> {
         let mut files: Vec<usize> = pool.iter().chain(&tops).map(|((file, _), _)| *file as usize).collect();
         files.sort_unstable();
         files.dedup();
-        let outlines = files.iter().map(|&file| self.index.outline(file)).collect::<io::Result<Vec<_>>>()?;
         let scores: Vec<Vec<f32>> = files.iter().map(|&file| scores_of(file).collect()).collect();
-        trace("read the outlines");
         let content = self.query.content_stems(&corrections);
         let mut gate = self.gate(&content)?;
         // Only an open gate can be shut by the texts.
         let parts = if gate > 0.0 { self.weighted_parts()? } else { Vec::new() };
         let wanted = self.query.wanted();
-        let near = &pool[..pool.len().min(TEXT_POOL)];
-        // The texts come from the disk, the rest from the index, so they do not wait for each other.
-        let (texts, density, names) = std::thread::scope(|scope| {
-            let (index, query) = ((&*self.index.files, &*self.index.root), &self.query.shimmer);
-            let (files, outlines, parts) = (&files, &outlines, &parts);
-            let texts = scope.spawn(move || Self::shimmer(index, query, near, files, outlines, parts));
-            let density = self.density(&terms, files, &in_paths);
-            trace("add up the files");
-            let names = self.names(&content, outlines);
-            trace("compare the names");
-            (texts.join().expect("the thread for the texts panicked"), density, names)
-        });
-        let ((shimmer, said), density, names) = (texts?, density?, names?);
-        trace("score the text");
+        let density = self.density(&terms, &files, &in_paths)?;
+        trace("add up the files");
+        let Looked { outlines, names, shimmer, said } = self.look_into(&files, &pool, &content, &parts)?;
+        trace("look into the files");
         if said >= SAID || self.is_defined_once(&wanted, &outlines) {
             gate = 0.0;
         }
@@ -428,8 +439,13 @@ impl<'a> Search<'a> {
             matches!(word.strip_suffix('s').unwrap_or(word), "test" | "testing" | "spec" | "fixture" | "mock")
         });
         let flag = |is_set| f64::from(u8::from(is_set));
+        // Per extension, of which there are few: the names of the languages are in one long list.
+        let mut asked: HashMap<String, bool> = HashMap::new();
+        let mut asks_for_language = |extension: String| {
+            let is_asked = |extension: &String| words.contains(extension) || words.contains(lang::name(extension));
+            *asked.entry(extension).or_insert_with_key(is_asked)
+        };
         let features = paths.iter().enumerate().map(|(i, path)| {
-            let extension = lang::extension(path);
             let (dens, doc75) = density[i];
             Features {
                 bm: f64::from(scores[i].iter().copied().fold(f32::MIN, f32::max)) / 10.0,
@@ -437,7 +453,7 @@ impl<'a> Search<'a> {
                 shimmer: shimmer[i],
                 file_vec: of_files[i],
                 def_name: names[i],
-                lang: flag(words.contains(&extension) || words.contains(lang::name(&extension))),
+                lang: flag(asks_for_language(lang::extension(path))),
                 is_test: flag(!asks_for_tests && is_test(path)),
                 ex_func: flag(outlines[i].definitions().any(|(name, _, is_fn)| is_fn && wanted.contains(&name))),
                 extra_frac: gate * unexplained[i],
@@ -449,6 +465,47 @@ impl<'a> Search<'a> {
         });
         let features = features.collect();
         Ok(Candidates { terms, pool, gate, files, outlines, scores, features })
+    }
+
+    /// All of it at once for a file: for a part of it, the threads would take as long to start as they save.
+    fn look_into(
+        &self,
+        files: &[usize],
+        pool: &[(Place, f32)],
+        content: &[String],
+        parts: &[(&str, f64)],
+    ) -> io::Result<Looked> {
+        let mut near: Vec<(usize, Vec<usize>)> = files.iter().map(|&file| (file, Vec::new())).collect();
+        for &((file, chunk), _) in pool.iter().take(TEXT_POOL) {
+            let at = files.partition_point(|&other| other < file as usize);
+            near[at].1.push(chunk as usize);
+        }
+        let look = |(): &mut (), (file, near): &(usize, Vec<usize>)| {
+            Some(self.index.outline(*file).and_then(|outline| {
+                let name = self.best_name(content, &outline)?;
+                let (score, said) = self.shimmer(*file, near, &outline, parts)?;
+                Ok((outline, name, score, said))
+            }))
+        };
+        let weight = |(file, near): &(usize, Vec<usize>)| {
+            near.len() as u64 * 4096 + u64::from(self.index.files[*file].encoded.outline.len)
+        };
+        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+        let mut looked = Looked::default();
+        for found in par_map(threads, &near, weight, || (), look) {
+            let (outline, name, score, said) = found?;
+            looked.outlines.push(outline);
+            looked.names.push(name);
+            looked.shimmer.push(score);
+            looked.said = looked.said.max(said);
+        }
+        let best = looked.shimmer.iter().copied().fold(0.0, f64::max);
+        if best > 0.0 {
+            for score in &mut looked.shimmer {
+                *score /= best;
+            }
+        }
+        Ok(looked)
     }
 
     /// The scores of the chunks of every segment by their text, and of every file by its path.
@@ -476,42 +533,20 @@ impl<'a> Search<'a> {
         Ok((scores, in_paths))
     }
 
-    /// Per file: the best score of one of its chunks in `near`, as a share of the best of all. And the largest share of the
-    /// query's `parts` that one of these chunks says.
-    fn shimmer(
-        (all, root): (&[File], &Path),
-        query: &shimmer::Query,
-        near: &[(Place, f32)],
-        files: &[usize],
-        outlines: &[Outline],
-        parts: &[(&str, f64)],
-    ) -> io::Result<(Vec<f64>, f64)> {
-        let chunks: Vec<(usize, &Chunk)> = near
-            .iter()
-            .filter_map(|((file, chunk), _)| {
-                let at = files.binary_search(&(*file as usize)).ok()?;
-                Some((at, outlines[at].chunks.get(*chunk as usize)?))
-            })
-            .collect();
-        let score = |(): &mut (), (at, chunk): &(usize, &Chunk)| {
-            let file = &all[files[*at]];
-            let (stem, dirs) = path_names(&file.path);
-            let scored = text(root, file, chunk).map(|text| {
-                let said = said(parts, &text);
-                let text = format!("{}\n{text}", outlines[*at].header(chunk));
-                (query.score(&format!("{} {stem} {stem} {stem} {dirs}", text.trim())), said)
-            });
-            Some(scored.map(|(score, said)| (*at, f64::from(score), said)))
-        };
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        let scored = par_map(threads, &chunks, |_| 1, || (), score).into_iter().collect::<io::Result<Vec<_>>>()?;
-        let best = scored.iter().map(|(_, score, _)| *score).fold(0.0, f64::max);
-        let said = scored.iter().map(|(.., said)| *said).fold(0.0, f64::max);
-        let mut shares = vec![0.0; files.len()];
-        for (file, score, _) in scored {
-            shares[file] = f64::max(shares[file], if best > 0.0 { score / best } else { 0.0 });
+    /// The best score of the texts of the chunks `near` of a file. And the largest share of the query's `parts` that one of
+    /// them says.
+    fn shimmer(&self, file: usize, near: &[usize], outline: &Outline, parts: &[(&str, f64)]) -> io::Result<(f64, f64)> {
+        let file = &self.index.files[file];
+        let (stem, dirs) = path_names(&file.path);
+        let (mut best, mut most_said) = (0.0, 0.0);
+        for chunk in near.iter().filter_map(|chunk| outline.chunks.get(*chunk)) {
+            let text = text(&self.index.root, file, chunk)?;
+            most_said = f64::max(most_said, said(parts, &text));
+            let text = format!("{}\n{text}", outline.header(chunk));
+            let score = self.query.shimmer.score(&format!("{} {stem} {stem} {stem} {dirs}", text.trim()));
+            best = f64::max(best, score.into());
         }
-        Ok((shares, said))
+        Ok((best, most_said))
     }
 
     /// Per file, how much of the query it has as a whole, for its length: by how dense the terms are, and as BM25 does
@@ -537,19 +572,13 @@ impl<'a> Search<'a> {
         Ok(sums.into_iter().map(|(density, document)| (density / ideal, document / ideal)).collect())
     }
 
-    /// Per file: how much of the query the best name of a definition has, and how much of the name the query has.
-    fn names(&self, content: &[String], outlines: &[Outline]) -> io::Result<Vec<f64>> {
-        let mut rarities: HashMap<String, f64> = HashMap::new();
-        let mut rarity_of = |stem: &str| {
-            if let Some(rarity) = rarities.get(stem) {
-                return Ok::<f64, io::Error>(*rarity);
-            }
-            let rarity = match self.definers(stem)? {
+    /// How much of the query the best name of a definition in a file has, and how much of the name the query has.
+    fn best_name(&self, content: &[String], outline: &Outline) -> io::Result<f64> {
+        let rarity_of = |stem: &str| {
+            Ok::<f64, io::Error>(match self.definers(stem)? {
                 0 if self.is_known(stem)? => (2.0 * self.totals.files + 2.0).ln(),
                 definers => rarity(self.totals.files, definers as f64),
-            };
-            rarities.insert(stem.to_owned(), rarity);
-            Ok(rarity)
+            })
         };
         let mut asked: Vec<(&str, f64)> = Vec::new();
         for stem in content {
@@ -573,31 +602,29 @@ impl<'a> Search<'a> {
             };
             starts.iter().filter(can_have).map(|(.., rarity)| rarity).sum()
         };
-        let mut best = vec![0.0; outlines.len()];
-        for (best, outline) in best.iter_mut().zip(outlines) {
-            let names = outline.definitions().map(|(name, ..)| (limit(name), name));
-            let mut names: Vec<(f64, &str)> = names.filter(|(limit, _)| *limit > 0.0).collect();
-            names.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.len().cmp(&b.1.len())));
-            for (limit, name) in names {
-                // A name has at least what it shares, so most of them cannot be better.
-                if limit / total <= *best {
-                    break;
-                }
-                let mut stems = stems(name);
-                stems.sort_unstable();
-                stems.dedup();
-                let shared = asked.iter().filter(|(stem, _)| stems.iter().any(|other| other == stem));
-                let shared: f64 = shared.map(|(_, rarity)| rarity).sum();
-                if shared / total <= *best {
-                    continue;
-                }
-                let mut own = 0.0;
-                for stem in &stems {
-                    let rarity = rarity_of(stem)?;
-                    own += if rarity > 0.0 { rarity } else { UNDEFINED };
-                }
-                *best = f64::max(*best, shared / total * shared / own);
+        let names = outline.definitions().map(|(name, ..)| (limit(name), name));
+        let mut names: Vec<(f64, &str)> = names.filter(|(limit, _)| *limit > 0.0).collect();
+        names.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.len().cmp(&b.1.len())));
+        let mut best = 0.0;
+        for (limit, name) in names {
+            // A name has at least what it shares, so most of them cannot be better.
+            if limit / total <= best {
+                break;
             }
+            let mut stems = stems(name);
+            stems.sort_unstable();
+            stems.dedup();
+            let shared = asked.iter().filter(|(stem, _)| stems.iter().any(|other| other == stem));
+            let shared: f64 = shared.map(|(_, rarity)| rarity).sum();
+            if shared / total <= best {
+                continue;
+            }
+            let mut own = 0.0;
+            for stem in &stems {
+                let rarity = rarity_of(stem)?;
+                own += if rarity > 0.0 { rarity } else { UNDEFINED };
+            }
+            best = f64::max(best, shared / total * shared / own);
         }
         Ok(best)
     }

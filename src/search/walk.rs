@@ -3,6 +3,7 @@
 //!
 //! The list comes from a walk, or from the tables of the text index with what has changed since: the rules are the same.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -32,9 +33,10 @@ const NOISE: [&str; 9] =
 
 /// A file to search.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Found {
+pub struct Found<'a> {
     /// Relative to the searched directory, with `/`.
-    pub path: String,
+    // Borrowed from the text index: ten thousand allocations take as long as a stage of the ranking.
+    pub path: Cow<'a, str>,
     pub stamp: Stamp,
 }
 
@@ -47,7 +49,7 @@ pub struct Listed {
     selected: Vec<Vec<u32>>,
     /// Per part, how the disk was different at the last call, and the files that no part has: with the other two, that is
     /// the whole list.
-    last: Option<(Vec<Delta>, Vec<Found>)>,
+    last: Option<(Vec<Delta>, Vec<Found<'static>>)>,
 }
 
 impl Listed {
@@ -57,10 +59,10 @@ impl Listed {
     }
 }
 
-pub enum List {
+pub enum List<'a> {
     /// What the last call has returned.
     Same,
-    Files(Vec<Found>),
+    Files(Vec<Found<'a>>),
 }
 
 /// The rules for the files below `root`, an absolute path without symlinks.
@@ -93,14 +95,14 @@ impl Rules {
     }
 
     /// Every file below the root, in the order of their paths.
-    pub fn walk(&self) -> std::io::Result<Vec<Found>> {
+    pub fn walk(&self) -> std::io::Result<Vec<Found<'static>>> {
         std::fs::read_dir(&self.root)?;
         let mut found = self.walk_from(std::slice::from_ref(&self.root));
         found.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         Ok(found)
     }
 
-    fn walk_from(&self, starts: &[PathBuf]) -> Vec<Found> {
+    fn walk_from(&self, starts: &[PathBuf]) -> Vec<Found<'static>> {
         if starts.is_empty() {
             return Vec::new();
         }
@@ -119,7 +121,7 @@ impl Rules {
             // shortcut: a path that is not UTF-8 is not searched, store paths as bytes when a user has one.
             let path = entry.path().strip_prefix(&self.root).ok()?.to_str()?.to_owned();
             self.selects(&path).then_some(())?;
-            Some(Found { path, stamp: Stamp::lstat(entry.path()).ok()? })
+            Some(Found { path: path.into(), stamp: Stamp::lstat(entry.path()).ok()? })
         });
         found.collect()
     }
@@ -135,7 +137,7 @@ impl Rules {
 
     /// The files that `walk` would find, from the text index. `None` when there is none, or when the ignore rules may
     /// have changed since: then a new one helps. `kept` is from the last call with these rules.
-    pub fn list(&self, kept: &mut Listed) -> Option<List> {
+    pub fn list<'a>(&self, kept: &'a mut Listed) -> Option<List<'a>> {
         let path = index::index_path(&self.repo);
         let base = self.root.strip_prefix(&self.repo).ok()?.to_str()?;
         let paths = [path.clone(), index::hidden_path(&path)];
@@ -167,10 +169,11 @@ impl Rules {
                 let mut last = ("", self.enters(""));
                 let is_searched = |id: &u32| {
                     let path = &part.files.path(*id)[base.len()..];
-                    if dir_of(path) != last.0 {
-                        last = (dir_of(path), self.enters(dir_of(path)));
+                    let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+                    if dir != last.0 {
+                        last = (dir, self.enters(dir));
                     }
-                    part.files.flags(*id) & FLAG_IGNORED == 0 && last.1 && !is_noise(name_of(path))
+                    part.files.flags(*id) & FLAG_IGNORED == 0 && last.1 && !is_noise(name)
                 };
                 part.files.below(root).filter(is_searched).collect()
             }));
@@ -196,7 +199,7 @@ impl Rules {
                 for (path, _) in delta.added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
                     if let Some(path) = path.strip_prefix(&base).filter(|path| self.selects(path)) {
                         let stamp = Stamp::lstat(&self.root.join(path)).ok()?;
-                        others.push(Found { path: path.to_owned(), stamp });
+                        others.push(Found { path: path.to_owned().into(), stamp });
                     }
                 }
                 let pruned = delta.pruned.iter();
@@ -207,8 +210,9 @@ impl Rules {
             others.extend(walked.join().expect("the walk of the hidden directories panicked"));
             Some(())
         })?;
-        // A walk finds them in any order.
+        // A walk finds them in any order, and can find what is new too.
         others.sort_by(|a, b| a.path.cmp(&b.path));
+        others.dedup_by(|a, b| a.path == b.path);
         let now = (deltas, others);
         let is_same = before.is_some_and(|before| before == now);
         let (deltas, others) = last.insert(now);
@@ -217,16 +221,22 @@ impl Rules {
         }
 
         let mut found = Vec::with_capacity(selected.iter().map(Vec::len).sum::<usize>() + others.len());
+        let mut others = others.iter().peekable();
         for ((part, files), Delta { changed, gone, .. }) in parts.iter().zip(selected).zip(deltas) {
             for &id in files.iter().filter(|id| !gone.contains(id)) {
-                let path = part.files.path(id)[base.len()..].to_owned();
+                let path = &part.files.path(id)[base.len()..];
+                while let Some(other) = others.next_if(|other| &*other.path < path) {
+                    found.push(Found { path: Cow::Borrowed(&other.path), stamp: other.stamp });
+                }
                 let stamp = changed.get(&id).copied().unwrap_or_else(|| part.files.stamp(id));
-                found.push(Found { path, stamp });
+                found.push(Found { path: path.into(), stamp });
             }
         }
-        found.extend_from_slice(others);
-        found.sort_by(|a, b| a.path.cmp(&b.path));
-        found.dedup_by(|a, b| a.path == b.path);
+        found.extend(others.map(|other| Found { path: Cow::Borrowed(&other.path), stamp: other.stamp }));
+        if parts.len() > 1 {
+            found.sort_by(|a, b| a.path.cmp(&b.path));
+            found.dedup_by(|a, b| a.path == b.path);
+        }
         Some(List::Files(found))
     }
 }
@@ -241,7 +251,9 @@ fn name_of(path: &str) -> &str {
 
 /// Whether a file of this name is the output of a tool, or of no interest like the link `.git` of a worktree.
 fn is_noise(name: &str) -> bool {
-    VERSION_CONTROL.contains(&name) || NOISE.iter().any(|end| name.ends_with(end))
+    // The last letter rules out most, and is faster to compare.
+    let last = name.as_bytes().last();
+    VERSION_CONTROL.contains(&name) || NOISE.iter().any(|end| end.as_bytes().last() == last && name.ends_with(end))
 }
 
 #[cfg(test)]
@@ -284,7 +296,7 @@ mod tests {
         let root = root.canonicalize().unwrap();
         let walk = |dir: &str, hidden| {
             let found = Rules::new(&root.join(dir), hidden).walk().unwrap();
-            found.into_iter().map(|file| file.path).collect::<Vec<_>>()
+            found.into_iter().map(|file| file.path.into_owned()).collect::<Vec<_>>()
         };
         let shown = [
             ".cargo/config.toml",
