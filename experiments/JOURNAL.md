@@ -500,3 +500,13 @@ Rules:
 - Lesson: a gain on one held-out pair (037: +.010 on `iggy` and `galaxy`) can be zero on the next.
 - Open: 250 of the 3,000 results in the top 5 of the four held-out sets were never judged (040/unjudged.jsonl), so their numbers are a lower bound. All four sets have had the run of this recipe.
 - Details: experiments/040-symbol-repair/README.md
+## 041-blind-judging-2 — MEASURED: what 040 returned unjudged was judged blind, 7 of 250 are accepted and no outcome changes; `gravitino` and `velox` stay ties
+- **Held out: do not open the pool or the verdicts of `041-blind-judging-2/`.** New labels have `by: pool-041` in the four `queries-fair.jsonl`, no earlier verdict changed.
+- Pool: the 250 results among 651 that 025, 034 or 036 had judged, whole definitions, brief of 036, rules committed before the judging. 0 of 901 sources recognised. 99.2% of the hidden verdicts repeated, kappa .93; a second judge agrees on 99.3% of 300.
+- Result, `ng` (040) minus the best other tool (zvec-grep unless named), before -> after. File: `gravitino` +.027 [-.003, +.059] -> +.029 [-.002, +.060] tie; `gravitino` + `velox` +.022 -> +.023 [-.003, +.048] tie; `velox` -.008 [-.048, +.032] (semble all content) tie;
+  `iggy` + `galaxy` +.074 [+.043, +.107] won; all four, 600 queries, +.048 [+.028, +.069] won. Span: +.017 [-.020, +.055] tie; +.022 [-.007, +.051] tie; `velox` +.027 [-.017, +.071] tie; +.077 [+.046, +.110] won; +.050 [+.028, +.071] won.
+- None of 98 comparisons (sets, pairs, classes, two levels) changes its outcome. All six new labels are ones their judge was unsure of (2 of grade 2); without them the numbers are those of 040.
+- `velox` docs at span level stays lost, -.160 [-.287, -.043]. `velox` config-error at file level, -.082 [-.172, -.000], is lost with two seeds of the bootstrap and a tie with the third: do not quote it as a loss.
+- Lesson: unjudged results of a new recipe are nearly all wrong (034 2.6%, here 2.8%), and the few right ones sit at rank 3 to 5. The lower bound can be read as the value; a tie needs more queries, not more labels.
+- Next recipe: find its unjudged results with the pools of 025, 034, 036 and 041.
+- Details: experiments/041-blind-judging-2/README.md
