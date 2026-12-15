@@ -78,8 +78,8 @@ To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns
 (Python), from [025-fair-labels](../025-fair-labels/README.md). Same metrics, tools and result format.
 Never tune on them and do not read the failures. **`iggy` and `galaxy` may be run once per future recipe**; `juju` and `otp` are used up.
 
-A scope uses `queries-fair.jsonl`, the first labels plus those of 025's blind pool. `queries.jsonl` next to it has the first labels only. The tool `neo-grep-020` is
-neo-grep with `NG_RECIPE=020`.
+A scope uses `queries-fair.jsonl`, the first labels plus those of 025's blind pool. `queries.jsonl` next to it has the first labels only. The stored runs `neo-grep`
+and `neo-grep-020` are of recipes 017 and 020, which [028](../028-recipe-024-port/README.md) replaced; those of the present recipe 024 are in its `results/`.
 
 ```bash
 mise x -- uv run t3.py sync --scope iggy                                # pinned checkout in _data/heldout/

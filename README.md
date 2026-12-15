@@ -119,7 +119,6 @@ and `ng ast`, one for `ng search`. Nothing is written into the repository.
 | `NG_NO_INDEX` | Ignore the indexes: `ng grep` scans as ripgrep does, `ng search` works in memory |
 | `NG_NO_PREFILTER` | `ng ast` parses every file of the language, as ast-grep does |
 | `NG_NO_SPLIT` | `ng grep` searches a large file on one thread |
-| `NG_RECIPE` | `020` or `024`: `ng search` uses another ranking recipe |
 | `NG_TRACE` | Print the time of each stage to standard error |
 
 ## Limits

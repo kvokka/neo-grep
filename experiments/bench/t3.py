@@ -90,14 +90,8 @@ def _zvec(preview):
     return search
 
 
-def _neo_grep_020():
-    os.environ["NG_RECIPE"] = "020"
-    return bench._neo_grep()
-
-
 ADAPTERS = {
     **bench.ADAPTERS,
-    "neo-grep-020": _neo_grep_020,
     "semble-all": lambda: bench._semble_api(("code", "docs", "config")),
     "ripgrep-hidden": lambda: bench._ripgrep(("--hidden", "-g", "!.git")),
     "zvec-grep": lambda: _zvec("full"),

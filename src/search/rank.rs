@@ -1,5 +1,6 @@
 //! From a query to ranked chunks: BM25F over the fields of every chunk finds the files, a few features order them, and
-//! BM25F picks the chunks of each. experiments/017-consolidation/README.md is the specification, sections 7 to 10.
+//! BM25F picks the chunks of each. The specification is experiments/017-consolidation/README.md, sections 7 to 10, with
+//! what experiments/020-semble-gap/recipe.py and experiments/024-one-recipe/README.md add.
 
 // Counts are far below 2^52, and chunks and files far below 2^32.
 #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -12,8 +13,8 @@ use super::encode::{Encoded, file_name_stems, file_name_term, path_names};
 use super::index::{Index, text};
 use super::lang;
 use super::recipe::{
-    DENSITY_K1, FILE_K1, FILE_LENGTH, Features, GAP, K1, LINES_SCALE, PATH_K1, PATH_WEIGHT, POOL, Recipe, TEXT_POOL,
-    UNDEFINED, WEAK,
+    DENSITY_K1, FILE_K1, FILE_LENGTH, FILE_POOL, Features, GAP, GATE, K1, LINES_SCALE, PATH_K1, PATH_WEIGHT, POOL,
+    SAID, TEXT_POOL, UNDEFINED, WEAK, WEIGHTS,
 };
 use super::segment::{Chunk, Lists, Outline, unpack};
 use super::shimmer;
@@ -182,7 +183,6 @@ fn within(chunks: &[u32], range: Range<u32>) -> Range<usize> {
 pub struct Search<'a> {
     index: &'a Index,
     query: &'a Query,
-    recipe: &'static Recipe,
     live: Vec<Live>,
     /// Of the files that can be found: their number, and what they have together.
     files: f64,
@@ -209,7 +209,7 @@ pub struct Candidates {
 
 /// The `k` best chunks for the query, best first.
 pub fn search(index: &Index, query: &Query, k: usize) -> io::Result<Vec<Hit>> {
-    let search = Search::new(index, query, Recipe::chosen());
+    let search = Search::new(index, query);
     let candidates = search.candidates()?;
     let hits = search.rank(candidates, k);
     trace("rank");
@@ -217,7 +217,7 @@ pub fn search(index: &Index, query: &Query, k: usize) -> io::Result<Vec<Hit>> {
 }
 
 impl<'a> Search<'a> {
-    pub fn new(index: &'a Index, query: &'a Query, recipe: &'static Recipe) -> Self {
+    pub fn new(index: &'a Index, query: &'a Query) -> Self {
         let mut live: Vec<Live> = index.segments.iter().map(|_| Live { files: Vec::new(), gaps: Vec::new() }).collect();
         for (number, file) in index.files.iter().enumerate().filter(|(_, file)| file.encoded.count > 0) {
             live[file.segment].files.push((file.encoded.first, file.encoded.count, number));
@@ -239,7 +239,7 @@ impl<'a> Search<'a> {
             words += f64::from(file.encoded.words);
             all_depth += depth(&file.path);
         }
-        Self { index, query, recipe, live, files, chunks, words, depth: all_depth }
+        Self { index, query, live, files, chunks, words, depth: all_depth }
     }
 
     /// What every segment has for the term.
@@ -320,7 +320,7 @@ impl<'a> Search<'a> {
     /// The less the query says, the more it matters which file is the main one.
     fn gate(&self, content: &[String]) -> io::Result<f64> {
         let said: f64 = content.iter().map(|stem| self.rarity(stem)).sum::<io::Result<f64>>()?;
-        let (open, shut) = self.recipe.gate;
+        let (open, shut) = GATE;
         Ok(((shut - said) / (shut - open)).clamp(0.0, 1.0))
     }
 
@@ -359,7 +359,7 @@ impl<'a> Search<'a> {
         let top = |file: usize| {
             ((file as u32, 0), scores_of(file).fold(0.0, |top, score| if score > top { score } else { top }))
         };
-        let tops = best(all.map(top).filter(|(_, score)| *score > 0.0), self.recipe.files);
+        let tops = best(all.map(top).filter(|(_, score)| *score > 0.0), FILE_POOL);
         trace("score the chunks");
 
         let mut files: Vec<usize> = pool.iter().chain(&tops).map(|((file, _), _)| *file as usize).collect();
@@ -371,11 +371,11 @@ impl<'a> Search<'a> {
         let content = self.query.content_stems(&corrections);
         let mut gate = self.gate(&content)?;
         // Only an open gate can be shut by the texts.
-        let parts = if gate > 0.0 && self.recipe.said.is_some() { self.weighted_parts()? } else { Vec::new() };
+        let parts = if gate > 0.0 { self.weighted_parts()? } else { Vec::new() };
         let (shimmer, said) = self.shimmer(&pool[..pool.len().min(TEXT_POOL)], &files, &outlines, &parts)?;
         trace("score the text");
         let wanted = self.query.wanted();
-        if self.recipe.said.is_some_and(|limit| said >= limit || self.is_defined_once(&wanted, &outlines)) {
+        if said >= SAID || self.is_defined_once(&wanted, &outlines) {
             gate = 0.0;
         }
         let density = self.density(&terms, &files, &in_paths)?;
@@ -593,7 +593,7 @@ impl<'a> Search<'a> {
     /// The best chunks of the best files. Every further chunk of a file loses `GAP`.
     pub fn rank(&self, candidates: Candidates, k: usize) -> Vec<Hit> {
         let Candidates { files, mut outlines, scores, features, .. } = candidates;
-        let values: Vec<f64> = features.iter().map(|features| features.score(&self.recipe.weights)).collect();
+        let values: Vec<f64> = features.iter().map(|features| features.score(&WEIGHTS)).collect();
         let mut order: Vec<usize> = (0..files.len()).collect();
         order.sort_by(|&a, &b| values[b].total_cmp(&values[a]));
         let wanted = self.query.wanted();

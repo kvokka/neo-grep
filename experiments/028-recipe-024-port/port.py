@@ -1,4 +1,5 @@
-"""The port of recipe 024 against its reference. From experiments/bench of a checkout with the benchmark:
+"""The port of recipe 024 against its reference. From experiments/bench of a checkout with the benchmark. `NG_RECIPE` is for commit 00ed293,
+later 024 is the only recipe. Before `memory`: `ng index .` in every searched directory.
 
     mise x -- uv run python ../028-recipe-024-port/port.py ask OUT       # OUT/reference/*.json: the queries, for the test below
     ln -s OUT experiments/_cache/019; NG_RECIPE=024 cargo test --release -- --ignored benchmark_queries

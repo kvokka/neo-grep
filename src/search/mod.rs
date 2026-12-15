@@ -1,4 +1,5 @@
-//! `ng search`: ranked search by meaning. experiments/017-consolidation/README.md is the specification.
+//! `ng search`: ranked search by meaning. The specification is experiments/017-consolidation/README.md, and for the
+//! ranking of files experiments/024-one-recipe/README.md too.
 
 mod chunk;
 mod encode;

@@ -1,5 +1,6 @@
-//! Differential test against recipe.py, the reference of experiments/017-consolidation, stage by stage.
-//! experiments/019-recipe-port/reference.py writes the expected values.
+//! Differential test against the reference in Python, stage by stage. The reference of chunks and definitions is recipe.py
+//! of experiments/017-consolidation (expected values: experiments/019-recipe-port/reference.py), that of a query is
+//! recipe.py of experiments/024-one-recipe (experiments/028-recipe-024-port/reference.py).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -12,7 +13,6 @@ use super::chunk::{self, Lines};
 use super::index::Index;
 use super::lang;
 use super::rank::{Query, Search};
-use super::recipe::Recipe;
 use super::stem::stem;
 use super::syntax::{Kinds, Syntax};
 use super::walk::Rules;
@@ -131,9 +131,9 @@ fn benchmark_trees() {
 }
 
 /// Every stage of a query in the form of the reference.
-fn stages(index: &Index, text: &str, recipe: &'static Recipe) -> Value {
+fn stages(index: &Index, text: &str) -> Value {
     let query = Query::new(text);
-    let search = Search::new(index, &query, recipe);
+    let search = Search::new(index, &query);
     let candidates = search.candidates().unwrap();
     let path = |file: usize| index.files[file].path.as_str();
     let best = candidates.pool.iter().take(10).map(|&((file, chunk), score)| {
@@ -169,19 +169,13 @@ fn is_close(a: &Value, b: &Value) -> bool {
 fn every_stage_of_a_query_matches_the_reference() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    for (recipe, file) in [("017", "reference.json"), ("020", "reference-020.json"), ("024", "reference-024.json")] {
-        let reference = read_json(&Path::new(FIXTURE).join(file));
-        for expected in reference["queries"].as_array().unwrap() {
-            let mut ours = stages(&index, expected["query"].as_str().unwrap(), Recipe::named(recipe));
-            if recipe == "017" {
-                let files = ours["files"].as_object_mut().unwrap().values_mut();
-                files.for_each(|features| features.as_array_mut().unwrap().truncate(7));
-            }
-            for stage in ["terms", "gate", "bm25f", "files"] {
-                let (ours, expected) = (&ours[stage], &expected[stage]);
-                let same = is_close(ours, expected) || expected.is_null();
-                assert!(same, "{recipe}: {}: {stage}\n{ours}\n{expected}", expected["query"]);
-            }
+    let reference = read_json(&Path::new(FIXTURE).join("reference-024.json"));
+    for expected in reference["queries"].as_array().unwrap() {
+        let ours = stages(&index, expected["query"].as_str().unwrap());
+        for stage in ["terms", "gate", "bm25f", "files"] {
+            let (ours, expected_stage) = (&ours[stage], &expected[stage]);
+            let same = is_close(ours, expected_stage) || expected_stage.is_null();
+            assert!(same, "{}: {stage}\n{ours}\n{expected_stage}", expected["query"]);
         }
     }
 }
@@ -199,8 +193,7 @@ fn benchmark_queries() {
             let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
             let index = Index::in_memory(&Rules::new(&root, hidden)).unwrap();
             let queries = reference["queries"].as_array().unwrap().iter();
-            let queries: Vec<_> =
-                queries.map(|query| stages(&index, query["query"].as_str().unwrap(), Recipe::chosen())).collect();
+            let queries: Vec<_> = queries.map(|query| stages(&index, query["query"].as_str().unwrap())).collect();
             fs::write(dir.join(scope).join(path.file_name().unwrap()), json!(queries).to_string()).unwrap();
         }
     }
