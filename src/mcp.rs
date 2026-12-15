@@ -5,8 +5,7 @@
 
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
-use std::sync::mpsc::{self, Sender};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError, mpsc};
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
@@ -27,7 +26,7 @@ const MAX_BYTES: usize = 1 << 20;
 const MAX_MESSAGES: u64 = 16 << 10;
 
 /// Child processes at once. Each can use all cores, and a search without an index hundreds of megabytes.
-const WORKERS: usize = 4;
+const MAX_CHILDREN: usize = 4;
 
 struct Tool {
     name: &'static str,
@@ -166,13 +165,13 @@ impl Tool {
         Ok(command)
     }
 
-    /// The text of the answer to the request `id`, unless it is for one of `children`.
+    /// The text of the answer to the request `id`, unless `start` got a child process that has it.
     fn call(
         &self,
         id: &Value,
         arguments: &Value,
         kept: &mut Resident,
-        children: &Sender<Child>,
+        start: impl Fn(Child),
     ) -> Result<Option<String>> {
         let command = self.command(arguments)?;
         if self.name == "search"
@@ -183,7 +182,7 @@ impl Tool {
         }
         // A search without an index answers with its `k` chunks, as the one above does.
         let lines = if self.name == "search" { u64::MAX } else { MAX_LINES };
-        children.send(Child { id: id.clone(), command, max_lines: arguments[LIMIT].as_u64().unwrap_or(lines) })?;
+        start(Child { id: id.clone(), command, max_lines: arguments[LIMIT].as_u64().unwrap_or(lines) });
         Ok(None)
     }
 }
@@ -246,23 +245,28 @@ fn run_child(Child { command, max_lines, .. }: &Child) -> Result<(String, bool)>
 /// Answers every message until standard input ends.
 pub fn run() -> Result<bool> {
     let mut kept = Resident::default();
-    let (children, queue) = mpsc::channel::<Child>();
-    let queue = &Mutex::new(queue);
-    std::thread::scope(move |scope| {
-        for _ in 0..WORKERS {
+    // A child waits for one of the places.
+    let (leave, places) = mpsc::channel();
+    for _ in 0..MAX_CHILDREN {
+        leave.send(())?;
+    }
+    let places = Mutex::new(places);
+    std::thread::scope(|scope| {
+        // No thread waits for work: each one takes 2 MB where its heap gets a huge page.
+        let start = |child: Child| {
+            let (leave, places) = (leave.clone(), &places);
             scope.spawn(move || {
-                loop {
-                    let next = queue.lock().unwrap_or_else(PoisonError::into_inner).recv();
-                    let Ok(child) = next else { break };
-                    // A client that does not read any more has closed standard input too.
-                    let _ = print(json!({ "id": child.id, "result": tool_result(run_child(&child)) }));
-                }
+                let _ = places.lock().unwrap_or_else(PoisonError::into_inner).recv();
+                let result = tool_result(run_child(&child));
+                let _ = leave.send(());
+                // A client that does not read any more has closed standard input too.
+                let _ = print(json!({ "id": child.id, "result": result }));
             });
-        }
+        };
         // shortcut: one search in here after the other, at a few milliseconds each. Give them a thread when somebody has a
         // tree where the files that changed take long.
         for line in io::stdin().lock().split(b'\n') {
-            if let Some(answer) = answer(&line?, &mut kept, &children) {
+            if let Some(answer) = answer(&line?, &mut kept, start) {
                 print(answer)?;
             }
         }
@@ -287,9 +291,9 @@ fn tool_result(answer: Result<(String, bool)>) -> Value {
     json!({ "resultType": "complete", "content": [{ "type": "text", "text": text }], "isError": failed })
 }
 
-/// The answer to one message. A notification, which has no id, gets none, and neither does a call that went to
-/// `children`, which print theirs.
-fn answer(line: &[u8], kept: &mut Resident, children: &Sender<Child>) -> Option<Value> {
+/// The answer to one message. A notification, which has no id, gets none, and neither does a call that went to `start`,
+/// which prints it later.
+fn answer(line: &[u8], kept: &mut Resident, start: impl Fn(Child)) -> Option<Value> {
     if line.trim_ascii().is_empty() {
         return None;
     }
@@ -343,7 +347,7 @@ fn answer(line: &[u8], kept: &mut Resident, children: &Sender<Child>) -> Option<
             let Some(tool) = TOOLS.iter().find(|tool| params["name"] == tool.name) else {
                 return Some(error(id, -32602, &format!("Unknown tool: {}", params["name"])));
             };
-            let text = tool.call(id, &params["arguments"], kept, children).transpose()?;
+            let text = tool.call(id, &params["arguments"], kept, start).transpose()?;
             tool_result(text.map(|text| (text, false)))
         }
         _ => return Some(error(id, -32601, &format!("Method not found: {method}"))),
