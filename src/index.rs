@@ -893,12 +893,8 @@ impl Reader<'_> {
     }
 }
 
-/// What one query has read from the index.
-#[derive(Default)]
-struct Cache {
-    blocks: HashMap<usize, Vec<u8>>,
-    postings: HashMap<u32, Vec<u32>>,
-}
+/// The dict blocks that one query has read.
+type Cache = HashMap<usize, Vec<u8>>;
 
 /// Where the posting list of `gram` is.
 struct Place {
@@ -1012,7 +1008,7 @@ impl Index {
         let Some(block) = self.top.partition_point(|(first, _)| *first <= gram).checked_sub(1) else {
             return Ok(None);
         };
-        if let hash_map::Entry::Vacant(vacant) = cache.blocks.entry(block) {
+        if let hash_map::Entry::Vacant(vacant) = cache.entry(block) {
             let start = block * BLOCK;
             let mut dict = vec![0u8; BLOCK.min(self.dict_entries - start) * DICT_ENTRY];
             self.file.read_exact_at(&mut dict, self.dict_off + (start * DICT_ENTRY) as u64)?;
@@ -1021,34 +1017,48 @@ impl Index {
             }
             vacant.insert(dict);
         }
-        let entries = cache.blocks[&block].as_chunks::<DICT_ENTRY>().0;
+        let entries = cache[&block].as_chunks::<DICT_ENTRY>().0;
         let key = |entry: &[u8; DICT_ENTRY]| u32::from_le_bytes([entry[0], entry[1], entry[2], entry[3]]);
         let Ok(found) = entries.binary_search_by_key(&gram, key) else { return Ok(None) };
         let mut r = Reader(&entries[found][4..]);
         Ok(Some(Place { gram, len: r.u32()?, offset: r.u64()?, sum: r.u32()? }))
     }
 
-    /// The file ids at `place`, ascending.
-    fn posting<'a>(&self, place: &Place, cache: &'a mut Cache) -> io::Result<&'a [u32]> {
-        if let hash_map::Entry::Vacant(vacant) = cache.postings.entry(place.gram) {
-            let mut data = vec![0u8; place.len as usize];
-            self.file.read_exact_at(&mut data, self.post_off.saturating_add(place.offset))?;
-            let mut ids: Vec<u32> = Vec::new();
-            let mut pos = 0;
-            let mut sound = checksum(u64::from(place.gram), &data) as u32 == place.sum;
-            while sound && pos < data.len() {
-                let id = read_varint(&data, &mut pos)
-                    .and_then(|delta| ids.last().map_or(Some(delta), |last| last.checked_add(delta)));
-                let id = id.filter(|id| *id < self.files.len() && ids.last().is_none_or(|last| last < id));
-                sound = id.is_some();
-                ids.extend(id);
-            }
-            if !sound {
-                return Err(invalid("damaged index posting"));
-            }
-            vacant.insert(ids);
+    /// The file ids at `place`, ascending, or the ones of `among` that are there too: a list can be long and leave little.
+    fn posting(&self, place: &Place, among: Option<Vec<u32>>) -> io::Result<Vec<u32>> {
+        let mut data = vec![0u8; place.len as usize];
+        self.file.read_exact_at(&mut data, self.post_off.saturating_add(place.offset))?;
+        if checksum(u64::from(place.gram), &data) as u32 != place.sum {
+            return Err(invalid("damaged index posting"));
         }
-        Ok(&cache.postings[&place.gram])
+        let (mut pos, mut last) = (0, None::<u32>);
+        let mut next = || -> io::Result<Option<u32>> {
+            if pos == data.len() {
+                return Ok(None);
+            }
+            let id = read_varint(&data, &mut pos)
+                .and_then(|delta| last.map_or(Some(delta), |last| last.checked_add(delta)))
+                .filter(|id| *id < self.files.len() && last.is_none_or(|last| last < *id));
+            last = id;
+            id.map(Some).ok_or_else(|| invalid("damaged index posting"))
+        };
+        let mut ids = Vec::new();
+        if let Some(among) = among {
+            let mut id = next()?;
+            for wanted in among {
+                while id.is_some_and(|id| id < wanted) {
+                    id = next()?;
+                }
+                if id == Some(wanted) {
+                    ids.push(wanted);
+                }
+            }
+        } else {
+            while let Some(id) = next()? {
+                ids.push(id);
+            }
+        }
+        Ok(ids)
     }
 
     /// Files that can satisfy `query`, ascending. `None` means "every file".
@@ -1100,11 +1110,10 @@ impl Index {
         places.sort_unstable_by_key(|place| place.len);
         let mut ids: Option<Vec<u32>> = None;
         for place in &places {
-            ids = Some(match ids {
-                None => self.posting(place, cache)?.to_vec(),
-                Some(ids) if ids.is_empty() => return Ok(Some(ids)),
-                Some(ids) => intersect(ids, self.posting(place, cache)?),
-            });
+            if ids.as_ref().is_some_and(Vec::is_empty) {
+                break;
+            }
+            ids = Some(self.posting(place, ids)?);
         }
         Ok(ids)
     }
@@ -1292,7 +1301,7 @@ fn intersect(mut ids: Vec<u32>, other: &[u32]) -> Vec<u32> {
 /// Calls `work` with each item, and keeps the results in order. `work` is a `stat` or two.
 fn par_filter_map<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
     // A thread takes as long to start as 50 `stat` calls, and 2 MB of memory where its heap gets a huge page.
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).min(items.len() / 2048 + 1);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8)).min(items.len() / 2048 + 1);
     let run = |part: &[T]| part.iter().filter_map(&work).collect::<Vec<_>>();
     std::thread::scope(|scope| {
         let mut parts = items.chunks(items.len().div_ceil(threads).max(1));
