@@ -11,7 +11,7 @@ use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail};
@@ -408,7 +408,7 @@ fn has_nul(mut file: &File) -> io::Result<bool> {
     }
 }
 
-/// One thread's searcher and printer. After `search`, the buffer holds the output of that file only.
+/// One thread's searcher and printer. `search` adds the output of a file to the buffer.
 struct Worker<'a> {
     args: &'a GrepArgs,
     matcher: &'a RegexMatcher,
@@ -452,11 +452,18 @@ impl<'a> Worker<'a> {
         }
     }
 
-    /// Leaves the output for a whole file in the printer, or returns what is in a piece, whose text is in `content`.
-    fn search_task(&mut self, task: &Task, path: &str) -> Option<Piece> {
+    /// Leaves the output for whole files in the printer, or returns what is in a piece, whose text is in `content`.
+    fn search_task(&mut self, task: &Task, targets: &[Target]) -> Option<Piece> {
         self.printer.buffer().clear();
+        let targets = &targets[task.targets.clone()];
+        let path = &targets[0].path;
         let whole = |worker: &mut Self| {
-            worker.search(Path::new(path), Path::new(path), true);
+            for path in targets.iter().map(|target| Path::new(&target.path)) {
+                worker.search(path, path, true);
+                if worker.is_done() {
+                    break;
+                }
+            }
             None
         };
         let Some(split) = &task.split else { return whole(self) };
@@ -505,7 +512,6 @@ impl<'a> Worker<'a> {
     }
 
     fn search(&mut self, path: &Path, shown: &Path, may_be_gone: bool) {
-        self.printer.buffer().clear();
         let result = File::open(path).and_then(|file| {
             if self.output.is_some() && self.output == Some(identity(&file.metadata()?)) {
                 return Ok(false);
@@ -625,6 +631,7 @@ fn walk_and_search(
         move |entry: &DirEntry| {
             searched.store(true, Ordering::Relaxed);
             worker.searcher.set_binary_detection(binary_detection(args, entry.depth() == 0));
+            worker.printer.buffer().clear();
             worker.search(entry.path(), shown(entry.path(), paths), false);
             // An error: stdout is closed.
             if writer.print(worker.printer.buffer()).is_err() || worker.is_done() {
@@ -688,14 +695,17 @@ const PIECE: u64 = 120 << 10;
 const TAIL: u64 = 4 << 10;
 /// Output that waits for an earlier file may take this much memory.
 const MAX_EARLY: usize = 1 << 20;
+/// Files up to this number and size together are one task: each task costs a lock, a buffer and a `write`.
+const MAX_GROUP: usize = 16;
+const MAX_GROUP_BYTES: u64 = 256 << 10;
 /// A thread frees its printer's buffer after a file that made it larger than this.
 const MAX_KEPT: usize = 1 << 20;
 
-/// A unit of work: a whole file, or one piece of a split file.
+/// A unit of work: some whole files, or one piece of a split file.
 struct Task {
-    target: usize,
+    targets: Range<usize>,
     piece: u64,
-    /// A whole file has none.
+    /// Whole files have none.
     split: Option<Arc<Split>>,
     taken: AtomicBool,
 }
@@ -890,14 +900,20 @@ struct Output<'a> {
 
 #[derive(Default)]
 struct OutputState {
-    /// The task whose result is printed next.
+    /// The first task whose result nobody has begun to print.
     next: usize,
     /// Each with its part of `early_bytes`.
     early: HashMap<usize, (usize, Early)>,
     early_bytes: usize,
     /// Threads that wait for their turn.
     waiting: usize,
-    /// Line breaks and matching lines in the pieces of the current file so far.
+    /// Who takes this prints, without the lock: a thread with a result for later must not wait for a `write`.
+    progress: Option<Progress>,
+}
+
+/// Line breaks and matching lines in the pieces of the current file so far.
+#[derive(Default)]
+struct Progress {
     newlines: u64,
     count: u64,
 }
@@ -906,50 +922,67 @@ impl Output<'_> {
     /// Takes the result of task number `order`: what `search_task` returned and left in `worker`.
     /// With `ahead` it never waits, and returns how much memory the result takes until its turn.
     fn put(&self, order: usize, tasks: &[Task], worker: &mut Worker, piece: Option<Piece>, ahead: bool) -> usize {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if order != state.next {
-            let len = piece.as_ref().map_or_else(|| worker.printer.buffer().len(), Piece::text_len);
+        let len = piece.as_ref().map_or_else(|| worker.printer.buffer().len(), Piece::text_len);
+        let mut state = self.lock();
+        let mut progress = loop {
+            if order == state.next
+                && let Some(progress) = state.progress.take()
+            {
+                break progress;
+            }
+            if self.closed.load(Ordering::Relaxed) {
+                return 0;
+            }
             if ahead || state.early_bytes + len <= MAX_EARLY {
                 let counted = if ahead { 0 } else { len };
                 state.early_bytes += counted;
                 state.early.insert(order, (counted, Early::new(worker, piece)));
                 return len;
             }
-            // Tasks start in order, so the thread with the next result never waits here.
+            // Tasks start in order, so the thread with the next result waits for nothing but the one that prints.
             state.waiting += 1;
-            while order != state.next && !self.closed.load(Ordering::Relaxed) {
-                state = self.turn.wait(state).unwrap_or_else(PoisonError::into_inner);
-            }
+            state = self.turn.wait(state).unwrap_or_else(PoisonError::into_inner);
             state.waiting -= 1;
-        }
-        let path = |task: &Task| &self.targets[task.target].path;
-        self.print(&mut state, |state| match piece {
-            Some(piece) => self.print_piece(state, path(&tasks[order]), &piece, &worker.content),
+        };
+        state.next = order + 1;
+        drop(state);
+        let path = |task: &Task| &*self.targets[task.targets.start].path;
+        self.print(|| match piece {
+            Some(piece) => self.print_piece(&mut progress, path(&tasks[order]), &piece, &worker.content),
             None => self.writer.print(worker.printer.buffer()),
         });
-        for (next, task) in tasks.iter().enumerate().skip(order + 1) {
-            let Some((counted, early)) = state.early.remove(&next) else { break };
+        loop {
+            state = self.lock();
+            let next = state.next;
+            if state.waiting > 0 {
+                self.turn.notify_all();
+            }
+            let Some((counted, early)) = state.early.remove(&next) else {
+                state.progress = Some(progress);
+                return 0;
+            };
+            state.next += 1;
             state.early_bytes -= counted;
-            self.print(&mut state, |state| match early {
+            drop(state);
+            self.print(|| match early {
                 Early::File(buffer) => self.writer.print(&buffer),
-                Early::Piece(piece, text) => self.print_piece(state, path(task), &piece, &text),
+                Early::Piece(piece, text) => self.print_piece(&mut progress, path(&tasks[next]), &piece, &text),
             });
         }
-        if state.waiting > 0 {
-            self.turn.notify_all();
-        }
-        0
     }
 
-    fn print(&self, state: &mut OutputState, print: impl FnOnce(&mut OutputState) -> io::Result<()>) {
-        state.next += 1;
-        if !self.closed.load(Ordering::Relaxed) && print(state).is_err() {
+    fn lock(&self) -> MutexGuard<'_, OutputState> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn print(&self, print: impl FnOnce() -> io::Result<()>) {
+        if !self.closed.load(Ordering::Relaxed) && print().is_err() {
             self.closed.store(true, Ordering::Relaxed);
         }
     }
 
     /// Prints in the format of ripgrep's printer. The pieces of a file come in order.
-    fn print_piece(&self, state: &mut OutputState, path: &str, piece: &Piece, text: &[u8]) -> io::Result<()> {
+    fn print_piece(&self, progress: &mut Progress, path: &str, piece: &Piece, text: &[u8]) -> io::Result<()> {
         let mut out = io::BufWriter::new(io::stdout().lock());
         let path_end = |end| if self.args.null { '\0' } else { end };
         let write_path = |out: &mut dyn Write| {
@@ -958,7 +991,7 @@ impl Output<'_> {
         for (line, range) in &piece.lines {
             write_path(&mut out)?;
             if self.args.has_line_numbers() {
-                write!(out, "{}:", state.newlines + line)?;
+                write!(out, "{}:", progress.newlines + line)?;
             }
             let line = &text[range.clone()];
             if self.args.line_limit().is_some_and(|limit| line.len() as u64 > limit) {
@@ -970,17 +1003,17 @@ impl Output<'_> {
                 out.write_all(b"\n")?; // the last line of a file may lack it; the printer adds it too
             }
         }
-        if self.args.files_with_matches && state.count == 0 && piece.count > 0 {
+        if self.args.files_with_matches && progress.count == 0 && piece.count > 0 {
             write!(out, "{path}{}", path_end('\n'))?;
         }
-        state.newlines += piece.newlines;
-        state.count += piece.count;
+        progress.newlines += piece.newlines;
+        progress.count += piece.count;
         if piece.is_last {
-            if self.args.count && state.count > 0 {
+            if self.args.count && progress.count > 0 {
                 write_path(&mut out)?;
-                writeln!(out, "{}", state.count)?;
+                writeln!(out, "{}", progress.count)?;
             }
-            (state.newlines, state.count) = (0, 0);
+            (progress.newlines, progress.count) = (0, 0);
         }
         out.flush()
     }
@@ -996,20 +1029,34 @@ fn search_targets(
     with_path: bool,
 ) -> bool {
     let plain = args.is_plain() && std::env::var_os("NG_NO_SPLIT").is_none();
-    let mut tasks = Vec::with_capacity(targets.len());
+    // ripgrep prints something between two files, and so does the writer between two buffers.
+    let has_separator = args.summary().is_none() && !args.json && (args.has_heading() || args.context() != (0, 0));
+    let max_group = if has_separator { 1 } else { MAX_GROUP };
+    let mut tasks: Vec<Task> = Vec::new();
+    let mut bytes = 0;
     for (target, file) in targets.iter().enumerate() {
         if let Some(stamp) = file.text.as_deref().filter(|_| plain) {
             let pieces = stamp.size.div_ceil(PIECE);
             let file = Mutex::new(SplitFile::Closed);
             let split = Arc::new(Split { stamp: *stamp, pieces, file, matched: AtomicBool::new(false) });
             tasks.extend((0..pieces).map(|piece| Task {
-                target,
+                targets: target..target + 1,
                 piece,
                 split: Some(split.clone()),
                 taken: AtomicBool::new(false),
             }));
+            continue;
+        }
+        bytes += file.size;
+        if let Some(last) = tasks.last_mut()
+            && last.split.is_none()
+            && last.targets.len() < max_group
+            && bytes <= MAX_GROUP_BYTES
+        {
+            last.targets.end += 1;
         } else {
-            tasks.push(Task { target, piece: 0, split: None, taken: AtomicBool::new(false) });
+            bytes = file.size;
+            tasks.push(Task { targets: target..target + 1, piece: 0, split: None, taken: AtomicBool::new(false) });
         }
     }
     let found = AtomicBool::new(false);
@@ -1018,7 +1065,7 @@ fn search_targets(
         writer,
         targets,
         with_path,
-        state: Mutex::default(),
+        state: Mutex::new(OutputState { progress: Some(Progress::default()), ..OutputState::default() }),
         turn: Condvar::new(),
         closed: AtomicBool::new(false),
     };
@@ -1026,7 +1073,7 @@ fn search_targets(
     let stdout = stdout.ok().filter(Metadata::is_file).as_ref().map(identity);
     let next = AtomicUsize::new(0);
     // A thread costs more to start than a handful of small files costs to search.
-    let threads = args.scope.threads().min(tasks.len() / 16 + 1);
+    let threads = args.scope.threads().min(tasks.len().max(targets.len()) / 16 + 1);
     std::thread::scope(|scope| {
         let (output, tasks, next, found) = (&output, &tasks, &next, &found);
         let work = move |ahead: bool| {
@@ -1040,7 +1087,7 @@ fn search_targets(
                 if task.taken.swap(true, Ordering::Relaxed) {
                     return 0;
                 }
-                let piece = worker.search_task(task, &targets[task.target].path);
+                let piece = worker.search_task(task, targets);
                 if worker.is_done() {
                     output.closed.store(true, Ordering::Relaxed); // and no thread waits: there is no output
                 }
