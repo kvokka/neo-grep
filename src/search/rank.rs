@@ -1,6 +1,6 @@
 //! From a query to ranked chunks: BM25F over the fields of every chunk finds the files, a few features order them, and
 //! BM25F picks the chunks of each. The specification is experiments/017-consolidation/README.md, sections 7 to 10, with
-//! what experiments/020-semble-gap/recipe.py and experiments/024-one-recipe/README.md add.
+//! what experiments/020-semble-gap/recipe.py, experiments/024-one-recipe/README.md and experiments/031-accuracy-ties add.
 
 // Counts are far below 2^52, and chunks and files far below 2^32.
 #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -13,8 +13,8 @@ use super::encode::{Encoded, file_name_stems, file_name_term, path_names};
 use super::index::{Index, text};
 use super::lang;
 use super::recipe::{
-    DENSITY_K1, FILE_K1, FILE_LENGTH, FILE_POOL, Features, GAP, GATE, K1, LINES_SCALE, PATH_K1, PATH_WEIGHT, POOL,
-    SAID, TEXT_POOL, UNDEFINED, WEAK, WEIGHTS,
+    CONTEXT, DEFINES, DENSITY_K1, FILE_K1, FILE_LENGTH, FILE_POOL, Features, GAP, GATE, K1, LINES_SCALE, NAMED,
+    PATH_K1, PATH_WEIGHT, POOL, SAID, TEXT_POOL, UNDEFINED, WEAK, WEIGHTS,
 };
 use super::segment::{Chunk, Lists, Outline, unpack};
 use super::shimmer;
@@ -617,33 +617,77 @@ impl<'a> Search<'a> {
 
     /// The best chunks of the best files. Every further chunk of a file loses `GAP`.
     pub fn rank(&self, candidates: Candidates, k: usize) -> Vec<Hit> {
-        let Candidates { files, mut outlines, scores, features, .. } = candidates;
-        let values: Vec<f64> = features.iter().map(|features| features.score(&WEIGHTS)).collect();
-        let mut order: Vec<usize> = (0..files.len()).collect();
-        order.sort_by(|&a, &b| values[b].total_cmp(&values[a]));
+        let Candidates { files, outlines, scores, features, .. } = candidates;
         let wanted = self.query.wanted();
+        let is_symbol = is_symbol(&self.query.text);
+        // What the file gains, and what its best chunk gains on top.
+        let gain = |file: usize| {
+            if !is_symbol || !outlines[file].definitions().any(|(name, ..)| wanted.contains(&name)) {
+                return (0.0, 0.0);
+            }
+            let stem = path_names(&self.index.files[files[file]].path).0;
+            (if wanted.iter().any(|name| name.eq_ignore_ascii_case(stem)) { NAMED } else { 0.0 }, DEFINES)
+        };
+        let values = features.iter().enumerate().map(|(file, features)| {
+            let (of_file, of_chunk) = gain(file);
+            (features.score(&WEIGHTS) + of_file, of_chunk)
+        });
+        let values: Vec<(f64, f64)> = values.collect();
+        let best_of = |file: usize| values[file].0 + values[file].1;
+        let mut order: Vec<usize> = (0..files.len()).collect();
+        order.sort_by(|&a, &b| best_of(b).total_cmp(&best_of(a)));
         let mut ranked: Vec<(f64, usize, usize)> = Vec::new();
         for &file in order.iter().take(k) {
             let best = scores[file].iter().copied().fold(f32::MIN, f32::max);
-            let mut shares: Vec<f32> = scores[file].iter().map(|score| score / best).collect();
-            for (_, line, _) in outlines[file].definitions().filter(|(name, ..)| wanted.contains(name)) {
+            let in_text: Vec<f32> = scores[file].iter().map(|score| score / best).collect();
+            let mut shares = in_text.clone();
+            let mut seen = Vec::new();
+            for (name, line, _) in outlines[file].definitions().filter(|(name, ..)| wanted.contains(name)) {
+                // A class comes before its constructors, which have the same name.
+                let step = if seen.contains(&name) { 1.0 } else { 2.0 };
+                seen.push(name);
                 let defines = |chunk: &Chunk| (chunk.start_line..=chunk.end_line).contains(&line);
-                for (share, _) in shares.iter_mut().zip(&outlines[file].chunks).filter(|(_, chunk)| defines(chunk)) {
-                    *share = 1.0 + share.min(1.0);
+                for (at, _) in outlines[file].chunks.iter().enumerate().filter(|(_, chunk)| defines(chunk)) {
+                    shares[at] = shares[at].max(step + in_text[at]);
                 }
             }
             let mut chunks: Vec<usize> = (0..shares.len()).filter(|&chunk| shares[chunk] > 0.0).collect();
             chunks.sort_by(|&a, &b| shares[b].total_cmp(&shares[a]));
-            let gaps = std::iter::successors(Some(0.0), |gap| Some(gap + GAP));
-            ranked.extend(chunks.into_iter().take(k).zip(gaps).map(|(chunk, gap)| (values[file] - gap, file, chunk)));
+            let further = std::iter::successors(Some(values[file].0 - GAP), |value| Some(value - GAP));
+            let worth = std::iter::once(best_of(file)).chain(further);
+            ranked.extend(chunks.into_iter().zip(worth).map(|(chunk, value)| (value, file, chunk)));
         }
         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let hit = |(score, file, chunk): (f64, usize, usize)| Hit {
-            file: files[file],
-            chunk: std::mem::take(&mut outlines[file].chunks[chunk]),
-            score,
-        };
-        ranked.into_iter().take(k).map(hit).collect()
+
+        let mut shown: Vec<(usize, Range<usize>)> = Vec::new();
+        let mut hits = Vec::new();
+        for (score, file, chunk) in ranked {
+            let chunks = &outlines[file].chunks;
+            let is_shown = |at: usize| shown.iter().any(|(other, range)| *other == file && range.contains(&at));
+            if hits.len() == k || is_shown(chunk) {
+                continue;
+            }
+            let range = with_context(chunks, chunk, CONTEXT / (hits.len() as u32 + 1), is_shown);
+            let (first, last) = (&chunks[range.start], &chunks[range.end - 1]);
+            let chunk = Chunk { end: last.end, end_line: last.end_line, ..first.clone() };
+            hits.push(Hit { file: files[file], chunk, score });
+            shown.push((file, range));
+        }
+        hits
+    }
+}
+
+/// The chunk with its neighbours, the smaller one first, up to `lines` lines.
+fn with_context(chunks: &[Chunk], chunk: usize, lines: u32, is_shown: impl Fn(usize) -> bool) -> Range<usize> {
+    let mut range = chunk..chunk + 1;
+    loop {
+        let before = range.start.checked_sub(1).filter(|&at| !is_shown(at)).map(|at| at..range.end);
+        let after = (range.end < chunks.len() && !is_shown(range.end)).then(|| range.start..range.end + 1);
+        let size = |range: &Range<usize>| chunks[range.end - 1].end_line + 1 - chunks[range.start].start_line;
+        match before.into_iter().chain(after).min_by_key(size).filter(|range| size(range) <= lines) {
+            Some(wider) => range = wider,
+            None => return range,
+        }
     }
 }
 

@@ -1,5 +1,5 @@
-//! Every constant of the ranking, as data: experiments/017-consolidation, 020-semble-gap and 024-one-recipe chose them,
-//! and their READMEs have the formulas.
+//! Every constant of the ranking, as data: experiments/017-consolidation, 020-semble-gap, 024-one-recipe and
+//! 031-accuracy-ties chose them, and their READMEs have the formulas.
 //! A refit changes numbers here, and nothing else.
 
 /// How a field counts: weight, how much its length matters, its usual number of words.
@@ -42,6 +42,11 @@ pub const FILE_POOL: usize = 64;
 pub const TEXT_POOL: usize = 64;
 /// What every further chunk of a file loses.
 pub const GAP: f64 = 3.0;
+/// When the whole query is a symbol: what the chunk that defines it gains, and what its file gains if it has that name too.
+pub const DEFINES: f64 = 3.0;
+pub const NAMED: f64 = 1.0;
+/// The first result grows by its neighbours up to this many lines, the second up to half of it, the third up to a third.
+pub const CONTEXT: u32 = 40;
 
 /// Every file has a value for each of these, and `WEIGHTS` a weight. The score of a file is the sum of the products.
 #[derive(Clone, Copy, Debug)]
