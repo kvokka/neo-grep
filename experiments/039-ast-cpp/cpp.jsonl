@@ -1,0 +1,15 @@
+{"id": "cpp-01", "lang": "cpp", "pattern": "TEST_F($FIXTURE, $NAME) { $$$BODY }", "path": "velox/exec"}
+{"id": "cpp-02", "lang": "cpp", "pattern": "VELOX_USER_FAIL($$$ARGS)", "path": "."}
+{"id": "cpp-03", "lang": "cpp", "pattern": "template <typename T> struct $NAME { $$$BODY };", "path": "velox"}
+{"id": "cpp-04", "lang": "cpp", "pattern": "[&]($$$PARAMS) { $$$BODY }", "path": "velox/exec"}
+{"id": "cpp-05", "lang": "cpp", "pattern": "[this]() { $$$BODY }", "path": "."}
+{"id": "cpp-06", "lang": "cpp", "pattern": "class $NAME : public $BASE { $$$BODY };", "path": "velox/connectors"}
+{"id": "cpp-07", "lang": "cpp", "pattern": "namespace $NS { $$$BODY }", "path": "velox/common"}
+{"id": "cpp-08", "lang": "cpp", "pattern": "#define $NAME($$$PARAMS) $VALUE", "path": "."}
+{"id": "cpp-09", "lang": "cpp", "pattern": "#include \"velox/common/base/Exceptions.h\"", "path": "."}
+{"id": "cpp-10", "lang": "cpp", "pattern": "dynamic_cast<$T*>($X)", "path": "."}
+{"id": "cpp-11", "lang": "cpp", "pattern": "std::vector<$T> $NAME;", "path": "velox/dwio"}
+{"id": "cpp-12", "lang": "cpp", "pattern": "catch (const $E& $NAME) { $$$BODY }", "path": "velox"}
+{"id": "cpp-13", "lang": "cpp", "pattern": "$A = $A + $B", "path": "velox/functions"}
+{"id": "cpp-14", "lang": "c", "pattern": "#define $NAME $VALUE", "path": "."}
+{"id": "cpp-15", "lang": "c", "pattern": "static_cast($X)", "path": "velox/common"}
