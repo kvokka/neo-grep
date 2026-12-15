@@ -11,11 +11,9 @@ import json
 import re
 import statistics
 import sys
-from pathlib import Path
 
-from repos import block_end, files, lines, units, with_doc
+from repos import block_end, files, lines, set_dir, units, with_doc
 
-HERE = Path(__file__).parent
 CLASSES = {"c": "nl-code", "i": "nl-ident", "s": "symbol", "d": "docs", "e": "config-error", "x": "cross-lang-misc"}
 STOP = set("a an and are as at be by do does for from has have how if in is it not of on or the to was what when where which who why with "
            "this that into its their them they then than but can one two only any all some no so same own out up off after before each "
@@ -63,13 +61,13 @@ def overlap(repo, q):
         if r["grade"] == 2:
             have |= words("\n".join(lines(repo, r["path"])[r["start_line"] - 1:r["end_line"]]))
     # An identifier that the query names on purpose (nl-ident) is not natural language: leave its words out.
-    ask = words(" ".join(w for w in q["query"].split() if q["class"] != "nl-ident" or not re.search(r"[a-z][A-Z]|^[A-Z]{2}", w)))
+    ask = words(" ".join(w for w in q["query"].split() if q["class"] != "nl-ident" or not re.search(r"[a-z][A-Z]|^[A-Z]{2}|\w_\w", w)))
     return ask & have, ask
 
 
 def load(repo):
     out, count, bad = [], {}, []
-    for t in (HERE / f"queries_{repo}.txt").read_text().splitlines():
+    for t in set_dir(repo).with_name(f"queries_{repo}.txt").read_text().splitlines():
         if not t.strip() or t.startswith("##"):
             continue
         if m := re.match(r"([a-z])(\*?) \| ([^|]+?)(?: \| (.*))?$", t):
@@ -86,7 +84,7 @@ def load(repo):
     if bad:
         sys.exit("\n".join(bad))
     by_id = {q["id"]: q for q in out}
-    if (extra := HERE / repo / "second_opinion.jsonl").exists():  # results that jev.py proposed, with the verdict by hand
+    if (extra := set_dir(repo) / "second_opinion.jsonl").exists():  # results that jev.py proposed, with the verdict by hand
         for r in filter(lambda r: r["confirmed"], map(json.loads, extra.read_text().splitlines())):
             by_id[r["id"]]["relevant"].append({**{k: r[k] for k in ("path", "start_line", "end_line")}, "grade": 1, "by": r["by"]})
     return out
@@ -114,8 +112,8 @@ def main():
                 print(f"{q['id']:22} {len(both)}/{len(ask)} {' '.join(sorted(both))}")
         for c, r in rows.items():
             print(f"{c:16} n={len(r)} no shared word: {sum(n == 0 for n, _ in r)}  mean share {statistics.mean(s for _, s in r):.2f}")
-    (HERE / repo).mkdir(exist_ok=True)
-    (HERE / repo / "queries.jsonl").write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in qs))
+    set_dir(repo).mkdir(exist_ok=True)
+    (set_dir(repo) / "queries.jsonl").write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in qs))
     print(f"{len(qs)} queries", file=sys.stderr)
 
 

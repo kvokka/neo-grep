@@ -1,17 +1,15 @@
 """Write <repo>/exact.jsonl (ripgrep 16) and <repo>/structural.jsonl (ast-grep 0.51): checks with expected counts.
 
-    uv run python gen_checks.py juju|otp
+    uv run python gen_checks.py juju|otp|iggy|galaxy
 Both tools run from the repository root with their default filters. The checkout must be clean at the pinned commit.
 """
 
 import json
 import subprocess
 import sys
-from pathlib import Path
 
-from repos import HELDOUT, REPOS
+from repos import HELDOUT, REPOS, set_dir
 
-HERE = Path(__file__).parent
 A, S = "application/src/main/java", "street/src/main/java"
 # (pattern, flags, path)
 EXACT = {
@@ -79,6 +77,70 @@ EXACT = {
         ("id", ["-w", "-i"], "client/src"),
         ("null", ["-w", "-F"], "core"),
     ],
+    "iggy": [
+        ("IGGY_ROOT_PASSWORD", ["-F"], "."),
+        ("did not read the positions of its partitions yet", ["-F"], "."),
+        ("x-amz-security-token", ["-F"], "."),
+        ("compio::time::sleep", ["-F"], "."),
+        ("#[serde(default)]", ["-F"], "core"),
+        ("Identifier::named(", ["-F"], "core/integration"),
+        ("await?;", ["-F"], "examples/rust"),
+        ("→", ["-F"], "."),
+        ("@JsonProperty(", ["-F"], "foreign/java"),
+        (r"IGGY_[A-Z0-9_]+", [], "."),
+        (r"pub(\(crate\))? async fn \w+", [], "core/server"),
+        (r"^use crate::", [], "core/sdk"),
+        (r"\bTODO\(\w+\)", [], "."),
+        (r"#\[error\(\"[^\"]+\"\)\]", [], "core/common"),
+        (r"func \(\w+ \*\w+\) \w+\(", [], "foreign/go"),
+        (r"\d+\.\d+\.\d+-\w+", [], "docs"),
+        (r"^#{2,3} ", [], "docs"),
+        (r"(?i)superblock", [], "core/consensus"),
+        (r"Result<\w+, \w+Error>", [], "."),
+        (r"^\s*return Err\(\w+::\w+\);$", [], "."),
+        (r"0x[0-9a-fA-F]{4,}\b", [], "core"),
+        ("kafka", ["-i"], "gateways"),
+        ("websocket", ["-i"], "core/configs"),
+        ("consumer group", ["-i", "-F"], "."),
+        ("high watermark", ["-i", "-F"], "."),
+        ("offset", ["-w"], "core/partitions"),
+        ("Topic", ["-w"], "foreign/csharp"),
+        ("IggyError", ["-w"], "."),
+        ("uuid", ["-w", "-i"], "core"),
+        ("null", ["-w", "-F"], "foreign/node/src"),
+    ],
+    "galaxy": [
+        ("GALAXY_TEST_NO_CLEANUP", ["-F"], "."),
+        ("MaveDB file sources are read-only", ["-F"], "."),
+        ("enable_beacon_integration", ["-F"], "."),
+        ("raise NotImplementedError()", ["-F"], "lib"),
+        ("trans.sa_session.commit()", ["-F"], "lib/galaxy/managers"),
+        ("@pytest.mark.parametrize(", ["-F"], "test/unit"),
+        ("<![CDATA[", ["-F"], "tools"),
+        ("→", ["-F"], "doc/source/admin"),
+        ("<script setup lang=\"ts\">", ["-F"], "client/src"),
+        (r"GALAXY_[A-Z0-9_]+", [], "."),
+        (r"class \w+\(BaseModel\):", [], "."),
+        (r"^from galaxy\.model import \($", [], "lib"),
+        (r"\b(TODO|FIXME):", [], "."),
+        (r"os\.environ\.get\(\"[A-Z_]+\"", [], "."),
+        (r"def test_\w+_(fails|raises)\w*\(", [], "."),
+        (r"Pull Request \d{5}\b", [], "doc/source/releases"),
+        (r"^={3,}$", [], "doc/source/admin"),
+        (r"(?i)singularity", [], "lib/galaxy/tool_util"),
+        (r"defineStore\(\"\w+\"", [], "client/src"),
+        (r"^\s*raise \w+Exception\(f?\"[^\"]+\"\)$", [], "."),
+        (r"format=\"(bam|bed|fasta)\"", [], "test/functional/tools"),
+        ("slurm", ["-i"], "lib"),
+        ("kubernetes", ["-i"], "doc"),
+        ("job destination", ["-i", "-F"], "."),
+        ("tool shed", ["-i", "-F"], "doc/source/admin"),
+        ("history", ["-w"], "lib/galaxy/managers"),
+        ("HDA", ["-w"], "."),
+        ("DatasetPopulator", ["-w"], "."),
+        ("uuid", ["-w", "-i"], "client/src"),
+        ("None", ["-w", "-F"], "lib/galaxy/workflow"),
+    ],
 }
 # (lang, pattern, path)
 STRUCTURAL = {
@@ -116,6 +178,40 @@ STRUCTURAL = {
         ("ts", "export function $N($$$A) { $$$B }", "client/src"),
         ("python", "print($A)", "script"),
     ],
+    "iggy": [
+        ("rust", "$X.unwrap()", "core/server"),
+        ("rust", "$X.expect($MSG)", "core/common"),
+        ("rust", "return Err($E)", "core"),
+        ("rust", "if let Some($V) = $X { $$$BODY }", "core/partitions"),
+        ("rust", "let $V = $X else { $$$BODY };", "core"),
+        ("rust", "match $X { $$$ARMS }", "core/consensus"),
+        ("rust", "impl $T for $U { $$$BODY }", "core/common"),
+        ("rust", "assert_eq!($A, $B)", "core/binary_protocol"),
+        ("rust", "tokio::spawn($$$A)", "."),
+        ("rust", "Vec::with_capacity($N)", "core"),
+        ("rust", "for $V in $X { $$$BODY }", "core/sdk"),
+        ("java", "throw new $E($$$A)", "foreign/java"),
+        ("go", "if $ERR != nil { return $ERR }", "foreign/go"),
+        ("csharp", "await $X", "foreign/csharp"),
+        ("ts", "export const $N = $V", "foreign/node/src"),
+    ],
+    "galaxy": [
+        ("python", "log.debug($$$ARGS)", "lib/galaxy/jobs"),
+        ("python", "raise NotImplementedError()", "lib"),
+        ("python", "super().__init__($$$ARGS)", "lib/galaxy/tools"),
+        ("python", "with open($F) as $H: $$$BODY", "."),
+        ("python", "isinstance($X, str)", "lib/galaxy"),
+        ("python", "$X is None", "lib/galaxy/managers"),
+        ("python", "assert $A == $B", "test/unit/app"),
+        ("python", "class $N(BaseModel): $$$BODY", "lib"),
+        ("python", "for $K, $V in $X.items(): $$$BODY", "lib/galaxy/model"),
+        ("python", "os.path.join($$$ARGS)", "scripts"),
+        ("python", "return [$A for $B in $C]", "lib"),
+        ("python", "select($A).where($$$B)", "lib/galaxy"),
+        ("ts", "ref<$T>($V)", "client/src/stores"),
+        ("ts", "export function $N($$$A) { $$$B }", "client/src"),
+        ("js", "vi.fn()", "client/src"),
+    ],
 }
 
 
@@ -138,14 +234,14 @@ def structural_count(repo, lang, pattern, path):
 
 if __name__ == "__main__":
     repo = sys.argv[1]
-    with open(HERE / repo / "exact.jsonl", "w") as f:
+    with open(set_dir(repo) / "exact.jsonl", "w") as f:
         for i, (pattern, flags, path) in enumerate(EXACT[repo], 1):
             n, files = exact_counts(repo, pattern, flags, path)
             print(n, files, pattern, flags, path)
             assert files, pattern
             f.write(json.dumps({"id": f"{repo}-ex-{i:02}", "pattern": pattern, "flags": flags, "path": path,
                                 "expected_match_lines": n, "expected_files": files}, ensure_ascii=False) + "\n")
-    with open(HERE / repo / "structural.jsonl", "w") as f:
+    with open(set_dir(repo) / "structural.jsonl", "w") as f:
         for i, (lang, pattern, path) in enumerate(STRUCTURAL[repo], 1):
             n = structural_count(repo, lang, pattern, path)
             print(n, lang, pattern, path)

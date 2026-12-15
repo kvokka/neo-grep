@@ -2,24 +2,23 @@
 
     uv run python validate.py [--recompute]
 Checks: unique ids, 25 queries per class, 10 typo queries, at least half of the natural-language queries without a word of the
-target, every span inside an existing file, no generated or vendored target, a grade-2 span per query. --recompute reruns ripgrep
+target, every span inside an existing file, no generated or vendored target, a grade-2 span per query,
+queries-fair.jsonl the same queries with the same labels first. --recompute reruns ripgrep
 and ast-grep on clean checkouts and compares the counts. Exit status 1 on any problem.
 """
 
 import json
 import sys
 from collections import Counter
-from pathlib import Path
 
 from build import CLASSES, overlap
-from repos import REPOS, SKIP, files, git, is_generated, lines
+from repos import REPOS, SKIP, files, git, is_generated, lines, set_dir
 
-HERE = Path(__file__).parent
 problems = []
 
 
 def load(repo, name):
-    return [json.loads(line) for line in (HERE / repo / name).read_text().splitlines()]
+    return [json.loads(line) for line in (set_dir(repo) / name).read_text().splitlines()]
 
 
 def check(ok, message):
@@ -38,9 +37,11 @@ for repo in REPOS:
     clean = language = 0
     known, texts = set(files(repo)), [q["query"] for q in queries]
     check(len(set(texts)) == len(texts), f"{repo}: a query text occurs twice")
-    for q in queries:
+    fair = load(repo, "queries-fair.jsonl") if (set_dir(repo) / "queries-fair.jsonl").exists() else queries
+    for q, f in zip(queries, fair, strict=True):
+        check((q["id"], q["query"], q["relevant"]) == (f["id"], f["query"], f["relevant"][:len(q["relevant"])]), f"{q['id']}: the fair labels do not extend the first ones")
         check(any(r["grade"] == 2 for r in q["relevant"]), f"{q['id']}: no grade-2 span")
-        for r in q["relevant"]:
+        for r in f["relevant"]:
             path, s, e = r["path"], r["start_line"], r["end_line"]
             if path not in known:
                 problems.append(f"{q['id']}: {path} not in commit")

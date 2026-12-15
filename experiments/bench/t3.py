@@ -28,7 +28,7 @@ from pathlib import Path
 import bench
 
 sys.path.insert(0, str(bench.HERE.parent / "021-heldout-sets"))
-from repos import HELDOUT, REPOS  # noqa: E402
+from repos import HELDOUT, REPOS, set_dir  # noqa: E402
 
 EXP = bench.HERE.parent
 QUERIES = EXP / "005-t3code-evalset" / "queries.jsonl"
@@ -41,7 +41,8 @@ ZG_TREE = EXP / "_data" / "t3code-zg"  # zvec-grep writes its index into the tre
 def scope_of(name):
     """(checkout, pinned commit, query file) of a scope."""
     if name in REPOS:
-        return HELDOUT / REPOS[name]["dir"], REPOS[name]["commit"], EXP / "021-heldout-sets" / name / "queries.jsonl"
+        fair = set_dir(name) / "queries-fair.jsonl"  # the first labels and those of 025's blind pool
+        return HELDOUT / REPOS[name]["dir"], REPOS[name]["commit"], fair if fair.exists() else set_dir(name) / "queries.jsonl"
     return (FAIR if name == "fair" else SOURCE), COMMIT, QUERIES
 
 
@@ -89,8 +90,14 @@ def _zvec(preview):
     return search
 
 
+def _neo_grep_020():
+    os.environ["NG_RECIPE"] = "020"
+    return bench._neo_grep()
+
+
 ADAPTERS = {
     **bench.ADAPTERS,
+    "neo-grep-020": _neo_grep_020,
     "semble-all": lambda: bench._semble_api(("code", "docs", "config")),
     "ripgrep-hidden": lambda: bench._ripgrep(("--hidden", "-g", "!.git")),
     "zvec-grep": lambda: _zvec("full"),

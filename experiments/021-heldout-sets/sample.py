@@ -8,28 +8,40 @@ import random
 import re
 import sys
 
-from repos import REPOS, SKIP, files, is_generated, is_test, lines, units, block_end
+from repos import REPOS, SKIP, files, is_generated, is_test, lines, rst_heads, units, block_end
 
 SEED = 21
-MSG = {"juju": r'(errors\.\w+|fmt\.Errorf|\.(Errorf|Warningf|Infof|Debugf|Annotatef?)|ConstError)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
+MSG = {"iggy": r'(\[error|(error|warn|info|debug|panic|bail|anyhow|unreachable|eyre)!|context)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
+       "galaxy": r'(Exception|Error|log\.\w+|Invalid|Failure|Forbidden|NotFound)\b.*"[^"]*\w+ \w+ \w+[^"]*"',
+       "juju": r'(errors\.\w+|fmt\.Errorf|\.(Errorf|Warningf|Infof|Debugf|Annotatef?)|ConstError)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
        "otp": r'(Exception|LOG\.\w+|Error|FMT|MESSAGE|Failure)\b.*"[^"]*\w+ \w+ \w+[^"]*"'}
-KEY = {"juju": r'\.(String|Bool|Int|Duration|Uint\w*)?Var2?\(|"JUJU_[A-Z_]+"|^\s*\w+ += "[a-z]+(-[a-z0-9]+)+"',
+KEY = {"iggy": r'#\[(arg|clap)\(|"IGGY_[A-Z_]+"|^[a-z_]+ = ',
+       "galaxy": r'add_argument\(|environ|^      [a-z_]+:$',
+       "juju": r'\.(String|Bool|Int|Duration|Uint\w*)?Var2?\(|"JUJU_[A-Z_]+"|^\s*\w+ += "[a-z]+(-[a-z0-9]+)+"',
        "otp": r'\.of\("\w+"\)|@Parameter|^  \w+\((true|false)'}
+
+
+DOCS = (".md", ".mdx", ".rst")
+OPTIONS = re.compile(r"config/schemas/(config|job_config|reports)\w*\.yml$|^core/.*config\.toml$")  # options that are defined outside of the code
 
 
 def draw(repo, cls, n):
     rng = random.Random(f"{SEED}-{repo}-{cls}")
     ext = REPOS[repo]["ext"]
     code = [f for f in files(repo) if f.endswith(ext) and not SKIP.search(f)]
-    other = [f for f in files(repo) if not f.endswith((ext, ".md")) and not SKIP.search(f)]
+    other = [f for f in files(repo) if not f.endswith((ext, *DOCS)) and not SKIP.search(f)]
     if cls.endswith(":test"):
         pool = [f for f in code if is_test(f)]
     elif cls == "cross-lang-misc":
         pool = other
     elif cls == "docs":
-        pool = [f for f in files(repo) if f.endswith(".md") and not SKIP.search(f)]
+        pool = [f for f in files(repo) if f.endswith(DOCS) and not SKIP.search(f)]
     else:
         pool = [f for f in code if not is_test(f)]
+        if cls == "config-option":  # one file defines most options, so it is drawn once per candidate
+            pool = [f for f in files(repo) if OPTIONS.search(f)] * n
+        if cls == "config-key":
+            pool += [f for f in files(repo) if OPTIONS.search(f)]
     rng.shuffle(pool)
     for f in pool:
         if n <= 0:
@@ -48,7 +60,8 @@ def draw(repo, cls, n):
             rx = (MSG if cls == "config-msg" else KEY)[repo]
             spans = [(i, i, "") for i, t in enumerate(ls, 1) if re.search(rx, t)]
         elif cls == "docs":
-            heads = [i for i, t in enumerate(ls, 1) if re.match(r"#+ ", t)] or [1]
+            heads = [i for i, t in enumerate(ls, 1) if re.match(r"#+ ", t)] if not f.endswith(".rst") else [i for i, _ in rst_heads(ls)]
+            heads = heads or [1]
             spans = [(i, block_end(repo, f, i), "") for i in heads if block_end(repo, f, i) - i >= 3]
         else:
             spans = [(1, len(ls), "")] if len(ls) >= 3 else []
@@ -61,9 +74,9 @@ def blocks(ls):
     i = 0
     while i < len(ls):
         j = i
-        while j < len(ls) and re.match(r"\s*(//|\*|/\*)", ls[j]):
+        while j < len(ls) and re.match(r"\s*(//|\*|/\*|#(?!\[))", ls[j]):
             j += 1
-        if j - i >= 9 and not re.search(r"Copyright|Licensed", "".join(ls[i:i + 3])):
+        if j - i >= 9 and not re.search(r"Copyright|Licensed|Apache Software", "".join(ls[i:i + 3])):
             yield i + 1, j
         i = max(j, i + 1)
 

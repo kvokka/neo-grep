@@ -1,13 +1,13 @@
-"""`ng grep` and `ng ast` against ripgrep and ast-grep on the held-out repositories of 021: equal output, CPU, wall.
+"""`ng grep` and `ng ast` against ripgrep and ast-grep on held-out repositories: equal output, CPU, wall.
 
-Usage: uv run run.py NG_BINARY  (run `ng index` in each repository first)
+Usage: uv run run.py NG_BINARY [juju otp iggy galaxy]  (default: juju otp; run `ng index` in each repository first)
 """
 import json, os, resource, subprocess, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SETS = HERE.parent / "021-heldout-sets"
-REPOS = {"juju": HERE.parent / "_data/heldout/juju", "otp": HERE.parent / "_data/heldout/OpenTripPlanner"}
+sys.path.insert(0, str(HERE.parent / "021-heldout-sets"))
+from repos import HELDOUT, REPOS, set_dir  # noqa: E402
 
 
 def run(cmd, cwd):
@@ -32,15 +32,16 @@ def ast_key(out):
     return sorted(keys)
 
 
-def main(ng):
+def main(ng, names):
     rows, different = [], []
-    for name, repo in REPOS.items():
-        for check in map(json.loads, (SETS / name / "exact.jsonl").read_text().splitlines()):
+    for name in names:
+        repo = HELDOUT / REPOS[name]["dir"]
+        for check in map(json.loads, (set_dir(name) / "exact.jsonl").read_text().splitlines()):
             args = [*check["flags"], "-e", check["pattern"], check["path"]]
             base, cand = run(["rg", "-n", *args], repo), run([ng, "grep", *args], repo)
             same = sorted(base[0].splitlines()) == sorted(cand[0].splitlines())
             rows.append(("grep", check["id"], same, base[1], cand[1], base[2], cand[2]))
-        for check in map(json.loads, (SETS / name / "structural.jsonl").read_text().splitlines()):
+        for check in map(json.loads, (set_dir(name) / "structural.jsonl").read_text().splitlines()):
             args = ["run", "-l", check["lang"], "-p", check["pattern"], "--json=stream", check["path"]]
             base, cand = run(["ast-grep", *args], repo), run([ng, "ast", *args], repo)
             same = ast_key(base[0]) == ast_key(cand[0])
@@ -58,4 +59,4 @@ def main(ng):
     sys.exit(1 if different else 0)
 
 
-main(os.path.abspath(sys.argv[1]))
+main(os.path.abspath(sys.argv[1]), sys.argv[2:] or ["juju", "otp"])

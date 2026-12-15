@@ -55,7 +55,7 @@ def definition(repo, path, s, e):
 
 def pool():
     out = []
-    for repo in REPOS:
+    for repo in ("juju", "otp"):  # the sets of 025 have the blind pool instead
         rows = {t: {q["id"]: q["hits"] for q in json.loads((HERE.parent / "bench" / "results" / f"t3-{t}-{repo}.json").read_text())["queries"]}
                 for t in ("semble-all", "zvec-grep-short", "ripgrep")}
         known = set(files(repo))
