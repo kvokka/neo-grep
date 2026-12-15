@@ -1,6 +1,9 @@
 //! `ng`: code search for AI agents.
 
 mod grep;
+// Wired into `ng grep` in the next change.
+#[allow(dead_code)]
+mod litquery;
 
 use std::process::ExitCode;
 
