@@ -423,6 +423,8 @@ struct Worker<'a> {
     piece_searcher: Searcher,
     /// The lines of a piece. Keeps its size: to clear it again for every piece costs as much as a read.
     content: Vec<u8>,
+    /// While there is a long line in `content`.
+    long: Option<LongLine>,
     writer: &'a BufferWriter,
     printer: Printer,
     /// ripgrep maps files into memory when all its arguments are files, and then looks for NUL bytes in fewer places.
@@ -451,6 +453,7 @@ impl<'a> Worker<'a> {
             searcher: build_searcher(args, true),
             piece_searcher: build_searcher(args, false),
             content: Vec::new(),
+            long: None,
             writer,
             printer: Printer::new(args, writer.buffer(), with_path),
             in_memory: false,
@@ -459,7 +462,8 @@ impl<'a> Worker<'a> {
     }
 
     /// Leaves the output for whole files in the printer, or returns what is in a piece, whose text is in `content`.
-    fn search_task(&mut self, task: &Task, targets: &[Target]) -> Option<Piece> {
+    /// `is_awaited`: whether another thread waits until this result is printed.
+    fn search_task(&mut self, task: &Task, targets: &[Target], is_awaited: impl Fn() -> bool) -> Option<Piece> {
         self.printer.buffer().clear();
         let targets = &targets[task.targets.clone()];
         let path = &targets[0].path;
@@ -478,9 +482,10 @@ impl<'a> Worker<'a> {
         if split.matched.load(Ordering::Relaxed) {
             return Some(piece);
         }
-        let mut search = || {
-            let (lines, skipped, _guard) =
-                read_piece(&file, split.stamp.size, task.piece, self.needles, &mut self.content)?;
+        let search = || {
+            let Lines { range: lines, skipped, long } =
+                read_piece(&file, split.stamp.size, task.piece, self.needles, &mut self.content, is_awaited)?;
+            self.long = long;
             let mut sink = Collect { piece: &mut piece, args: self.args, start: lines.start };
             self.piece_searcher.search_slice(&self.matcher, &self.content[lines.clone()], &mut sink)?;
             if self.args.has_line_numbers() {
@@ -492,6 +497,9 @@ impl<'a> Worker<'a> {
         };
         if let Err(err) = search() {
             report(format_args!("{path}: {err}"));
+        }
+        if piece.text_len() as u64 > PIECE {
+            LongLines::lock().max = usize::MAX;
         }
         if piece.count > 0 {
             self.found.store(true, Ordering::Relaxed);
@@ -510,11 +518,9 @@ impl<'a> Worker<'a> {
         }
         if self.content.len() as u64 > PIECE + TAIL + 1 {
             let content = std::mem::take(&mut self.content);
-            let mut lines = LongLines::lock();
-            if lines.buffers.len() < MAX_LONG_LINES {
-                lines.buffers.push(content);
-            }
+            LongLines::lock().buffers.push(content);
         }
+        self.long = None;
     }
 
     /// Whether the rest of the files cannot change the result any more.
@@ -809,18 +815,21 @@ impl Sink for Collect<'_> {
     }
 }
 
-/// The right to hold a line that goes far beyond its piece, up to megabytes: a minified file has many, and one per thread takes more memory than
-/// everything else. ripgrep holds one per file too.
+/// The right to hold a line that goes far beyond its piece, up to megabytes: a minified file has many, and one per thread
+/// takes more memory than everything else. ripgrep holds one per file too.
 struct LongLine;
 
-/// So many threads hold one.
+/// So many threads hold one, the second only when the first keeps its own for longer than `LONG_LINE_WAIT`: a literal is
+/// found in a megabyte in less time, and a slow regex would take twice as long with one line at a time. Once a long line
+/// was printed there is no limit: ripgrep holds all of them that a file has then.
 const MAX_LONG_LINES: usize = 2;
-/// A literal is found in a megabyte in less time. A slow regex takes longer, and then another buffer costs less.
 const LONG_LINE_WAIT: Duration = Duration::from_millis(2);
-static LONG_LINES: Mutex<LongLines> = Mutex::new(LongLines { held: 0, done: 0, buffers: Vec::new() });
+static LONG_LINES: Mutex<LongLines> =
+    Mutex::new(LongLines { max: MAX_LONG_LINES, held: 0, done: 0, buffers: Vec::new() });
 static LONG_LINE_DONE: Condvar = Condvar::new();
 
 struct LongLines {
+    max: usize,
     held: usize,
     /// How many have been held and are not any more.
     done: usize,
@@ -835,20 +844,29 @@ impl LongLines {
 }
 
 impl LongLine {
-    /// `None` when the other threads keep theirs for long.
-    fn take() -> Option<Self> {
+    /// Waits for it. `is_awaited`: whether who holds one can wait for the result of this thread.
+    fn take(is_awaited: impl Fn() -> bool) -> Self {
         let mut lines = LongLines::lock();
-        while lines.held == MAX_LONG_LINES {
+        while lines.held > 0 {
             let before = lines.done;
             let wait = LONG_LINE_DONE.wait_timeout_while(lines, LONG_LINE_WAIT, |lines| lines.done == before);
             let (now, timeout) = wait.unwrap_or_else(PoisonError::into_inner);
-            if timeout.timed_out() {
-                return None;
-            }
             lines = now;
+            if timeout.timed_out() && lines.held < lines.max || is_awaited() {
+                break;
+            }
         }
         lines.held += 1;
-        Some(Self)
+        Self
+    }
+
+    /// A buffer of `len` bytes, with anything in it.
+    fn buffer(len: usize) -> Vec<u8> {
+        let used = LongLines::lock().buffers.pop().filter(|used| used.capacity() >= len);
+        // Never grown: that takes twice the memory for a moment. What is not used of it takes none.
+        let mut buffer = used.unwrap_or_else(|| Vec::with_capacity(len.max(8 << 20)));
+        buffer.resize(buffer.len().max(len), 0);
+        buffer
     }
 }
 
@@ -860,77 +878,89 @@ impl Drop for LongLine {
     }
 }
 
-/// Reads the lines that start in the share `piece` of `file` into `buffer`, and returns where they are there. The last one
-/// is left out if it is long and has none of the `needles`; then the number is 1 when it ends with a line break.
+/// What `read_piece` has read.
+struct Lines {
+    /// Where they are in the buffer.
+    range: Range<usize>,
+    /// Line breaks after them in the piece, at the end of a line that is left out.
+    skipped: u64,
+    long: Option<LongLine>,
+}
+
+/// Reads the lines that start in the share `piece` of `file` into `buffer`. The last one is left out if it is long and has
+/// none of the `needles`.
 fn read_piece(
     file: &File,
     size: u64,
     piece: u64,
     needles: Option<&[&[u8]]>,
     buffer: &mut Vec<u8>,
-) -> io::Result<(Range<usize>, u64, Option<LongLine>)> {
+    is_awaited: impl Fn() -> bool,
+) -> io::Result<Lines> {
+    let short = |range| Ok(Lines { range, skipped: 0, long: None });
     // One byte more: the line break in front tells that a line starts right at the edge.
     let from = (piece * PIECE).saturating_sub(1);
     let len_to = |offset: u64| usize::try_from(offset.min(size) - from).map_err(io::Error::other);
     let share = len_to((piece + 1) * PIECE)?;
-    let mut to = (piece + 1) * PIECE + TAIL;
-    let mut len = len_to(to)?;
+    let len = len_to((piece + 1) * PIECE + TAIL)?;
     buffer.resize(buffer.len().max(len), 0);
     file.read_exact_at(&mut buffer[..len], from)?;
     let start = if piece == 0 { Some(0) } else { memchr::memchr(b'\n', &buffer[..share]).map(|at| at + 1) };
-    let Some(start) = start.filter(|&start| start < share) else { return Ok((0..0, 0, None)) };
+    let Some(start) = start.filter(|&start| start < share) else { return short(0..0) };
     // The last byte that can end a line of this piece or be in the middle of one.
-    let mut seen = share - 1;
-    let mut long = None;
-    loop {
-        if let Some(at) = memchr::memchr(b'\n', &buffer[seen..len]) {
-            return Ok((start..seen + at + 1, 0, long));
-        }
-        if to >= size {
-            return Ok((start..len, 0, long));
-        }
-        if seen < share {
-            let last = memchr::memrchr(b'\n', &buffer[start..seen]).map_or(start, |at| start + at + 1);
-            if let Some(needles) = needles
-                && let Some(newlines) = skip_line(file, from + last as u64, needles)?
-            {
-                return Ok((start..last, newlines, None));
-            }
-            long = LongLine::take();
-            let mut big = LongLines::lock().buffers.pop().unwrap_or_default();
-            big.resize(big.len().max(len), 0);
-            big[..len].copy_from_slice(&buffer[..len]);
-            *buffer = big;
-        }
-        seen = len;
-        to += 2 * PIECE;
-        len = len_to(to)?;
-        buffer.resize(buffer.len().max(len), 0);
-        file.read_exact_at(&mut buffer[seen..len], from + seen as u64)?;
+    if let Some(at) = memchr::memchr(b'\n', &buffer[share - 1..len]) {
+        return short(start..share + at);
     }
+    if len_to(size)? == len {
+        return short(start..len);
+    }
+    let last = memchr::memrchr(b'\n', &buffer[start..share]).map_or(start, |at| start + at + 1);
+    let line = scan_line(file, from + last as u64, needles)?;
+    if !line.can_match {
+        return Ok(Lines { range: start..last, skipped: line.newlines, long: None });
+    }
+    let long = LongLine::take(is_awaited);
+    let end = len_to(line.end)?;
+    let mut big = LongLine::buffer(end);
+    big[..len].copy_from_slice(&buffer[..len]);
+    file.read_exact_at(&mut big[len..end], from + len as u64)?;
+    *buffer = big;
+    Ok(Lines { range: start..end, skipped: 0, long: Some(long) })
 }
 
-/// Reads the line at `at` in parts: a minified file has lines of megabytes. Returns the number of line breaks at its end,
-/// 0 or 1, or `None` when it may have one of the `needles`.
-fn skip_line(file: &File, mut at: u64, needles: &[&[u8]]) -> io::Result<Option<u64>> {
-    let overlap = needles.iter().map(|needle| needle.len()).max().unwrap_or(0);
+struct LineScan {
+    /// Where the next line starts.
+    end: u64,
+    /// At the end of the line: 0 in the last one of some files, else 1.
+    newlines: u64,
+    /// Whether it has one of the needles.
+    can_match: bool,
+}
+
+/// Reads the line at `at` in parts: a minified file has lines of megabytes.
+fn scan_line(file: &File, mut at: u64, needles: Option<&[&[u8]]>) -> io::Result<LineScan> {
+    let overlap = needles.into_iter().flatten().map(|needle| needle.len()).max().unwrap_or(0);
     let mut buffer = vec![0; (32 << 10) + 2 * overlap];
     let mut kept = 0;
+    let mut can_match = needles.is_none();
     loop {
         let len = kept + file.read_at(&mut buffer[kept..], at)?;
         let end = memchr::memchr(b'\n', &buffer[kept..len]).map(|end| kept + end);
-        let part = &mut buffer[..end.unwrap_or(len)];
-        // Only these two signs fold to ASCII letters, see `litquery::fold`.
-        let is_odd = memchr::memchr2(0xE2, 0xC5, part).is_some()
-            && ["\u{212A}", "\u{17F}"].iter().any(|sign| memchr::memmem::find(part, sign.as_bytes()).is_some());
-        part.make_ascii_lowercase();
-        if is_odd || needles.iter().any(|needle| memchr::memmem::find(part, needle).is_some()) {
-            return Ok(None);
+        if let Some(needles) = needles.filter(|_| !can_match) {
+            let part = &mut buffer[..end.unwrap_or(len)];
+            // Only these two signs fold to ASCII letters, see `litquery::fold`.
+            let is_odd = memchr::memchr2(0xE2, 0xC5, part).is_some()
+                && ["\u{212A}", "\u{17F}"].iter().any(|sign| memchr::memmem::find(part, sign.as_bytes()).is_some());
+            part.make_ascii_lowercase();
+            can_match = is_odd || needles.iter().any(|needle| memchr::memmem::find(part, needle).is_some());
         }
-        if end.is_some() || len == kept {
-            return Ok(Some(u64::from(end.is_some())));
+        if let Some(end) = end {
+            return Ok(LineScan { end: at + (end + 1 - kept) as u64, newlines: 1, can_match });
         }
         at += (len - kept) as u64;
+        if len == kept {
+            return Ok(LineScan { end: at, newlines: 0, can_match });
+        }
         kept = overlap.min(len);
         buffer.copy_within(len - kept..len, 0);
     }
@@ -946,6 +976,10 @@ enum Early {
 impl Early {
     fn new(worker: &mut Worker, piece: Option<Piece>) -> Self {
         let Some(mut piece) = piece else { return Self::File(worker.take_output()) };
+        if piece.text_len() > worker.content.len() / 2 {
+            // With a copy of a long line it would be twice the memory.
+            return Self::Piece(piece, std::mem::take(&mut worker.content));
+        }
         let mut text = Vec::with_capacity(piece.text_len());
         for (_, range) in &mut piece.lines {
             let start = text.len();
@@ -1044,6 +1078,11 @@ impl Output<'_> {
 
     fn lock(&self) -> MutexGuard<'_, OutputState> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn waits_for(&self, order: usize) -> bool {
+        let state = self.lock();
+        state.waiting > 0 && state.next == order
     }
 
     fn print(&self, print: impl FnOnce() -> io::Result<()>) {
@@ -1158,7 +1197,7 @@ fn search_targets(
                 if task.taken.swap(true, Ordering::Relaxed) {
                     return 0;
                 }
-                let piece = worker.search_task(task, targets);
+                let piece = worker.search_task(task, targets, || output.waits_for(order));
                 if worker.is_done() {
                     output.closed.store(true, Ordering::Relaxed); // and no thread waits: there is no output
                 }
