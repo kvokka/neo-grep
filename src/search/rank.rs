@@ -1,7 +1,7 @@
 //! From a query to ranked chunks: BM25F over the fields of every chunk finds the files, a few features order them, and
 //! BM25F picks the chunks of each. The specification is experiments/017-consolidation/README.md, sections 7 to 10, with
-//! what experiments/020-semble-gap/recipe.py, experiments/024-one-recipe/README.md, experiments/031-accuracy-ties and
-//! experiments/037-tune-otp-juju add.
+//! what experiments/020-semble-gap/recipe.py, experiments/024-one-recipe/README.md, experiments/031-accuracy-ties,
+//! experiments/037-tune-otp-juju and experiments/040-symbol-repair add.
 
 // Counts are far below 2^52, and chunks and files far below 2^32.
 #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -230,6 +230,8 @@ pub struct Candidates {
     /// The numbers of the files, ascending.
     pub files: Vec<usize>,
     outlines: Vec<Outline>,
+    /// The names that the query wants to see defined.
+    wanted: Vec<String>,
     /// Per file, its chunks.
     scores: Vec<Vec<f32>>,
     pub features: Vec<Features>,
@@ -369,12 +371,6 @@ impl<'a> Search<'a> {
         self.query.parts.iter().zip(stems).map(|(part, stem)| Ok((part.as_str(), self.rarity(stem)?))).collect()
     }
 
-    /// Whether the whole query is one symbol that exactly one of the candidates defines.
-    fn is_defined_once(&self, wanted: &[&str], outlines: &[Outline]) -> bool {
-        let defines = |outline: &&Outline| outline.definitions().any(|(name, ..)| wanted.contains(&name));
-        self.query.symbol.is_some() && outlines.iter().filter(defines).count() == 1
-    }
-
     pub fn candidates(&self) -> io::Result<Candidates> {
         let mut corrections = HashMap::new();
         for stem in self.query.words.iter().flat_map(|(_, stems)| stems) {
@@ -413,17 +409,32 @@ impl<'a> Search<'a> {
         let parts = if gate > 0.0 { self.weighted_parts()? } else { Vec::new() };
         let (shimmer, said) = self.shimmer(&pool[..pool.len().min(TEXT_POOL)], &files, &outlines, &parts)?;
         trace("score the text");
-        let wanted = self.query.wanted();
-        if said >= SAID || self.is_defined_once(&wanted, &outlines) {
+        let names = self.names(&content, &outlines)?;
+        trace("compare the names");
+        let mut wanted = self.query.wanted();
+        let definers = |wanted: &[&str]| outlines.iter().filter(|outline| outline.defines(wanted)).count();
+        let is_symbol = self.query.symbol.is_some();
+        if is_symbol && definers(&wanted) == 0 {
+            // Nobody has it like this, so it can have a typo or be written in another style: `getUser` for `get_user`.
+            wanted.extend(names.iter().filter(|(share, _)| *share > 1.0 - 1e-9).map(|(_, name)| *name));
+        }
+        let whole = [self.query.text.as_str()];
+        let definers = definers(if is_symbol { &wanted } else { &whole });
+        if said >= SAID || (is_symbol && definers == 1) {
             gate = 0.0;
         }
         let density = self.density(&terms, &files, &in_paths)?;
         trace("add up the files");
-        let names = self.names(&content, &outlines)?;
-        trace("compare the names");
         let paths: Vec<&str> = files.iter().map(|&file| self.index.files[file].path.as_str()).collect();
         let direction = vector::direction(&self.query.text);
-        let of_files = scaled(outlines.iter().map(|outline| vector::cosine(&direction, &outline.vector)).collect());
+        let of_files = if definers > 0 {
+            // A defined name says more by its count than by its meaning: the file that is about it has it most.
+            let sums: Vec<f64> = scores.iter().map(|chunks| chunks.iter().copied().map(f64::from).sum()).collect();
+            let most = sums.iter().copied().fold(f64::MIN, f64::max);
+            sums.into_iter().map(|sum| (sum / most).sqrt()).collect()
+        } else {
+            scaled(outlines.iter().map(|outline| vector::cosine(&direction, &outline.vector)).collect())
+        };
         let mut of_paths = vec![0.0; files.len()];
         let mut unexplained = of_paths.clone();
         if gate > 0.0 {
@@ -446,7 +457,7 @@ impl<'a> Search<'a> {
                 dens,
                 shimmer: shimmer[i],
                 file_vec: of_files[i],
-                def_name: names[i],
+                def_name: names[i].0,
                 lang: flag(words.contains(&extension) || words.contains(lang::name(&extension))),
                 is_test: flag(!asks_for_tests && is_test(path)),
                 ex_func: flag(outlines[i].definitions().any(|(name, _, is_fn)| is_fn && wanted.contains(&name))),
@@ -458,7 +469,8 @@ impl<'a> Search<'a> {
             }
         });
         let features = features.collect();
-        Ok(Candidates { terms, pool, gate, files, outlines, scores, features })
+        let wanted = wanted.into_iter().map(str::to_owned).collect();
+        Ok(Candidates { terms, pool, gate, files, outlines, wanted, scores, features })
     }
 
     /// The scores of the chunks of every segment by their text, and of every file by its path.
@@ -547,8 +559,9 @@ impl<'a> Search<'a> {
         Ok(sums.into_iter().map(|(density, document)| (density / ideal, document / ideal)).collect())
     }
 
-    /// Per file: how much of the query the best name of a definition has, and how much of the name the query has.
-    fn names(&self, content: &[String], outlines: &[Outline]) -> io::Result<Vec<f64>> {
+    /// Per file: how much of the query the best name of a definition has, and how much of the name the query has. With the
+    /// name.
+    fn names<'b>(&self, content: &[String], outlines: &'b [Outline]) -> io::Result<Vec<(f64, &'b str)>> {
         let mut rarities: HashMap<String, f64> = HashMap::new();
         let mut rarity_of = |stem: &str| {
             if let Some(rarity) = rarities.get(stem) {
@@ -569,7 +582,7 @@ impl<'a> Search<'a> {
         // A name that shares a stem has the start of it.
         let starts: Vec<(u32, &str)> =
             asked.iter().map(|(stem, _)| start(stem)).map(|start| (letters(start), start)).collect();
-        let mut best = vec![0.0; outlines.len()];
+        let mut best = vec![(0.0, ""); outlines.len()];
         for (best, outline) in best.iter_mut().zip(outlines) {
             let mut lower = String::new();
             let mut can_match = |name: &str| {
@@ -589,12 +602,12 @@ impl<'a> Search<'a> {
                 stems.sort_unstable();
                 stems.dedup();
                 let shared = asked.iter().filter(|(stem, _)| stems.iter().any(|other| other == stem));
-                names.push((shared.map(|(_, rarity)| rarity).sum::<f64>(), stems));
+                names.push((shared.map(|(_, rarity)| rarity).sum::<f64>(), stems, name));
             }
             names.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.len().cmp(&b.1.len())));
-            for (shared, stems) in names {
+            for (shared, stems, name) in names {
                 // A name has at least what it shares, so most of them cannot be better.
-                if shared / total <= *best {
+                if shared / total <= best.0 {
                     break;
                 }
                 let mut own = 0.0;
@@ -602,7 +615,10 @@ impl<'a> Search<'a> {
                     let rarity = rarity_of(stem)?;
                     own += if rarity > 0.0 { rarity } else { UNDEFINED };
                 }
-                *best = f64::max(*best, shared / total * shared / own);
+                let share = shared / total * shared / own;
+                if share > best.0 {
+                    *best = (share, name);
+                }
             }
         }
         Ok(best)
@@ -654,11 +670,11 @@ impl<'a> Search<'a> {
 
     /// The best chunks of the best files. Every further chunk of a file loses `GAP`.
     pub fn rank(&self, candidates: Candidates, k: usize) -> Vec<Hit> {
-        let Candidates { files, outlines, scores, features, .. } = candidates;
-        let wanted = self.query.wanted();
+        let Candidates { files, outlines, wanted, scores, features, .. } = candidates;
+        let wanted: Vec<&str> = wanted.iter().map(String::as_str).collect();
         // What the file gains, and what its best chunk gains on top.
         let gain = |file: usize| {
-            if self.query.symbol.is_none() || !outlines[file].definitions().any(|(name, ..)| wanted.contains(&name)) {
+            if self.query.symbol.is_none() || !outlines[file].defines(&wanted) {
                 return (0.0, 0.0);
             }
             let stem = path_names(&self.index.files[files[file]].path).0;

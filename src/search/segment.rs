@@ -436,6 +436,10 @@ impl Outline {
         self.definitions.iter().map(|(name, line, is_function)| (&self.text[name.clone()], *line, *is_function))
     }
 
+    pub fn defines(&self, names: &[&str]) -> bool {
+        self.definitions().any(|(name, ..)| names.contains(&name))
+    }
+
     pub fn add_chunk(&mut self, mut chunk: Chunk, header: &str) {
         let start = self.text.len();
         self.text.push_str(header);

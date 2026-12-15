@@ -54,6 +54,7 @@ pub struct Features {
     pub bm: f64,
     pub dens: f64,
     pub shimmer: f64,
+    /// For a name that a candidate defines, how much of it the file has.
     pub file_vec: f64,
     pub def_name: f64,
     pub lang: f64,
