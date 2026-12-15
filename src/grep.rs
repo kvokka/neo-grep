@@ -1,18 +1,20 @@
 //! Exact search without an index. It runs ripgrep's own library crates, so the results match ripgrep.
 
+use std::collections::HashMap;
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, bail};
 use grep_printer::{JSON, Standard, StandardBuilder, Summary, SummaryBuilder, SummaryKind};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
-use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
+use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use ignore::WalkState;
 use termcolor::{Buffer, BufferWriter, ColorChoice};
 
 use crate::litquery::{self, LitQuery};
-use crate::scope::{Scope, par_targets, trace};
+use crate::scope::{Scope, Target, par_map, trace};
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
@@ -169,7 +171,14 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
     if args.files {
         return list_files(args, &paths);
     }
-    let matcher = build_matcher(args, &patterns)?;
+    // The regex compiles while the index picks the candidate files: both cost milliseconds.
+    let (matcher, targets) = std::thread::scope(|scope| {
+        // `--text` searches past NUL bytes, where the index did not look.
+        let targets =
+            scope.spawn(|| if args.text { Ok(None) } else { args.scope.indexed(&paths, &prefilter(args, &patterns)) });
+        (build_matcher(args, &patterns), targets.join().expect("index thread panicked"))
+    });
+    let (matcher, targets) = (matcher?, targets?);
     // ripgrep prints no path when the only target is one file.
     let with_path = !(paths.len() == 1 && paths[0].is_file());
     let color = if std::io::stdout().is_terminal() { ColorChoice::Auto } else { ColorChoice::Never };
@@ -178,22 +187,8 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
         writer.separator(Some(b"--".to_vec()));
     }
     trace("setup");
-    // `--text` searches past NUL bytes, where the index did not look.
-    let targets = if args.text { None } else { args.scope.indexed(&paths, &prefilter(args, &patterns))? };
     if let Some(targets) = targets {
-        let init = || Worker::new(args, &matcher, writer.buffer(), true);
-        let outputs = par_targets(args.scope.threads(), &targets, init, |worker, target| {
-            let buffer = worker.search(Path::new(&target.path), Path::new(&target.path), true);
-            (!buffer.is_empty()).then(|| std::mem::replace(buffer, writer.buffer()))
-        });
-        trace("search");
-        for buffer in &outputs {
-            if writer.print(buffer).is_err() {
-                break; // stdout is closed
-            }
-        }
-        trace("print");
-        return Ok(!outputs.is_empty());
+        return Ok(search_targets(args, &matcher, &writer, &targets));
     }
 
     let found = AtomicBool::new(false);
@@ -224,6 +219,169 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
     });
     trace("walk and search");
     Ok(found.load(Ordering::Relaxed))
+}
+
+/// A file of at least this size is searched in pieces on all cores: one file must not bound the wall time.
+const SPLIT_MIN: u64 = 1 << 20;
+/// Above this a file is streamed instead of read whole.
+const SPLIT_MAX: u64 = 256 << 20;
+const PIECE: u64 = 256 << 10;
+
+/// A unit of work: a whole file, or one piece of a split file.
+struct Task {
+    target: usize,
+    piece: usize,
+    pieces: usize,
+}
+
+/// A split file, read once by whichever thread gets to it first.
+#[derive(Default)]
+struct Shared {
+    content: OnceLock<Option<Vec<u8>>>,
+    /// The search must see this file whole: it has a NUL byte or a byte order mark, which the searcher
+    /// handles for a file but not for a slice.
+    whole: AtomicBool,
+}
+
+enum Found {
+    /// The output for a whole file, from ripgrep's printer.
+    Printed(Buffer),
+    /// The matching lines of one piece. Line numbers count from the start of the piece.
+    Piece { newlines: u64, lines: Vec<(u64, usize)>, bytes: Vec<u8> },
+}
+
+/// Collects the matching lines of a slice.
+#[derive(Default)]
+struct Collect {
+    /// Line number and the end of the line in `bytes`.
+    lines: Vec<(u64, usize)>,
+    bytes: Vec<u8>,
+}
+
+impl Sink for Collect {
+    type Error = std::io::Error;
+
+    fn matched(&mut self, _: &Searcher, found: &SinkMatch<'_>) -> std::io::Result<bool> {
+        self.bytes.extend_from_slice(found.bytes());
+        if !self.bytes.ends_with(b"\n") {
+            self.bytes.push(b'\n'); // the last line of a file may lack it; the printer adds it too
+        }
+        self.lines.push((found.line_number().unwrap_or(0), self.bytes.len()));
+        Ok(true)
+    }
+}
+
+/// Searches the files that the index picked, on all cores, and prints the results in path order.
+fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter, targets: &[Target]) -> bool {
+    // Pieces are joined by hand in `join_pieces`, for the plain output modes only.
+    let plain = !(args.json || args.only_matching || args.column || args.count_matches || args.multiline)
+        && args.max_count.is_none()
+        && args.context.unwrap_or(args.before_context.max(args.after_context)) == 0
+        && !std::io::stdout().is_terminal()
+        && std::env::var_os("NG_NO_SPLIT").is_none();
+    let mut tasks = Vec::with_capacity(targets.len());
+    let mut shared = HashMap::new();
+    for (target, file) in targets.iter().enumerate() {
+        let split = plain && (SPLIT_MIN..SPLIT_MAX).contains(&file.size);
+        let pieces = if split { usize::try_from(file.size.div_ceil(PIECE)).unwrap_or(1) } else { 1 };
+        if pieces > 1 {
+            shared.insert(target, Shared::default());
+        }
+        tasks.extend((0..pieces).map(|piece| Task { target, piece, pieces }));
+    }
+    let weight = |task: &Task| targets[task.target].size / task.pieces as u64;
+    let init = || Worker::new(args, matcher, writer.buffer(), true);
+    let found = par_map(args.scope.threads(), &tasks, weight, init, |worker, task| {
+        let path = Path::new(&targets[task.target].path);
+        let Some(shared) = shared.get(&task.target) else {
+            let buffer = worker.search(path, path, true);
+            return (!buffer.is_empty())
+                .then(|| (task.target, Found::Printed(std::mem::replace(buffer, writer.buffer()))));
+        };
+        let content = shared.content.get_or_init(|| {
+            let content = std::fs::read(path).ok()?;
+            let boms: [&[u8]; 3] = [&[0xEF, 0xBB, 0xBF], &[0xFF, 0xFE], &[0xFE, 0xFF]];
+            shared.whole.store(boms.iter().any(|bom| content.starts_with(bom)), Ordering::Relaxed);
+            Some(content)
+        });
+        let content = content.as_deref()?; // unreadable: the whole-file pass below reports it
+        // A piece owns the lines that start inside its share of the bytes.
+        let edge = |piece: usize| match content.len() * piece / task.pieces {
+            0 => 0,
+            raw => memchr::memchr(b'\n', &content[raw - 1..]).map_or(content.len(), |at| raw + at),
+        };
+        let slice = &content[edge(task.piece)..edge(task.piece + 1)];
+        if shared.whole.load(Ordering::Relaxed) || memchr::memchr(0, slice).is_some() {
+            shared.whole.store(true, Ordering::Relaxed);
+            return None;
+        }
+        let mut collect = Collect::default();
+        worker.searcher.search_slice(matcher, slice, &mut collect).ok()?;
+        let newlines = memchr::memchr_iter(b'\n', slice).count() as u64;
+        Some((task.target, Found::Piece { newlines, lines: collect.lines, bytes: collect.bytes }))
+    });
+    trace("search");
+
+    // One buffer per file with output, in path order.
+    let mut outputs: Vec<(usize, Buffer)> = Vec::new();
+    let mut found = found.into_iter().peekable();
+    while let Some((target, first)) = found.next() {
+        let buffer = match first {
+            Found::Printed(buffer) => buffer,
+            piece @ Found::Piece { .. } => {
+                let rest = std::iter::from_fn(|| found.next_if(|(next, _)| *next == target).map(|(_, piece)| piece));
+                join_pieces(args, &targets[target].path, std::iter::once(piece).chain(rest), writer.buffer())
+            }
+        };
+        outputs.push((target, buffer));
+    }
+    // A split file that must be seen whole (NUL byte, byte order mark, unreadable) goes through the printer.
+    let mut worker = init();
+    for (&target, shared) in &shared {
+        if shared.whole.load(Ordering::Relaxed) || shared.content.get().is_none_or(Option::is_none) {
+            outputs.retain(|(other, _)| *other != target); // drop pieces searched before the NUL byte was seen
+            let path = Path::new(&targets[target].path);
+            let buffer = worker.search(path, path, true);
+            outputs.push((target, std::mem::replace(buffer, writer.buffer())));
+        }
+    }
+    outputs.sort_unstable_by_key(|(target, _)| *target);
+    outputs.retain(|(_, buffer)| !buffer.is_empty());
+    for (_, buffer) in &outputs {
+        if writer.print(buffer).is_err() {
+            break; // stdout is closed
+        }
+    }
+    trace("print");
+    !outputs.is_empty()
+}
+
+/// Writes the output for one split file from its pieces, in the format of ripgrep's printer.
+fn join_pieces(args: &GrepArgs, path: &str, pieces: impl Iterator<Item = Found>, mut buffer: Buffer) -> Buffer {
+    let (mut base, mut count) = (0, 0);
+    // Writing to a memory buffer cannot fail.
+    for piece in pieces {
+        let Found::Piece { newlines, lines, bytes } = piece else { continue };
+        let mut start = 0;
+        for (line, end) in lines {
+            count += 1;
+            if !(args.count || args.files_with_matches) {
+                let _ = write!(buffer, "{path}:");
+                if !args.no_line_number {
+                    let _ = write!(buffer, "{}:", base + line);
+                }
+                let _ = buffer.write_all(&bytes[start..end]);
+            }
+            start = end;
+        }
+        base += newlines;
+    }
+    if args.count && count > 0 {
+        let _ = writeln!(buffer, "{path}:{count}");
+    } else if args.files_with_matches && count > 0 {
+        let _ = writeln!(buffer, "{path}");
+    }
+    buffer
 }
 
 /// `--files`: the paths a search would cover, sorted.

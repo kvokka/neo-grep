@@ -162,18 +162,30 @@ impl Scope {
 
 /// Runs `work` on every target on `threads` threads and returns its results in the order of `targets`.
 /// Each thread owns one state from `init`.
+#[allow(dead_code)] // for `ng ast`, which is in the works
 pub fn par_targets<S, T: Send>(
     threads: usize,
     targets: &[Target],
     init: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, &Target) -> Option<T> + Sync,
 ) -> Vec<T> {
-    // Largest first: the one huge file must not start last, when it alone decides the wall time.
-    let mut schedule: Vec<usize> = (0..targets.len()).collect();
-    schedule.sort_unstable_by_key(|&i| std::cmp::Reverse(targets[i].size));
+    par_map(threads, targets, |target| target.size, init, work)
+}
+
+/// `par_targets` for any work items; `weight` estimates the cost of an item.
+pub fn par_map<I: Sync, S, T: Send>(
+    threads: usize,
+    items: &[I],
+    weight: impl Fn(&I) -> u64,
+    init: impl Fn() -> S + Sync,
+    work: impl Fn(&mut S, &I) -> Option<T> + Sync,
+) -> Vec<T> {
+    // Heaviest first: the one huge item must not start last, when it alone decides the wall time.
+    let mut schedule: Vec<usize> = (0..items.len()).collect();
+    schedule.sort_by_key(|&i| std::cmp::Reverse(weight(&items[i])));
     let next = AtomicUsize::new(0);
     // A thread costs more to start than a handful of small files costs to search.
-    let threads = threads.min(targets.len() / 16 + 1);
+    let threads = threads.min(items.len() / 16 + 1);
     let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
         let (next, schedule, init, work) = (&next, &schedule, &init, &work);
         let workers: Vec<_> = (0..threads)
@@ -182,7 +194,7 @@ pub fn par_targets<S, T: Send>(
                     let mut state = init();
                     let mut results = Vec::new();
                     while let Some(&order) = schedule.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        results.extend(work(&mut state, &targets[order]).map(|result| (order, result)));
+                        results.extend(work(&mut state, &items[order]).map(|result| (order, result)));
                     }
                     results
                 })

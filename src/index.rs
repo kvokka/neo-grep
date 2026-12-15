@@ -480,8 +480,10 @@ impl Index {
         if !self.ignores.iter().all(same) {
             return None;
         }
+        crate::scope::trace("stat ignore files");
         let racy = self.built.saturating_sub(RACY_NS);
         let stale = par_filter(&self.files, |f| f.mtime >= racy || !same(f));
+        crate::scope::trace("stat files");
         let mut added = Vec::new();
         for dir in par_filter(&self.dirs, |d| d.mtime >= racy || !same(d)) {
             let dir = &self.dirs[dir as usize].path;
@@ -496,6 +498,7 @@ impl Index {
         }
         added.sort_unstable();
         added.dedup();
+        crate::scope::trace("stat dirs");
         Some(Delta { stale, added })
     }
 }
