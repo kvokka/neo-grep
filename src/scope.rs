@@ -165,12 +165,12 @@ impl Scope {
     /// the index cannot answer; the caller then walks the tree as ripgrep does. No path means the current
     /// directory, shown without the `./` prefix that an explicit `.` gets.
     pub fn indexed(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Vec<Target>>> {
-        Ok(self.find(paths, query)?.map(|found| found.targets))
+        Ok(self.find(paths, query, false)?.map(|found| found.targets))
     }
 
-    /// `indexed`, and whether the filters select any file.
-    pub fn find(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Found>> {
-        self.candidates(paths, query, &self.types()?, false)
+    /// `indexed`, and whether the filters select any file. With `past_nul` for a search that does not stop at NUL bytes.
+    pub fn find(&self, paths: &[PathBuf], query: &LitQuery, past_nul: bool) -> Result<Option<Found>> {
+        self.candidates(paths, query, &self.types()?, past_nul)
     }
 
     /// `indexed` for a search that does not stop at NUL bytes, as ripgrep does. `types` holds when there is no `-t`.

@@ -1224,17 +1224,18 @@ fn intersect(mut ids: Vec<u32>, other: &[u32]) -> Vec<u32> {
     ids
 }
 
-/// Calls `work` with each item, and keeps the results in order. `stat`-bound, so it runs on all cores.
+/// Calls `work` with each item, and keeps the results in order. `work` is a `stat` or two.
 fn par_filter_map<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> Option<R> + Sync) -> Vec<R> {
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let chunk = items.len().div_ceil(threads).max(512);
+    // A thread takes as long to start as 50 `stat` calls, and 2 MB of memory where its heap gets a huge page.
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).min(items.len() / 2048 + 1);
+    let run = |part: &[T]| part.iter().filter_map(&work).collect::<Vec<_>>();
     std::thread::scope(|scope| {
-        let work = &work;
-        let workers: Vec<_> = items
-            .chunks(chunk)
-            .map(|part| scope.spawn(move || part.iter().filter_map(work).collect::<Vec<_>>()))
-            .collect();
-        workers.into_iter().flat_map(|w| w.join().expect("stat worker panicked")).collect()
+        let mut parts = items.chunks(items.len().div_ceil(threads).max(1));
+        let own = parts.next().unwrap_or_default();
+        let workers: Vec<_> = parts.map(|part| scope.spawn(|| run(part))).collect();
+        let mut results = run(own);
+        results.extend(workers.into_iter().flat_map(|w| w.join().expect("stat worker panicked")));
+        results
     })
 }
 

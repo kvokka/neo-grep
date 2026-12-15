@@ -307,10 +307,13 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
 }
 
 fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<bool> {
+    // These search past a NUL byte, where the index did not look.
+    let past_nul = args.multiline || args.text;
     // The regex compiles while the index picks the candidate files: both cost milliseconds.
     let (matcher, in_scope) = std::thread::scope(|scope| {
-        let in_scope = scope.spawn(|| args.scope.find(paths, &prefilter(args, patterns)));
-        (build_matcher(args, patterns), in_scope.join().expect("index thread panicked"))
+        let matcher = scope.spawn(|| build_matcher(args, patterns));
+        let in_scope = args.scope.find(paths, &prefilter(args, patterns), past_nul);
+        (matcher.join().expect("regex thread panicked"), in_scope)
     });
     let (matcher, in_scope) = (matcher?, in_scope?);
     // ripgrep prints no path when the only target is one file.
@@ -680,10 +683,6 @@ fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
 
 /// A condition that the folded content of every matching file meets, for the index to pick candidates.
 fn prefilter(args: &GrepArgs, patterns: &[String]) -> LitQuery {
-    // These search past a NUL byte, where the index did not look.
-    if args.multiline || args.text {
-        return LitQuery::All;
-    }
     // `-w` and the line terminator only restrict where a match can be, so the plain pattern is a safe superset.
     let query = |pattern: &String, ignore_case: bool| {
         let pattern = if args.fixed_strings { regex_syntax::escape(pattern) } else { pattern.clone() };
