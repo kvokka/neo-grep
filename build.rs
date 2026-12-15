@@ -18,10 +18,6 @@ fn main() {
     let out = std::env::var("OUT_DIR").unwrap();
     let write = |name: &str, bytes: &[u8]| fs::write(Path::new(&out).join(name), bytes).unwrap();
 
-    let dense = read("models/blink-code-16M-int8/model.safetensors");
-    write("dense.vocab", &vocab_table("models/blink-code-16M-int8/tokenizer.json", 62_500));
-    write("dense.rows", tensor(&dense, "embeddings"));
-
     let sparse = read("models/shimmer/model.safetensors");
     write("sparse.vocab", &vocab_table("models/shimmer/tokenizer.json", 30_000));
     let offsets: Vec<u32> = tensor(&sparse, "embeddings.indptr")

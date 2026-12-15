@@ -68,10 +68,9 @@ fn main() -> ExitCode {
 }
 
 fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
-    let cwd = std::env::current_dir()?;
-    let (dir, cwd) = match &args.dir {
-        Some(dir) => (dir.canonicalize().with_context(|| dir.display().to_string())?, cwd),
-        None => (index::find_root(&cwd), index::find_root(&cwd)),
+    let dir = match &args.dir {
+        Some(dir) => dir.canonicalize().with_context(|| dir.display().to_string())?,
+        None => index::find_root(&std::env::current_dir()?),
     };
     let root = index::find_root(&dir);
     let path = index::index_path(&root);
@@ -92,7 +91,7 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
     }
     // It works without a text index too, only slower.
     if args.only != Some(Only::Text) {
-        let path = search::build(&dir, &cwd).with_context(|| format!("no semantic index for {}", dir.display()))?;
+        let path = search::build(&dir).with_context(|| format!("no semantic index for {}", dir.display()))?;
         eprintln!("ng: semantic index written to {}", path.display());
     }
     text.with_context(fails)?;

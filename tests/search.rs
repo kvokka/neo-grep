@@ -1,10 +1,10 @@
-//! `ng search` as a user runs it, on the repo in tests/search.
+//! `ng search` as a user runs it, on the repo in tests/recipe.
 
 use std::path::Path;
 use std::process::{Command, Output};
 
 fn search(args: &[&str]) -> Output {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/search");
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recipe");
     let mut command = Command::new(env!("CARGO_BIN_EXE_ng"));
     // In memory, and no index of this repository in the cache of whoever runs the tests.
     command.env("NG_NO_INDEX", "1").current_dir(dir).arg("search").args(args).output().unwrap()
@@ -18,7 +18,7 @@ fn json_lists_the_best_chunks_first() {
         String::from_utf8(out.stdout).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0]["path"], "auth/session_store.py");
-    assert_eq!((&lines[0]["start_line"], &lines[0]["end_line"]), (&1.into(), &11.into()));
+    assert_eq!((&lines[0]["start_line"], &lines[0]["end_line"]), (&11.into(), &15.into()));
     assert!(lines[0]["score"].as_f64() > lines[1]["score"].as_f64());
 }
 

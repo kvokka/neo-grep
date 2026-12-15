@@ -28,6 +28,43 @@ const MAX_NAME: usize = 120;
 /// How far to look for the value of a variable.
 const VALUE_BYTES: usize = 300;
 
+/// What the kinds of nodes of one language mean, by their number: to look at a name takes longer than to parse the node.
+/// Filled on first sight.
+#[derive(Default)]
+pub struct Kinds(Vec<u8>);
+
+const SEEN: u8 = 1;
+/// Can be a definition, at the top level or anywhere.
+const IS_DEFINITION: u8 = 2;
+const IS_VARIABLE: u8 = 4;
+const IS_FUNCTION: u8 = 8;
+const IS_HEADING: u8 = 16;
+const IS_COMMENT: u8 = 32;
+const IS_STRING: u8 = 64;
+
+impl Kinds {
+    fn of(&mut self, node: Node) -> u8 {
+        let id = usize::from(node.kind_id());
+        if id >= self.0.len() {
+            self.0.resize(id + 1, 0);
+        }
+        if self.0[id] == 0 {
+            let kind = node.kind();
+            let defines = has(kind, DEFINES) && !has(kind, DEFINES_NOT) && !kind.ends_with("_type") && kind != "type";
+            let flags = [
+                (IS_DEFINITION, kind == "call" || defines),
+                (IS_VARIABLE, has(kind, VARIABLE)),
+                (IS_FUNCTION, has(kind, FUNCTION) && !kind.contains("type")),
+                (IS_HEADING, kind.contains("heading")),
+                (IS_COMMENT, kind.contains("comment") || kind.contains("haddock")),
+                (IS_STRING, kind == "string"),
+            ];
+            self.0[id] = flags.iter().filter(|(_, is_set)| *is_set).fold(SEEN, |all, (flag, _)| all | flag);
+        }
+        self.0[id]
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Field {
     Name,
@@ -52,7 +89,7 @@ pub struct Syntax {
 }
 
 impl Syntax {
-    pub fn of(tree: &Tree, source: &str) -> Self {
+    pub fn of(tree: &Tree, source: &str, kinds: &mut Kinds) -> Self {
         let mut syntax = Self::default();
         let mut cursor = tree.walk();
         // The nodes around the current one, and whether they are in a function.
@@ -63,7 +100,8 @@ impl Syntax {
             let node = cursor.node();
             let in_function = path.last().is_some_and(|(_, in_function)| *in_function);
             path.push((node, in_function));
-            if syntax.visit(&mut path, &mut named, source) && cursor.goto_first_child() {
+            let flags = kinds.of(node);
+            if (flags == SEEN || syntax.visit(flags, &mut path, &mut named, source)) && cursor.goto_first_child() {
                 continue;
             }
             path.pop();
@@ -81,15 +119,17 @@ impl Syntax {
     /// Looks at the last node of `path`. Returns whether to look at its children.
     fn visit(
         &mut self,
+        flags: u8,
         path: &mut Vec<(Node<'_>, bool)>,
         named: &mut std::collections::HashSet<usize>,
         source: &str,
     ) -> bool {
         let Some(&(node, in_function)) = path.last() else { return false };
-        let kind = node.kind();
-        let has_children = node.child_count() > 0;
-        if node.is_named() && has_children {
-            if let Some(name) = defined_name(node, in_function, source) {
+        if node.is_named() && node.child_count() > 0 {
+            if flags & IS_DEFINITION != 0
+                && !(in_function && flags & IS_VARIABLE != 0)
+                && let Some(name) = defined_name(node, source)
+            {
                 self.names.push(name.byte_range());
                 if !named.contains(&name.start_byte()) && defines_function_or_type(path, source) {
                     let text = source[name.byte_range()].trim_matches(['"', '\'']);
@@ -101,22 +141,21 @@ impl Syntax {
                     }
                 }
             }
-            if has(kind, FUNCTION)
-                && !kind.contains("type")
+            if flags & IS_FUNCTION != 0
                 && let Some((_, in_function)) = path.last_mut()
             {
                 *in_function = true;
             }
-            if kind.contains("heading") {
+            if flags & IS_HEADING != 0 {
                 self.names.push(node.byte_range());
                 return false;
             }
         }
-        if kind.contains("comment") || kind.contains("haddock") || kind == "string" && is_docstring(path, source) {
+        if flags & IS_COMMENT != 0 || flags & IS_STRING != 0 && is_docstring(path, source) {
             self.comments.push(node.byte_range());
             return false;
         }
-        has_children
+        true
     }
 
     /// A function that gives the field of a byte. It must be asked in ascending order.
@@ -143,9 +182,8 @@ fn has(kind: &str, words: &str) -> bool {
 }
 
 /// The node that a definition is named by.
-fn defined_name<'a>(node: Node<'a>, in_function: bool, source: &str) -> Option<Node<'a>> {
-    let kind = node.kind();
-    if kind == "call" {
+fn defined_name<'a>(node: Node<'a>, source: &str) -> Option<Node<'a>> {
+    if node.kind() == "call" {
         let (word, mut name) = (node.child(0)?, node.child(1)?);
         if word.kind() != "identifier" || !ELIXIR.contains(&&source[word.byte_range()]) {
             return None;
@@ -156,14 +194,6 @@ fn defined_name<'a>(node: Node<'a>, in_function: bool, source: &str) -> Option<N
             name = inner;
         }
         return Some(name);
-    }
-    if !has(kind, DEFINES)
-        || has(kind, DEFINES_NOT)
-        || kind.ends_with("_type")
-        || kind == "type"
-        || in_function && has(kind, VARIABLE)
-    {
-        return None;
     }
     let name = node.child_by_field_name("name").or_else(|| {
         // In C the name is at the end of a chain.
@@ -256,12 +286,12 @@ fn is_docstring(path: &[(Node, bool)], source: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::search::next::{lang, words::words};
+    use crate::search::{lang, words::words};
 
     fn parsed(extension: &str, source: &str) -> Syntax {
         let mut parser = tree_sitter::Parser::new();
         parser.set_language(&lang::grammar(extension).unwrap()).unwrap();
-        Syntax::of(&parser.parse(source, None).unwrap(), source)
+        Syntax::of(&parser.parse(source, None).unwrap(), source, &mut Kinds::default())
     }
 
     #[test]

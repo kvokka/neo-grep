@@ -5,6 +5,7 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -16,15 +17,16 @@ use super::chunk::{Lines, chunks};
 use super::lang;
 use super::recipe::{CODE, COMMENT, DIRECTORIES, Field, HEADER, NAME, STEM};
 use super::segment::{Chunk, Data, Lists, Outline, Outlined, Segment, Writer, pack};
-use super::syntax::{self, Syntax};
+use super::syntax::{self, Kinds, Syntax};
 use super::walk::{Found, Rules};
 use super::words::{exact_term, stems, terms, words};
 use crate::index::{Stamp, checksum};
 
 /// A larger file has no chunks.
 pub const MAX_FILE_BYTES: u64 = 1_000_000;
-/// A segment in the making takes about 20 bytes for a posting, and one that is done 3.
-const MAX_POSTINGS: usize = 1 << 20;
+/// A thread ends its segment here. Larger ones are joined a little faster: 1 << 19 saves 0.1 s of 2.7 on t3code and
+/// takes 200 MB more (experiments/019-recipe-port).
+const MAX_POSTINGS: usize = 1 << 17;
 
 /// Where the threads of a build spend their time, in nanoseconds.
 pub static PARSING: AtomicU64 = AtomicU64::new(0);
@@ -50,16 +52,18 @@ pub struct Encoded {
 /// The terms of one word, by number.
 struct Word {
     parts: u32,
-    terms: Vec<u32>,
+    terms: Box<[u32]>,
     exact: u32,
 }
 
 #[derive(Default)]
-pub struct Encoder {
+struct Encoder {
     parser: Option<Parser>,
+    /// Per extension.
+    kinds: HashMap<String, Kinds>,
     /// The number of a term.
-    terms: HashMap<String, u32>,
-    words: HashMap<String, Word>,
+    terms: Numbers,
+    words: HashMap<String, Word, Hashing>,
     /// Term, chunk, weight.
     postings: Vec<(u32, u32, u8)>,
     paths: Vec<(u32, u32, f32)>,
@@ -111,8 +115,25 @@ impl Sums {
     }
 }
 
+type Hashing = BuildHasherDefault<TextHasher>;
+type Numbers = HashMap<String, u32, Hashing>;
+
+/// Every word of every file goes through a table, and the standard hash takes longer than the rest of the work.
+#[derive(Default)]
+struct TextHasher(u64);
+
+impl Hasher for TextHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        self.0 = checksum(self.0, bytes);
+    }
+    fn write_u8(&mut self, _: u8) {} // marks the end of a string
+}
+
 /// The number of `term`.
-fn number(numbers: &mut HashMap<String, u32>, term: String) -> u32 {
+fn number(numbers: &mut Numbers, term: String) -> u32 {
     let next = numbers.len() as u32;
     *numbers.entry(term).or_insert(next)
 }
@@ -150,14 +171,14 @@ impl Encoder {
             .filter(|language| !text.trim().is_empty() && parser.set_language(language).is_ok())
             .and_then(|_| timed(&PARSING, || parser.parse(text, None)));
         let lines = Lines::new(text);
-        let (cut, mut syntax) = timed(&CHUNKING, || {
+        let (cut, syntax) = timed(&CHUNKING, || {
             let chunks = chunks(&lines, lang::name(&extension), tree.as_ref());
-            (chunks, tree.as_ref().map_or_default(|tree| Syntax::of(tree, text)))
+            let kinds = self.kinds.entry(extension).or_default();
+            (chunks, tree.as_ref().map_or_default(|tree| Syntax::of(tree, text, kinds)))
         });
         timed(&WEIGHING, || {
             let first = self.len;
-            let definitions = std::mem::take(&mut syntax.definitions);
-            let mut outline = Outline { definitions, ..Outline::default() };
+            let mut outline = Outline::default();
             let mut field_of = syntax.fields();
             let mut words = words(text).peekable();
             for (i, chunk) in cut.iter().enumerate() {
@@ -178,14 +199,18 @@ impl Encoder {
                 self.field(&HEADER, super::words::words(&chunk.header).map(|(_, word)| word), false);
                 let postings = self.sums.take().map(|(term, weight)| (term, self.len, pack(weight)));
                 self.postings.extend(postings);
-                outline.chunks.push(Chunk {
+                let place = Chunk {
                     start: raw_starts[chunk.first] as u32,
                     end: raw_starts[next.map_or(raw_starts.len() - 1, |next| next.first)] as u32,
                     start_line: chunk.first as u32 + 1,
                     end_line: chunk.last as u32 + 1,
-                    header: chunk.header.clone(),
-                });
+                    header: 0..0,
+                };
+                outline.add_chunk(place, &chunk.header);
                 self.len += 1;
+            }
+            for definition in &syntax.definitions {
+                outline.add_definition(&definition.name, definition.line);
             }
             if !cut.is_empty() {
                 self.add_names(path, first, &outline);
@@ -204,34 +229,44 @@ impl Encoder {
         self.field(&STEM, words(stem).map(|(_, word)| word), true);
         self.field(&DIRECTORIES, words(&dirs).map(|(_, word)| word), false);
         self.paths.extend(self.sums.take().map(|(term, weight)| (term, first, weight as f32)));
-        let stems = outline.definitions.iter().flat_map(|definition| stems(&definition.name));
-        let mut definers: Vec<_> = stems.map(|stem| (number(&mut self.terms, stem), first)).collect();
-        definers.sort_unstable();
-        definers.dedup();
-        self.definers.extend(definers);
+        for stem in outline.stems() {
+            self.definers.push((number(&mut self.terms, stem), first));
+        }
     }
 
     fn finish(mut self) -> Segment {
         timed(&SORTING, || {
-            // The chunks of every term stay in order.
-            self.postings.sort_by_key(|posting| posting.0);
+            // By term, with the chunks of every term in order.
+            let mut ends = vec![0; self.terms.len() + 1];
+            for (term, ..) in &self.postings {
+                ends[*term as usize + 1] += 1;
+            }
+            for term in 1..ends.len() {
+                ends[term] += ends[term - 1];
+            }
+            let mut postings = vec![(0, 0); self.postings.len()];
+            for (term, chunk, weight) in std::mem::take(&mut self.postings) {
+                let at = &mut ends[term as usize];
+                postings[*at as usize] = (chunk, weight);
+                *at += 1;
+            }
             self.paths.sort_by_key(|path| path.0);
             self.definers.sort_by_key(|definer| definer.0);
             let mut terms: Vec<(String, u32)> = self.terms.into_iter().collect();
             terms.sort_unstable();
-            let mut writer = Writer::default();
+            let (mut writer, mut lists) = (Writer::default(), Lists::default());
             for (term, number) in terms {
-                let mut lists = Lists::default();
-                for &(_, chunk, weight) in of(&self.postings, number, |posting| posting.0) {
+                lists.clear();
+                let start: u32 = if number == 0 { 0 } else { ends[number as usize - 1] };
+                for &(chunk, weight) in &postings[start as usize..ends[number as usize] as usize] {
                     lists.chunks.push(chunk);
                     lists.weights.push(weight);
                 }
                 let paths = of(&self.paths, number, |path| path.0);
-                lists.paths = paths.iter().map(|&(_, file, weight)| (file, weight)).collect();
-                lists.definers =
-                    of(&self.definers, number, |definer| definer.0).iter().map(|&(_, file)| file).collect();
+                lists.paths.extend(paths.iter().map(|&(_, file, weight)| (file, weight)));
+                lists.definers.extend(of(&self.definers, number, |definer| definer.0).iter().map(|&(_, file)| file));
                 if !lists.is_empty() {
-                    writer.add(&term, &lists);
+                    writer.add(term.as_bytes(), &lists);
                 }
             }
             writer.finish();

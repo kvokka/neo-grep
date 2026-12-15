@@ -7,7 +7,7 @@
 use unicode_categories::UnicodeCategories;
 use unicode_normalization_alignments::UnicodeNormalization;
 
-use crate::search::vocab::{CONTINUATION, EMPTY, MAX_PIECE, WORD, finish, step};
+use super::vocab::{CONTINUATION, EMPTY, MAX_PIECE, WORD, finish, step};
 
 macro_rules! table {
     ($name:literal) => {
