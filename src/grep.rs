@@ -23,7 +23,7 @@ use grep_printer::{
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use ignore::{DirEntry, WalkBuilder, WalkState};
-use termcolor::{Buffer, BufferWriter, ColorChoice};
+use termcolor::{Buffer, BufferWriter, BufferedStandardStream, ColorChoice};
 
 use crate::index::Stamp;
 use crate::litquery::{self, LitQuery};
@@ -1198,28 +1198,35 @@ fn search_targets(
 
 /// `--files`: the paths a search would cover, sorted.
 fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
-    let files: Vec<OsString> = if let Some(mut targets) = args.scope.indexed(paths, &LitQuery::All)? {
-        sort_targets(args, paths, &mut targets);
-        targets.into_iter().map(|target| target.path.into()).collect()
-    } else {
-        let entries = walk_sorted(args, &mut args.scope.walker(paths)?);
-        let mut files: Vec<_> = entries.iter().map(|entry| shown(entry.path(), paths).as_os_str().to_owned()).collect();
-        if !args.is_sorted() {
-            files.sort_unstable(); // as the index gives them
+    // Printed as they come: all the paths together are the most memory of this search.
+    let mut printer = PathPrinterBuilder::new()
+        .color_specs(args.color_specs())
+        .terminator(if args.null { 0 } else { b'\n' })
+        .build(BufferedStandardStream::stdout(args.color_choice()));
+    let mut any = false;
+    let mut print = |path: &Path| {
+        any = true;
+        if !args.quiet {
+            let _ = printer.write(path); // an error: stdout is closed
         }
-        files
     };
-    if !args.quiet {
-        let writer = BufferWriter::stdout(args.color_choice());
-        let mut buffer = writer.buffer();
-        let mut printer = PathPrinterBuilder::new()
-            .color_specs(args.color_specs())
-            .terminator(if args.null { 0 } else { b'\n' })
-            .build(&mut buffer);
-        files.iter().try_for_each(|file| printer.write(Path::new(file)))?;
-        let _ = writer.print(&buffer); // an error: stdout is closed
+    let mut targets = Vec::new();
+    let each = |target: Target| if args.is_sorted() { targets.push(target) } else { print(Path::new(&target.path)) };
+    if args.scope.list(paths, each)?.is_some() {
+        sort_targets(args, paths, &mut targets);
+        for target in &targets {
+            print(Path::new(&target.path));
+        }
+    } else {
+        let mut files = walk_sorted(args, &mut args.scope.walker(paths)?);
+        if !args.is_sorted() {
+            files.sort_unstable_by(|a, b| a.path().as_os_str().cmp(b.path().as_os_str())); // as the index gives them
+        }
+        for entry in &files {
+            print(shown(entry.path(), paths));
+        }
     }
-    Ok(!files.is_empty())
+    Ok(any)
 }
 
 /// A condition that the folded content of every matching file meets, for the index to pick candidates.

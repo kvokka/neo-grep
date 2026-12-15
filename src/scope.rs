@@ -2,7 +2,9 @@
 //! of the tree otherwise.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::ffi::OsStr;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -121,12 +123,63 @@ pub struct Found {
     pub any: bool,
 }
 
+/// The files to search in one part of the index, as targets one after the other.
+struct Picks<'a> {
+    index: &'a Index,
+    rows: index::Files<'a>,
+    /// Ascending.
+    ids: Vec<u32>,
+    changed: HashMap<u32, Stamp>,
+    /// Where the ids of the current start directory are that are still to come, without the next one.
+    rest: Range<usize>,
+    next: Option<Target>,
+}
+
+impl Picks<'_> {
+    fn start(&mut self, root: &Root) -> std::io::Result<()> {
+        let below = self.index.below(&root.dir)?;
+        let at = |id: u32| self.ids.partition_point(|other| *other < id);
+        self.rest = at(below.start)..at(below.end);
+        self.advance(root).map(drop)
+    }
+
+    fn next_path(&self) -> Option<&str> {
+        self.next.as_ref().map(|target| &*target.path)
+    }
+
+    /// Takes the next target and reads the one after it.
+    fn advance(&mut self, root: &Root) -> std::io::Result<Option<Target>> {
+        let next = match self.rest.next() {
+            Some(at) => Some(self.target(self.ids[at], root)?),
+            None => None,
+        };
+        Ok(std::mem::replace(&mut self.next, next))
+    }
+
+    fn target(&mut self, id: u32, root: &Root) -> std::io::Result<Target> {
+        let file = self.rows.at(id)?;
+        let (stamp, changed) = (file.stamp(id), self.changed.get(&id));
+        let is_text = changed.is_none()
+            && stamp.size >= SPLIT_MIN
+            && index::is_text(file.flags(id))
+            && !stamp.is_racy(self.index.built);
+        let path = root.show(file.path(id));
+        Ok(Target { path, size: changed.unwrap_or(&stamp).size, text: is_text.then(|| Box::new(stamp)) })
+    }
+}
+
 /// A start directory of the search.
 struct Root {
     /// Relative to the index root.
     dir: String,
     /// What ripgrep prints before a path below it.
     shown: String,
+}
+
+impl Root {
+    fn show(&self, path: &str) -> String {
+        [&self.shown, relative(path, &self.dir)].concat()
+    }
 }
 
 /// ripgrep's walk over `paths`. The index lists files with this too, so that both see the same tree.
@@ -205,23 +258,27 @@ impl Scope {
         Ok(builder)
     }
 
-    /// The files under `paths` that can satisfy `query` according to the index, sorted by path. `None` when
-    /// the index cannot answer; the caller then walks the tree as ripgrep does. No path means the current
-    /// directory, shown without the `./` prefix that an explicit `.` gets.
-    pub fn indexed(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Vec<Target>>> {
-        Ok(self.find(paths, query, false)?.map(|found| found.targets))
+    /// Calls `each` with every file under `paths` according to the index, sorted by path. Returns `None` when the index
+    /// cannot answer; the caller then walks the tree as ripgrep does. No path means the current directory, shown without
+    /// the `./` prefix that an explicit `.` gets. There can be many, so that they are not held at once.
+    pub fn list(&self, paths: &[PathBuf], each: impl FnMut(Target)) -> Result<Option<()>> {
+        Ok(self.candidates(paths, &LitQuery::All, &self.types()?, false, each)?.map(drop))
     }
 
-    /// `indexed`, and whether the filters select any file. With `past_nul` for a search that does not stop at NUL bytes.
+    /// The files under `paths` that can satisfy `query`, and whether the filters select any file. With `past_nul` for a
+    /// search that does not stop at NUL bytes. `None` as in `list`.
     pub fn find(&self, paths: &[PathBuf], query: &LitQuery, past_nul: bool) -> Result<Option<Found>> {
-        self.candidates(paths, query, &self.types()?, past_nul)
+        let mut targets = Vec::new();
+        let any = self.candidates(paths, query, &self.types()?, past_nul, |target| targets.push(target))?;
+        Ok(any.map(|any| Found { targets, any }))
     }
 
-    /// `indexed` for a search that does not stop at NUL bytes, as ripgrep does. `types` holds when there is no `-t`.
+    /// `find` for a search that does not stop at NUL bytes, as ripgrep does. `types` holds when there is no `-t`.
     pub fn indexed_past_nul(&self, paths: &[PathBuf], query: &LitQuery, types: &Types) -> Result<Option<Vec<Target>>> {
         let own = self.types()?;
         let types = if own.is_empty() { types } else { &own };
-        Ok(self.candidates(paths, query, types, true)?.map(|found| found.targets))
+        let mut targets = Vec::new();
+        Ok(self.candidates(paths, query, types, true, |target| targets.push(target))?.map(|_| targets))
     }
 
     /// The files that the walk finds in `dirs`. `None` when the walk of everything is better: there is an error to report,
@@ -247,8 +304,16 @@ impl Scope {
         Ok(Some(targets))
     }
 
+    /// Calls `each` with the files that can satisfy `query`, sorted by path. Returns whether the filters select any file.
     #[allow(clippy::too_many_lines)] // one decision, with many ways to say no
-    fn candidates(&self, paths: &[PathBuf], query: &LitQuery, types: &Types, past_nul: bool) -> Result<Option<Found>> {
+    fn candidates(
+        &self,
+        paths: &[PathBuf],
+        query: &LitQuery,
+        types: &Types,
+        past_nul: bool,
+        mut each: impl FnMut(Target),
+    ) -> Result<Option<bool>> {
         // The index holds what the default filters select, and what they skip only for its name. Nothing is known of an
         // ignored directory, so `--no-ignore` needs the walk.
         let widened = self.no_ignore || self.unrestricted > 0 || self.follow;
@@ -261,7 +326,7 @@ impl Scope {
         // The repository that holds the search; `components` leaves out a slash at the end.
         let absolute = paths.first().filter(|path| path.is_absolute());
         let root = index::find_root(&absolute.map_or(cwd.clone(), |path| path.components().collect()));
-        let Some(roots) = search_roots(paths, &cwd, &root) else { return Ok(None) };
+        let Some(mut roots) = search_roots(paths, &cwd, &root) else { return Ok(None) };
         let unusable = |err: &std::io::Error| {
             eprintln!("ng: the index is not used: {err}");
             rebuild(&root, false);
@@ -287,11 +352,9 @@ impl Scope {
         let base = base.filter(|base| roots.iter().all(|root| root.dir == *base || is_below(&root.dir, base)));
         let filters = Filters { overrides: self.overrides()?, types, root: &root, base, hidden: self.hidden };
         let dirs: Vec<&str> = roots.iter().map(|root| &*root.dir).collect();
-        let shown = |path: &str| {
-            let root = roots.iter().find(|root| is_below(path, &root.dir))?;
-            Some([&root.shown, relative(path, &root.dir)].concat())
-        };
-        let (mut targets, mut any, mut is_outdated) = (Vec::new(), false, false);
+        let shown = |path: &str| Some(roots.iter().find(|root| is_below(path, &root.dir))?.show(path));
+        // The files of each part, and the ones that no part has.
+        let (mut picks, mut more, mut any, mut is_outdated) = (Vec::new(), Vec::new(), false, false);
         // Directories that the filters select and the index knows nothing about.
         let (mut to_walk, mut has_new_hidden) = (Vec::new(), false);
         for index in &parts {
@@ -307,9 +370,8 @@ impl Scope {
                         let flags = file.flags(id);
                         if filters.select(file.path(id), flags, dir, &mut last) {
                             let is_picked = picked.as_ref().is_none_or(|picked| picked.binary_search(&id).is_ok());
-                            let list =
-                                if is_picked || index::is_unknown(flags, past_nul) { &mut ids } else { &mut skipped };
-                            list.push(id);
+                            let is_searched = is_picked || index::is_unknown(flags, past_nul);
+                            if is_searched { &mut ids } else { &mut skipped }.push(id);
                         }
                     }
                 }
@@ -333,16 +395,6 @@ impl Scope {
             is_outdated |= index.is_outdated(&delta);
             ids.extend(delta.changed.keys().filter(|id| skipped.binary_search(id).is_ok()));
             ids.sort_unstable();
-            let mut known = |id: u32| {
-                let file = rows.at(id)?;
-                let (stamp, flags, changed) = (file.stamp(id), file.flags(id), delta.changed.get(&id));
-                let is_text = changed.is_none()
-                    && stamp.size >= SPLIT_MIN
-                    && index::is_text(flags)
-                    && !stamp.is_racy(index.built);
-                let text = is_text.then(|| Box::new(stamp));
-                Ok(shown(file.path(id)).map(|path| Target { path, size: changed.unwrap_or(&stamp).size, text }))
-            };
             let added = delta.added.iter().filter_map(|(path, flags)| {
                 let root = dirs.iter().find(|root| is_below(path, root))?;
                 let selected = filters.select(path, *flags, root, &mut (String::new(), true));
@@ -350,16 +402,10 @@ impl Scope {
             });
             let is_there = |id: &u32| !delta.gone.contains(id);
             any |= skipped.iter().any(is_there);
-            for id in ids.into_iter().filter(is_there) {
-                match known(id) {
-                    Ok(target) => targets.extend(target),
-                    Err(err) => {
-                        unusable(&err);
-                        return Ok(None);
-                    }
-                }
-            }
-            targets.extend(added);
+            more.extend(added);
+            ids.retain(is_there);
+            any |= !ids.is_empty();
+            picks.push(Picks { index, rows, ids, changed: delta.changed, rest: 0..0, next: None });
             if filters.overrides.num_whitelists() == 0 && !self.hidden {
                 continue;
             }
@@ -386,11 +432,29 @@ impl Scope {
             rebuild(&root, self.hidden);
         }
         let Some(walked) = walked else { return Ok(None) };
-        targets.extend(walked);
-        targets.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-        any |= !targets.is_empty();
+        more.extend(walked);
+        more.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+        any |= !more.is_empty();
         trace("candidates");
-        Ok(Some(Found { targets, any }))
+        // No start directory is inside of another, so what is below one comes before all that is below the next.
+        roots.sort_unstable_by(|a, b| a.shown.cmp(&b.shown));
+        let mut more = more.into_iter().peekable();
+        for root in &roots {
+            for part in &mut picks {
+                part.start(root)?;
+            }
+            while let Some(first) =
+                picks.iter_mut().filter(|part| part.next.is_some()).min_by(|a, b| a.next_path().cmp(&b.next_path()))
+            {
+                let Some(target) = first.advance(root)? else { break };
+                while let Some(more) = more.next_if(|more| more.path < target.path) {
+                    each(more);
+                }
+                each(target);
+            }
+        }
+        more.for_each(each);
+        Ok(Some(any))
     }
 
     /// The index of the repository `root`, with `--hidden` also the one of its hidden directories. `None` when one is
