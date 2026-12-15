@@ -12,7 +12,7 @@ pub struct Fixture {
     pub root: PathBuf,
 }
 
-/// What a run printed, with the lines sorted: the order of files is not defined.
+/// What a run printed. The lines are sorted unless `--sort path` is in the arguments: the order of files is not defined.
 #[derive(Debug, PartialEq)]
 pub struct Output {
     pub lines: Vec<String>,
@@ -110,14 +110,18 @@ impl Drop for Fixture {
 
 fn run(command: &mut Command) -> Run {
     let out = command.output().unwrap();
+    // A NUL byte ends a path then, and is content otherwise.
+    let null = command.get_args().any(|arg| arg == "-0" || arg == "--null");
     let mut lines: Vec<String> = out
         .stdout
-        .split_inclusive(|&b| b == b'\n')
+        .split_inclusive(|&b| b == b'\n' || b == 0 && null)
         .map(|line| line.escape_ascii().to_string())
         .filter(|line| !line.contains(r#"\"elapsed_total\":"#)) // the summary record, which `ng` does not print
         .map(|line| without_elapsed(&line))
         .collect();
-    lines.sort_unstable();
+    if !command.get_args().any(|arg| arg == "path") {
+        lines.sort_unstable();
+    }
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
     let indexed = stderr.contains("ng trace: candidates");
     Run { output: Output { lines, code: out.status.code() }, stderr, indexed }

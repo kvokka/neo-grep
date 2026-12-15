@@ -2,8 +2,10 @@
 
 mod common;
 
+use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{Fixture, has_rg, set_old};
 
@@ -87,7 +89,214 @@ const INDEXED: &[&str] = &[
     "-C1 -l needle",
     "-C1 -o needle",
     "-N -C1 needle",
+    // Line numbers, paths and order
+    "-n needle",
+    "-nN needle",
+    "-Nn needle",
+    "-n -c needle",
+    "-n --no-heading --color never --max-columns 500 needle",
+    "-H needle",
+    "-I needle",
+    "-HI needle",
+    "-IH needle",
+    "-I -c needle",
+    "-I -l needle",
+    "-I -C1 needle",
+    "-NI needle",
+    "--heading needle",
+    "--no-heading --heading needle",
+    "--heading --no-heading needle",
+    "--heading -C1 needle",
+    "--heading -I needle",
+    "--heading -0 needle",
+    "--heading -c needle",
+    "--heading -o needle",
+    "--vimgrep needle",
+    "--vimgrep --heading needle",
+    "--vimgrep -N needle",
+    "--vimgrep -U needle",
+    r"--vimgrep -U needle\nend",
+    "--vimgrep -C1 needle",
+    "--vimgrep -c needle",
+    "-0 needle",
+    "-0 -c needle",
+    "-0 -l needle",
+    "-0 -C1 needle",
+    "-0 -I needle",
+    "-0 --files",
+    "--null --files-without-match needle",
+    "-b needle",
+    "-b -o needle",
+    "-b --column needle",
+    "-b -U needle",
+    "-b -C1 needle",
+    "-b -c needle",
+    "--sort path needle",
+    "--sort none needle",
+    "--sort path --sortr path needle",
+    "--sortr path --sort path needle",
+    "--sortr path needle",
+    "--sortr path needle docs src",
+    "--sort path needle src docs",
+    "--sort path needle ./src docs",
+    "--sort path needle .",
+    "--sort path -C1 --crlf needle",
+    "--sort path --files",
+    "--sort path --files src docs",
+    "--sortr path --files",
+    "--line-buffered needle",
+    "--no-messages needle",
+    // Case and kind of match
+    "-s NEEDLE",
+    "-i -s NEEDLE",
+    "-s -i NEEDLE",
+    "-S -s needle",
+    "-s -S needle",
+    "-x needle",
+    "-x -i NEEDLE",
+    "-x -w needle",
+    "-w -x needle",
+    "-xc needle",
+    "-x -F needle",
+    "-x needle.*",
+    "-v needle",
+    "-v .",
+    "-v absent-everywhere",
+    "-vc needle",
+    "-vl needle",
+    "-vo needle",
+    "-vco needle",
+    "-v --count-matches needle",
+    "-v --count-matches -o needle",
+    "-vi NEEDLE",
+    "-vx needle",
+    "-vw needle",
+    "-vC1 needle",
+    "-v -m2 needle",
+    "-v -U needle",
+    "-v -M10 needle",
+    "-v --json needle",
+    "-v -a needle",
+    "-v -t rust needle",
+    "-v needle src",
+    "-vN needle",
+    "--files-without-match needle",
+    "--files-without-match -v needle",
+    "--files-without-match -i NEEDLE",
+    "--files-without-match -t rust needle",
+    "--files-without-match -g !*.txt needle",
+    "--files-without-match needle src",
+    "--files-without-match absent-everywhere",
+    "--files-without-match .*",
+    "--files-without-match -U needle",
+    "--files-without-match -a needle",
+    "--files-without-match -l needle",
+    "-l --files-without-match needle",
+    "-c --files-without-match needle",
+    "--passthru needle",
+    "--passthrough needle",
+    "--passthru absent-everywhere",
+    "--passthru -v needle",
+    "--passthru -c needle",
+    "--passthru -o needle",
+    "--passthru -C1 needle",
+    "-C2 --passthru -A1 needle",
+    "-C1 --passthru needle",
+    "--passthru -r X needle",
+    "--passthru -M10 needle",
+    "--passthru -U needle",
+    "--passthru --heading needle",
+    "--passthru --json needle",
+    "--passthru needle src",
+    "--crlf needle$",
+    "--crlf -x needle",
+    "--crlf -c needle",
+    "--crlf -C1 needle",
+    "--crlf -j1 -C1 needle",
+    "--crlf -j1 --heading needle",
+    "--crlf -l needle",
+    "--crlf -o needle.*",
+    "--crlf -v needle",
+    r"--crlf -U needle$\n.*",
+    // Text of a line
+    "-M10 needle",
+    "-M9 needle",
+    "-M0 needle",
+    "-M5 -M0 needle",
+    "-M0 -M5 needle",
+    "-M10 -c needle",
+    "-M10 -l needle",
+    "-M3 -o needle",
+    "-M10 -C1 needle",
+    "-M10 --column needle",
+    "-M10 -U needle",
+    "-M10 --json needle",
+    "-M10 --max-columns-preview needle",
+    "-M3 --max-columns-preview -C1 needle",
+    "-M3 --max-columns-preview -o needle",
+    "--max-columns-preview needle",
+    "--trim .",
+    "--trim needle",
+    "--trim -C1 needle",
+    "--trim -M7 needle",
+    "-r X needle",
+    "-r X -o needle",
+    "-r X -c needle",
+    "-r X -M3 needle",
+    "-r X --column needle",
+    "-r X --json needle",
+    "-r X -C1 needle",
+    "-r X -U needle",
+    "-r $1-$0 n(ee)dle",
+    "-r ${x}~ (?P<x>n.)edle",
+    "-r -x needle",
+    "-e -needle",
+    // Quiet
+    "-q needle",
+    "-q absent-everywhere",
+    "-qv .*",
+    "-qc needle",
+    "-ql needle",
+    "-q --json needle",
+    "-q --files-without-match needle",
+    "-q --files-without-match .*",
+    "-q --files",
+    "-q --files -g *.nothing",
+    "-q -m1 needle",
+    "-q -U needle",
+    // Color
+    "--color never needle",
+    "--color auto needle",
+    "--color always needle",
+    "--color ansi needle",
+    "--color always --color never needle",
+    "--color always -c needle",
+    "--color always -l needle",
+    "--color always -o needle",
+    "--color always -C1 needle",
+    "--color always -v needle",
+    "--color always --heading needle",
+    "--color always --vimgrep needle",
+    "--color always -M10 needle",
+    "--color always -M10 --max-columns-preview needle",
+    "--color always -r X needle",
+    "--color always --trim needle",
+    "--color always -U needle",
+    "--color always --json needle",
+    "--color always --files",
+    "--color always -0 -c needle",
+    "--color always --passthru needle",
+    "--color always --colors match:fg:blue --colors path:none needle",
+    "--color always --colors highlight:bg:yellow needle",
+    "--colors match:fg:blue needle",
     // Types and globs
+    "--iglob *.RS needle",
+    "--iglob !*.RS needle",
+    "--iglob *.RS -g !a.rs needle",
+    "--iglob !A.rs -g *.rs needle",
+    "--iglob SRC/** needle",
+    "--iglob SKIP/** needle",
+    "--iglob *.RS --files",
     "-t rust needle",
     "-t rust -t ts needle",
     "-T rust needle",
@@ -193,6 +402,70 @@ const WALKED: &[&str] = &[
     "--files link.txt",
     "--files missing src",
     "-g *.rs needle src/a.rs docs",
+    "-H needle src/a.rs",
+    "-I needle src/a.rs b.txt",
+    "-HI needle src/a.rs",
+    "--vimgrep needle src/a.rs",
+    "-c -H needle src/a.rs",
+    "-l needle src/a.rs",
+    "-0 needle src/a.rs",
+    "--heading needle src/a.rs",
+    "--heading -H needle src/a.rs",
+    "--heading needle src/a.rs b.txt",
+    "-b needle big.txt",
+    "-v needle big.txt b.txt",
+    "-M5 needle big.txt",
+    "-v needle early.bin",
+    "-v needle late.bin",
+    "--files-without-match needle early.bin src/b.ts b.txt",
+    "--files-without-match needle src/b.ts",
+    "--passthru needle src/a.rs",
+    "--passthru needle late.bin",
+    "-r X needle late.bin",
+    "--color always needle late.bin",
+    "--color always needle src/a.rs",
+    "--crlf needle$ docs/crlf.md",
+    "--crlf -C1 needle docs/crlf.md src/a.rs",
+    "-q needle src/a.rs missing",
+    "-q absent-everywhere src/a.rs missing",
+    "-q needle missing",
+    "--no-messages needle missing",
+    "--no-messages needle src/a.rs missing",
+    "--sort path needle src/skip src b.txt docs",
+    "--sort path needle src/b.ts src/a.rs docs",
+    "--sortr path needle src/b.ts src/a.rs docs",
+    "--sort path -C1 needle src/a.rs docs b.txt",
+    "--sort path needle src src",
+    "--sort path --files src/b.ts src/a.rs docs",
+    "--sort path --hidden needle",
+    "--sortr path --hidden needle",
+    "--sortr path --hidden --files",
+    // Other files
+    "-d1 needle",
+    "-d 0 needle",
+    "-d2 -d1 needle",
+    "--max-depth 2 needle",
+    "--maxdepth 1 needle src",
+    "-d0 needle src/a.rs",
+    "-d1 --files",
+    "-L needle",
+    "--follow needle src",
+    "-L --files",
+    "-L needle link",
+    "-L -g *.rs needle",
+    "--no-ignore-vcs needle",
+    "--no-ignore-vcs -t rust needle",
+    "--no-ignore-vcs --hidden needle",
+    "--no-ignore-vcs --files",
+    "--no-ignore-parent needle",
+    "--no-ignore-parent needle src",
+    "--no-ignore-parent --files",
+    "--max-filesize 20 needle",
+    "--max-filesize 1K needle",
+    "--max-filesize 1M needle",
+    "--max-filesize 1G -c needle",
+    "--max-filesize 10 needle src/a.rs",
+    "--max-filesize 20 --files",
     // Wider searches
     "-. needle",
     "--hidden needle",
@@ -214,7 +487,23 @@ const WALKED: &[&str] = &[
 ];
 
 /// Both programs refuse these, or cannot match.
-const REFUSED: &[&str] = &["(", r"\x00|abc", r"a\nb", "-t nonsense needle", "-g [ needle", "-uuuu needle"];
+const REFUSED: &[&str] = &[
+    "(",
+    r"\x00|abc",
+    r"a\nb",
+    "-t nonsense needle",
+    "-g [ needle",
+    "-uuuu needle",
+    "--iglob [ needle",
+    "--max-filesize 1k needle",
+    "--max-filesize +1 needle",
+    "--max-filesize 99999999999G needle",
+    "-M x needle",
+    "--color sometimes needle",
+    "--colors match:fg:nocolor needle",
+    "--sort size needle",
+    "--nonsense needle",
+];
 
 const DIRECTORIES: &[(&str, &[&str])] = &[
     (
@@ -313,6 +602,7 @@ fn compare(fixture: &Fixture, cwd: &str, args: &str, when: &str) -> bool {
         let run = fixture.ng_in(cwd, &args, env);
         indexed |= run.indexed;
         let diff = |a: &[String], b: &[String]| {
+            let b: HashSet<_> = b.iter().collect();
             let lines: Vec<_> =
                 a.iter().filter(|line| !b.contains(line)).take(5).map(|l| &l[..l.len().min(200)]).collect();
             format!("{lines:#?}")
@@ -330,6 +620,19 @@ fn compare(fixture: &Fixture, cwd: &str, args: &str, when: &str) -> bool {
     indexed
 }
 
+fn in_parallel(lists: &[&str], check: impl Fn(&str) + Sync) {
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        for _ in 0..8 {
+            scope.spawn(|| {
+                while let Some(args) = lists.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    check(args);
+                }
+            });
+        }
+    });
+}
+
 #[test]
 fn prints_what_ripgrep_prints() {
     if !has_rg() {
@@ -337,13 +640,17 @@ fn prints_what_ripgrep_prints() {
     }
     let fixture = tree("oracle");
     fixture.index();
-    for args in INDEXED {
+    in_parallel(INDEXED, |args| {
         let indexed = compare(&fixture, "", args, "fresh");
         assert!(indexed || args.starts_with("-m0"), "the index did not answer {args}");
-    }
-    for args in WALKED.iter().chain(REFUSED) {
+        // In the same order, which shows what is wrong between the lines too.
+        if !args.contains("--sort") {
+            compare(&fixture, "", &format!("--sort path {args}"), "fresh");
+        }
+    });
+    in_parallel(&[WALKED, REFUSED].concat(), |args| {
         compare(&fixture, "", args, "fresh");
-    }
+    });
     for args in WALKED {
         assert!(!fixture.ng(&split(args).iter().map(String::as_str).collect::<Vec<_>>()).indexed, "{args}");
     }

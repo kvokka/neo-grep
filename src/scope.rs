@@ -18,24 +18,55 @@ use crate::litquery::LitQuery;
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
+#[allow(clippy::struct_excessive_bools)] // one bool per ripgrep flag
 pub struct Scope {
     #[command(flatten)]
     types: TypeFlags,
     /// Include or exclude (with a leading `!`) paths by glob
-    #[arg(short = 'g', long = "glob")]
+    #[arg(short = 'g', long = "glob", allow_hyphen_values = true)]
     globs: Vec<String>,
+    /// --glob, case-insensitive. These count more than any --glob
+    #[arg(long = "iglob", value_name = "GLOB", allow_hyphen_values = true)]
+    iglobs: Vec<String>,
     /// Search hidden files
     #[arg(short = '.', long)]
     hidden: bool,
     /// Do not respect ignore files
     #[arg(long)]
     no_ignore: bool,
+    /// Do not respect the ignore files of git
+    #[arg(long)]
+    no_ignore_vcs: bool,
+    /// Do not respect ignore files in the directories above
+    #[arg(long)]
+    no_ignore_parent: bool,
+    /// Follow symbolic links
+    #[arg(short = 'L', long)]
+    follow: bool,
+    /// Descend at most this many directories
+    #[arg(short = 'd', long, alias = "maxdepth", value_name = "NUM")]
+    max_depth: Option<usize>,
+    /// Skip files larger than this many bytes; K, M and G are allowed as a suffix
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    max_filesize: Option<u64>,
     /// -u = --no-ignore, -uu adds --hidden, -uuu adds binary files
     #[arg(short = 'u', long, action = ArgAction::Count, value_parser = clap::value_parser!(u8).range(..=3))]
     pub unrestricted: u8,
     /// Worker threads (default and 0: number of cores, at most 8)
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+}
+
+/// ripgrep's format of a size.
+fn parse_size(text: &str) -> Result<u64, String> {
+    let (digits, unit) = match text.strip_suffix(['K', 'M', 'G']) {
+        Some(digits) if text.ends_with('K') => (digits, 1 << 10),
+        Some(digits) if text.ends_with('M') => (digits, 1 << 20),
+        Some(digits) => (digits, 1 << 30),
+        None => (text, 1),
+    };
+    let size = digits.parse().ok().filter(|_| !digits.starts_with('+')).and_then(|size: u64| size.checked_mul(unit));
+    size.ok_or_else(|| "expected digits and an optional K, M or G".to_owned())
 }
 
 /// `-t` (true) and `-T` (false) in the order given: the last one that matches a file decides.
@@ -139,6 +170,10 @@ impl Scope {
         for glob in &self.globs {
             overrides.add(glob)?;
         }
+        overrides.case_insensitive(true)?; // for the globs from here on
+        for glob in &self.iglobs {
+            overrides.add(glob)?;
+        }
         Ok(overrides.build()?)
     }
 
@@ -149,6 +184,13 @@ impl Scope {
         let respect_ignore = !(self.no_ignore || self.unrestricted >= 1);
         let mut builder = base_walker(paths, self.hidden || self.unrestricted >= 2, respect_ignore);
         builder.threads(self.threads()).types(self.types()?).overrides(self.overrides()?);
+        builder.follow_links(self.follow).max_depth(self.max_depth).max_filesize(self.max_filesize);
+        if self.no_ignore_vcs {
+            builder.git_ignore(false).git_global(false).git_exclude(false);
+        }
+        if self.no_ignore_parent {
+            builder.parents(false);
+        }
         Ok(builder)
     }
 
@@ -206,7 +248,10 @@ impl Scope {
     #[allow(clippy::too_many_lines)] // one decision, with many ways to say no
     fn candidates(&self, paths: &[PathBuf], query: &LitQuery, types: &Types, past_nul: bool) -> Result<Option<Found>> {
         // The index holds what the default filters select.
-        if self.hidden || self.no_ignore || self.unrestricted > 0 || std::env::var_os("NG_NO_INDEX").is_some() {
+        let widened = self.hidden || self.no_ignore || self.unrestricted > 0 || self.follow;
+        let widened = widened || self.no_ignore_vcs || self.no_ignore_parent;
+        let narrowed = self.max_depth.is_some() || self.max_filesize.is_some();
+        if widened || narrowed || std::env::var_os("NG_NO_INDEX").is_some() {
             return Ok(None);
         }
         let cwd = std::env::current_dir()?;
