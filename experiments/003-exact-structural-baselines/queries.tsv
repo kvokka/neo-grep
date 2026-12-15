@@ -59,7 +59,7 @@ rgh26	rg	--hidden: glob filter, directory	--hidden -g 'apps/server/**' -F Layer.
 rgh27	rg	--hidden: context lines	--hidden -C2 -F 'throw new Error'
 rgh28	rg	--hidden: zero matches, literal	--hidden -F zvec_never_matches_xyzzy
 rgh29	rg	--hidden: zero matches, regex	--hidden 'qqq\d{5}zzz'
-rgh30	rg	--hidden, what Claude Code passes	--hidden -g '!.git' -g '!.svn' -g '!.hg' -g '!.bzr' -g '!.jj' -g '!.sl' --max-columns 500 -F Effect.gen
+rgh30	rg	--hidden, in the style of Claude Code	--hidden -g '!.git' -g '!.svn' -g '!.hg' -g '!.bzr' -g '!.jj' -g '!.sl' --max-columns 500 -F Effect.gen
 rgh31	rg	--hidden: file listing only (walker floor)	--hidden --files
 sg01	sg	rare call	run -l ts -p 'Effect.runPromiseExit($$$)'
 sg02	sg	broad call, all languages	run -p 'console.log($$$)'

@@ -514,7 +514,7 @@ const HIDDEN: &[&str] = &[
     "--hidden -g .cfg needle",
     "--hidden -g config needle",
     "--hidden --iglob .SECRET/** needle",
-    // What Claude Code passes
+    // In the style of Claude Code
     "--hidden --glob !.git --glob !.svn --glob !.hg --glob !.jj --max-columns 500 -l needle",
     "--hidden --glob !.git --glob !.svn --glob !.hg --glob !.jj --max-columns 500 -n --glob *.rs needle .",
 ];
