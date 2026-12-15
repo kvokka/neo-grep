@@ -60,6 +60,16 @@ pub fn from_hir(hir: &Hir, min_len: usize) -> LitQuery {
 }
 
 impl LitQuery {
+    /// Whether every file meets it: then an index has nothing to narrow.
+    pub fn is_all(&self) -> bool {
+        match self {
+            Self::All => true,
+            Self::And(parts) => parts.iter().all(Self::is_all),
+            Self::Or(parts) => parts.iter().any(Self::is_all),
+            Self::Lit(_) => false,
+        }
+    }
+
     /// The reference semantics; the index answers the same question from postings.
     pub fn matches(&self, folded: &[u8]) -> bool {
         match self {

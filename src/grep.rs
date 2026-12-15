@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail};
 use grep_matcher::{LineTerminator, Matcher};
@@ -555,7 +555,11 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
         let matcher = scope.spawn(|| build_matcher(args, patterns));
         // Named files are searched whatever the index says, so it is not even opened.
         let only_files = !paths.is_empty() && paths.iter().all(|path| path.is_file());
-        let in_scope = if only_files { Ok(None) } else { args.scope.find(paths, &prefilter(args, patterns), past_nul) };
+        let query = prefilter(args, patterns);
+        // With `--hidden` and nothing to narrow, two indexes are opened and compared with the disk to list every
+        // file: 127 ms on t3code, where the walk takes 111.
+        let no_gain = args.scope.hidden && query.is_all();
+        let in_scope = if only_files || no_gain { Ok(None) } else { args.scope.find(paths, &query, past_nul) };
         (matcher.join().expect("regex thread panicked"), in_scope)
     });
     let (matcher, in_scope) = (matcher?, in_scope?);
@@ -791,16 +795,12 @@ const LONG_LINE: u64 = 512 << 10;
 /// The buffer for the next one. Freed and made again it would grow the heap of every thread that had one.
 static LONG_LINE_BUFFER: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static LONG_LINE_HELD: Mutex<bool> = Mutex::new(false);
-static LONG_LINE_FREE: Condvar = Condvar::new();
 
 impl LongLine {
-    /// `None` when that takes long: then the regex is slow, and only all threads together are fast.
-    fn wait() -> Option<Self> {
-        let held = LONG_LINE_HELD.lock().unwrap_or_else(PoisonError::into_inner);
-        let (mut held, wait) = LONG_LINE_FREE
-            .wait_timeout_while(held, Duration::from_millis(30), |held| *held)
-            .unwrap_or_else(PoisonError::into_inner);
-        (!wait.timed_out()).then(|| {
+    /// `None` when another thread has it: waiting for it costs more time than a second buffer costs memory.
+    fn take() -> Option<Self> {
+        let mut held = LONG_LINE_HELD.lock().unwrap_or_else(PoisonError::into_inner);
+        (!*held).then(|| {
             *held = true;
             Self
         })
@@ -810,7 +810,6 @@ impl LongLine {
 impl Drop for LongLine {
     fn drop(&mut self) {
         *LONG_LINE_HELD.lock().unwrap_or_else(PoisonError::into_inner) = false;
-        LONG_LINE_FREE.notify_one();
     }
 }
 
@@ -846,7 +845,7 @@ fn read_piece(
         seen = len;
         if !is_long && to - from > LONG_LINE {
             is_long = true;
-            long = LongLine::wait();
+            long = LongLine::take();
             let mut big = std::mem::take(&mut *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner));
             big.resize(big.len().max(len), 0);
             big[..len].copy_from_slice(&buffer[..len]);

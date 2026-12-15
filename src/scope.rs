@@ -31,7 +31,7 @@ pub struct Scope {
     iglobs: Vec<String>,
     /// Search hidden files
     #[arg(short = '.', long)]
-    hidden: bool,
+    pub hidden: bool,
     /// Do not respect ignore files
     #[arg(long)]
     no_ignore: bool,

@@ -699,8 +699,8 @@ fn prints_what_ripgrep_prints() {
         if !args.contains("--sort") {
             compare(&fixture, "", &format!("--sort path {args}"), "fresh");
         }
-        let indexed = compare_in(&fixture, "", &format!("--hidden {args}"), "fresh", &[&[]]);
-        assert!(indexed || args.starts_with("-m0"), "the index did not answer --hidden {args}");
+        // Not always from the index: with nothing to narrow, a `--hidden` search walks. `HIDDEN` checks the index.
+        compare_in(&fixture, "", &format!("--hidden {args}"), "fresh", &[&[]]);
     });
     in_parallel(HIDDEN, |args| assert!(compare(&fixture, "", args, "fresh"), "the index did not answer {args}"));
     in_parallel(&[WALKED, REFUSED].concat(), |args| {
