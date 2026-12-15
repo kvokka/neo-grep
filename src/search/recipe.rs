@@ -23,6 +23,11 @@ pub const PATH_K1: f64 = 8.0;
 /// The share of a whole word that its exact form, and the joint of two neighbours in the query, add.
 pub const WEAK: f64 = 0.0625;
 
+/// The same for a term in a whole file, counted per 1000 words.
+pub const DENSITY_K1: f64 = 2.0;
+/// What a stem of a name adds to it when no definition has it.
+pub const UNDEFINED: f64 = 0.1;
+
 /// The files of this many best chunks are ranked.
 pub const POOL: usize = 128;
 /// This many best chunks are scored by their text.

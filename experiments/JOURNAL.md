@@ -236,3 +236,17 @@ Rules:
 - Decision: port experiments/017-consolidation/README.md step by step against golden.json: BM25F, ranker and Shimmer first, the file vector last.
   Weak: symbol (.929 vs .956) and architecture queries of semble's set, Go, Rust, PHP, Java there; 18 of 40 nl-code queries find no target file.
 - Details: experiments/017-consolidation/README.md
+
+## 019-recipe-port — ADOPTED (`ng search` is the recipe of 017, on disk; the port of semble is deleted)
+- Question: does the recipe give in Rust, from an index on disk, what recipe.py gives, what does it cost, and does the file vector pay?
+- Result: over the same files NDCG@10 is that of recipe.py to .001 (semble .8480 / .8480, t3code file .8014 / .8024, span .7087 / .7096), the first chunk is
+  the same for 99.3% / 98.8% of the queries; the rest are mostly grammar versions (Kotlin, Scala). Through the binary in the default scope: semble .8493
+  (semble itself .8556), t3code .787 file / .696 span (semble .527 / .438, with all content .647 / .549). The default scope costs .0115 on t3code: 5 of 392
+  labeled spans are in `.agents/`, `.macroscope/`, `.well-known/`. t3code, before -> now: index 552 -> 52 MB, warm query 19.2 -> 8.7 ms wall and
+  70 -> 23 ms CPU, RSS 52 -> 36 MB, after an edit 21.8 -> 16.1 ms, cold build 4.8 -> 3.3 s. Without `.repos/` the build is slower (2.4 -> 3.0 s): it covers
+  all text files now. Output from disk and from memory is byte for byte equal on 1,251 benchmark queries.
+- The file vector stays by the rule set before (+.005 on both full sets): +.0076 [-.003, +.018] semble, +.0141 [+.000, +.028] / +.0105 t3code, for 17 MB of binary. On
+  the held-out halves it is -.006 / +.008 / +.004, none of it significant: look at it again with the next refit.
+- Decision: constants and weights are in src/search/recipe.rs; a refit changes numbers there. Bugs of a reference show in a port: `chunk_indent` opens some blocks one
+  row at a time. clap: `allow_hyphen_values` on a positional breaks `-k9`. Next: consider `.agents/` for the default scope, Go / Rust / PHP / Java on semble's set.
+- Details: experiments/019-recipe-port/README.md

@@ -11,7 +11,7 @@ use std::ops::Range;
 use super::encode::path_names;
 use super::index::{Index, text};
 use super::lang;
-use super::recipe::{GAP, K1, PATH_K1, PATH_WEIGHT, POOL, TEXT_POOL, WEAK, WEIGHTS};
+use super::recipe::{DENSITY_K1, GAP, K1, PATH_K1, PATH_WEIGHT, POOL, TEXT_POOL, UNDEFINED, WEAK, WEIGHTS};
 use super::segment::{Chunk, Lists, Outline, unpack};
 use super::shimmer;
 use super::vector;
@@ -411,7 +411,7 @@ impl<'a> Search<'a> {
                 let range = file.encoded.first..file.encoded.first + file.encoded.count;
                 let sum: f64 = lists.weights[within(&lists.chunks, range)].iter().map(|weight| unpack(*weight)).sum();
                 let per_thousand = sum * 1000.0 / f64::from(outline.words.max(1));
-                *density += rarity * per_thousand / (per_thousand + 2.0);
+                *density += rarity * per_thousand / (per_thousand + DENSITY_K1);
             }
         }
         let ideal = (K1 + 1.0) * terms.iter().map(|(_, rarity)| rarity).sum::<f64>();
@@ -472,7 +472,7 @@ impl<'a> Search<'a> {
                 let mut own = 0.0;
                 for stem in &stems {
                     let rarity = rarity_of(stem)?;
-                    own += if rarity > 0.0 { rarity } else { 0.1 };
+                    own += if rarity > 0.0 { rarity } else { UNDEFINED };
                 }
                 *best = f64::max(*best, shared / total * shared / own);
             }
