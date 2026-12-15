@@ -1,0 +1,33 @@
+[package]
+name = "neo-grep"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Code search for AI agents: exact, structural and semantic, in one fast binary"
+
+[[bin]]
+name = "ng"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4.6", features = ["derive"] }
+grep-matcher = "0.1"
+grep-printer = "0.3"
+grep-regex = "0.1"
+grep-searcher = "0.1"
+ignore = "0.4"
+termcolor = "1.4"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
