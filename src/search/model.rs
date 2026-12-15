@@ -92,52 +92,41 @@ impl Tokens {
         if word.is_empty() || (word.len() > MAX_WORD_CHARS && word.chars().count() > MAX_WORD_CHARS) {
             return;
         }
-        let word = word.as_bytes();
-        let prefixes = Prefixes::new(WORD, word);
         if dense {
-            add_pieces(DENSE_VOCAB, word, &prefixes, &mut self.dense);
+            add_pieces(DENSE_VOCAB, word.as_bytes(), &mut self.dense);
         }
-        add_pieces(SPARSE_VOCAB, word, &prefixes, &mut self.sparse);
-    }
-}
-
-/// The hash of every prefix of a word that can be a piece.
-struct Prefixes {
-    hashes: [u64; MAX_PIECE],
-    len: usize,
-}
-
-impl Prefixes {
-    fn new(seed: u64, text: &[u8]) -> Self {
-        let mut hashes = [0; MAX_PIECE];
-        let mut state = seed;
-        for (hash, &byte) in hashes.iter_mut().zip(text) {
-            state = step(state, byte);
-            *hash = finish(state);
-        }
-        Self { hashes, len: text.len().min(MAX_PIECE) }
-    }
-
-    /// Id and length of the longest prefix in the vocabulary.
-    fn longest(&self, vocab: &[[u8; 8]]) -> Option<(u32, usize)> {
-        self.hashes[..self.len].iter().enumerate().rev().find_map(|(i, &hash)| Some((lookup(vocab, hash)?, i + 1)))
+        add_pieces(SPARSE_VOCAB, word.as_bytes(), &mut self.sparse);
     }
 }
 
 /// Greedy longest match first; a word with an unmatched part yields nothing.
-fn add_pieces(vocab: &[[u8; 8]], word: &[u8], prefixes: &Prefixes, out: &mut Vec<u32>) {
+fn add_pieces(vocab: &[[u8; 8]], word: &[u8], out: &mut Vec<u32>) {
     let before = out.len();
-    let mut found = prefixes.longest(vocab);
-    let mut start = 0;
-    while let Some((id, len)) = found {
-        out.push(id);
-        start += len;
-        if start == word.len() {
+    let (mut seed, mut rest) = (WORD, word);
+    while !rest.is_empty() {
+        let Some((id, len)) = longest_piece(vocab, seed, rest) else {
+            out.truncate(before);
             return;
-        }
-        found = Prefixes::new(CONTINUATION, &word[start..]).longest(vocab);
+        };
+        out.push(id);
+        (seed, rest) = (CONTINUATION, &rest[len..]);
     }
-    out.truncate(before);
+}
+
+/// Id and length of the longest piece that `text` starts with.
+fn longest_piece(vocab: &[[u8; 8]], seed: u64, text: &[u8]) -> Option<(u32, usize)> {
+    let text = &text[..text.len().min(MAX_PIECE)];
+    // Most words are a piece as a whole.
+    if let Some(id) = lookup(vocab, finish(text.iter().copied().fold(seed, step))) {
+        return Some((id, text.len()));
+    }
+    let mut state = seed;
+    let mut longest = None;
+    for (i, &byte) in text.iter().enumerate() {
+        state = step(state, byte);
+        longest = lookup(vocab, finish(state)).map(|id| (id, i + 1)).or(longest);
+    }
+    longest
 }
 
 // The mask and the low 16 bits are what the casts keep.

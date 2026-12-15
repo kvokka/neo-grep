@@ -3,7 +3,9 @@
 // Files are at most 1 MB, so offsets and lines fit u32; a directory with 2^32 chunks or postings is out of reach.
 #![allow(clippy::cast_possible_truncation)]
 
-use std::path::{Path, PathBuf};
+use std::cmp::Reverse;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use tree_sitter::Parser;
 
@@ -50,10 +52,25 @@ struct Part {
 }
 
 pub fn build(root: &Path) -> std::io::Result<Index> {
-    let mut parser = Parser::new();
-    let mut sums = SparseSums::new();
-    let encode = |path: PathBuf| encode(&mut parser, &mut sums, root, &path);
-    Ok(assemble(walk::files(root)?.into_iter().filter_map(encode).collect()))
+    let files = walk::files(root)?;
+    // Largest first, so that no thread is left alone with a big file at the end.
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by_key(|&i| Reverse(files[i].1));
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let (mut parser, mut sums, mut parts) = (Parser::new(), SparseSums::new(), Vec::new());
+        while let Some(&i) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
+            parts.extend(encode(&mut parser, &mut sums, root, &files[i].0).map(|part| (i, part)));
+        }
+        parts
+    };
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).min(files.len());
+    let mut parts: Vec<(usize, Part)> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        workers.into_iter().flat_map(|worker| worker.join().expect("an index worker panicked")).collect()
+    });
+    parts.sort_unstable_by_key(|&(i, _)| i);
+    Ok(assemble(parts.into_iter().map(|(_, part)| part).collect()))
 }
 
 /// None for a file that is gone or cannot be read.

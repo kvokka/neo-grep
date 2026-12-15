@@ -13,8 +13,8 @@ const IGNORED_DIRS: &str = ".git/\n.hg/\n.svn/\n__pycache__/\nnode_modules/\n.ve
 const IGNORE_FILES: [&str; 2] = [".gitignore", ".sembleignore"];
 const MAX_FILE_BYTES: u64 = 1_000_000;
 
-/// Every file to search under `root` (an absolute path without symlinks) in name order.
-pub fn files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+/// Every file to search under `root` (an absolute path without symlinks) with its size, in name order.
+pub fn files(root: &Path) -> std::io::Result<Vec<(PathBuf, u64)>> {
     let mut ignores = vec![ignore_rules(root, IGNORED_DIRS)];
     ignores.extend(git_exclude(root));
     // Below the current directory, the ignore files on the way to the root count as well.
@@ -26,7 +26,7 @@ pub fn files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(found)
 }
 
-fn walk(dir: &Path, ignores: &mut Vec<Gitignore>, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+fn walk(dir: &Path, ignores: &mut Vec<Gitignore>, found: &mut Vec<(PathBuf, u64)>) -> std::io::Result<()> {
     let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
     entries.sort_unstable_by_key(fs::DirEntry::file_name);
     let outer = ignores.len();
@@ -53,9 +53,11 @@ fn walk(dir: &Path, ignores: &mut Vec<Gitignore>, found: &mut Vec<PathBuf>) -> s
                     .and_then(ignore::Match::inner)
                     .is_some_and(|glob| Path::new(glob.original().trim_end_matches('/')).extension().is_some())
             };
-            if (chunk::is_code(&path) || asked_for()) && entry.metadata().is_ok_and(|meta| meta.len() <= MAX_FILE_BYTES)
+            if (chunk::is_code(&path) || asked_for())
+                && let Ok(meta) = entry.metadata()
+                && meta.len() <= MAX_FILE_BYTES
             {
-                found.push(path);
+                found.push((path, meta.len()));
             }
         }
     }
@@ -127,7 +129,7 @@ mod tests {
         std::os::unix::fs::symlink(root.join("a.py"), root.join("link.py")).unwrap();
         let root = root.canonicalize().unwrap();
         let found = files(&root).unwrap();
-        let found: Vec<_> = found.iter().map(|path| path.strip_prefix(&root).unwrap().to_str().unwrap()).collect();
+        let found: Vec<_> = found.iter().map(|(path, _)| path.strip_prefix(&root).unwrap().to_str().unwrap()).collect();
         assert_eq!(found, [".hidden/a.py", "a.py", "data.foo", "dist/a.py", "sub/keep.lua", "sub/top.py"]);
         fs::remove_dir_all(root).unwrap();
     }

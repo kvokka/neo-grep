@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -92,18 +93,26 @@ fn every_stage_matches_semble_on_the_benchmark_repos() {
     for path in names {
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
         let expected = read_json(&path);
+        let started = Instant::now();
         let index = index::build(Path::new(expected["root"].as_str().unwrap())).unwrap();
+        let build = started.elapsed();
         if !same_chunks(&index, &expected) {
             println!("{name}: other chunks");
             other_chunks.push(name);
             continue;
         }
         check_tokens(&index, &path);
-        let queries = expected["queries"].as_array().unwrap().len();
+        let queries = expected["queries"].as_array().unwrap();
+        let started = Instant::now();
+        for q in queries {
+            query::search(&index, q["query"].as_str().unwrap(), 10);
+        }
+        let mean = started.elapsed() / u32::try_from(queries.len()).unwrap();
+        let untied = check_rankings(&index, &expected);
         println!(
-            "{name}: {} chunks, {}/{queries} queries without ties",
+            "{name}: {} chunks, {untied}/{} queries without ties, build {build:.1?}, query {mean:.2?}",
             index.chunks.len(),
-            check_rankings(&index, &expected)
+            queries.len()
         );
     }
     // One .bat and one .pl file: we have no grammar for them and cut them by lines.
