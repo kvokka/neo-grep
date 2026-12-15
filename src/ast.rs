@@ -398,6 +398,7 @@ fn search(query: &Query, args: &CommonArgs, around: (usize, usize)) -> Result<Fo
             if let Some(block) = block {
                 block.print(&target.path, &mut out);
             }
+            out.shrink_to_fit();
             (!out.is_empty()).then_some(out)
         },
     );

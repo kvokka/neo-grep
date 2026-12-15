@@ -11,10 +11,10 @@ use serde_json::Value;
 
 fn main() {
     println!("cargo::rerun-if-env-changed=CFLAGS");
-    assert!(
-        std::env::var("CFLAGS").is_ok_and(|flags| flags.contains("-fno-strict-aliasing")),
-        "CFLAGS must contain -fno-strict-aliasing, or the grammars corrupt memory (see .cargo/config.toml)"
-    );
+    let flags = std::env::var("CFLAGS").unwrap_or_default();
+    for (flag, harm) in [("-fno-strict-aliasing", "corrupt memory"), ("-D__clang__", "are slow")] {
+        assert!(flags.contains(flag), "CFLAGS must contain {flag}, or the grammars {harm} (see .cargo/config.toml)");
+    }
     let out = std::env::var("OUT_DIR").unwrap();
     let write = |name: &str, bytes: &[u8]| fs::write(Path::new(&out).join(name), bytes).unwrap();
 

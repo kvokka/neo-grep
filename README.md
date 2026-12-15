@@ -25,8 +25,8 @@ mise x -- cargo build --release
 
 The binary is `target/release/ng`. If the build stops with a message about `models/`, run `mise run fetch-models`.
 
-The C grammars must be compiled with `-fno-strict-aliasing`. `.cargo/config.toml` sets it. If you set `CFLAGS`
-yourself, add the flag.
+The C grammars must be compiled with `-fno-strict-aliasing -D__clang__`. `.cargo/config.toml` sets both flags and says
+why. If you set `CFLAGS` yourself, add them.
 
 ## First search
 

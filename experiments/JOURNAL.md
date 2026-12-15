@@ -527,3 +527,12 @@ Rules:
 - Test: six calls on a FIFO (more than run at once), all cancelled, then a `grep` is answered and the server exits. Finding 6 (lenient to requests of 2026-07-28 without `clientCapabilities`) stays as decided.
 - Merge of 032 with recipe 040: `best_name` returns the name too, sorted without the second key so that of two names that are as good the first definition wins, as before. 540 queries (t3code, juju, otp) against the binary before the merge: 0 different.
 - Details: experiments/033-astra-review-mcp/README.md, experiments/032-resident-speed/README.md
+## 039-ast-cpp — ADOPTED
+- Question: why does `ng ast` lose to ast-grep on C++ (velox: wall on 6 of 15 checks, CPU on 8), when it won every row in other languages?
+- Result: ten grammars (bash, c, cpp, c-sharp, css, elixir, kotlin, ruby, scala, swift) turn the optimizer off with `#pragma GCC optimize ("O0")`. gcc 15 then makes no jump table, and the lexer compares its state with up to 659 numbers for every character; the gcc 5.4 of ast-grep's release still makes the table. With `-D__clang__` in `CFLAGS` gcc does not see the pragma: C++ parses 2.9 times faster, C# 2.1 times, the others as before.
+- velox, ast-grep / before / after: wall 4,752 / 5,292 / 2,290 ms, CPU 28,272 / 32,047 / 12,976 ms. `ng ast` is below ast-grep in wall, CPU and peak RSS on all 107 checks (velox, t3code, juju, otp, iggy, galaxy, gravitino) with the same output. On 20 more C and C++ patterns: CPU 20, wall 19 and a tie on an invalid pattern, RSS 19.
+- A defect in the output too: `Cargo.lock` had tree-sitter 0.27.3 and ast-grep 0.51.3 has 0.27.2, which repairs some syntax errors differently (2,253 instead of 2,256 matches on velox). Pinned; the scores of `ng search` did not change.
+- Rejected: `-fjump-tables` alone (C++ 1.4 times slower than with the optimizer), `-O2`, no stack protector, `->` `++` `==` as literals (4 to 9% fewer bytes). Not the cause: allocator, huge pages, threads, order of files.
+- Lesson: compare the CPU time of both tools with `-j1` first, then `objdump` the hot function. The same source at the same -O level can be 3 times slower with a newer compiler. Pin the runtime of a parser like its grammars.
+- Open: a query that prints whole namespaces takes 40.1 against 39.8 MiB, the output waits for its order. Two data headers of 4 to 5 MB in one query are parsed one after the other to save memory.
+- Details: experiments/039-ast-cpp/README.md

@@ -58,6 +58,13 @@ fn fixture(name: &str) -> PathBuf {
     write(&tree.join("src/nul_string.ts"), b"import { a } from \"effect\0\n\";\n");
     write(&tree.join("src/no_newline.ts"), b"export const last = \"effect\"");
 
+    // Cut from a header of velox. tree-sitter 0.27.3 repairs it in another way than the 0.27.2 of ast-grep 0.51.3.
+    let broken = format!(
+        "#define VELOX_TRACE_LIMIT_EXCEEDEDVeloxRuntimeError{:25}\n      ::facebook\\\n      :::kTraceLimitExceeded.c_str(),   \\\n      /*isRetriable*\\__VA_ARGS__)",
+        ""
+    );
+    write(&tree.join("other/broken.h"), broken.as_bytes());
+
     age(&tree);
     // The change time cannot be set; the index waits out one tick of the clock.
     std::thread::sleep(Duration::from_millis(50));

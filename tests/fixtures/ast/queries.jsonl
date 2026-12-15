@@ -193,3 +193,36 @@
 {"id": "tsx-nested", "rule": "{id: tsx-nested, language: Tsx, rule: {kind: arrow_function, inside: {pattern: \"useEffect($$$)\", stopBy: end}, has: {pattern: \"setTimeout($$$)\", stopBy: end}}}", "expected_matches": 1}
 {"id": "two-rules", "rule": "id: one\nlanguage: ts\nrule: {pattern: 'debugger'}\n---\nid: two\nlanguage: python\nrule: {kind: class_definition}\n", "expected_matches": 2}
 {"id": "two-rules-one-language", "rule": "id: one\nlanguage: ts\nrule: {pattern: 'debugger'}\n---\nid: two\nlanguage: ts\nrule: {pattern: 'never_there($A)'}\n", "expected_matches": 1}
+{"id": "cpp-throw", "lang": "cpp", "pattern": "throw std::runtime_error($M);", "expected_matches": 1}
+{"id": "cpp-nullptr", "lang": "cpp", "pattern": "if ($X == nullptr) { $$$B }", "expected_matches": 1}
+{"id": "cpp-for", "lang": "cpp", "pattern": "for (auto $I = 0; $I < $N; ++$I) { $$$B }", "expected_matches": 1}
+{"id": "cpp-arrow", "lang": "cpp", "pattern": "return $X->size();", "expected_matches": 1}
+{"id": "cpp-macro-test", "lang": "cpp", "pattern": "TEST_F($F, $N) { $$$B }", "expected_matches": 1}
+{"id": "cpp-macro-call", "lang": "cpp", "pattern": "EXPECT_EQ($A, $B)", "expected_matches": 1}
+{"id": "cpp-template", "lang": "cpp", "pattern": "template <typename T> struct $N { $$$B };", "expected_matches": 1}
+{"id": "cpp-template-type", "lang": "cpp", "pattern": "std::optional<$T>", "expected_matches": 1}
+{"id": "cpp-cast", "lang": "cpp", "pattern": "dynamic_cast<$T*>($X)", "expected_matches": 1}
+{"id": "cpp-lambda", "lang": "cpp", "pattern": "[&]($$$P) { $$$B }", "expected_matches": 0}
+{"id": "cpp-lambda-any", "lang": "cpp", "pattern": "[$$$C]($$$P) { $$$B }", "expected_matches": 0}
+{"id": "cpp-class", "lang": "cpp", "pattern": "class $N final : public $B { $$$M };", "expected_matches": 0}
+{"id": "cpp-namespace", "lang": "cpp", "pattern": "namespace $N { $$$B }", "expected_matches": 1}
+{"id": "cpp-define", "lang": "cpp", "pattern": "#define $N($$$P) $V", "expected_matches": 2}
+{"id": "cpp-include", "lang": "cpp", "pattern": "#include \"effect/app.h\"", "expected_matches": 1}
+{"id": "cpp-include-any", "lang": "cpp", "pattern": "#include $F", "expected_matches": 2}
+{"id": "cpp-ifdef", "lang": "cpp", "pattern": "#ifdef NARROW\n$$$B\n#endif", "expected_matches": 1}
+{"id": "cpp-while", "lang": "cpp", "pattern": "while ($C) { $$$B }", "expected_matches": 1}
+{"id": "cpp-switch", "lang": "cpp", "pattern": "switch ($X) { $$$C }", "expected_matches": 1}
+{"id": "cpp-catch", "lang": "cpp", "pattern": "try { $$$B } catch (const $E& $N) { $$$C }", "expected_matches": 1}
+{"id": "cpp-await", "lang": "cpp", "pattern": "co_await $X", "expected_matches": 1}
+{"id": "cpp-operator", "lang": "cpp", "pattern": "$A << $B", "expected_matches": 1}
+{"id": "c-define-call", "lang": "c", "pattern": "#define $N($$$P) $V", "expected_matches": 1}
+{"id": "c-define-any", "lang": "c", "pattern": "#define $N $V", "expected_matches": 2}
+{"id": "c-struct", "lang": "c", "pattern": "struct $N { $$$F }", "expected_matches": 0}
+{"id": "c-arrow", "lang": "c", "pattern": "$X->value", "expected_matches": 1}
+{"id": "c-null", "lang": "c", "pattern": "$X == NULL ? $A : $B", "expected_matches": 1}
+{"id": "any-return-arrow", "pattern": "$X->size()", "expected_matches": 3}
+{"id": "any-macro", "pattern": "EXPECT_EQ($A, $B)", "expected_matches": 1}
+{"id": "kind-cpp-lambda", "rule": "{id: kind-cpp-lambda, language: cpp, rule: {kind: lambda_expression}}", "expected_matches": 2}
+{"id": "kind-cpp-template", "rule": "{id: kind-cpp-template, language: cpp, rule: {kind: template_declaration}}", "expected_matches": 1}
+{"id": "kind-c-define", "rule": "{id: kind-c-define, language: c, rule: {kind: preproc_def}}", "expected_matches": 3}
+{"id": "kind-cpp-error", "rule": "{id: kind-cpp-error, language: cpp, rule: {kind: ERROR}}", "expected_matches": 0}
