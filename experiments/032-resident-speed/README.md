@@ -28,7 +28,6 @@ The effects are from single runs during the work, one change after the other.
 | A list of a term is decoded in one pass | 0.57 -> 0.49 ms |
 | The name of a language is looked up per extension, not per file | 0.13 ms |
 | The stemmer compares the last letter of a suffix first | 600 -> 470 ns per name |
-| The codes of a token go through a table of 1,024 entries before the binary search | at the edge of what can be measured, 0.03 to 0.1 ms |
 | **The command** reads the lists of the query while another thread parses the table of the files, and compares that table without a copy of every path | 5.9 -> 5.4 ms (lower quartile) |
 | `grep`, `ast` and a search without an index run on threads, at most four at once. `search` stays on the main one | above, 3. |
 
@@ -40,6 +39,7 @@ Some of them only show because of others: after the ranking had shrunk to 2.9 ms
 - **More threads for the candidates** (8 instead of 5): no gain.
 - **A second thread that reads the lists of the query from the other end**, in the server: the stage is 0.1 ms shorter, the call is not.
 - **Decoding one- and two-byte gaps without a branch**: no gain, a posting already takes 1.5 ns.
+- **A table of 1,024 entries before the binary search for the codes of a token**: 19.4 instead of 20.5 us per text, 0.01 ms of a call. Removed after the measurements below, which have it.
 - **The rule files next to the directories**: no gain for the command.
 - **A fixed set of threads for child processes**: each idle one kept 2 MB, 8 MB for the server. Now a thread starts with its call.
 - glibc's settings for the heap (`top_pad`, `hugetlb`, one arena): no gain. A call of the server has no page faults, the command about 570.
