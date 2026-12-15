@@ -1310,7 +1310,8 @@ fn search_targets(
     let threads = args.scope.threads().min(tasks.len().max(targets.len()) / 16 + 1);
     std::thread::scope(|scope| {
         let (output, tasks, next, found) = (&output, &tasks, &next, &found);
-        let work = move |ahead: bool| {
+        // `first`: how many pieces of each big file this thread searches before everything else.
+        let work = move |first: u64| {
             let mut worker = Worker::new(args, matcher, writer, with_path, found);
             (worker.output, worker.needles) = (stdout, needles);
             let mut run = |order: usize, ahead| {
@@ -1327,16 +1328,14 @@ fn search_targets(
                 len
             };
             let is_open = || !output.closed.load(Ordering::Relaxed);
-            if ahead {
-                // One thread starts with the big files: at the end of the list they would keep the others waiting.
-                let size = |order: &usize| tasks[*order].split.as_ref().map(|split| split.stamp.size);
-                let mut pieces: Vec<usize> = (0..tasks.len()).filter(|order| size(order).is_some()).collect();
-                pieces.sort_by_key(|order| std::cmp::Reverse(size(order)));
-                let mut pieces = pieces.into_iter();
-                let mut held = 0;
-                while let Some(order) = pieces.next().filter(|_| is_open() && held <= MAX_EARLY) {
-                    held += run(order, true);
-                }
+            let size = |order: &usize| tasks[*order].split.as_ref().map(|split| split.stamp.size);
+            let is_first = |order: &usize| size(order).is_some() && tasks[*order].piece < first;
+            let mut pieces: Vec<usize> = (0..tasks.len()).filter(is_first).collect();
+            pieces.sort_by_key(|order| Reverse(size(order)));
+            let mut pieces = pieces.into_iter();
+            let mut held = 0;
+            while let Some(order) = pieces.next().filter(|_| is_open() && held <= MAX_EARLY) {
+                held += run(order, true);
             }
             while is_open() {
                 // In path order, so that only the results of the tasks that run now can wait for an earlier one.
@@ -1347,10 +1346,12 @@ fn search_targets(
                 run(order, false);
             }
         };
-        for _ in 1..threads {
-            scope.spawn(move || work(false));
+        // One thread starts with the big files, the largest first: at the end of the list they would keep the others
+        // waiting. Another one starts with the start of each: a minified file can be one line of megabytes.
+        for thread in 1..threads {
+            scope.spawn(move || work(u64::from(thread == 1)));
         }
-        work(threads > 1);
+        work(if threads > 1 { u64::MAX } else { 0 });
     });
     trace("search");
     found.into_inner()
