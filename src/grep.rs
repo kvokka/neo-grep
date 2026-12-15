@@ -8,16 +8,20 @@ use std::ops::Range;
 use std::os::fd::AsFd;
 use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
-use grep_matcher::Matcher;
-use grep_printer::{JSON, Standard, StandardBuilder, Summary, SummaryBuilder, SummaryKind};
+use grep_matcher::{LineTerminator, Matcher};
+use grep_printer::{
+    ColorSpecs, JSON, JSONBuilder, PathPrinterBuilder, Standard, StandardBuilder, Summary, SummaryBuilder, SummaryKind,
+    UserColorSpec, default_color_specs,
+};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
-use ignore::{DirEntry, WalkState};
+use ignore::{DirEntry, WalkBuilder, WalkState};
 use termcolor::{Buffer, BufferWriter, ColorChoice};
 
 use crate::index::Stamp;
@@ -31,20 +35,33 @@ pub struct GrepArgs {
     /// PATTERN, then paths. With -e, all of them are paths
     args: Vec<OsString>,
     /// A pattern to search for; may be given several times
-    #[arg(short = 'e', long = "regexp")]
+    #[arg(short = 'e', long = "regexp", allow_hyphen_values = true)]
     regexps: Vec<String>,
     /// Treat patterns as literal strings
     #[arg(short = 'F', long)]
     fixed_strings: bool,
     /// Case-insensitive search
-    #[arg(short = 'i', long, overrides_with = "smart_case")]
+    #[arg(short = 'i', long, overrides_with_all = ["smart_case", "case_sensitive"])]
     ignore_case: bool,
     /// Case-insensitive unless the pattern has an uppercase letter
-    #[arg(short = 'S', long, overrides_with = "ignore_case")]
+    #[arg(short = 'S', long, overrides_with_all = ["ignore_case", "case_sensitive"])]
     smart_case: bool,
+    /// Case-sensitive search (the default)
+    #[arg(short = 's', long)]
+    #[expect(dead_code, reason = "only undoes -i and -S")]
+    case_sensitive: bool,
     /// Match only at word boundaries
     #[arg(short = 'w', long)]
     word_regexp: bool,
+    /// Match only whole lines
+    #[arg(short = 'x', long, overrides_with = "word_regexp")]
+    line_regexp: bool,
+    /// Print the lines that do not match
+    #[arg(short = 'v', long)]
+    invert_match: bool,
+    /// Treat `\r\n` as a line break: `$` matches before it
+    #[arg(long)]
+    crlf: bool,
     /// Let a match span several lines
     #[arg(short = 'U', long)]
     multiline: bool,
@@ -54,18 +71,80 @@ pub struct GrepArgs {
     /// Print only the paths that have a match
     #[arg(short = 'l', long, overrides_with_all = ["count", "json", "count_matches", "files"])]
     files_with_matches: bool,
+    /// Print only the paths that have no match
+    #[arg(long, overrides_with_all = ["files_with_matches", "count", "json", "count_matches", "files"])]
+    files_without_match: bool,
     /// Print the number of matching lines per file, with -o the number of matches
     #[arg(short = 'c', long, overrides_with_all = ["files_with_matches", "json", "count_matches", "files"])]
     count: bool,
     /// Print only the found parts
     #[arg(short = 'o', long)]
     only_matching: bool,
+    /// Print line numbers (the default)
+    #[arg(short = 'n', long)]
+    #[expect(dead_code, reason = "only undoes -N")]
+    line_number: bool,
     /// Do not print line numbers
-    #[arg(short = 'N', long)]
+    #[arg(short = 'N', long, overrides_with = "line_number")]
     no_line_number: bool,
     /// Print the column of the first match
     #[arg(long)]
     column: bool,
+    /// Print the byte offset of each line, with -o of each match
+    #[arg(short = 'b', long)]
+    byte_offset: bool,
+    /// Print the path with each match (the default, except for one file as the only argument)
+    #[arg(short = 'H', long)]
+    with_filename: bool,
+    /// Do not print the path with each match
+    #[arg(short = 'I', long, overrides_with = "with_filename")]
+    no_filename: bool,
+    /// Print the path once, above the matches of its file (the default on a terminal)
+    #[arg(long)]
+    heading: bool,
+    /// Print the path on each line
+    #[arg(long, overrides_with = "heading")]
+    no_heading: bool,
+    /// Print a line for each match, with its line and column number
+    #[arg(long)]
+    vimgrep: bool,
+    /// Print a NUL byte after each path
+    #[arg(short = '0', long)]
+    null: bool,
+    /// Print a note instead of a matching line with more bytes than this; 0 is no limit
+    #[arg(short = 'M', long, value_name = "NUM")]
+    max_columns: Option<u64>,
+    /// With -M, print the start of a long line
+    #[arg(long)]
+    max_columns_preview: bool,
+    /// Remove the white space at the start of each line
+    #[arg(long)]
+    trim: bool,
+    /// Print this text in place of each match; `$1` and `$name` stand for groups
+    #[arg(short = 'r', long, value_name = "TEXT", allow_hyphen_values = true)]
+    replace: Option<String>,
+    /// When to use color
+    #[arg(long, value_enum, value_name = "WHEN", default_value_t = When::Auto)]
+    color: When,
+    /// Change a color, as in `match:fg:blue`; may be given several times
+    #[arg(long, value_name = "SPEC")]
+    colors: Vec<UserColorSpec>,
+    /// Print nothing; the exit code tells whether there is a match
+    #[arg(short = 'q', long)]
+    quiet: bool,
+    /// Do not print an error for a file that cannot be read
+    #[arg(long)]
+    no_messages: bool,
+    /// Has no effect: the output of each file is printed at once
+    #[arg(long)]
+    #[expect(dead_code, reason = "accepted for ripgrep's users")]
+    line_buffered: bool,
+    /// Sort the results by path, one directory level after the other
+    #[arg(long, value_enum, value_name = "KEY", overrides_with = "sortr")]
+    sort: Option<SortKey>,
+    /// Sort the results by path, in descending order
+    #[arg(long, value_enum, value_name = "KEY")]
+    sortr: Option<SortKey>,
     /// Print results as JSON Lines, in ripgrep's format but without its last record, the summary
     #[arg(long, overrides_with_all = ["files_with_matches", "count", "count_matches", "files"])]
     json: bool,
@@ -81,6 +160,9 @@ pub struct GrepArgs {
     /// Lines of context around a match
     #[arg(short = 'C', long)]
     context: Option<usize>,
+    /// Print the lines that do not match too
+    #[arg(long, alias = "passthrough", overrides_with_all = ["after_context", "before_context", "context"])]
+    passthru: bool,
     /// Search binary files as text
     #[arg(short = 'a', long)]
     text: bool,
@@ -94,6 +176,20 @@ pub struct GrepArgs {
     scope: Scope,
 }
 
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+enum When {
+    Never,
+    Auto,
+    Always,
+    Ansi,
+}
+
+#[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
+enum SortKey {
+    Path,
+    None,
+}
+
 impl GrepArgs {
     fn context(&self) -> (usize, usize) {
         let side = |side: Option<usize>| side.or(self.context).unwrap_or(0);
@@ -102,12 +198,19 @@ impl GrepArgs {
 
     /// The kind of summary to print, or `None` to print matches.
     fn summary(&self) -> Option<SummaryKind> {
-        if self.files_with_matches {
+        let kind = if self.files_with_matches {
             Some(SummaryKind::PathWithMatch)
-        } else if self.count_matches || self.count && self.only_matching {
+        } else if self.files_without_match {
+            Some(SummaryKind::PathWithoutMatch)
+        } else if self.count_matches && !self.invert_match || self.count && self.only_matching {
             Some(SummaryKind::CountMatches)
         } else {
-            self.count.then_some(SummaryKind::Count)
+            (self.count || self.count_matches).then_some(SummaryKind::Count)
+        };
+        match kind {
+            Some(SummaryKind::PathWithoutMatch) if self.quiet => Some(SummaryKind::QuietWithoutMatch),
+            _ if self.quiet => Some(SummaryKind::QuietWithMatch),
+            kind => kind,
         }
     }
 
@@ -115,13 +218,60 @@ impl GrepArgs {
     fn has_line_numbers(&self) -> bool {
         !self.no_line_number && self.summary().is_none()
     }
+
+    fn has_heading(&self) -> bool {
+        !self.vimgrep && !self.no_heading && (self.heading || io::stdout().is_terminal())
+    }
+
+    fn line_limit(&self) -> Option<u64> {
+        self.max_columns.filter(|&limit| limit > 0)
+    }
+
+    fn color_choice(&self) -> ColorChoice {
+        match self.color {
+            When::Never => ColorChoice::Never,
+            When::Auto if !io::stdout().is_terminal() => ColorChoice::Never,
+            When::Auto => ColorChoice::Auto,
+            When::Always => ColorChoice::Always,
+            When::Ansi => ColorChoice::AlwaysAnsi,
+        }
+    }
+
+    fn color_specs(&self) -> ColorSpecs {
+        ColorSpecs::new(&[default_color_specs(), self.colors.clone()].concat())
+    }
+
+    /// Whether the order is ripgrep's `--sort path` or `--sortr path`.
+    fn is_sorted(&self) -> bool {
+        [self.sort, self.sortr].contains(&Some(SortKey::Path))
+    }
+
+    /// Whether one match in a file is enough.
+    fn stops_at_match(&self) -> bool {
+        self.files_with_matches || self.quiet
+    }
+
+    /// Whether `Output::print_piece` can format the results. It does so by hand, for the plain output modes only.
+    fn is_plain(&self) -> bool {
+        !(self.json || self.only_matching || self.column || self.vimgrep || self.byte_offset)
+            && !(self.count_matches || self.files_without_match || self.multiline || self.crlf)
+            && !(self.trim || self.passthru || self.max_columns_preview || self.has_heading())
+            && self.replace.is_none()
+            && self.max_count.is_none()
+            && self.context() == (0, 0)
+            && self.color_choice() == ColorChoice::Never
+    }
 }
 
 /// Whether something went wrong. The search goes on, and the exit code is 2 at the end.
 static FAILED: AtomicBool = AtomicBool::new(false);
+/// `--no-messages`
+static SILENT: AtomicBool = AtomicBool::new(false);
 
 fn report(err: impl std::fmt::Display) {
-    eprintln!("ng: {err}");
+    if !SILENT.load(Ordering::Relaxed) {
+        eprintln!("ng: {err}");
+    }
     FAILED.store(true, Ordering::Relaxed);
 }
 
@@ -133,17 +283,29 @@ enum Printer {
 
 impl Printer {
     fn new(args: &GrepArgs, buffer: Buffer, with_path: bool) -> Self {
-        if args.json {
-            Self::Json(JSON::new(buffer))
-        } else if let Some(kind) = args.summary() {
-            Self::Summary(SummaryBuilder::new().kind(kind).path(with_path).build(buffer))
+        let path_terminator = args.null.then_some(0);
+        if let Some(kind) = args.summary() {
+            let mut builder = SummaryBuilder::new();
+            builder.kind(kind).path(with_path).path_terminator(path_terminator).color_specs(args.color_specs());
+            Self::Summary(builder.build(buffer))
+        } else if args.json {
+            Self::Json(JSONBuilder::new().replacement(args.replace.clone().map(Into::into)).build(buffer))
         } else {
             Self::Standard(
                 StandardBuilder::new()
-                    .heading(io::stdout().is_terminal())
+                    .heading(args.has_heading())
                     .path(with_path)
-                    .column(args.column)
+                    .path_terminator(path_terminator)
+                    .column(args.column || args.vimgrep)
+                    .byte_offset(args.byte_offset)
                     .only_matching(args.only_matching)
+                    .per_match(args.vimgrep)
+                    .per_match_one_line(true)
+                    .max_columns(args.line_limit())
+                    .max_columns_preview(args.max_columns_preview)
+                    .trim_ascii(args.trim)
+                    .replacement(args.replace.clone().map(Into::into))
+                    .color_specs(args.color_specs())
                     .build(buffer),
             )
         }
@@ -211,6 +373,8 @@ fn has_nul(mut file: &File) -> io::Result<bool> {
 struct Worker<'a> {
     args: &'a GrepArgs,
     matcher: &'a RegexMatcher,
+    /// Whether anything matched, in any thread.
+    found: &'a AtomicBool,
     searcher: Searcher,
     /// For the pieces of a file: a piece can start with the bytes of a byte order mark, which is then plain content.
     piece_searcher: Searcher,
@@ -225,13 +389,20 @@ struct Worker<'a> {
 }
 
 impl<'a> Worker<'a> {
-    fn new(args: &'a GrepArgs, matcher: &'a RegexMatcher, writer: &'a BufferWriter, with_path: bool) -> Self {
+    fn new(
+        args: &'a GrepArgs,
+        matcher: &'a RegexMatcher,
+        writer: &'a BufferWriter,
+        with_path: bool,
+        found: &'a AtomicBool,
+    ) -> Self {
         // The lazy DFA uses its literal prefilter only in states that it first met as a start state. For `^literal` the one
         // it is in most of the time, inside of a line, is met as that here, and else in few trees.
         let _ = matcher.shortest_match_at(&[b'x'; 1 << 10], 1);
         Self {
             args,
             matcher,
+            found,
             searcher: build_searcher(args, true),
             piece_searcher: build_searcher(args, false),
             content: Vec::new(),
@@ -269,8 +440,9 @@ impl<'a> Worker<'a> {
         if let Err(err) = search() {
             report(format_args!("{path}: {err}"));
         }
-        if self.args.files_with_matches && piece.count > 0 {
-            split.matched.store(true, Ordering::Relaxed);
+        if piece.count > 0 {
+            self.found.store(true, Ordering::Relaxed);
+            split.matched.store(self.args.stops_at_match(), Ordering::Relaxed);
         }
         Some(piece)
     }
@@ -288,8 +460,12 @@ impl<'a> Worker<'a> {
         }
     }
 
-    /// Returns whether anything matched.
-    fn search(&mut self, path: &Path, shown: &Path, may_be_gone: bool) -> bool {
+    /// Whether the rest of the files cannot change the result any more.
+    fn is_done(&self) -> bool {
+        self.args.quiet && self.found.load(Ordering::Relaxed)
+    }
+
+    fn search(&mut self, path: &Path, shown: &Path, may_be_gone: bool) {
         self.printer.buffer().clear();
         let result = File::open(path).and_then(|file| {
             if self.output.is_some() && self.output == Some(identity(&file.metadata()?)) {
@@ -302,20 +478,18 @@ impl<'a> Worker<'a> {
             Ok(matched)
         });
         match result {
-            Ok(matched) => matched,
-            Err(err) => {
-                if !(may_be_gone && err.kind() == io::ErrorKind::NotFound) {
-                    report(format_args!("{}: {err}", shown.display()));
-                }
-                false
-            }
+            Ok(true) => self.found.store(true, Ordering::Relaxed),
+            Ok(false) => {}
+            Err(err) if may_be_gone && err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => report(format_args!("{}: {err}", shown.display())),
         }
     }
 }
 
-/// Returns whether anything matched.
-pub fn run(args: &GrepArgs) -> Result<bool> {
+/// Exit codes follow ripgrep: 0 = match, 1 = no match, 2 = an error on the way, which counts less than a match with `-q`.
+pub fn run(args: &GrepArgs) -> Result<ExitCode> {
     trace("start");
+    SILENT.store(args.no_messages, Ordering::Relaxed);
     let (patterns, paths) = split_patterns_and_paths(args)?;
     if paths.iter().any(|path| path == "-") {
         bail!("stdin is not supported");
@@ -327,10 +501,11 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
     } else {
         search(args, &patterns, &paths)?
     };
-    if FAILED.load(Ordering::Relaxed) {
-        bail!("the result is not complete");
+    if FAILED.load(Ordering::Relaxed) && !(found && args.quiet) {
+        report("the result is not complete");
+        return Ok(ExitCode::from(2));
     }
-    Ok(found)
+    Ok(ExitCode::from(u8::from(!found)))
 }
 
 fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<bool> {
@@ -346,16 +521,21 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     });
     let (matcher, in_scope) = (matcher?, in_scope?);
     // ripgrep prints no path when the only target is one file.
-    let with_path = paths.len() != 1 || paths[0].is_dir();
-    let terminal = io::stdout().is_terminal();
-    let mut writer = BufferWriter::stdout(if terminal { ColorChoice::Auto } else { ColorChoice::Never });
+    let is_one_file = paths.len() == 1 && !paths[0].is_dir();
+    let with_path = args.with_filename || !args.no_filename && (args.vimgrep || !is_one_file);
+    let mut writer = BufferWriter::stdout(args.color_choice());
     if !args.json && args.summary().is_none() {
-        let between_files = if terminal { Some("") } else { (args.context() != (0, 0)).then_some("--") };
-        writer.separator(between_files.map(|separator| separator.as_bytes().to_vec()));
+        let between_files = if args.has_heading() { Some("") } else { (args.context() != (0, 0)).then_some("--") };
+        // On one thread ripgrep ends this line as any other, on several it is always a `\n`, which the writer adds here.
+        let end = if args.crlf && (args.is_sorted() || args.scope.threads() == 1) { "\r" } else { "" };
+        writer.separator(between_files.map(|separator| [separator, end].concat().into_bytes()));
     }
     trace("setup");
     let (found, searched) = match in_scope {
-        Some(InScope { targets, any }) => (search_targets(args, &matcher, &writer, &targets), any),
+        Some(InScope { mut targets, any }) => {
+            sort_targets(args, paths, &mut targets);
+            (search_targets(args, &matcher, &writer, &targets, with_path), any)
+        }
         None => walk_and_search(args, paths, &matcher, &writer, with_path)?,
     };
     if paths.is_empty() && !searched {
@@ -394,34 +574,58 @@ fn walk_and_search(
         // A thread per core costs more to start than a few files cost to search.
         walker.threads(paths.len().min(args.scope.threads()));
     }
-    walker.skip_stdout(true).build_parallel().run(|| {
-        let mut worker = Worker::new(args, matcher, writer, with_path);
+    walker.skip_stdout(true);
+    let visitor = || {
+        let mut worker = Worker::new(args, matcher, writer, with_path, &found);
         worker.in_memory = in_memory;
-        let (found, searched) = (&found, &searched);
-        Box::new(move |entry| {
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(err) => {
-                    report(err);
-                    return WalkState::Continue;
-                }
-            };
-            if !is_searched(&entry) {
-                return WalkState::Continue;
-            }
+        let searched = &searched;
+        move |entry: &DirEntry| {
             searched.store(true, Ordering::Relaxed);
             worker.searcher.set_binary_detection(binary_detection(args, entry.depth() == 0));
-            if worker.search(entry.path(), shown(entry.path(), paths), false) {
-                found.store(true, Ordering::Relaxed);
-            }
-            if writer.print(worker.printer.buffer()).is_err() {
-                return WalkState::Quit; // stdout is closed
+            worker.search(entry.path(), shown(entry.path(), paths), false);
+            // An error: stdout is closed.
+            if writer.print(worker.printer.buffer()).is_err() || worker.is_done() {
+                return WalkState::Quit;
             }
             WalkState::Continue
-        })
-    });
+        }
+    };
+    if args.is_sorted() {
+        // shortcut: one thread, as in ripgrep, search the files as `search_targets` does when this is too slow.
+        let mut visit = visitor();
+        let _ = walk_sorted(args, &mut walker).iter().find(|entry| visit(entry) == WalkState::Quit);
+    } else {
+        walker.build_parallel().run(|| {
+            let mut visit = visitor();
+            Box::new(move |entry| {
+                let entry = entry.map_err(report).ok().filter(is_searched);
+                entry.map_or(WalkState::Continue, |entry| visit(&entry))
+            })
+        });
+    }
     trace("walk and search");
     Ok((found.into_inner(), searched.into_inner()))
+}
+
+/// The files of the walk in the order of `--sort path` or `--sortr path`.
+fn walk_sorted(args: &GrepArgs, walker: &mut WalkBuilder) -> Vec<DirEntry> {
+    walker.sort_by_file_name(Ord::cmp);
+    let mut files: Vec<_> = walker.build().filter_map(|entry| entry.map_err(report).ok()).filter(is_searched).collect();
+    if args.sortr == Some(SortKey::Path) {
+        files.sort_by(|a, b| b.path().cmp(a.path()));
+    }
+    files
+}
+
+/// Puts the files of the index into the order of `walk_sorted`. They come sorted as text, where `a.b` is before `a/b`.
+fn sort_targets(args: &GrepArgs, paths: &[PathBuf], targets: &mut [Target]) {
+    if args.sortr == Some(SortKey::Path) {
+        targets.sort_unstable_by(|a, b| Path::new(&b.path).cmp(Path::new(&a.path)));
+    } else if args.sort == Some(SortKey::Path) {
+        // The walk takes the arguments one by one, and no file is below two of them.
+        let key = |target: &Target| paths.iter().position(|path| Path::new(&target.path).starts_with(path));
+        targets.sort_by(|a, b| key(a).cmp(&key(b)).then_with(|| Path::new(&a.path).cmp(Path::new(&b.path))));
+    }
 }
 
 /// A file of at least this size is searched in pieces on all cores: one file must not bound the wall time.
@@ -452,7 +656,7 @@ struct Split {
     stamp: Stamp,
     pieces: u64,
     file: Mutex<SplitFile>,
-    /// With `-l` one match is enough.
+    /// With `-l` and `-q` one match is enough.
     matched: AtomicBool,
 }
 
@@ -528,7 +732,7 @@ impl Sink for Collect<'_> {
             let range = self.start + range.start..self.start + range.end;
             self.piece.lines.push((found.line_number().unwrap_or(0), range));
         }
-        Ok(!self.args.files_with_matches)
+        Ok(!self.args.stops_at_match())
     }
 }
 
@@ -631,6 +835,7 @@ struct Output<'a> {
     args: &'a GrepArgs,
     writer: &'a BufferWriter,
     targets: &'a [Target],
+    with_path: bool,
     state: Mutex<OutputState>,
     /// Signals that another result is next.
     turn: Condvar,
@@ -650,7 +855,6 @@ struct OutputState {
     /// Line breaks and matching lines in the pieces of the current file so far.
     newlines: u64,
     count: u64,
-    any: bool,
 }
 
 impl Output<'_> {
@@ -676,13 +880,13 @@ impl Output<'_> {
         let path = |task: &Task| &self.targets[task.target].path;
         self.print(&mut state, |state| match piece {
             Some(piece) => self.print_piece(state, path(&tasks[order]), &piece, &worker.content),
-            None => self.print_file(state, worker.printer.buffer()),
+            None => self.writer.print(worker.printer.buffer()),
         });
         for (next, task) in tasks.iter().enumerate().skip(order + 1) {
             let Some((counted, early)) = state.early.remove(&next) else { break };
             state.early_bytes -= counted;
             self.print(&mut state, |state| match early {
-                Early::File(buffer) => self.print_file(state, &buffer),
+                Early::File(buffer) => self.writer.print(&buffer),
                 Early::Piece(piece, text) => self.print_piece(state, path(task), &piece, &text),
             });
         }
@@ -699,33 +903,37 @@ impl Output<'_> {
         }
     }
 
-    fn print_file(&self, state: &mut OutputState, buffer: &Buffer) -> io::Result<()> {
-        state.any |= !buffer.is_empty();
-        self.writer.print(buffer)
-    }
-
     /// Prints in the format of ripgrep's printer. The pieces of a file come in order.
     fn print_piece(&self, state: &mut OutputState, path: &str, piece: &Piece, text: &[u8]) -> io::Result<()> {
         let mut out = io::BufWriter::new(io::stdout().lock());
+        let path_end = |end| if self.args.null { '\0' } else { end };
+        let write_path = |out: &mut dyn Write| {
+            if self.with_path { write!(out, "{path}{}", path_end(':')) } else { Ok(()) }
+        };
         for (line, range) in &piece.lines {
-            write!(out, "{path}:")?;
+            write_path(&mut out)?;
             if self.args.has_line_numbers() {
                 write!(out, "{}:", state.newlines + line)?;
             }
-            out.write_all(&text[range.clone()])?;
-            if !text[range.clone()].ends_with(b"\n") {
+            let line = &text[range.clone()];
+            if self.args.line_limit().is_some_and(|limit| line.len() as u64 > limit) {
+                out.write_all(b"[Omitted long matching line]\n")?;
+                continue;
+            }
+            out.write_all(line)?;
+            if !line.ends_with(b"\n") {
                 out.write_all(b"\n")?; // the last line of a file may lack it; the printer adds it too
             }
         }
         if self.args.files_with_matches && state.count == 0 && piece.count > 0 {
-            writeln!(out, "{path}")?;
+            write!(out, "{path}{}", path_end('\n'))?;
         }
-        state.any |= piece.count > 0;
         state.newlines += piece.newlines;
         state.count += piece.count;
         if piece.is_last {
             if self.args.count && state.count > 0 {
-                writeln!(out, "{path}:{}", state.count)?;
+                write_path(&mut out)?;
+                writeln!(out, "{}", state.count)?;
             }
             (state.newlines, state.count) = (0, 0);
         }
@@ -733,14 +941,16 @@ impl Output<'_> {
     }
 }
 
-/// Searches the files that the index picked, on all cores, and prints the results in path order.
-fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter, targets: &[Target]) -> bool {
-    // `Output` formats the pieces by hand, for the plain output modes only.
-    let plain = !(args.json || args.only_matching || args.column || args.count_matches || args.multiline)
-        && args.max_count.is_none()
-        && args.context() == (0, 0)
-        && !io::stdout().is_terminal()
-        && std::env::var_os("NG_NO_SPLIT").is_none();
+/// Searches the files that the index picked, on all cores, and prints the results in the order of `targets`.
+/// Returns whether anything matched.
+fn search_targets(
+    args: &GrepArgs,
+    matcher: &RegexMatcher,
+    writer: &BufferWriter,
+    targets: &[Target],
+    with_path: bool,
+) -> bool {
+    let plain = args.is_plain() && std::env::var_os("NG_NO_SPLIT").is_none();
     let mut tasks = Vec::with_capacity(targets.len());
     for (target, file) in targets.iter().enumerate() {
         if let Some(stamp) = file.text.as_deref().filter(|_| plain) {
@@ -757,17 +967,25 @@ fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter
             tasks.push(Task { target, piece: 0, split: None, taken: AtomicBool::new(false) });
         }
     }
-    let output =
-        Output { args, writer, targets, state: Mutex::default(), turn: Condvar::new(), closed: AtomicBool::new(false) };
+    let found = AtomicBool::new(false);
+    let output = Output {
+        args,
+        writer,
+        targets,
+        with_path,
+        state: Mutex::default(),
+        turn: Condvar::new(),
+        closed: AtomicBool::new(false),
+    };
     let stdout = io::stdout().as_fd().try_clone_to_owned().and_then(|fd| File::from(fd).metadata());
     let stdout = stdout.ok().filter(Metadata::is_file).as_ref().map(identity);
     let next = AtomicUsize::new(0);
     // A thread costs more to start than a handful of small files costs to search.
     let threads = args.scope.threads().min(tasks.len() / 16 + 1);
     std::thread::scope(|scope| {
-        let (output, tasks, next) = (&output, &tasks, &next);
+        let (output, tasks, next, found) = (&output, &tasks, &next, &found);
         let work = move |ahead: bool| {
-            let mut worker = Worker::new(args, matcher, writer, true);
+            let mut worker = Worker::new(args, matcher, writer, with_path, found);
             worker.output = stdout;
             let mut run = |order: usize, ahead| {
                 let task = &tasks[order];
@@ -775,6 +993,9 @@ fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter
                     return 0;
                 }
                 let piece = worker.search_task(task, &targets[task.target].path);
+                if worker.is_done() {
+                    output.closed.store(true, Ordering::Relaxed); // and no thread waits: there is no output
+                }
                 let len = output.put(order, tasks, &mut worker, piece, ahead);
                 worker.shrink();
                 len
@@ -806,32 +1027,41 @@ fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter
         work(threads > 1);
     });
     trace("search");
-    output.state.into_inner().unwrap_or_else(PoisonError::into_inner).any
+    found.into_inner()
 }
 
 /// `--files`: the paths a search would cover, sorted.
 fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
-    let files: Vec<OsString> = if let Some(targets) = args.scope.indexed(paths, &LitQuery::All)? {
+    let files: Vec<OsString> = if let Some(mut targets) = args.scope.indexed(paths, &LitQuery::All)? {
+        sort_targets(args, paths, &mut targets);
         targets.into_iter().map(|target| target.path.into()).collect()
     } else {
-        let entries = args.scope.walker(paths)?.build().filter_map(|entry| entry.map_err(report).ok());
-        let mut files: Vec<_> =
-            entries.filter(is_searched).map(|entry| shown(entry.path(), paths).as_os_str().to_owned()).collect();
-        files.sort_unstable();
+        let entries = walk_sorted(args, &mut args.scope.walker(paths)?);
+        let mut files: Vec<_> = entries.iter().map(|entry| shown(entry.path(), paths).as_os_str().to_owned()).collect();
+        if !args.is_sorted() {
+            files.sort_unstable(); // as the index gives them
+        }
         files
     };
-    let mut out = io::BufWriter::new(io::stdout().lock());
-    for file in &files {
-        if out.write_all(file.as_encoded_bytes()).and_then(|()| out.write_all(b"\n")).is_err() {
-            break; // stdout is closed
-        }
+    if !args.quiet {
+        let writer = BufferWriter::stdout(args.color_choice());
+        let mut buffer = writer.buffer();
+        let mut printer = PathPrinterBuilder::new()
+            .color_specs(args.color_specs())
+            .terminator(if args.null { 0 } else { b'\n' })
+            .build(&mut buffer);
+        files.iter().try_for_each(|file| printer.write(Path::new(file)))?;
+        let _ = writer.print(&buffer); // an error: stdout is closed
     }
     Ok(!files.is_empty())
 }
 
 /// A condition that the folded content of every matching file meets, for the index to pick candidates.
 fn prefilter(args: &GrepArgs, patterns: &[String]) -> LitQuery {
-    // `-w` and the line terminator only restrict where a match can be, so the plain pattern is a safe superset.
+    if args.invert_match || args.files_without_match || args.passthru {
+        return LitQuery::All; // a file without a match has something to print
+    }
+    // `-w`, `-x`, `--crlf` and the line terminator only restrict where a match can be, so the plain pattern is a safe superset.
     let query = |pattern: &String, ignore_case: bool| {
         let pattern = if args.fixed_strings { regex_syntax::escape(pattern) } else { pattern.clone() };
         let mut parser = regex_syntax::ParserBuilder::new();
@@ -866,13 +1096,20 @@ fn build_matcher(args: &GrepArgs, patterns: &[String]) -> Result<RegexMatcher> {
         .case_insensitive(args.ignore_case)
         .case_smart(args.smart_case)
         .word(args.word_regexp)
+        .whole_line(args.line_regexp)
         .fixed_strings(args.fixed_strings)
         .multi_line(true);
     if args.multiline {
-        builder.dot_matches_new_line(args.multiline_dotall);
+        builder.dot_matches_new_line(args.multiline_dotall).crlf(args.crlf);
+        if args.crlf {
+            builder.line_terminator(None);
+        }
     } else {
         // Lets the searcher work line by line with no match spanning lines: ripgrep's fast path.
         builder.line_terminator(Some(b'\n'));
+        if args.crlf {
+            builder.crlf(true); // replaces the line terminator
+        }
     }
     if !args.text {
         builder.ban_byte(Some(b'\0'));
@@ -895,6 +1132,9 @@ fn build_searcher(args: &GrepArgs, bom_sniffing: bool) -> Searcher {
     let (before, after) = args.context();
     SearcherBuilder::new()
         .line_number(args.has_line_numbers())
+        .line_terminator(if args.crlf { LineTerminator::crlf() } else { LineTerminator::byte(b'\n') })
+        .invert_match(args.invert_match)
+        .passthru(args.passthru)
         .multi_line(args.multiline)
         .binary_detection(binary_detection(args, false))
         .bom_sniffing(bom_sniffing)

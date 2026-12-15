@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::Context as _;
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
 #[derive(Parser)]
@@ -53,8 +54,18 @@ enum Only {
 }
 
 fn main() -> ExitCode {
-    let result = match Cli::parse().command {
-        Command::Grep(args) => grep::run(&args),
+    let cli = Cli::try_parse().unwrap_or_else(|err| {
+        let _ = err.print();
+        if err.kind() == ErrorKind::UnknownArgument
+            && let Some(ContextValue::String(flag)) = err.get(ContextKind::InvalidArg)
+            && let Some(reason) = why_unsupported(&std::env::args().nth(1).unwrap_or_default(), flag)
+        {
+            eprintln!("\nng: {reason}");
+        }
+        std::process::exit(err.exit_code())
+    });
+    let result = match cli.command {
+        Command::Grep(args) => return grep::run(&args).unwrap_or_else(|err| fail(&err)),
         Command::Ast(args) => return ast::run(&args),
         Command::Index(args) => build_index(&args),
         Command::Search(args) => search::run(&args),
@@ -63,11 +74,29 @@ fn main() -> ExitCode {
     match result {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
-        Err(err) => {
-            eprintln!("ng: {err:#}");
-            ExitCode::from(2)
-        }
+        Err(err) => fail(&err),
     }
+}
+
+/// For the flags of ripgrep and ast-grep that are left out on purpose.
+fn why_unsupported(command: &str, flag: &str) -> Option<&'static str> {
+    match (command, flag) {
+        ("grep", "--stats") => {
+            Some("no --stats: the index answers without reading every file, so there is nothing to count")
+        }
+        ("grep", "-P" | "--pcre2" | "--engine" | "--auto-hybrid-regex") => {
+            Some("no PCRE2: look-around and backreferences are not supported")
+        }
+        ("ast", "-r" | "--rewrite" | "-U" | "--update-all" | "-i" | "--interactive") => {
+            Some("ng only searches and never changes a file: use ast-grep itself to rewrite code")
+        }
+        _ => None,
+    }
+}
+
+fn fail(err: &anyhow::Error) -> ExitCode {
+    eprintln!("ng: {err:#}");
+    ExitCode::from(2)
 }
 
 fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
