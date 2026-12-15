@@ -486,3 +486,17 @@ Rules:
 - Lesson: ablate before adopting. Four parts gained together, and only one of them held up on top of the others.
 - Open: 101 of the 1,500 results in the held-out top 5 were never judged (037/unjudged.jsonl), so these numbers are a lower bound. `iggy` and `galaxy` have had the run of this recipe. The sets of 036 were not run.
 - Details: experiments/037-tune-otp-juju/README.md
+## 040-symbol-repair — ADOPTED (a defined name is ranked by its count instead of the vector; a symbol nobody defines as written finds the one with the same stems); the symbols of semble are repaired on the dev half only
+- Question: 037 lost symbol queries on semble's benchmark (.968 -> .959). What brings them back without giving up its gains, and is there a cheap cause behind `docs`?
+- Result, frozen, then one run. semble's symbols, 031 / 037 / 040: dev .958 / .950 / **.959** (+.009 [+.000, +.020] on 037, in-sample), **test .987 / .977 / .977: not repaired** (-.010 [-.036, +.011] against 031), all .965, -.003 [-.012, +.004] against 031: the loss
+  is no longer proven, and still a tie with semble (+.009 [-.010, +.029]). semble's benchmark, all: .8873 (031 .8893, 037 .8864), +.032 [+.015, +.049] over semble.
+- t3code test half, `iggy`, `galaxy`: no NDCG@10 moved against 037, all won as before. **First run of the new vector on `gravitino` + `velox`: it gains nothing there**, -.001 [-.007, +.004] / -.000 [-.006, +.005] against 031. Against the best other tool both sets stay ties at both levels
+  (+.022 [-.004, +.047] / +.021 [-.008, +.050]). `velox` docs at span level (-.160 [-.287, -.043]) and config-error at file level (-.082 [-.172, -.000]) stay lost to semble with all content.
+- The other spelling, 2,089 probes on tuning repositories, span: a typo +.076 to +.139, one `s` more or less +.016 to +.078, camel against snake +.007 to +.044. Cause: BM25F had the corrected word, the list of wanted names did not.
+- Cost: warm query 7.40 -> 7.41 ms, CPU, RSS, index and lines in the top 5 the same, no new constant, no rebuild of the index.
+- Rejected: the old vector as a second one, number of lines, number of chunks, the count on top of the vector, the count for names without a definition; one lowercase word as a symbol (parked by 031, now `formatter` -.30 and `session` -.17: closed);
+  sections for `.rst` and other text without a grammar (docs -.004 [-.046, +.035] when markdown is the test); more for documentation files (docs +.020, cross-lang-misc -.018, semble -.002).
+- Lesson: four queries carried the repair on the dev half, and it did not transfer to the test half. A class of 135 queries at .95 has too few misses to tune on: draw more of them first.
+- Lesson: a gain on one held-out pair (037: +.010 on `iggy` and `galaxy`) can be zero on the next.
+- Open: 250 of the 3,000 results in the top 5 of the four held-out sets were never judged (040/unjudged.jsonl), so their numbers are a lower bound. All four sets have had the run of this recipe.
+- Details: experiments/040-symbol-repair/README.md
