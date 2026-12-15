@@ -35,25 +35,25 @@ the lock of the output during its `write`, 8,700 times in this query, and everyb
 
 ## Peak memory
 
-The 15 rows of `final-quiet` that were above the competitor, MiB:
+The 15 rows of `final-quiet` that were above the competitor, MiB. Now is `031-quiet`:
 
 | Query | competitor, before | `ng`, before | competitor, now | `ng`, now |
 | --- | --- | --- | --- | --- |
-| rg02 | 30.2 | 35.0 | 14.5 | 8.6 |
-| rg07 | 30.5 | 30.8 | 17.0 | 10.2 |
-| rg08 | 30.4 | 30.8 | 18.4 | 9.8 |
-| rgh02 | 35.2 | 45.5 | 35.1 | 19.0 |
-| rgh06 | 45.2 | 47.5 | 45.4 | 24.2 |
-| rgh07 | 35.5 | 35.9 | 22.1 | 20.6 |
-| rgh08 | 36.5 | 37.0 | 23.9 | 20.4 |
-| rgh13 | 56.1 | 57.8 | 54.6 | 45.9 |
-| rgh20 | 35.5 | 36.5 | 35.5 | 27.9 |
-| rgh23 | 35.8 | 35.8 | 35.4 | 24.0 |
-| rgh24 | 30.4 | 31.9 | 30.2 | 19.9 |
-| sg05 | 172.4 | 176.8 | 176.3 | 143.3 |
-| sg07 | 168.3 | 174.1 | 171.2 | 129.9 |
-| sg09 | 168.0 | 174.1 | 166.9 | 146.8 |
-| sg10 | 169.1 | 173.9 | 166.4 | 130.2 |
+| rg02 | 30.2 | 35.0 | 30.3 | 9.4 |
+| rg07 | 30.5 | 30.8 | 30.3 | 10.2 |
+| rg08 | 30.4 | 30.8 | 30.5 | 10.2 |
+| rgh02 | 35.2 | 45.5 | 35.4 | 19.6 |
+| rgh06 | 45.2 | 47.5 | 45.2 | 23.0 |
+| rgh07 | 35.5 | 35.9 | 35.2 | 20.4 |
+| rgh08 | 36.5 | 37.0 | 36.4 | 20.3 |
+| rgh13 | 56.1 | 57.8 | 56.2 | 45.7 |
+| rgh20 | 35.5 | 36.5 | 35.4 | 27.6 |
+| rgh23 | 35.8 | 35.8 | 35.3 | 24.1 |
+| rgh24 | 30.4 | 31.9 | 29.4 | 19.0 |
+| sg05 | 172.4 | 176.8 | 180.7 | 145.4 |
+| sg07 | 168.3 | 174.1 | 173.3 | 130.2 |
+| sg09 | 168.0 | 174.1 | 174.6 | 143.9 |
+| sg10 | 169.1 | 173.9 | 174.8 | 128.0 |
 
 **The memory of ripgrep has two values.** glibc asks for a huge page for the heap of each thread (018). When the kernel has
 none to give, which changes from minute to minute here, ripgrep takes 14 MiB and not 30. A comparison with the median of one run says
@@ -103,16 +103,18 @@ are gone, the rest is a tie. It is the same engine on the same files.
 
 ## The whole suite
 
-`../003-exact-structural-baselines/results/031-exact-ties`, 15 runs each, load 11 to 15:
+`../003-exact-structural-baselines/results/`, 15 runs each, rows on which `ng` is ahead of the competitor:
 
-| | output identical | CPU lower | wall lower | RSS lower |
-| --- | --- | --- | --- | --- |
-| `final-quiet` | 79 | 79 | 74 | 64 |
-| now | 79 | 79 | 78 | 77 |
+| | load | output identical | CPU lower | wall lower | RSS lower |
+| --- | --- | --- | --- | --- | --- |
+| `final-quiet`, before | 2 to 10 | 79 | 79 | 74 | 64 |
+| `031-quiet`, now | 1 to 9 | 79 | 79 | 79 | 79 |
+| `031-exact-ties`, now | 11 to 15 | 79 | 79 | 78 | 77 |
 
-- Wall: sg13 is 1.01 in this run. Eight rounds of `ab.py` give 0.36 [0.29, 0.40], so it was the load.
-- RSS: rgh31 (`--hidden --files`) is 17.0 against 14.0 MiB and rgh30 21.1 against 21.0. ripgrep got no huge pages in either.
-  With them it takes 25.4 and 35.0 (`final-quiet`), and `ng` the same as here.
+The same binary in both runs. The closest rows of `031-quiet` are rgh13 in wall time (0.80) and sg05 and sg09 in memory
+(0.80, 0.82). In the run under load sg13 is 1.01 in wall time: 0.38 in the quiet run. rgh31 (17.0 against 14.0 MiB) and
+rgh30 (21.1 against 21.0) are above in memory there, because ripgrep got no huge pages at that moment. In the quiet run it
+got them.
 
 ## Open
 
