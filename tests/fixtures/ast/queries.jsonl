@@ -126,6 +126,10 @@
 {"id": "kind-selector", "rule": "{id: kind-selector, language: TypeScript, rule: {kind: \"class_declaration > class_body\"}}", "expected_matches": 1}
 {"id": "kind-php", "rule": "{id: kind-php, language: php, rule: {kind: catch_clause}}", "expected_matches": 2}
 {"id": "kind-kotlin", "rule": "{id: kind-kotlin, language: kotlin, rule: {kind: simple_identifier}}", "expected_matches": 21}
+{"id": "hs-call", "lang": "haskell", "pattern": "Just $A", "expected_matches": 2}
+{"id": "hs-literal", "lang": "haskell", "pattern": "putStrLn name", "expected_matches": 1}
+{"id": "kind-haskell", "rule": "{id: kind-haskell, language: haskell, rule: {kind: type_synonym}}", "expected_matches": 1}
+{"id": "kind-haskell-signature", "rule": "{id: kind-haskell-signature, language: haskell, rule: {kind: signature, has: {regex: Maybe, stopBy: end}}}", "expected_matches": 1}
 {"id": "kind-js", "rule": "{id: kind-js, language: js, rule: {kind: class_declaration}}", "expected_matches": 1}
 {"id": "regex-anchored", "rule": "{id: regex-anchored, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: \"^console[.](log|debug)$\"}}}", "expected_matches": 6}
 {"id": "regex-ci", "rule": "{id: regex-ci, language: TypeScript, rule: {kind: identifier, regex: \"(?i)^EFFECT$\"}}", "expected_matches": 16}

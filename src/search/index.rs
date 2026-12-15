@@ -94,7 +94,7 @@ fn encode(parser: &mut Parser, sums: &mut SparseSums, root: &Path, path: &Path) 
 }
 
 /// Names that every chunk of the file is also found by: the file stem three times, the last three directories once.
-pub fn path_text(path: &Path) -> String {
+fn path_text(path: &Path) -> String {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let dirs: Vec<_> = path.parent().into_iter().flatten().map(std::ffi::OsStr::to_string_lossy).collect();
     format!("{stem} {stem} {stem} {}", dirs[dirs.len().saturating_sub(3)..].join(" "))
