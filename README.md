@@ -71,13 +71,21 @@ differences:
 - With the index, `--sort modified`, `accessed` and `created` put files with the same time in path order.
 - `--json` prints no final `summary` record.
 - With no path argument, `ng grep` searches the current directory. It never reads standard input.
+- `-a` wins over `-uuu` in either order. In ripgrep the later of the two wins.
 
 ## `ng ast`
 
 `ng ast -p PATTERN [-l LANG] [PATH...]` and `ng ast scan --inline-rules YAML [PATH...]` return the matches that
 ast-grep 0.51 returns. `--json=stream` prints them in ast-grep's JSON Lines format.
 
-`ng ast` does not rewrite code. Project configuration (`sgconfig.yml`) is not read.
+Known differences:
+
+- `ng ast` does not rewrite code: `--rewrite` and `-U` are errors.
+- Project configuration (`sgconfig.yml`) is not read.
+- With `-A`, `-B` or `-C`, a match that ends with a line break prints its real line numbers. ast-grep 0.51 drops
+  that line break and numbers the following lines one too low.
+- `ng ast scan` exits with 8 when the rule file does not exist (ast-grep: 6) and with 2 when no rule is given
+  (ast-grep: 3).
 
 ## `ng search`
 
