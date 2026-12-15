@@ -2,7 +2,7 @@
 
 Usage (from experiments/bench):
     uv run bench.py sync                      # clone the 63 pinned repos into experiments/_data/semble-bench
-    uv run bench.py run semble                # score a tool; also: ripgrep, semble-cli, neo-grep
+    uv run bench.py run semble                # score a tool; also: ripgrep, semble-cli, neo-grep, zvec-grep
     uv run bench.py run neo-grep --repo flask --language go
     uv run bench.py selftest                  # metric self-check
 
@@ -23,6 +23,7 @@ import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from functools import cache
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -103,11 +104,61 @@ def _neo_grep():
     return search
 
 
-ADAPTERS = {"semble": _semble_api, "semble-cli": _semble_cli, "ripgrep": _ripgrep, "neo-grep": _neo_grep}
+def _zvec(preview, tree_of, mode):
+    """zg v0.3.1. `full`: the hit is the whole entity. `short` (CLI default): the printed lines.
+
+    zvec-grep writes its index into the tree, so `tree_of(repo_path)` gives the indexed copy to search. `mode`: "direct"
+    (one process opens the index and answers) or "server" (through the daemon, which is started and left running).
+    """
+    home = HERE.parent / "_data"
+    env = {**os.environ, "ZVEC_GREP_HOME": str(home / "zg-home"), "ZVEC_GREP_MODEL_CACHE": str(home / "zg-models"),
+           "ZVEC_GREP_MODE": mode}
+    exe = str(home / "zg-install/node_modules/.bin/zg")
+    if mode == "server":
+        _run([exe, "--server", "on"], home, env=env)
+    head = re.compile(r"#\d+ (.+?):(\d+)(?:-(\d+))?$")
+
+    def search(repo_path, query, top_k):
+        cmd = [exe, "--limit", str(top_k), "--preview", "short", "--color", "never", "--refresh", "off", "--", query]
+        hits = []
+        for line in _run(cmd, tree_of(repo_path), env=env).splitlines():
+            if m := head.match(line):
+                hits.append({"path": m[1], "start_line": int(m[2]), "end_line": int(m[3] or m[2]), "shown": []})
+            elif hits and (m := re.match(r"\s*(\d+)(?:: |:$|\t)", line)):
+                hits[-1]["shown"].append(int(m[1]))
+        for h in hits:
+            shown = h.pop("shown")
+            if preview == "short" and shown:
+                h["start_line"], h["end_line"] = min(shown), max(shown)
+        return hits
+
+    search.index = lambda tree: _run([exe, "--index", ".", "--color", "never"], tree, env=env)
+    return search
 
 
-def _run(cmd, cwd, ok=(0,)):
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=600)
+def _zvec_bench(preview):
+    @cache
+    def tree_of(repo_path):
+        name = repo_path.relative_to(REPOS_DIR)
+        copy = REPOS_DIR.with_name(REPOS_DIR.name + "-zg")
+        if not (copy / name.parts[0]).exists():  # the whole repository: ignore files above the benchmark root count
+            copy.mkdir(exist_ok=True)
+            subprocess.run(["cp", "-a", "--reflink=auto", REPOS_DIR / name.parts[0], copy], check=True)
+        search.index(copy / name)  # does nothing when the index is complete
+        return copy / name
+
+    search = _zvec(preview, tree_of, "direct")
+    return search
+
+
+ADAPTERS = {
+    "semble": _semble_api, "semble-cli": _semble_cli, "ripgrep": _ripgrep, "neo-grep": _neo_grep,
+    "zvec-grep": lambda: _zvec_bench("full"), "zvec-grep-short": lambda: _zvec_bench("short"),
+}
+
+
+def _run(cmd, cwd, ok=(0,), env=None):
+    proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=600)
     if proc.returncode not in ok:
         raise RuntimeError(f"{cmd[0]} exited {proc.returncode}: {proc.stderr.strip()[:500]}")
     return proc.stdout

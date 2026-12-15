@@ -56,31 +56,8 @@ SPAN_METRICS = (*METRICS, "r100L", "cov5")
 
 
 def _zvec(preview):
-    """zg v0.3.1 through its daemon. `full`: the hit is the whole entity. `short` (CLI default): the printed lines."""
-    home = EXP / "_data"
-    env = {**os.environ, "ZVEC_GREP_HOME": str(home / "zg-home"), "ZVEC_GREP_MODEL_CACHE": str(home / "zg-models"),
-           "ZVEC_GREP_MODE": "server"}
-    exe = str(home / "zg-install/node_modules/.bin/zg")
-    subprocess.run([exe, "--server", "on"], env=env, check=True, capture_output=True)
-    head = re.compile(r"#\d+ (.+?):(\d+)(?:-(\d+))?$")
-
-    def search(repo, query, top_k):
-        tree = repo.with_name(repo.name + "-zg") if repo.parent == HELDOUT else ZG_TREE
-        cmd = [exe, "--limit", str(top_k), "--preview", "short", "--color", "never", "--refresh", "off", "--", query]
-        p = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True, timeout=120)
-        if p.returncode:
-            raise RuntimeError(p.stderr[:300])
-        hits = []
-        for line in p.stdout.splitlines():
-            if m := head.match(line):
-                hits.append({"path": m[1], "start_line": int(m[2]), "end_line": int(m[3] or m[2]), "shown": []})
-            elif hits and (m := re.match(r"\s*(\d+)(?:: |:$|\t)", line)):
-                hits[-1]["shown"].append(int(m[1]))
-        for h in hits:
-            shown = h.pop("shown")
-            if preview == "short" and shown:
-                h["start_line"], h["end_line"] = min(shown), max(shown)
-        return hits
+    """Through the daemon of zg."""
+    search = bench._zvec(preview, lambda repo: repo.with_name(repo.name + "-zg") if repo.parent == HELDOUT else ZG_TREE, "server")
 
     def daemon_rss_mb():
         pid = subprocess.run(["pgrep", "-f", "zg.*--server run"], capture_output=True, text=True).stdout.split()[0]
