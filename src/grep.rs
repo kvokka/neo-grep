@@ -213,7 +213,7 @@ struct Worker<'a> {
     matcher: &'a RegexMatcher,
     searcher: Searcher,
     /// For the pieces of a file: a piece can start with the bytes of a byte order mark, which is then plain content.
-    piece_searcher: Option<Searcher>,
+    piece_searcher: Searcher,
     /// The lines of a piece. Keeps its size: to clear it again for every piece costs as much as a read.
     content: Vec<u8>,
     writer: &'a BufferWriter,
@@ -233,7 +233,7 @@ impl<'a> Worker<'a> {
             args,
             matcher,
             searcher: build_searcher(args, true),
-            piece_searcher: None,
+            piece_searcher: build_searcher(args, false),
             content: Vec::new(),
             writer,
             printer: Printer::new(args, writer.buffer(), with_path),
@@ -258,8 +258,7 @@ impl<'a> Worker<'a> {
         let mut search = || {
             let (lines, _guard) = read_piece(&file, split.stamp.size, task.piece, &mut self.content)?;
             let mut sink = Collect { piece: &mut piece, args: self.args, start: lines.start };
-            let searcher = self.piece_searcher.get_or_insert_with(|| build_searcher(self.args, false));
-            searcher.search_slice(self.matcher, &self.content[lines.clone()], &mut sink)?;
+            self.piece_searcher.search_slice(self.matcher, &self.content[lines.clone()], &mut sink)?;
             if self.args.has_line_numbers() {
                 let (before, from) = piece.lines.last().map_or((0, lines.start), |(line, text)| (*line, text.end));
                 let rest = memchr::memchr_iter(b'\n', &self.content[from..lines.end]).count();
