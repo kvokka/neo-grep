@@ -21,16 +21,16 @@ RESULTS = HERE / "results"
 sys.path.insert(0, str(HERE.parent / "bench"))
 os.environ.setdefault("SEMBLE_CACHE_LOCATION", str(HERE.parent / "_cache" / "semble-t3"))
 import bench  # noqa: E402
+import semble.chunking.chunking as chunking  # noqa: E402
 import semble.index.create as create  # noqa: E402
 import t3  # noqa: E402
 from chunker import Params, chunk_file  # noqa: E402
 from semble import SembleIndex  # noqa: E402
-from semble.chunking import chunk_source  # noqa: E402
 from semble.index.file_walker import walk_files  # noqa: E402
 from semble.types import Chunk, ContentType  # noqa: E402
 
 P = Params
-# name -> (file filter, chunker). None = semble's own.
+# name -> (file filter, chunker). None = semble's own, a number = semble's own with that target size.
 VARIANTS = {
     "semble": ("semble", None),
     "semble-wide": ("wide", None),
@@ -64,6 +64,10 @@ VARIANTS = {
     "sym750-pack400": ("wide", P(max=750, pack=400, header="sym")),
     "sym750-doc": ("wide", P(max=750, header="sym", doc=True)),
     "sym750-narrow": ("semble", P(max=750, header="sym")),  # semble's file filter
+    # round 3: control (semble's chunker at a smaller size: is the gain only the size?) and the candidate
+    "semble500": ("wide", 500),
+    "final": ("wide", P(max=750, pack=0, header="sym", md_max=500)),
+    "final-pack200": ("wide", P(max=750, pack=200, header="sym", md_max=500)),
 }
 
 # The wide filter: every text file of the tree except these.
@@ -95,8 +99,9 @@ def _walk_all(root):
 
 def build(root, filt, params, content):
     def chunker(source, path, language):
-        if params is None:
-            return chunk_source(source, path, language)
+        if not isinstance(params, Params):
+            chunking._DESIRED_CHUNK_LENGTH_CHARS = params or 750
+            return chunking.chunk_source(source, path, language)
         return [
             Chunk(f"{c.header}\n{c.body}" if c.header else c.body, path, c.start_line, c.end_line, language)
             for c in chunk_file(source, language, params)
@@ -124,7 +129,7 @@ def run_t3(name):
     stats = {"files": index.stats.indexed_files, "chunks": len(lines), "chunks_per_file": round(len(lines) / index.stats.indexed_files, 1),
              "lines_p50": lines[len(lines) // 2], "lines_p90": lines[int(len(lines) * 0.9)], "build_s": round(seconds),
              "indexed_mb": round(sum(len(c.content) for c in index.chunks) / 1e6, 1)}
-    return {"tool": name, "scope": filt, "params": params and vars(params), "stats": stats, "summary": summary, "queries": rows}
+    return {"tool": name, "scope": filt, "params": vars(params) if isinstance(params, Params) else params, "stats": stats, "summary": summary, "queries": rows}
 
 
 def run_dev(name):

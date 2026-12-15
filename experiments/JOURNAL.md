@@ -168,3 +168,16 @@ Rules:
   for words with zero df (.652 -> .744 dev, .603 -> .694 test, clean queries unchanged). Tune on both sets from now on, never on semble's alone.
   Open: docs queries (adding Shimmer by score sum gives .79), and 007's rerank must be refitted on this generator.
 - Details: experiments/008-lexical/README.md
+
+## 012-chunking — ADOPTED
+- Question: which chunking gives the best span accuracy per returned line (semble's pipeline, only chunker and file filter replaced)?
+- Result: symbol chunks of at most 750 bytes + header with enclosing signatures and `kind name` + markdown sections at
+  500 bytes: span NDCG@10 .606 vs .551 for semble's chunks (+0.055, 95% CI +0.027..+0.084), recall in the first 100
+  returned lines .670 vs .621, 51 vs 74 lines in the top 5. Public dev split unchanged (.868 vs .866). Size alone does
+  not help (semble's chunks at 500 bytes: .528). Whole entities as in zvec-grep: .586 but 153 lines, and the lowest dev score (.858).
+  No gain from: comment blocks as own chunks, doc comment in the header, joining tiny definitions at 0-400 bytes,
+  tree-sitter for data files. 1.5x the chunks of semble. `nl-code` stays at or below .21 in every variant.
+- Decision: implement `final-pack200` (MAX 750, MD_MAX 500, PACK 200) as specified in the README; store kind and name
+  as fields. Repeat the size sweep once neo-grep's own ranking stands; try returning the enclosing definition to raise
+  the share of the answer that is returned.
+- Details: experiments/012-chunking/README.md

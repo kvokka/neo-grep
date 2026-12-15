@@ -127,8 +127,8 @@ More examples with the wanted and the returned location: `failures.json`.
 
 ## Limits
 
-- The set has one annotator and LLM-written queries (005). With 240 queries a difference below about 0.03 in overall
-  NDCG is noise; with 40 per class, below about 0.08 (paired bootstrap in 012).
+- The set has one annotator and LLM-written queries (005). With 240 queries a difference below about 0.03-0.04 in
+  overall NDCG is noise (paired bootstrap in 012); with 40 per class expect about 0.08.
 - `outranked` uses the tool's ranking at k = 100. semble's candidate pool grows with k, so a rank there can differ
   from the rank at k = 10.
 - The vocabulary/diluted split is a word-overlap heuristic (5-letter prefixes, camelCase split), not a judgement.
