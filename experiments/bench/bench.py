@@ -89,7 +89,7 @@ def _ripgrep(flags=()):
 
 
 def _neo_grep():
-    """Stub for neo-grep: `ng search --json -k K QUERY` run in the repo dir, one JSON object per line.
+    """Stub for neo-grep: `ng search --json -k K -- QUERY` run in the repo dir, one JSON object per line.
 
     Each line: {"path": "src/a.rs", "start_line": 10, "end_line": 42, "score": 1.5}. Override the binary with NG_BIN
     (may include arguments, e.g. NG_BIN="cargo run -q --release --").
@@ -97,7 +97,7 @@ def _neo_grep():
     exe = shlex.split(os.environ.get("NG_BIN", "ng"))
 
     def search(repo_path, query, top_k):
-        out = _run([*exe, "search", "--json", "-k", str(top_k), query], repo_path)
+        out = _run([*exe, "search", "--json", "-k", str(top_k), "--", query], repo_path)
         return [json.loads(line) for line in out.splitlines() if line.strip()]
 
     return search
