@@ -435,3 +435,18 @@ Rules:
 - Lesson: when a pool cuts a candidate at an older label, the piece before the answer looks like half an answer: 15 of the 22 new labels are that. Show the whole definition, and count only the part that is new.
 - Lesson: unjudged results of a recipe that shares most of its results with a judged one are worth little: 2.6% accepted (025: 1.3 to 2.0%). Judge them before a close decision, do not expect them to make it.
 - Details: experiments/034-blind-judging/README.md
+## 035-nl-code-recall — REJECTED (ten methods); PARKED: a definition inherits the score of the code that uses it. `nl-code` stays a tie
+- Question: 031 found that `nl-code` fails in the candidates. At which stage exactly, and which retriever, vector, expansion or wider pool brings the targets back?
+- Where (19 dev queries): 6 targets never enter the pool, 1 is ranked out. Within its first 10 no single list of `ng`, semble or zvec-grep has more of the 19 target files than our BM25F (11; Shimmer 8, vector per chunk 3, per file 5, zvec-grep's
+  full text 6 and vectors 5). The signal that knows a lost target has it at rank 23 to 100, behind files that are as plausible. On this half `ng` is at .476 / .421, semble .289 / .140, zvec-grep .268 / .199: the tie is on the held-out sets only.
+- Power: 19 queries cannot show less than .1, so 5,062 probes were drawn from the dev repositories: the first sentence of a comment asks for its definition in a tree without that comment. Low-overlap probes on large trees lose the file from
+  BM25F's 64 best in 25% (eleven other trees) to 42% (t3code) of the cases.
+- No gain on `nl-code` (change at most +.005 file, interval over zero), and at most +.017 on low-overlap probes: pools of 2 and 4 times the size, Shimmer on 256 chunks or as a retriever with its own postings (142 per chunk), a vector per
+  chunk (76 MB on t3code, as much as the index) as a pool and as a score, question tokens by idf, the score of a file's tests. A table that translates words of descriptions into stems of code (1.4 million pairs of CodeSearchNet) is
+  right (`wait`: timeout, sleep, await) and leaves recall unchanged. Training blink's table further, with negatives from the same repository, leaves recall on the probes nearly as it was.
+- Fitting all weights on the probes gains .03 to .04 there and loses .025 to .032 (not significant) on the other t3code queries: probes never ask for a document.
+- Parked: a definition gets 85% of the score of the best chunk that uses its name, from the 64 texts that are read anyway. Low-overlap probes on large trees +.018 [+.009, +.028] file, +.015 [+.007, +.025] span, but [-.003, +.039] when
+  repositories are drawn first; `nl-code` .000; labelled queries 13 better, 22 worse, -.002 [-.006, +.002]. It misses the rule (a gain on `nl-code` on dev), so it was not ported.
+- Decision: no change in `ng`, and no held-out run: `iggy` and `galaxy` keep their one run. Next for this class is data, 100 or more labelled `nl-code` queries on large dev repositories, before another method.
+- Lesson: semble's dev trees are too small to lose a file (recall@64 .97 to 1.00). Test recall on their repositories from the root. Further training of a static table needs no GPU, contrary to 004: one pass over 1.3 million pairs takes 2 minutes.
+- Details: experiments/035-nl-code-recall/README.md
