@@ -72,6 +72,16 @@ impl LitQuery {
         }
     }
 
+    /// Folded strings of which every match has one. `None` when it has no such strings.
+    pub fn needles(&self) -> Option<Vec<&[u8]>> {
+        match self {
+            Self::All | Self::NonAscii => None,
+            Self::Lit(lit) => Some(vec![lit]),
+            Self::And(parts) => parts.iter().filter_map(Self::needles).min_by_key(Vec::len),
+            Self::Or(parts) => parts.iter().map(Self::needles).collect::<Option<Vec<_>>>().map(|all| all.concat()),
+        }
+    }
+
     /// The reference semantics; the index answers the same question from postings, and `NonAscii` too, which folding can
     /// hide.
     pub fn matches(&self, folded: &[u8]) -> bool {
