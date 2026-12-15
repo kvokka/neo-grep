@@ -196,12 +196,13 @@ fn records(output: &Output) -> (Vec<String>, Option<i32>) {
     let mut lines: Vec<String> = String::from_utf8_lossy(&output.stdout)
         .lines()
         .map(|line| {
-            let Ok(Value::Object(mut record)) = serde_json::from_str(line) else { return line.to_owned() };
-            // `ng` leaves out what only a rule's author needs.
-            for field in ["labels", "note"] {
-                record.remove(field);
+            let Ok(mut record @ Value::Object(_)) = serde_json::from_str(line) else { return line.to_owned() };
+            // ast-grep has the metavariables and the labels of a match in another order in every run.
+            record.sort_all_objects();
+            if let Some(labels) = record.get_mut("labels").and_then(Value::as_array_mut) {
+                labels.sort_by_key(Value::to_string);
             }
-            Value::Object(record).to_string()
+            record.to_string()
         })
         .collect();
     lines.sort_unstable();
@@ -270,6 +271,26 @@ fn prints_what_ast_grep_prints() {
     });
     eprintln!("{} argument lists, {} with matches", lists.len(), matched.into_inner());
     std::fs::remove_dir_all(&work).expect("remove the test tree");
+}
+
+/// Byte for byte the line of ast-grep 0.51.3, with its order of the keys.
+#[test]
+fn a_rule_prints_the_json_of_ast_grep() {
+    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("ast-json-{}", std::process::id()));
+    std::fs::create_dir_all(work.join("tree")).expect("create a directory");
+    write(&work.join("tree/a.cpp"), b"v.push_back(1);\n");
+    let rule = r#"{id: r, language: cpp, note: n, message: "found $V", labels: {V: {style: secondary, message: m}}, rule: {pattern: "$V.push_back($$$A)"}}"#;
+    let printed = ng(&work, &["ast", "scan", "--inline-rules", rule, "--json=stream", "a.cpp"], "NG_NO_INDEX");
+    let expected = concat!(
+        r#"{"text":"v.push_back(1)","range":{"byteOffset":{"start":0,"end":14},"start":{"line":0,"column":0},"end":{"line":0,"column":14}},"#,
+        r#""file":"a.cpp","lines":"v.push_back(1);","charCount":{"leading":0,"trailing":1},"language":"Cpp","#,
+        r#""metaVariables":{"single":{"V":{"text":"v","range":{"byteOffset":{"start":0,"end":1},"start":{"line":0,"column":0},"end":{"line":0,"column":1}}}},"#,
+        r#""multi":{"A":[{"text":"1","range":{"byteOffset":{"start":12,"end":13},"start":{"line":0,"column":12},"end":{"line":0,"column":13}}}]},"transformed":{}},"#,
+        r#""ruleId":"r","severity":"hint","note":"n","message":"found v","#,
+        r#""labels":[{"text":"v","range":{"byteOffset":{"start":0,"end":1},"start":{"line":0,"column":0},"end":{"line":0,"column":1}},"message":"m","style":"secondary"}]}"#,
+        "\n"
+    );
+    assert_eq!(String::from_utf8_lossy(&printed.stdout), expected);
 }
 
 #[test]

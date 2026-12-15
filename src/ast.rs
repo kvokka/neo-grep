@@ -492,24 +492,46 @@ fn match_json(
         }
     }
     if any {
+        // ast-grep has them in the order of a hash map, another one in every run.
+        for names in [&mut single, &mut multi, &mut transformed] {
+            names.as_object_mut().expect("made as an object").sort_keys();
+        }
         out["metaVariables"] = json!({ "single": single, "multi": multi, "transformed": transformed });
     }
     if let Some(rule) = rule {
         out["ruleId"] = rule.id.clone().into();
         out["severity"] = json!(rule.severity);
+        out["note"] = json!(rule.note);
         out["message"] = rule.get_message(found).into();
+        let label = |label: &ast_grep_config::Label<Doc>| {
+            let mut out = span_json(&label.start_node, &label.end_node);
+            if let Some(message) = label.message {
+                out["message"] = message.into();
+            }
+            out["style"] = json!(label.style);
+            out
+        };
+        let mut labels = rule.get_labels(found);
+        labels.sort_by_key(|label| label.start_node.range().start);
+        out["labels"] = labels.iter().map(label).collect();
     }
     out
 }
 
 fn node_json(node: &Node<Doc>) -> Value {
-    let (start, end) = (node.start_pos(), node.end_pos());
+    span_json(node, node)
+}
+
+/// From the start of one node to the end of another of the same file.
+fn span_json(first: &Node<Doc>, last: &Node<Doc>) -> Value {
+    let (start, end) = (first.start_pos(), last.end_pos());
+    let bytes = first.range().start..last.range().end;
     json!({
-        "text": node.text(),
+        "text": first.root().get_text()[bytes.clone()],
         "range": {
-            "byteOffset": { "start": node.range().start, "end": node.range().end },
-            "start": { "line": start.line(), "column": start.column(node) },
-            "end": { "line": end.line(), "column": end.column(node) },
+            "byteOffset": { "start": bytes.start, "end": bytes.end },
+            "start": { "line": start.line(), "column": start.column(first) },
+            "end": { "line": end.line(), "column": end.column(last) },
         },
     })
 }

@@ -78,10 +78,14 @@ differences:
 ## `ng ast`
 
 `ng ast -p PATTERN [-l LANG] [PATH...]` and `ng ast scan --inline-rules YAML [PATH...]` return the matches that
-ast-grep 0.51 returns. `--json=stream` prints them in ast-grep's JSON Lines format.
+ast-grep 0.51 returns. `--json=stream` prints them in ast-grep's JSON Lines format, byte for byte where ast-grep
+itself prints the same twice: it orders two or more metavariables or labels of a match differently from run to run,
+`ng ast` orders metavariables by name and labels by position.
 
 Known differences:
 
+- Without `--json`, a match is one line `path:line:column: text of the match`. ast-grep prints `path:line:` and the
+  whole source line.
 - `ng ast` does not rewrite code: `--rewrite` and `-U` are errors.
 - Project configuration (`sgconfig.yml`) is not read.
 - With `-A`, `-B` or `-C`, a match that ends with a line break prints its real line numbers. ast-grep 0.51 drops

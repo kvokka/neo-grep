@@ -536,3 +536,10 @@ Rules:
 - Lesson: compare the CPU time of both tools with `-j1` first, then `objdump` the hot function. The same source at the same -O level can be 3 times slower with a newer compiler. Pin the runtime of a parser like its grammars.
 - Open: a query that prints whole namespaces takes 40.1 against 39.8 MiB, the output waits for its order. Two data headers of 4 to 5 MB in one query are parsed one after the other to save memory.
 - Details: experiments/039-ast-cpp/README.md
+
+## 039 follow-up: the JSON of `ng ast` byte for byte — ADOPTED
+- Found while checking the merge of 039 by hand: "the same output" was measured on the ranges of the matches. As bytes, `--json=stream` differed in two ways. The keys came in alphabetical order (serde_json without `preserve_order`), and `ng ast scan` left out `note` and `labels`; the test dropped both fields before it compared.
+- Now: the keys in ast-grep's order, `note` and `labels` printed, and the test compares them too. A rule with one metavariable and one label gives the same bytes as ast-grep 0.51 (`a_rule_prints_the_json_of_ast_grep`, and `std::optional<$X>` as a rule on velox).
+- ast-grep itself is not stable: with two or more metavariables or labels in a match, three runs gave three different outputs (order of a hash map). `ng ast` orders metavariables by name and labels by position; the comparison sorts both sides.
+- Not a defect, now in the README: without `--json`, `ng ast` prints `path:line:column: text of the match`, ast-grep `path:line:` and the whole line.
+- Lesson: say what "the same output" compares. Ranges, parsed records and bytes are three different claims.
