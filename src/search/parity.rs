@@ -1,7 +1,8 @@
 //! Differential test against the reference in Python, stage by stage. The reference of chunks and definitions is recipe.py
 //! of experiments/017-consolidation (expected values: experiments/019-recipe-port/reference.py), that of a query is
 //! recipe.py of experiments/024-one-recipe (experiments/028-recipe-024-port/reference.py) with the vectors of
-//! experiments/037-tune-otp-juju and the names of experiments/040-symbol-repair, and that of its results is final040.py there.
+//! experiments/037-tune-otp-juju, the names of experiments/040-symbol-repair and what final043.py of
+//! experiments/043-tune-gravitino-velox adds. That of its results is final043.py too.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -144,7 +145,7 @@ fn stages(index: &Index, text: &str) -> Value {
     let best: Vec<Value> = best.collect();
     let features = candidates.files.iter().zip(&candidates.features).map(|(&file, f)| {
         let old = [f.bm, f.dens, f.shimmer, f.file_vec, f.def_name, f.lang, f.is_test];
-        let new = [f.ex_func, f.extra_frac, f.depth_frac, f.n_lines, f.path_vec, f.doc75];
+        let new = [f.ex_func, f.extra_frac, f.depth_frac, f.n_lines, f.path_vec, f.doc75, f.quoted];
         (path(file).to_owned(), json!([old.as_slice(), new.as_slice()].concat()))
     });
     let features: serde_json::Map<_, _> = features.collect();
@@ -170,7 +171,7 @@ fn is_close(a: &Value, b: &Value) -> bool {
 fn every_stage_of_a_query_matches_the_reference() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    let reference = read_json(&Path::new(FIXTURE).join("reference-040.json"));
+    let reference = read_json(&Path::new(FIXTURE).join("reference-043.json"));
     for expected in reference["queries"].as_array().unwrap() {
         let ours = stages(&index, expected["query"].as_str().unwrap());
         for stage in ["terms", "gate", "bm25f", "files"] {
@@ -181,12 +182,12 @@ fn every_stage_of_a_query_matches_the_reference() {
     }
 }
 
-/// The last step, against final040.py of experiments/040-symbol-repair.
+/// The last step, against final043.py of experiments/043-tune-gravitino-velox.
 #[test]
 fn the_results_match_the_prototype() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    for (text, expected) in read_json(&Path::new(FIXTURE).join("results-040.json")).as_object().unwrap() {
+    for (text, expected) in read_json(&Path::new(FIXTURE).join("results-043.json")).as_object().unwrap() {
         let hits = super::rank::search(&index, &Query::new(text), 10).unwrap().into_iter();
         let hits = hits.map(|hit| json!([index.files[hit.file].path, hit.chunk.start_line, hit.chunk.end_line]));
         assert_eq!(hits.collect::<Vec<_>>(), *expected.as_array().unwrap(), "{text}");

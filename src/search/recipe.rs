@@ -1,5 +1,5 @@
-//! Every constant of the ranking, as data: experiments/017-consolidation, 020-semble-gap, 024-one-recipe and
-//! 031-accuracy-ties chose them, and their READMEs have the formulas.
+//! Every constant of the ranking, as data: experiments/017-consolidation, 020-semble-gap, 024-one-recipe,
+//! 031-accuracy-ties and 043-tune-gravitino-velox chose them, and their READMEs have the formulas.
 //! A refit changes numbers here, and nothing else.
 
 /// How a field counts: weight, how much its length matters, its usual number of words.
@@ -40,6 +40,8 @@ pub const POOL: usize = 128;
 pub const FILE_POOL: usize = 64;
 /// This many best chunks are scored by their text.
 pub const TEXT_POOL: usize = 64;
+/// And this many best chunks of every documentation file among these, unless the query is a symbol.
+pub const SECTIONS: usize = 2;
 /// What every further chunk of a file loses.
 pub const GAP: f64 = 3.0;
 /// When the whole query is a symbol: what the chunk that defines it gains, and what its file gains if it has that name too.
@@ -66,9 +68,12 @@ pub struct Features {
     pub n_lines: f64,
     pub path_vec: f64,
     pub doc75: f64,
+    /// Whether a string literal has the query word for word, as it has an error message.
+    pub quoted: f64,
 }
 
-/// The seven of experiments/017-consolidation, then the six of experiments/024-one-recipe.
+/// The seven of experiments/017-consolidation, the six of experiments/024-one-recipe, then the one of
+/// experiments/043-tune-gravitino-velox.
 pub const WEIGHTS: Features = Features {
     bm: 1.24,
     dens: 2.68,
@@ -83,6 +88,7 @@ pub const WEIGHTS: Features = Features {
     n_lines: 4.08,
     path_vec: 1.59,
     doc75: -4.16,
+    quoted: 3.0,
 };
 
 /// How much the query says, as the sum of the rarity of its stems: up to the first the gate is open, from the second it is
@@ -90,3 +96,5 @@ pub const WEIGHTS: Features = Features {
 pub const GATE: (f64, f64) = (15.0, 30.0);
 /// The gate is shut too when one text has this share of the query word for word: then the query says where to look.
 pub const SAID: f64 = 0.7;
+/// A string literal counts if it has more than this share of the query.
+pub const QUOTED: f64 = 0.3;
