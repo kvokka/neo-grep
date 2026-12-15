@@ -2,16 +2,18 @@
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use anyhow::{Context, Result, bail};
 use grep_printer::{JSON, Standard, StandardBuilder, Summary, SummaryBuilder, SummaryKind};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
-use ignore::overrides::OverrideBuilder;
-use ignore::types::TypesBuilder;
+use ignore::overrides::{Override, OverrideBuilder};
+use ignore::types::{Types, TypesBuilder};
 use ignore::{WalkBuilder, WalkParallel, WalkState};
 use termcolor::{Buffer, BufferWriter, ColorChoice};
+
+use crate::index::{self, Index};
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
@@ -144,7 +146,30 @@ impl Printer {
     }
 }
 
-/// Returns whether anything found.
+/// One thread's searcher and printer. After `search`, the buffer holds the output of that file only.
+struct Worker<'a> {
+    matcher: &'a RegexMatcher,
+    searcher: Searcher,
+    printer: Printer,
+}
+
+impl<'a> Worker<'a> {
+    fn new(args: &GrepArgs, matcher: &'a RegexMatcher, buffer: Buffer, with_path: bool) -> Self {
+        Self { matcher, searcher: build_searcher(args), printer: Printer::new(args, buffer, with_path) }
+    }
+
+    fn search(&mut self, path: &Path, shown: &Path, may_be_gone: bool) -> &mut Buffer {
+        self.printer.buffer().clear();
+        if let Err(err) = self.printer.search(&mut self.searcher, self.matcher, path, shown)
+            && !(may_be_gone && err.kind() == std::io::ErrorKind::NotFound)
+        {
+            eprintln!("ng: {}: {err}", shown.display());
+        }
+        self.printer.buffer()
+    }
+}
+
+/// Returns whether anything matched.
 pub fn run(args: &GrepArgs) -> Result<bool> {
     let (patterns, paths) = split_patterns_and_paths(args)?;
     let matcher = build_matcher(args, &patterns)?;
@@ -152,12 +177,17 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
     let with_path = !(paths.len() == 1 && paths[0].is_file());
     let color = if std::io::stdout().is_terminal() { ColorChoice::Auto } else { ColorChoice::Never };
     let writer = BufferWriter::stdout(color);
-    let found = AtomicBool::new(false);
+    if let Some(missing) = paths.iter().find(|p| !p.exists()) {
+        bail!("path does not exist: {}", missing.display());
+    }
+    if let Some(targets) = indexed_targets(args, &patterns, &paths)? {
+        return Ok(search_targets(args, &matcher, &writer, &targets));
+    }
 
+    let found = AtomicBool::new(false);
     build_walker(args, &paths)?.run(|| {
-        let mut searcher = build_searcher(args);
-        let mut printer = Printer::new(args, writer.buffer(), with_path);
-        let (matcher, writer, found) = (&matcher, &writer, &found);
+        let mut worker = Worker::new(args, &matcher, writer.buffer(), with_path);
+        let (writer, found) = (&writer, &found);
         Box::new(move |entry| {
             let entry = match entry {
                 Ok(entry) => entry,
@@ -170,14 +200,10 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
                 return WalkState::Continue;
             }
             let path = entry.path();
-            let shown = path.strip_prefix("./").unwrap_or(path);
-            printer.buffer().clear();
-            if let Err(err) = printer.search(&mut searcher, matcher, path, shown) {
-                eprintln!("ng: {}: {err}", shown.display());
-            }
-            if !printer.buffer().is_empty() {
+            let buffer = worker.search(path, path.strip_prefix("./").unwrap_or(path), false);
+            if !buffer.is_empty() {
                 found.store(true, Ordering::Relaxed);
-                if writer.print(printer.buffer()).is_err() {
+                if writer.print(buffer).is_err() {
                     return WalkState::Quit; // stdout is closed
                 }
             }
@@ -185,6 +211,109 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
         })
     });
     Ok(found.load(Ordering::Relaxed))
+}
+
+/// Searches the given files on all cores and prints the results in the order of `targets`.
+fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter, targets: &[String]) -> bool {
+    let next = AtomicUsize::new(0);
+    // A thread costs more to start than a handful of small files costs to search.
+    let threads = thread_count(args).min(targets.len() / 16 + 1);
+    let mut outputs: Vec<(usize, Buffer)> = std::thread::scope(|scope| {
+        let next = &next;
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(move || {
+                    let mut worker = Worker::new(args, matcher, writer.buffer(), true);
+                    let mut outputs = Vec::new();
+                    loop {
+                        let order = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(target) = targets.get(order) else { break };
+                        let buffer = worker.search(Path::new(target), Path::new(target), true);
+                        if !buffer.is_empty() {
+                            outputs.push((order, std::mem::replace(buffer, writer.buffer())));
+                        }
+                    }
+                    outputs
+                })
+            })
+            .collect();
+        workers.into_iter().flat_map(|w| w.join().expect("search worker panicked")).collect()
+    });
+    outputs.sort_unstable_by_key(|(order, _)| *order);
+    for (_, buffer) in &outputs {
+        if writer.print(buffer).is_err() {
+            break; // stdout is closed
+        }
+    }
+    !outputs.is_empty()
+}
+
+/// The files that the index says can match, relative to the current directory and sorted. `None` when the
+/// index cannot answer this query; the caller then walks the tree as ripgrep does.
+fn indexed_targets(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<Option<Vec<String>>> {
+    // The index holds what the default filters select.
+    if args.hidden || args.no_ignore || args.unrestricted > 0 || args.text || std::env::var_os("NG_NO_INDEX").is_some()
+    {
+        return Ok(None);
+    }
+    let cwd = std::env::current_dir()?;
+    let root = index::find_root(&cwd);
+    let Some(base) = cwd.strip_prefix(&root).ok().and_then(Path::to_str) else { return Ok(None) };
+    // Directories below the current one, as path prefixes. An explicit file is searched even when it is
+    // ignored, which the index cannot know, so that goes the ripgrep way too.
+    let mut prefixes = Vec::new();
+    for path in paths {
+        let Some(text) = path.to_str().filter(|t| !path.is_absolute() && !t.contains("..") && path.is_dir()) else {
+            return Ok(None);
+        };
+        prefixes.push(text.trim_start_matches("./").trim_end_matches('/'));
+    }
+    let Some(index) = Index::open(&root, &index::index_path(&root))? else { return Ok(None) };
+    let Some(delta) = index.delta() else { return Ok(None) };
+
+    let ids: Vec<u32> =
+        match required_literal(args, patterns).map(|literal| index.with_literal(&literal)).transpose()?.flatten() {
+            Some(mut ids) => {
+                ids.extend(index.always());
+                ids.extend(&delta.stale);
+                ids.sort_unstable();
+                ids.dedup();
+                ids
+            }
+            None => index.all().collect(),
+        };
+    let (types, overrides) = (build_types(args)?, build_overrides(args)?);
+    let keep = |shown: &str| {
+        prefixes.iter().any(|p| p.is_empty() || shown.strip_prefix(p).is_some_and(|rest| rest.starts_with('/')))
+            && types.as_ref().is_none_or(|t| !t.matched(shown, false).is_ignore())
+            && overrides.as_ref().is_none_or(|o| {
+                // The walk tests a glob on each directory on the way down; do the same.
+                let mut dirs = Path::new(shown).ancestors().skip(1).filter(|d| !d.as_os_str().is_empty());
+                !o.matched(shown, false).is_ignore() && dirs.all(|d| !o.matched(d, true).is_ignore())
+            })
+    };
+    let mut targets: Vec<String> = ids
+        .iter()
+        .map(|&id| index.files[id as usize].path.as_str())
+        .chain(delta.added.iter().map(String::as_str))
+        .filter_map(|path| if base.is_empty() { Some(path) } else { path.strip_prefix(base)?.strip_prefix('/') })
+        .filter(|shown| keep(shown))
+        .map(str::to_owned)
+        .collect();
+    targets.sort_unstable();
+    Ok(Some(targets))
+}
+
+/// A byte string that the folded content of every matching file must contain.
+// TODO(litquery): replace with `litquery::from_hir`, which also handles real regexes.
+fn required_literal(args: &GrepArgs, patterns: &[String]) -> Option<Vec<u8>> {
+    let [pattern] = patterns else { return None };
+    let plain = args.fixed_strings || !pattern.chars().any(regex_syntax::is_meta_character);
+    // Case-insensitive search of non-ASCII text has more case pairs than `fold` knows.
+    let foldable = pattern.is_ascii() || !(args.ignore_case || args.smart_case);
+    let mut folded = Vec::new();
+    index::fold(pattern.as_bytes(), &mut folded);
+    (plain && foldable).then_some(folded)
 }
 
 fn split_patterns_and_paths(args: &GrepArgs) -> Result<(Vec<String>, Vec<PathBuf>)> {
@@ -231,42 +360,55 @@ fn build_searcher(args: &GrepArgs) -> Searcher {
         .build()
 }
 
+fn thread_count(args: &GrepArgs) -> usize {
+    args.threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(12)))
+}
+
+fn build_types(args: &GrepArgs) -> Result<Option<Types>> {
+    if args.types.is_empty() && args.types_not.is_empty() {
+        return Ok(None);
+    }
+    let mut types = TypesBuilder::new();
+    types.add_defaults();
+    for name in &args.types {
+        types.select(name);
+    }
+    for name in &args.types_not {
+        types.negate(name);
+    }
+    Ok(Some(types.build().context("unknown file type")?))
+}
+
+fn build_overrides(args: &GrepArgs) -> Result<Option<Override>> {
+    if args.globs.is_empty() {
+        return Ok(None);
+    }
+    let mut overrides = OverrideBuilder::new(std::env::current_dir()?);
+    for glob in &args.globs {
+        overrides.add(glob)?;
+    }
+    Ok(Some(overrides.build()?))
+}
+
 fn build_walker(args: &GrepArgs, paths: &[PathBuf]) -> Result<WalkParallel> {
     let mut builder = WalkBuilder::new(&paths[0]);
     for path in &paths[1..] {
         builder.add(path);
     }
-    let threads = args.threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(12)));
     let respect_ignore = !(args.no_ignore || args.unrestricted >= 1);
     builder
-        .threads(threads)
+        .threads(thread_count(args))
         .hidden(!(args.hidden || args.unrestricted >= 2))
         .parents(respect_ignore)
         .ignore(respect_ignore)
         .git_ignore(respect_ignore)
         .git_global(respect_ignore)
         .git_exclude(respect_ignore);
-
-    if !args.types.is_empty() || !args.types_not.is_empty() {
-        let mut types = TypesBuilder::new();
-        types.add_defaults();
-        for name in &args.types {
-            types.select(name);
-        }
-        for name in &args.types_not {
-            types.negate(name);
-        }
-        builder.types(types.build().context("unknown file type")?);
+    if let Some(types) = build_types(args)? {
+        builder.types(types);
     }
-    if !args.globs.is_empty() {
-        let mut overrides = OverrideBuilder::new(std::env::current_dir()?);
-        for glob in &args.globs {
-            overrides.add(glob)?;
-        }
-        builder.overrides(overrides.build()?);
-    }
-    if let Some(missing) = paths.iter().find(|p| !p.exists()) {
-        bail!("path does not exist: {}", missing.display());
+    if let Some(overrides) = build_overrides(args)? {
+        builder.overrides(overrides);
     }
     Ok(builder.build_parallel())
 }

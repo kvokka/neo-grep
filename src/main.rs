@@ -1,6 +1,7 @@
 //! `ng`: code search for AI agents.
 
 mod grep;
+mod index;
 
 use std::process::ExitCode;
 
@@ -17,11 +18,14 @@ struct Cli {
 enum Command {
     /// Exact search: regex or literal, same results as ripgrep
     Grep(Box<grep::GrepArgs>),
+    /// Build or rebuild the index of the repository around the current directory
+    Index,
 }
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Grep(args) => grep::run(&args),
+        Command::Index => build_index(),
     };
     // Exit codes follow grep: 0 = match, 1 = no match, 2 = error.
     match result {
@@ -32,4 +36,12 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+fn build_index() -> anyhow::Result<bool> {
+    let root = index::find_root(&std::env::current_dir()?);
+    let path = index::index_path(&root);
+    index::build(&root, &path)?;
+    eprintln!("ng: index written to {}", path.display());
+    Ok(true)
 }
