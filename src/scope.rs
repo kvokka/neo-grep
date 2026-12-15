@@ -692,6 +692,9 @@ pub fn par_map<I: Sync, S, T: Send>(
     run_workers(threads.clamp(1, items.len() / 16 + 1), items, weight, init, work)
 }
 
+/// So many workers take the heaviest items first. With one, the items of middle size are left for the end.
+const HEAVY: usize = 2;
+
 fn run_workers<I: Sync, S, T: Send>(
     threads: usize,
     items: &[I],
@@ -699,22 +702,24 @@ fn run_workers<I: Sync, S, T: Send>(
     init: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, &I) -> Option<T> + Sync,
 ) -> Vec<T> {
-    // One thread takes the heaviest first: the one huge item must not start last, when it alone decides the wall time.
-    // The others take the lightest first. If all began with the heaviest, they would hold the most memory at once.
+    // The one huge item must not start last, when it alone decides the wall time. If all began with the heaviest, they would
+    // hold the most memory at once, so the others take the lightest first.
     let mut schedule: Vec<usize> = (0..items.len()).collect();
     schedule.sort_by_key(|&i| std::cmp::Reverse(weight(&items[i])));
-    let (taken, light) = (AtomicUsize::new(0), AtomicUsize::new(0));
+    let (taken, light, heavy) = (AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0));
     let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let (taken, light, schedule, init, work) = (&taken, &light, &schedule, &init, &work);
+        let (taken, light, heavy, schedule, init, work) = (&taken, &light, &heavy, &schedule, &init, &work);
         let workers: Vec<_> = (0..threads)
             .map(|worker| {
                 scope.spawn(move || {
                     let mut state = init();
                     let mut results = Vec::new();
-                    let mut heavy = 0..schedule.len();
                     while taken.fetch_add(1, Ordering::Relaxed) < schedule.len() {
-                        let at = if worker == 0 { heavy.next() } else { None };
-                        let at = at.unwrap_or_else(|| schedule.len() - 1 - light.fetch_add(1, Ordering::Relaxed));
+                        let at = if worker < HEAVY {
+                            heavy.fetch_add(1, Ordering::Relaxed)
+                        } else {
+                            schedule.len() - 1 - light.fetch_add(1, Ordering::Relaxed)
+                        };
                         let order = schedule[at];
                         results.extend(work(&mut state, &items[order]).map(|result| (order, result)));
                     }

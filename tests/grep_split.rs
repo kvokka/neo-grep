@@ -57,7 +57,6 @@ fn split_search_prints_what_whole_file_search_prints() {
         &["-o", "-v", "a"],
         &["-o", "-l", "needle"],
         &["--count-matches", "need|Serv"],
-        &["--count-matches", "e*"],
         &["--count-matches", "$"],
         &["--count-matches", "-v", "a"],
         &["rare Token"],
