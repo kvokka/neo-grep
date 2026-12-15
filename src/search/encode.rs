@@ -4,7 +4,7 @@
 #![allow(clippy::cast_possible_truncation)]
 
 use std::cmp::Reverse;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::io;
 use std::path::Path;
@@ -48,6 +48,8 @@ fn timed<T>(counter: &AtomicU64, work: impl FnOnce() -> T) -> T {
 pub struct Encoded {
     pub first: u32,
     pub count: u32,
+    /// The number of words, with the parts of a name counted one by one.
+    pub words: u32,
     pub outline: Outlined,
 }
 
@@ -181,6 +183,8 @@ impl Encoder {
         timed(&WEIGHING, || {
             let first = self.len;
             let mut outline = Outline::default();
+            outline.lines = text.matches('\n').count() as u32 + 1;
+            let mut len = 0;
             let mut field_of = syntax.fields();
             let mut words = words(text).peekable();
             for (i, chunk) in cut.iter().enumerate() {
@@ -196,7 +200,7 @@ impl Encoder {
                 }
                 for (field, words, is_name) in [(&NAME, names, true), (&COMMENT, comments, false), (&CODE, code, false)]
                 {
-                    outline.words += self.field(field, words.into_iter(), is_name);
+                    len += self.field(field, words.into_iter(), is_name);
                 }
                 self.field(&HEADER, super::words::words(&chunk.header).map(|(_, word)| word), false);
                 let postings = self.sums.take().map(|(term, weight)| (term, self.len, pack(weight)));
@@ -212,7 +216,7 @@ impl Encoder {
                 self.len += 1;
             }
             for definition in &syntax.definitions {
-                outline.add_definition(&definition.name, definition.line);
+                outline.add_definition(&definition.name, definition.line, definition.is_function);
             }
             if !cut.is_empty() {
                 outline.vector = timed(&EMBEDDING, || vector::of_file(text));
@@ -222,7 +226,7 @@ impl Encoder {
             outline.write(&mut self.outlines);
             let data = &self.outlines[at..];
             let outlined = Outlined { at: at as u64, len: data.len() as u32, sum: checksum(0, data) };
-            Encoded { first, count: self.len - first, outline: outlined }
+            Encoded { first, count: self.len - first, words: len, outline: outlined }
         })
     }
 
@@ -232,8 +236,8 @@ impl Encoder {
         self.field(&STEM, words(stem).map(|(_, word)| word), true);
         self.field(&DIRECTORIES, words(&dirs).map(|(_, word)| word), false);
         self.paths.extend(self.sums.take().map(|(term, weight)| (term, first, weight as f32)));
-        for stem in outline.stems() {
-            self.definers.push((number(&mut self.terms, stem), first));
+        for term in definer_terms(path, outline) {
+            self.definers.push((number(&mut self.terms, term), first));
         }
     }
 
@@ -292,6 +296,27 @@ pub fn path_names(path: &str) -> (&str, String) {
     let dirs: Vec<&str> = dirs.split('/').collect();
     let stem = Path::new(path).file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
     (stem, dirs[dirs.len().saturating_sub(3)..].join(" "))
+}
+
+/// The stems in the name of a file, or in that of its directory when the name says nothing.
+pub fn file_name_stems(path: &str) -> Vec<String> {
+    const GENERIC: [&str; 8] = ["index", "mod", "main", "lib", "init", "__init__", "package", "default"];
+    let (dirs, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let name = name.rsplit_once('.').map_or(name, |(stem, _)| if stem.is_empty() { name } else { stem });
+    let is_generic = !dirs.is_empty() && GENERIC.iter().any(|generic| name.eq_ignore_ascii_case(generic));
+    let name = if is_generic { dirs.rsplit('/').next().unwrap_or(dirs) } else { name };
+    words(name).flat_map(|(_, word)| stems(word)).collect()
+}
+
+/// Leads to the files with this stem in their name. No word has a slash.
+pub fn file_name_term(stem: &str) -> String {
+    format!("/{stem}")
+}
+
+/// The terms that have the file in `Lists::definers`.
+pub fn definer_terms(path: &str, outline: &Outline) -> HashSet<String> {
+    let in_definitions = outline.definitions().flat_map(|(name, ..)| stems(name));
+    in_definitions.chain(file_name_stems(path).iter().map(|stem| file_name_term(stem))).collect()
 }
 
 /// The text of a file as it is searched, where its lines start in the file, and the stamp it had then.

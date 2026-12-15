@@ -8,7 +8,7 @@
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::ops::Range;
@@ -16,7 +16,6 @@ use std::os::unix::fs::FileExt;
 use std::sync::Arc;
 
 use super::vector::DIM;
-use super::words::stems;
 use crate::index::{Reader, checksum, invalid, push_varint, read_varint};
 
 const BLOCK: usize = 4096;
@@ -32,7 +31,7 @@ pub struct Lists {
     pub weights: Vec<u8>,
     /// Files with the term in their path, and its weight there.
     pub paths: Vec<(u32, f32)>,
-    /// Files that define something with this stem in its name.
+    /// Files that define something with this stem in its name, or the files of a `file_name_term`.
     pub definers: Vec<u32>,
 }
 
@@ -225,7 +224,7 @@ impl Segment {
         Ok(found)
     }
 
-    /// The number of files that define something with this stem in its name.
+    /// How many files there are in `Lists::definers`.
     pub fn definers(&self, stem: &str) -> io::Result<usize> {
         let (mut cursor, mut at) = (self.cursor(self.block_of(stem)), Vec::new());
         while cursor.next(&mut at)? && at.as_slice() <= stem.as_bytes() {
@@ -387,11 +386,10 @@ pub struct Outlined {
 /// What a file has, apart from its words.
 #[derive(Debug, Default, PartialEq)]
 pub struct Outline {
-    /// The number of words, with the parts of a name counted one by one.
-    pub words: u32,
+    pub lines: u32,
     pub chunks: Vec<Chunk>,
-    /// Name and line of every function and type.
-    definitions: Vec<(Range<usize>, u32)>,
+    /// Name and line of every function and type, and whether it is a function.
+    definitions: Vec<(Range<usize>, u32, bool)>,
     /// The headers and names, one after the other.
     text: String,
     /// See vector.rs. Empty when there is no chunk.
@@ -414,13 +412,8 @@ impl Outline {
         &self.text[chunk.header.clone()]
     }
 
-    pub fn definitions(&self) -> impl Iterator<Item = (&str, u32)> {
-        self.definitions.iter().map(|(name, line)| (&self.text[name.clone()], *line))
-    }
-
-    /// The different stems in the names of the definitions.
-    pub fn stems(&self) -> HashSet<String> {
-        self.definitions().flat_map(|(name, _)| stems(name)).collect()
+    pub fn definitions(&self) -> impl Iterator<Item = (&str, u32, bool)> {
+        self.definitions.iter().map(|(name, line, is_function)| (&self.text[name.clone()], *line, *is_function))
     }
 
     pub fn add_chunk(&mut self, mut chunk: Chunk, header: &str) {
@@ -430,17 +423,17 @@ impl Outline {
         self.chunks.push(chunk);
     }
 
-    pub fn add_definition(&mut self, name: &str, line: u32) {
+    pub fn add_definition(&mut self, name: &str, line: u32, is_function: bool) {
         let start = self.text.len();
         self.text.push_str(name);
-        self.definitions.push((start..self.text.len(), line));
+        self.definitions.push((start..self.text.len(), line, is_function));
     }
 
     fn read(data: &[u8]) -> io::Result<Self> {
         let mut at = 0;
-        let words = number(data, &mut at)? as u32;
+        let lines = number(data, &mut at)? as u32;
         let (count, mut start, mut line) = (number(data, &mut at)?, number(data, &mut at)? as u32, 1);
-        let mut outline = Self { words, ..Self::default() };
+        let mut outline = Self { lines, ..Self::default() };
         let mut header = Vec::new();
         for _ in 0..count {
             let mut next = || number(data, &mut at).map(|n| n as u32);
@@ -459,14 +452,15 @@ impl Outline {
         }
         while at < data.len() {
             let (line, len) = (number(data, &mut at)? as u32, number(data, &mut at)?);
-            outline.add_definition(str::from_utf8(bytes(data, &mut at, len)?).map_err(|_| damaged())?, line);
+            let name = str::from_utf8(bytes(data, &mut at, len / 2)?).map_err(|_| damaged())?;
+            outline.add_definition(name, line, len % 2 == 1);
         }
         Ok(outline)
     }
 
     pub fn write(&self, out: &mut Vec<u8>) {
         let start = self.chunks.first().map_or(0, |chunk| chunk.start);
-        for n in [self.words, self.chunks.len() as u32, start] {
+        for n in [self.lines, self.chunks.len() as u32, start] {
             push_varint(out, n);
         }
         let (mut line, mut last) = (1, "");
@@ -482,9 +476,9 @@ impl Outline {
             (line, last) = (end_line + 1, header);
         }
         out.extend(self.vector.iter().map(|x| x.cast_unsigned()));
-        for (name, line) in self.definitions() {
+        for (name, line, is_function) in self.definitions() {
             push_varint(out, line);
-            push_varint(out, name.len() as u32);
+            push_varint(out, name.len() as u32 * 2 + u32::from(is_function));
             out.extend(name.as_bytes());
         }
     }
@@ -542,13 +536,13 @@ mod tests {
 
     #[test]
     fn an_outline_gives_back_what_was_written() {
-        let mut outline = Outline { words: 300, vector: vec![-1; DIM], ..Outline::default() };
+        let mut outline = Outline { lines: 300, vector: vec![-1; DIM], ..Outline::default() };
         for (start, end, start_line, end_line, header) in
             [(7, 200, 3, 9, ""), (200, 900, 10, 12, "class Ä {"), (900, 901, 15, 15, "class Ö {")]
         {
             outline.add_chunk(Chunk { start, end, start_line, end_line, header: 0..0 }, header);
         }
-        outline.add_definition("Ä", 10);
+        outline.add_definition("Ä", 10, true);
         let mut data = Vec::new();
         outline.write(&mut data);
         assert_eq!(Outline::read(&data).unwrap(), outline);

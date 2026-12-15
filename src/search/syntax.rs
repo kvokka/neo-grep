@@ -78,6 +78,7 @@ pub struct Definition {
     pub name: String,
     /// Counted from 1.
     pub line: u32,
+    pub is_function: bool,
 }
 
 #[derive(Default)]
@@ -131,13 +132,15 @@ impl Syntax {
                 && let Some(name) = defined_name(node, source)
             {
                 self.names.push(name.byte_range());
-                if !named.contains(&name.start_byte()) && defines_function_or_type(path, source) {
+                let kind = kind_of_definition(path, source);
+                if !named.contains(&name.start_byte()) && matches!(kind, Kind::Function | Kind::Type) {
                     let text = source[name.byte_range()].trim_matches(['"', '\'']);
                     let text = text.rsplit(['.', ':', '\\']).next().unwrap_or(text);
                     if !text.is_empty() {
                         named.insert(name.start_byte());
                         let line = u32::try_from(node.start_position().row + 1).unwrap_or(u32::MAX);
-                        self.definitions.push(Definition { name: text.to_owned(), line });
+                        let name = text.to_owned();
+                        self.definitions.push(Definition { name, line, is_function: kind == Kind::Function });
                     }
                 }
             }
@@ -210,17 +213,18 @@ fn defined_name<'a>(node: Node<'a>, source: &str) -> Option<Node<'a>> {
 
 #[derive(PartialEq)]
 enum Kind {
-    FunctionOrType,
+    Function,
+    Type,
     Value,
     /// A prototype, or a mere use.
     Other,
 }
 
-/// Whether the definition at the end of `path` is a function or a type. Several nodes can have the same text, and the
-/// innermost one that is more than a value tells.
-fn defines_function_or_type(path: &mut Vec<(Node<'_>, bool)>, source: &str) -> bool {
+/// What the definition at the end of `path` is. Several nodes can have the same text, and the innermost one that is more
+/// than a value tells.
+fn kind_of_definition(path: &mut Vec<(Node<'_>, bool)>, source: &str) -> Kind {
     let depth = path.len();
-    let Some(&(mut node, _)) = path.last() else { return false };
+    let Some(&(mut node, _)) = path.last() else { return Kind::Other };
     let range = node.byte_range();
     while let Some(child) = node.children(&mut node.walk()).find(|child| child.end_byte() > range.start)
         && child.byte_range() == range
@@ -238,15 +242,18 @@ fn defines_function_or_type(path: &mut Vec<(Node<'_>, bool)>, source: &str) -> b
         }
     };
     path.truncate(depth);
-    kind == Kind::FunctionOrType
+    kind
+}
+
+fn value(pattern: &str) -> Regex {
+    Regex::new(&format!(r"(?-u)=\s*{pattern}")).expect("a valid pattern")
 }
 
 fn kind_of(path: &[(Node, bool)], at: usize, source: &str) -> Kind {
-    static VALUES: LazyLock<Regex> = LazyLock::new(|| {
-        let function = r"(async\s+)?(function\b|\([^()]*\)\s*(:[^=]+)?=>|\w+\s*=>)";
-        let type_ = r"(extern |packed )?(struct|enum|union|class|opaque)\b";
-        Regex::new(&format!(r"(?-u)=\s*({function}|{type_})")).expect("a valid pattern")
-    });
+    static FUNCTION_VALUE: LazyLock<Regex> =
+        LazyLock::new(|| value(r"(async\s+)?(function\b|\([^()]*\)\s*(:[^=]+)?=>|\w+\s*=>)"));
+    static TYPE_VALUE: LazyLock<Regex> =
+        LazyLock::new(|| value(r"(extern |packed )?(struct|enum|union|class|opaque)\b"));
     let node = path[at].0;
     let kind = node.kind();
     let is_use = matches!(kind, "struct_specifier" | "union_specifier" | "enum_specifier" | "class_specifier")
@@ -259,8 +266,14 @@ fn kind_of(path: &[(Node, bool)], at: usize, source: &str) -> Kind {
         return Kind::Other;
     }
     let text = &source.as_bytes()[node.start_byte()..source.len().min(node.start_byte() + VALUE_BYTES)];
-    if kind == "call" || has(kind, TYPE) && !kind.contains("variable") || has(kind, CALLABLE) || VALUES.is_match(text) {
-        Kind::FunctionOrType
+    let is_module =
+        kind == "call" && ["defmodule", "defprotocol", "defimpl"].iter().any(|word| text.starts_with(word.as_bytes()));
+    if is_module || has(kind, TYPE) && !kind.contains("variable") {
+        Kind::Type
+    } else if kind == "call" || has(kind, CALLABLE) || FUNCTION_VALUE.is_match(text) {
+        Kind::Function
+    } else if TYPE_VALUE.is_match(text) {
+        Kind::Type
     } else {
         Kind::Value
     }
@@ -298,8 +311,8 @@ mod tests {
     fn names_comments_and_docstrings_are_told_from_code() {
         let source = "# note\nclass Box:\n    \"\"\"Holds.\"\"\"\n    def open(self):\n        x = \"text\"\n";
         let syntax = parsed("py", source);
-        let definition = |name: &str, line| Definition { name: name.to_owned(), line };
-        assert_eq!(syntax.definitions, [definition("Box", 2), definition("open", 4)]);
+        let definition = |name: &str, line, is_function| Definition { name: name.to_owned(), line, is_function };
+        assert_eq!(syntax.definitions, [definition("Box", 2, false), definition("open", 4, true)]);
         let mut field = syntax.fields();
         let fields: Vec<_> = words(source).map(|(at, word)| (word, field(at))).filter(|f| f.1 != Field::Code).collect();
         let expected =

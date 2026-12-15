@@ -8,7 +8,7 @@ use std::io;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
-use super::encode::{Encoded, MAX_FILE_BYTES, clean, encode};
+use super::encode::{Encoded, MAX_FILE_BYTES, clean, definer_terms, encode};
 use super::segment::{Chunk, Outline, Segment};
 use super::store::Store;
 use super::walk::{Found, Rules};
@@ -24,7 +24,7 @@ pub struct Index {
     /// In the order of their paths.
     pub files: Vec<File>,
     pub segments: Vec<Segment>,
-    /// How many files that a segment has, and that are no longer as it says, define a name with this stem.
+    /// How many files that a segment has in `definers` for a term are no longer as it says.
     pub gone: HashMap<String, usize>,
     pub root: PathBuf,
 }
@@ -107,8 +107,11 @@ impl Index {
             is_gone[file] = false;
         }
         for file in (0..self.files.len()).filter(|&file| is_gone[file]) {
-            for stem in self.outline(file)?.stems() {
-                *self.gone.entry(stem).or_default() += 1;
+            // A file without chunks is in no list.
+            if self.files[file].encoded.count > 0 {
+                for term in definer_terms(&self.files[file].path, &self.outline(file)?) {
+                    *self.gone.entry(term).or_default() += 1;
+                }
             }
         }
         let mut places = places.into_iter();

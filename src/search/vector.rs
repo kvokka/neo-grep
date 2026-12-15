@@ -35,6 +35,11 @@ pub fn of_file(text: &str) -> Vec<i8> {
     vector.iter().map(|x| (x * 127.0 / max).round_ties_even() as i8).collect()
 }
 
+/// The cosine of two directions.
+pub fn product(a: &[f32; DIM], b: &[f32; DIM]) -> f64 {
+    f64::from(a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>())
+}
+
 /// `query` is a direction.
 pub fn cosine(query: &[f32; DIM], file: &[i8]) -> f64 {
     let product: f32 = query.iter().zip(file).map(|(a, b)| a * f32::from(*b)).sum();

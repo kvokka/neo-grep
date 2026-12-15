@@ -29,7 +29,7 @@ use crate::scope::trace;
 
 /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
 /// grammars, the fields, their weights, the stemmer, the dense model.
-const MAGIC: [u8; 8] = *b"ngsem004";
+const MAGIC: [u8; 8] = *b"ngsem005";
 
 /// Build time, the number of chunks.
 const META: u32 = 1;
@@ -123,12 +123,12 @@ impl Store {
         let (mut r, mut stored) = (Reader(&files), Vec::new());
         while !r.0.is_empty() {
             let Entry { path, stamp, .. } = r.entry()?;
-            let (first, count) = (r.u32()?, r.u32()?);
+            let (first, count, words) = (r.u32()?, r.u32()?, r.u32()?);
             let outline = Outlined { at: r.u64()?, len: r.u32()?, sum: r.u64()? };
             if first.checked_add(count).is_none_or(|end| end > chunks) {
                 return Err(invalid("wrong index tables"));
             }
-            let encoded = Encoded { first, count, outline };
+            let encoded = Encoded { first, count, words, outline };
             stored.push(File { path, stamp, segment: 0, encoded, is_stored: true });
         }
         let segment = Segment::new(&whole(TOP)?, part(TERMS)?, part(LISTS)?, part(OUTLINES)?, chunks)?;
@@ -198,9 +198,9 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
 
     let mut files = Vec::new();
     for (Found { path, stamp }, place) in found.into_iter().zip(&places) {
-        let Some((_, Encoded { first, count, outline })) = place else { continue };
+        let Some((_, Encoded { first, count, words, outline })) = place else { continue };
         Entry { path, stamp, flags: 0 }.write(&mut files);
-        files.extend([first, count].into_iter().flat_map(|n| n.to_le_bytes()));
+        files.extend([first, count, words].into_iter().flat_map(|n| n.to_le_bytes()));
         files.extend(outline.at.to_le_bytes());
         files.extend(outline.len.to_le_bytes());
         files.extend(outline.sum.to_le_bytes());

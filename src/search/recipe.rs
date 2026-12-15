@@ -1,4 +1,5 @@
-//! Every constant of the ranking, as data: experiments/017-consolidation chose them, and its README has the formulas.
+//! Every constant of the ranking, as data: experiments/017-consolidation and
+//! experiments/020-semble-gap chose them, and their READMEs have the formulas.
 //! A refit changes numbers here, and nothing else.
 
 /// How a field counts: weight, how much its length matters, its usual number of words.
@@ -25,6 +26,11 @@ pub const WEAK: f64 = 0.0625;
 
 /// The same for a term in a whole file, counted per 1000 words.
 pub const DENSITY_K1: f64 = 2.0;
+/// The same for a term in a whole file, with this weight of its length.
+pub const FILE_K1: f64 = 4.0;
+pub const FILE_LENGTH: f64 = 0.75;
+/// Brings the logarithm of the number of lines down to the size of the other features.
+pub const LINES_SCALE: f64 = 8.0;
 /// What a stem of a name adds to it when no definition has it.
 pub const UNDEFINED: f64 = 0.1;
 
@@ -35,8 +41,9 @@ pub const TEXT_POOL: usize = 64;
 /// What every further chunk of a file loses.
 pub const GAP: f64 = 3.0;
 
-/// The score of a file is the sum of its features with these weights.
-pub struct Weights {
+/// Every file has a value for each of these, and the recipe a weight. The score of a file is the sum of the products.
+#[derive(Clone, Copy, Debug)]
+pub struct Features {
     pub bm: f64,
     pub dens: f64,
     pub shimmer: f64,
@@ -44,7 +51,73 @@ pub struct Weights {
     pub def_name: f64,
     pub lang: f64,
     pub is_test: f64,
+    pub ex_func: f64,
+    /// These and what follows tell which file is the main one, so they are multiplied by the gate.
+    pub extra_frac: f64,
+    pub depth_frac: f64,
+    pub n_lines: f64,
+    pub path_vec: f64,
+    pub doc75: f64,
 }
 
-pub const WEIGHTS: Weights =
-    Weights { bm: 1.24, dens: 2.68, shimmer: 3.43, file_vec: 2.54, def_name: 2.65, lang: 2.12, is_test: -3.88 };
+pub struct Recipe {
+    /// The files of this many best chunks of different files are ranked too.
+    pub files: usize,
+    /// How much the query says, as the sum of the rarity of its stems: up to the first the gate is open, from the second
+    /// it is shut.
+    pub gate: (f64, f64),
+    pub weights: Features,
+}
+
+/// experiments/017-consolidation. Its gate is always shut.
+const R017: Recipe = Recipe {
+    files: 0,
+    gate: (-2.0, -1.0),
+    weights: Features {
+        bm: 1.24,
+        dens: 2.68,
+        shimmer: 3.43,
+        file_vec: 2.54,
+        def_name: 2.65,
+        lang: 2.12,
+        is_test: -3.88,
+        ex_func: 0.0,
+        extra_frac: 0.0,
+        depth_frac: 0.0,
+        n_lines: 0.0,
+        path_vec: 0.0,
+        doc75: 0.0,
+    },
+};
+
+/// experiments/020-semble-gap.
+const R020: Recipe = Recipe {
+    files: 64,
+    gate: (15.0, 30.0),
+    weights: Features {
+        bm: 1.28,
+        dens: 3.57,
+        shimmer: 2.87,
+        file_vec: 2.99,
+        def_name: 2.03,
+        lang: 2.44,
+        is_test: -5.25,
+        ex_func: 2.02,
+        extra_frac: -0.73,
+        depth_frac: -1.83,
+        n_lines: 4.16,
+        path_vec: 1.37,
+        doc75: -3.96,
+    },
+};
+
+impl Recipe {
+    pub fn named(name: &str) -> &'static Self {
+        if name == "020" { &R020 } else { &R017 }
+    }
+
+    /// `NG_RECIPE` picks one until experiments/022-recipe-020-port decides.
+    pub fn chosen() -> &'static Self {
+        Self::named(&std::env::var("NG_RECIPE").unwrap_or_default())
+    }
+}
