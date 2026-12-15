@@ -1,0 +1,30 @@
+{"id": "velox-ex-01", "pattern": "spill_num_max_merge_files", "flags": ["-F"], "path": ".", "expected_match_lines": 2, "expected_files": 2}
+{"id": "velox-ex-02", "pattern": "No closing single quote for literal", "flags": ["-F"], "path": ".", "expected_match_lines": 5, "expected_files": 2}
+{"id": "velox-ex-03", "pattern": "kPreferredOutputBatchBytes", "flags": ["-F"], "path": ".", "expected_match_lines": 73, "expected_files": 20}
+{"id": "velox-ex-04", "pattern": "VELOX_CHECK_NOT_NULL(", "flags": ["-F"], "path": "velox/exec", "expected_match_lines": 414, "expected_files": 117}
+{"id": "velox-ex-05", "pattern": "std::make_shared<", "flags": ["-F"], "path": "velox/connectors", "expected_match_lines": 686, "expected_files": 133}
+{"id": "velox-ex-06", "pattern": "TEST_F(", "flags": ["-F"], "path": "velox/functions", "expected_match_lines": 4239, "expected_files": 350}
+{"id": "velox-ex-07", "pattern": "#pragma once", "flags": ["-F"], "path": "velox/dwio", "expected_match_lines": 585, "expected_files": 585}
+{"id": "velox-ex-08", "pattern": "→", "flags": ["-F"], "path": "velox", "expected_match_lines": 925, "expected_files": 147}
+{"id": "velox-ex-09", "pattern": ".. function::", "flags": ["-F"], "path": "velox/docs", "expected_match_lines": 658, "expected_files": 26}
+{"id": "velox-ex-10", "pattern": "VELOX_[A-Z0-9_]+\\(", "flags": [], "path": "velox/expression", "expected_match_lines": 867, "expected_files": 104}
+{"id": "velox-ex-11", "pattern": "class \\w+ (final )?: public \\w+", "flags": [], "path": "velox/exec", "expected_match_lines": 495, "expected_files": 268}
+{"id": "velox-ex-12", "pattern": "^#include \\\"velox/common/", "flags": [], "path": "velox/common", "expected_match_lines": 807, "expected_files": 320}
+{"id": "velox-ex-13", "pattern": "\\bTODO\\(?\\w*\\)?:", "flags": [], "path": ".", "expected_match_lines": 932, "expected_files": 420}
+{"id": "velox-ex-14", "pattern": "std::getenv\\(|getenv\\(\\\"[A-Z_]+\\\"\\)", "flags": [], "path": ".", "expected_match_lines": 56, "expected_files": 33}
+{"id": "velox-ex-15", "pattern": "DEFINE_(bool|int32|int64|string)\\(", "flags": [], "path": "velox", "expected_match_lines": 762, "expected_files": 156}
+{"id": "velox-ex-16", "pattern": ":pr:`\\d+`", "flags": [], "path": "velox/docs/monthly-updates", "expected_match_lines": 358, "expected_files": 26}
+{"id": "velox-ex-17", "pattern": "^[=~*-]{3,}$", "flags": [], "path": "velox/docs/develop", "expected_match_lines": 413, "expected_files": 46}
+{"id": "velox-ex-18", "pattern": "(?i)roaring", "flags": [], "path": "velox/dwio", "expected_match_lines": 55, "expected_files": 5}
+{"id": "velox-ex-19", "pattern": "static constexpr \\w+ k\\w+ ?[={]", "flags": [], "path": "velox/common", "expected_match_lines": 116, "expected_files": 43}
+{"id": "velox-ex-20", "pattern": "^\\s*return std::nullopt;$", "flags": [], "path": ".", "expected_match_lines": 842, "expected_files": 298}
+{"id": "velox-ex-21", "pattern": "0x[0-9a-fA-F]{8,}\\b", "flags": [], "path": "velox/common", "expected_match_lines": 51, "expected_files": 12}
+{"id": "velox-ex-22", "pattern": "parquet", "flags": ["-i"], "path": "velox/docs", "expected_match_lines": 118, "expected_files": 26}
+{"id": "velox-ex-23", "pattern": "memory pool", "flags": ["-i", "-F"], "path": ".", "expected_match_lines": 831, "expected_files": 239}
+{"id": "velox-ex-24", "pattern": "null-aware", "flags": ["-i", "-F"], "path": "velox/exec", "expected_match_lines": 45, "expected_files": 15}
+{"id": "velox-ex-25", "pattern": "arrow", "flags": ["-i"], "path": "CMake", "expected_match_lines": 135, "expected_files": 9}
+{"id": "velox-ex-26", "pattern": "bucket", "flags": ["-w"], "path": "velox/connectors/hive", "expected_match_lines": 350, "expected_files": 61}
+{"id": "velox-ex-27", "pattern": "RowVector", "flags": ["-w"], "path": "velox/vector", "expected_match_lines": 237, "expected_files": 37}
+{"id": "velox-ex-28", "pattern": "QueryConfig", "flags": ["-w"], "path": ".", "expected_match_lines": 2768, "expected_files": 522}
+{"id": "velox-ex-29", "pattern": "crc32", "flags": ["-w", "-i"], "path": "velox", "expected_match_lines": 118, "expected_files": 45}
+{"id": "velox-ex-30", "pattern": "nullptr", "flags": ["-w", "-F"], "path": "velox/expression", "expected_match_lines": 609, "expected_files": 104}

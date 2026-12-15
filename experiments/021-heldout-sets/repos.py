@@ -1,4 +1,4 @@
-"""The held-out repositories (juju and otp of 021, iggy and galaxy of 025): pinned commits, what may be a target, and where a definition ends."""
+"""The held-out repositories (juju and otp of 021, iggy and galaxy of 025, gravitino and velox of 036): pinned commits, what may be a target, and where a definition ends."""
 
 import re
 import subprocess
@@ -15,6 +15,10 @@ REPOS = {
              "commit": "d7e166b15dde044b52742fb2c840a1ce9281e210"},
     "galaxy": {"url": "https://github.com/galaxyproject/galaxy", "dir": "galaxy", "ext": ".py", "exp": "025-fair-labels",
                "commit": "be4596bbce116b80f2cf6a80a16429b5db3230ab"},
+    "gravitino": {"url": "https://github.com/apache/gravitino", "dir": "gravitino", "ext": ".java", "exp": "036-heldout-sets-2",
+                  "commit": "3eaac5d5bb03d95fa2df33c3b853bd1643f70d4a"},
+    "velox": {"url": "https://github.com/velox-foundation/velox", "dir": "velox", "ext": (".cpp", ".h"), "exp": "036-heldout-sets-2",
+              "commit": "dece0818eb38a01d6f81cca2146975a596c045e0"},
 }
 # Never a target: generated code and docs, copied fixtures, lock files, binaries.
 SKIP = re.compile(
@@ -23,6 +27,9 @@ SKIP = re.compile(
     r"|errors_gen\.go$|apache_iggy\.pyi$|^packages/.*/(HISTORY|README)\.rst$|^doc/source/lib/|/schema/schema\.ts$|_schema_attributes\.py$"
     r"|^test-data/|/test[-_]data/|^tool-data/|all-icons\.md$|requirements\.txt$|(^|[/.-])lock(\.toml|\.yaml)?$|\.(lock|hprof|jar|bin|ico|jpg|ttf|sample|loc|tabular|bed|maf|ipynb|interval|css\.map|webp|sum|hex)$"
     r"|\.(png|svg|gif|ico|pbf|pb|zip|gz|woff2?|excalidraw|gitkeep|snap|csv|txt|patch|geojson|ignored|charm|obj)$"
+    r"|^licenses/|(^|/)(LICENSE|NOTICE)[^/]*$|/META-INF/services/|\.(out|dat|jks|p12)$"  # gravitino
+    r"|^velox/(external|tpch/gen/dbgen|tpcds/gen/dsdgen|dwio/parquet/writer/arrow)/|/Lemire/|/tests?/(.*/)?(examples|data)/"  # velox: copied code
+    r"|^scripts/tests/data/|\.(pt2?|parquet|nimble|orc|dwrf|lz4|zst|binary|jsn|example|nojekyll)$"
 )
 
 
@@ -52,7 +59,8 @@ def is_generated(repo, path):
 
 def is_test(path):
     return bool(re.search(r"_test\.go$|/testing/|/src/(ext-)?test|/test-fixtures/|Test\.java$|testhelpers|^(tests|testcharms)/"
-                          r"|/tests?/.*\.rs$|/tests?\.rs$|^core/(integration|simulator)/|^test/|/galaxy_test/|/tool_shed/test/|(^|/)test_\w+\.py$", path))
+                          r"|/tests?/.*\.rs$|/tests?\.rs$|^core/(integration|simulator)/|^test/|/galaxy_test/|/tool_shed/test/|(^|/)test_\w+\.py$"
+                          r"|/(tests?|testutil)/.*\.(cpp|h)$|Tests?(Base)?\.(cpp|h)$", path))
 
 
 RST_LINE = re.compile(r"([=\-~^\"'#*+`:.])\1{2,}\s*")
@@ -68,6 +76,9 @@ def rst_heads(ls):
                 order.append(m[1])
             out.append((i, order.index(m[1])))
     return out
+
+
+CPP_EXT = ("cpp", "h", "hpp", "cc", "cu", "cuh")
 
 
 def _indent(t):
@@ -108,6 +119,18 @@ def block_end(repo, path, s):
             e += 1
         if ext == "xml" and e < len(ls) and ls[e].lstrip().startswith("</"):
             e += 1
+    elif ext in CPP_EXT:  # clang-format: a closer at the indentation of the first line, or the semicolon of a declaration
+        pad, opened = first[: _indent(first)], False
+        while True:
+            t = ls[e - 1].split("//")[0].rstrip()
+            if first.lstrip().startswith("#define"):
+                done = not t.endswith("\\")
+            else:
+                done = (e > s and re.match(pad + r"[})\]]", t) and not t.endswith(("{", "("))) or (not opened and t.endswith((";", "}")))
+                opened |= t.endswith("{")
+            if done or e == len(ls):
+                break
+            e += 1
     elif ext == "sql":
         while ";" not in ls[e - 1]:
             e += 1
@@ -123,7 +146,8 @@ def block_end(repo, path, s):
             e += 1
             if t.startswith(pad) and t[len(pad):len(pad) + 1] in close and not t.rstrip().endswith(("{", "(", "[")):
                 break
-            if ext == "java" and t.rstrip().endswith(";") and _indent(t) <= _indent(first) + 4 and body.endswith("="):
+            # gravitino declares its options as `KEY =\n new ConfigBuilder(...)\n .create();`, two levels deep
+            if ext == "java" and t.rstrip().endswith(";") and _indent(t) <= _indent(first) + (8 if repo == "gravitino" else 4) and body.endswith("="):
                 break
     while e > s and (not ls[e - 1].strip() or (ext in ("md", "mdx") and re.fullmatch(r"\([\w-]+\)=", ls[e - 1].strip()))):
         e -= 1  # a MyST label belongs to the next section
@@ -133,6 +157,10 @@ def block_end(repo, path, s):
 def with_doc(repo, path, s):
     """First line of the comment and annotations directly above line s."""
     ls = lines(repo, path)
+    if path.rsplit(".", 1)[-1] in CPP_EXT:  # also a template header and a return type on its own line, not the preprocessor
+        while s > 1 and re.match(r"\s*(//|/\*|\*)|(?!\s*#).*[^;{}:)\\\s]$", ls[s - 2]):
+            s -= 1
+        return s
     while s > 1 and re.match(r"\s*(//|/\*|\*|@\w|#)", ls[s - 2]) and not ls[s - 2].startswith("//go:"):
         s -= 1
     return s
@@ -143,11 +171,40 @@ JAVA_TYPE = re.compile(r"\s*(?:(?:public|protected|private|static|final|abstract
 JAVA_MEMBER = re.compile(r"  (?! |\}|return |throw |\)|//|\*|/\*|@)(?:(?:public|protected|private|static|final|abstract|default|synchronized) )*[\w<>\[\], .?&]+? (\w+) ?(?:\(|=|;)")
 RUST = re.compile(r"\s*(?:pub(?:\([^)]*\))? )?(?:(?:async|const|unsafe|default|extern \"C\") )*(fn|struct|enum|trait|type|static|const|macro_rules!|union) (\w+)")
 PYTHON = re.compile(r"\s*(?:async )?(def|class) (\w+)|([A-Za-z_]\w+)(?:: [^=]+)? = ")
+CPP_TYPE = re.compile(r"\s*(?:class|struct|union|concept|enum(?: class| struct)?) (?:\[\[\w+\]\] |alignas\([^)]*\) )?(\w+)(?=[\s:{<]|$)(?!.*;$)")
+CPP_TEST = re.compile(r"TYPED_TEST\w*\(\w+, (\w+)|TEST\w*\(\w+, (\w+)")
+CPP_FUNC = re.compile(r"\s*(?!(?:return|using|typedef|namespace|else|throw|delete|case|if|for|while|switch|do|new|co_return|friend)\b)"
+                      r"(?:[\w:<>,*&\[\]\s.]*[\s*&>])?(?:\w+(?:<[^()]*>)?::)*(~?\w+|operator\W{1,3}?|operator \w+)\(")
+CPP_CONST = re.compile(r"\s*(?:(?:static|inline|constexpr|const|extern) )+.*?\b(k[A-Z]\w*)(?:\[[^\]]*\])?(?: ?[={;]|$)|\s*using (\w+) =|#define (\w+)")
+
+
+def cpp_units(repo, path):
+    ls, out = lines(repo, path), []
+    bodies = {0: len(ls)}  # indentation of members -> last line of the scope they are in
+    for i, t in enumerate(ls, 1):
+        if t.strip() and bodies.get(_indent(t), 0) >= i:
+            if m := CPP_TYPE.match(t):
+                name, kind = m[1], "type"
+            elif m := CPP_TEST.match(t):
+                name, kind = m[1] or m[2], "func"
+            elif m := CPP_CONST.match(t):
+                name, kind = m[1] or m[2] or m[3], "var"
+            elif (m := CPP_FUNC.match(t)) and not re.fullmatch(r"[A-Z0-9_]+|defined", m[1]):
+                name, kind = m[1], "func"
+            else:
+                continue
+            end = block_end(repo, path, i)
+            if kind == "type":
+                bodies[_indent(t) + 2] = end
+            out.append((name, kind, with_doc(repo, path, i), i, end))
+    return out
 
 
 @cache
 def units(repo, path):
-    """[(name, kind, doc_start, def_line, end)] of the definitions in a Go, Java, Rust or Python file."""
+    """[(name, kind, doc_start, def_line, end)] of the definitions in a Go, Java, Rust, Python or C++ file."""
+    if path.rsplit(".", 1)[-1] in CPP_EXT:
+        return cpp_units(repo, path)
     out = []
     for i, t in enumerate(lines(repo, path), 1):
         if path.endswith(".go"):

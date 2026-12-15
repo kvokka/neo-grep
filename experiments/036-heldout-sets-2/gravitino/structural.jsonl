@@ -1,0 +1,15 @@
+{"id": "gravitino-st-01", "lang": "java", "pattern": "Preconditions.checkArgument($COND, $MSG)", "path": "common/src/main", "expected_matches": 539}
+{"id": "gravitino-st-02", "lang": "java", "pattern": "throw new IllegalArgumentException($$$A)", "path": "core/src/main", "expected_matches": 220}
+{"id": "gravitino-st-03", "lang": "java", "pattern": "LOG.info($$$ARGS)", "path": ".", "expected_matches": 940}
+{"id": "gravitino-st-04", "lang": "java", "pattern": "Optional.empty()", "path": "core/src/main", "expected_matches": 68}
+{"id": "gravitino-st-05", "lang": "java", "pattern": "Assertions.assertThrows($E, $F)", "path": "catalogs", "expected_matches": 765}
+{"id": "gravitino-st-06", "lang": "java", "pattern": "for ($T $V : $C) { $$$BODY }", "path": "server/src/main", "expected_matches": 38}
+{"id": "gravitino-st-07", "lang": "java", "pattern": "if ($X instanceof $T) { $$$B }", "path": ".", "expected_matches": 1904}
+{"id": "gravitino-st-08", "lang": "java", "pattern": "$X == null ? $A : $B", "path": "core", "expected_matches": 392}
+{"id": "gravitino-st-09", "lang": "java", "pattern": "try ($$$R) { $$$B }", "path": "core/src/main", "expected_matches": 43}
+{"id": "gravitino-st-10", "lang": "java", "pattern": "new HashMap<>()", "path": ".", "expected_matches": 1444}
+{"id": "gravitino-st-11", "lang": "java", "pattern": "return $X;", "path": "api/src/main", "expected_matches": 2809}
+{"id": "gravitino-st-12", "lang": "python", "pattern": "raise $E($$$A)", "path": "clients/client-python/gravitino", "expected_matches": 583}
+{"id": "gravitino-st-13", "lang": "python", "pattern": "self.assertEqual($A, $B)", "path": "clients/client-python/tests/unittests", "expected_matches": 2645}
+{"id": "gravitino-st-14", "lang": "js", "pattern": "useEffect($F, $DEPS)", "path": "web-v2/web/src", "expected_matches": 138}
+{"id": "gravitino-st-15", "lang": "rust", "pattern": "$X.await?", "path": "clients/filesystem-fuse", "expected_matches": 70}

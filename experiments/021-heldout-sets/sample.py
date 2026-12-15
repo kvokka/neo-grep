@@ -14,22 +14,26 @@ SEED = 21
 MSG = {"iggy": r'(\[error|(error|warn|info|debug|panic|bail|anyhow|unreachable|eyre)!|context)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
        "galaxy": r'(Exception|Error|log\.\w+|Invalid|Failure|Forbidden|NotFound)\b.*"[^"]*\w+ \w+ \w+[^"]*"',
        "juju": r'(errors\.\w+|fmt\.Errorf|\.(Errorf|Warningf|Infof|Debugf|Annotatef?)|ConstError)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
+       "gravitino": r'(Exception|LOG\.\w+|Error|check(Argument|State)|format)\b.*"[^"]*\w+ \w+ \w+[^"]*"',
+       "velox": r'(VELOX_\w+|LOG|Status::\w+|Error)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
        "otp": r'(Exception|LOG\.\w+|Error|FMT|MESSAGE|Failure)\b.*"[^"]*\w+ \w+ \w+[^"]*"'}
 KEY = {"iggy": r'#\[(arg|clap)\(|"IGGY_[A-Z_]+"|^[a-z_]+ = ',
        "galaxy": r'add_argument\(|environ|^      [a-z_]+:$',
        "juju": r'\.(String|Bool|Int|Duration|Uint\w*)?Var2?\(|"JUJU_[A-Z_]+"|^\s*\w+ += "[a-z]+(-[a-z0-9]+)+"',
+       "gravitino": r'new ConfigBuilder\(|"gravitino\.[\w.-]+"|^\s+"[a-z]+([.-][a-z]+)+"|Option\(',
+       "velox": r'^DEFINE_(bool|string|double|u?int\d+)\(|^      "[a-z0-9]+([_.-][a-z0-9]+)+",$',  # gflags, VELOX_QUERY_CONFIG(...)
        "otp": r'\.of\("\w+"\)|@Parameter|^  \w+\((true|false)'}
 
 
 DOCS = (".md", ".mdx", ".rst")
-OPTIONS = re.compile(r"config/schemas/(config|job_config|reports)\w*\.yml$|^core/.*config\.toml$")  # options that are defined outside of the code
+OPTIONS = re.compile(r"config/schemas/(config|job_config|reports)\w*\.yml$|^core/.*config\.toml$|^velox/(?!.*/tests/).*Config\.h$")  # options that are defined outside of the code
 
 
 def draw(repo, cls, n):
     rng = random.Random(f"{SEED}-{repo}-{cls}")
     ext = REPOS[repo]["ext"]
     code = [f for f in files(repo) if f.endswith(ext) and not SKIP.search(f)]
-    other = [f for f in files(repo) if not f.endswith((ext, *DOCS)) and not SKIP.search(f)]
+    other = [f for f in files(repo) if not f.endswith(ext) and not f.endswith(DOCS) and not SKIP.search(f)]
     if cls.endswith(":test"):
         pool = [f for f in code if is_test(f)]
     elif cls == "cross-lang-misc":
