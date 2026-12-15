@@ -19,6 +19,8 @@ use std::sync::Mutex;
 
 use ignore::{WalkBuilder, WalkState};
 
+use crate::litquery::{LitQuery, fold};
+
 const MAGIC: [u8; 8] = *b"ngidx001";
 const HEADER_LEN: usize = 8 + 8 * 6;
 /// Dict entries per block; the top level holds the first trigram of each block.
@@ -238,27 +240,6 @@ fn read_varint(data: &[u8], pos: &mut usize) -> u32 {
     n
 }
 
-/// Folds text the way queries are folded, so one index serves case-sensitive and case-insensitive search.
-// TODO(litquery): replace with `litquery::fold` when that module lands; the two must stay identical.
-pub fn fold(input: &[u8], out: &mut Vec<u8>) {
-    out.clear();
-    out.reserve(input.len());
-    let mut i = 0;
-    while i < input.len() {
-        let b = input[i];
-        if b == 0xE2 && input[i + 1..].starts_with(&[0x84, 0xAA]) {
-            out.push(b'k'); // KELVIN SIGN: the case-insensitive partner of `k`
-            i += 3;
-        } else if b == 0xC5 && input.get(i + 1) == Some(&0xBF) {
-            out.push(b's'); // LONG S: the case-insensitive partner of `s`
-            i += 2;
-        } else {
-            out.push(b.to_ascii_lowercase());
-            i += 1;
-        }
-    }
-}
-
 fn trigram(w: &[u8]) -> u32 {
     u32::from(w[0]) << 16 | u32::from(w[1]) << 8 | u32::from(w[2])
 }
@@ -305,6 +286,7 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
                         if let Some(nul) = content.iter().position(|&b| b == 0) {
                             content.truncate(nul);
                         }
+                        folded.clear();
                         fold(&content, &mut folded);
                         for w in folded.windows(3) {
                             let gram = trigram(w);
@@ -451,24 +433,32 @@ impl Index {
         Ok(ids)
     }
 
+    /// Files that can satisfy `query`, ascending. `None` means "every file".
+    pub fn candidates(&self, query: &LitQuery) -> io::Result<Option<Vec<u32>>> {
+        let parts = |queries: &[LitQuery]| queries.iter().map(|q| self.candidates(q)).collect::<io::Result<Vec<_>>>();
+        Ok(match query {
+            LitQuery::All => None,
+            LitQuery::Lit(literal) => self.with_literal(literal)?,
+            LitQuery::And(queries) => parts(queries)?.into_iter().flatten().reduce(intersect),
+            // An empty `Or` is a regex that cannot match: no candidates, not "every file".
+            LitQuery::Or(queries) => parts(queries)?.into_iter().collect::<Option<Vec<_>>>().map(|lists| {
+                let mut ids = lists.concat();
+                ids.sort_unstable();
+                ids.dedup();
+                ids
+            }),
+        })
+    }
+
     /// Files whose folded content can contain the folded `literal`: the ones that have all its trigrams.
     /// `None` means "every file" (a literal under three bytes has no trigram).
-    pub fn with_literal(&self, literal: &[u8]) -> io::Result<Option<Vec<u32>>> {
+    fn with_literal(&self, literal: &[u8]) -> io::Result<Option<Vec<u32>>> {
         let mut grams: Vec<u32> = literal.windows(3).map(trigram).collect();
         grams.sort_unstable();
         grams.dedup();
         let mut lists = grams.into_iter().map(|g| self.posting(g)).collect::<io::Result<Vec<_>>>()?;
         lists.sort_by_key(Vec::len);
-        let mut lists = lists.into_iter();
-        let Some(mut ids) = lists.next() else { return Ok(None) };
-        for list in lists {
-            let mut other = list.into_iter().peekable();
-            ids.retain(|id| {
-                while other.next_if(|o| o < id).is_some() {}
-                other.peek() == Some(id)
-            });
-        }
-        Ok(Some(ids))
+        Ok(lists.into_iter().reduce(intersect))
     }
 
     pub fn all(&self) -> impl Iterator<Item = u32> {
@@ -508,6 +498,16 @@ impl Index {
         added.dedup();
         Some(Delta { stale, added })
     }
+}
+
+/// The ids in both ascending lists.
+fn intersect(mut ids: Vec<u32>, other: Vec<u32>) -> Vec<u32> {
+    let mut other = other.into_iter().peekable();
+    ids.retain(|id| {
+        while other.next_if(|o| o < id).is_some() {}
+        other.peek() == Some(id)
+    });
+    ids
 }
 
 /// Indexes of the items that pass `keep`, ascending. `stat`-bound, so it runs on all cores.

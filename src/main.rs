@@ -2,6 +2,7 @@
 
 mod grep;
 mod index;
+mod litquery;
 
 use std::process::ExitCode;
 

@@ -14,6 +14,7 @@ use ignore::{WalkBuilder, WalkParallel, WalkState};
 use termcolor::{Buffer, BufferWriter, ColorChoice};
 
 use crate::index::{self, Index};
+use crate::litquery::{self, LitQuery};
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
@@ -271,17 +272,16 @@ fn indexed_targets(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> R
     let Some(index) = Index::open(&root, &index::index_path(&root))? else { return Ok(None) };
     let Some(delta) = index.delta() else { return Ok(None) };
 
-    let ids: Vec<u32> =
-        match required_literal(args, patterns).map(|literal| index.with_literal(&literal)).transpose()?.flatten() {
-            Some(mut ids) => {
-                ids.extend(index.always());
-                ids.extend(&delta.stale);
-                ids.sort_unstable();
-                ids.dedup();
-                ids
-            }
-            None => index.all().collect(),
-        };
+    let ids: Vec<u32> = match index.candidates(&prefilter(args, patterns))? {
+        Some(mut ids) => {
+            ids.extend(index.always());
+            ids.extend(&delta.stale);
+            ids.sort_unstable();
+            ids.dedup();
+            ids
+        }
+        None => index.all().collect(),
+    };
     let (types, overrides) = (build_types(args)?, build_overrides(args)?);
     let keep = |shown: &str| {
         prefixes.iter().any(|p| p.is_empty() || shown.strip_prefix(p).is_some_and(|rest| rest.starts_with('/')))
@@ -304,16 +304,22 @@ fn indexed_targets(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> R
     Ok(Some(targets))
 }
 
-/// A byte string that the folded content of every matching file must contain.
-// TODO(litquery): replace with `litquery::from_hir`, which also handles real regexes.
-fn required_literal(args: &GrepArgs, patterns: &[String]) -> Option<Vec<u8>> {
-    let [pattern] = patterns else { return None };
-    let plain = args.fixed_strings || !pattern.chars().any(regex_syntax::is_meta_character);
-    // Case-insensitive search of non-ASCII text has more case pairs than `fold` knows.
-    let foldable = pattern.is_ascii() || !(args.ignore_case || args.smart_case);
-    let mut folded = Vec::new();
-    index::fold(pattern.as_bytes(), &mut folded);
-    (plain && foldable).then_some(folded)
+/// A condition that the folded content of every matching file meets, for the index to pick candidates.
+fn prefilter(args: &GrepArgs, patterns: &[String]) -> LitQuery {
+    let mut parser = regex_syntax::ParserBuilder::new();
+    // Smart case may or may not ignore case; the case-insensitive condition is the weaker one and holds for both.
+    // `-w` and the line terminator only restrict where a match can be, so the plain pattern is a safe superset.
+    parser
+        .utf8(false)
+        .multi_line(true)
+        .dot_matches_new_line(args.multiline_dotall)
+        .case_insensitive(args.ignore_case || args.smart_case);
+    let queries = patterns.iter().map(|pattern| {
+        let pattern = if args.fixed_strings { regex_syntax::escape(pattern) } else { pattern.clone() };
+        // Three bytes: the index is made of trigrams.
+        parser.build().parse(&pattern).map_or(LitQuery::All, |hir| litquery::from_hir(&hir, 3))
+    });
+    LitQuery::Or(queries.collect())
 }
 
 fn split_patterns_and_paths(args: &GrepArgs) -> Result<(Vec<String>, Vec<PathBuf>)> {
