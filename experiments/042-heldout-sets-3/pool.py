@@ -5,7 +5,7 @@
     $P pool.py again       # after verdicts/: the sample of the second judge, /tmp/judge-042/<set>-again-<k>.md
     $P pool.py join        # verdicts/ and verdicts-again/ -> <set>/queries-fair.jsonl (`by: pool-042`), pooled_<set>.jsonl with sources and grades, statistics
     $P pool.py selftest
-The brief (036/judge.md), the form of a verdict and the rules of `join` are those of 036. The second judge reads every query with a new label and as many others, drawn at random.
+The brief (036/judge.md), the form of a verdict and the rules of `join` are those of 036. The second judge reads, per set, 24 queries with a new label and 12 others, drawn at random.
 """
 
 import hashlib
@@ -26,7 +26,7 @@ from repos import HELDOUT, REPOS, braces, units  # noqa: E402
 
 CACHE, OUT = HERE.parent / "_cache" / "042", Path("/tmp/judge-042")
 p36.HERE, p36.CACHE, p36.SETS, p36.SEED, p36.PARTS = HERE, CACHE, ("orchard", "flow"), 42, 26
-AGAIN = 3  # files of the second judge per set
+AGAIN, HOT, COLD = 4, 24, 12  # per set: files of the second judge, queries with a new label, others
 whole036, classify036, verdicts036 = p36.whole, p36.classify, p36.verdicts
 
 
@@ -45,14 +45,16 @@ def classify(c, v, first):
 
 
 def sample(rows, new):
-    """{part of the second judge: its queries}: every query in `new`, and as many of the others at random."""
+    """{part of the second judge: its queries}: some of those in `new` and some of the others, at random."""
     out = {}
     for repo in p36.SETS:
         ids = list(dict.fromkeys(c["id"] for c in rows if c["part"].startswith(repo)))
         hot, rest = [i for i in ids if i in new], [i for i in ids if i not in new]
-        random.Random(f"{p36.SEED}-{repo}-again").shuffle(rest)
-        mine = hot + rest[:len(hot)]
-        random.Random(f"{p36.SEED}-{repo}-order").shuffle(mine)
+        rng = random.Random(f"{p36.SEED}-{repo}-again")
+        rng.shuffle(hot)
+        rng.shuffle(rest)
+        mine = hot[:HOT] + rest[:COLD]
+        rng.shuffle(mine)
         out |= {f"{repo}-again-{k + 1}": mine[k::AGAIN] for k in range(AGAIN)}
     return out
 
@@ -94,8 +96,9 @@ def again():
 def selftest():
     p36.selftest()
     assert classify({"path": "a", "start_line": 1, "end_line": 9}, {"grade": 1, "label": [1, 9]}, [])[1]["by"] == "pool-042"
-    rows = [{"id": f"{r}-{i}", "part": f"{r}-01"} for r in p36.SETS for i in range(9)]
-    assert Counter(i.split("-")[0] for ids in sample(rows, {"orchard-1", "flow-2", "flow-3"}).values() for i in ids) == {"orchard": 2, "flow": 4}
+    rows = [{"id": f"{r}-{i}", "part": f"{r}-01"} for r in p36.SETS for i in range(40)]
+    drawn = [i for ids in sample(rows, {"orchard-1", "flow-2", "flow-3"}).values() for i in ids]
+    assert {"orchard-1", "flow-2", "flow-3"} < set(drawn) and Counter(i.split("-")[0] for i in drawn) == {"orchard": 13, "flow": 14}
 
 
 if __name__ == "__main__":
