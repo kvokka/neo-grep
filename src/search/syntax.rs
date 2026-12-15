@@ -329,5 +329,8 @@ mod tests {
         assert_eq!(names("zig", "const Box = struct { x: u8 };\nconst y = 1;"), ["Box"]);
         let c = "struct a { int x; };\nint f(void);\nint g(void) { struct a *b; return 0; }";
         assert_eq!(names("c", c), ["a", "g"]);
+        // With the grammar of C there would be none.
+        let cpp = "namespace n {\ntemplate <typename T>\nclass Box final : public Base<T> {\n public:\n  T get() const { return x_; }\n};\n}";
+        assert_eq!(names("h", cpp), ["n", "Box", "get"]);
     }
 }

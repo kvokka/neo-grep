@@ -35,13 +35,19 @@ pub fn name(extension: &str) -> &str {
     name.map_or(extension, |(name, _)| name)
 }
 
+/// Whether the file at `path` is documentation. No `.txt`: most of these are for tools, as `CMakeLists.txt`.
+pub fn is_document(path: &str) -> bool {
+    matches!(name(&extension(path)), "markdown" | "mdx" | "rst" | "asciidoc")
+}
+
 /// The grammars that `ng ast` brings: two versions of a grammar export the same C symbol, and the linker keeps one.
 // shortcut: no grammar for TOML, SQL, Vue, CMake and other languages that semble parses, add one when a user needs it.
 pub fn grammar(extension: &str) -> Option<Language> {
     let language = match extension {
         "bash" | "sh" | "zsh" => SupportLang::Bash,
-        "c" | "h" => SupportLang::C,
-        "cc" | "cpp" | "cxx" | "hpp" | "hxx" => SupportLang::Cpp,
+        "c" => SupportLang::C,
+        // Most C reads the same in both, and C++ in a `.h` file only in this one.
+        "cc" | "cpp" | "cu" | "cuh" | "cxx" | "h" | "hh" | "hpp" | "hxx" | "inl" | "ipp" | "tpp" => SupportLang::Cpp,
         "cjs" | "js" | "jsx" | "mjs" => SupportLang::JavaScript,
         "cs" => SupportLang::CSharp,
         "css" => SupportLang::Css,

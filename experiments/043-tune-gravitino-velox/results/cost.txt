@@ -1,0 +1,16 @@
+t3code, ng-main-now and -copy: main at 63c0f4d
+load (10.5732421875, 9.107421875, 10.42724609375)
+build ng-main-now, 5: wall ms 3185.86 (min 2899.75, p95 3443.85), CPU ms 22430.64 (min 20839.36, p95 24060.19), RSS MB 339.58 (min 332.22, p95 344.78), output KB 0.00 (min 0.00, p95 0.00)
+build ng-main-copy, 5: wall ms 3103.32 (min 2888.09, p95 3964.81), CPU ms 21943.83 (min 20470.24, p95 28742.07), RSS MB 340.23 (min 328.93, p95 347.97), output KB 0.00 (min 0.00, p95 0.00)
+build ng-043, 5: wall ms 3442.38 (min 3158.56, p95 4292.67), CPU ms 23229.79 (min 21390.78, p95 31118.87), RSS MB 338.85 (min 330.48, p95 346.49), output KB 0.00 (min 0.00, p95 0.00)
+ng-main-now bytes on disk 52207142 ['KB: meta 0, files 1316, top 83, terms 11954, lists 28064, outlines 10787: 143.11 ms']
+ng-main-copy bytes on disk 52174413 ['KB: meta 0, files 1316, top 82, terms 11921, lists 28066, outlines 10787: 31.44 ms']
+ng-043 bytes on disk 52153291 ['KB: meta 0, files 1316, top 83, terms 11900, lists 28064, outlines 10788: 50.12 ms']
+query ng-main-now, 1440: wall ms 5.92 (min 4.45, p95 9.57), CPU ms 20.06 (min 16.40, p95 31.94), RSS MB 32.03 (min 24.95, p95 37.32), output KB 7.54 (min 4.79, p95 10.89)
+query ng-main-copy, 1440: wall ms 5.90 (min 4.41, p95 9.56), CPU ms 19.98 (min 16.22, p95 30.99), RSS MB 32.12 (min 23.55, p95 37.28), output KB 7.54 (min 4.79, p95 10.89)
+query ng-043, 1440: wall ms 5.92 (min 4.39, p95 9.23), CPU ms 20.14 (min 16.10, p95 30.87), RSS MB 31.43 (min 23.99, p95 36.73), output KB 7.62 (min 4.79, p95 11.09)
+ng-main-copy - ng-main-now, wall ms: median of the pairs -0.031
+ng-main-copy - ng-main-now, CPU ms: median of the pairs -0.054
+ng-043 - ng-main-now, wall ms: median of the pairs +0.025
+ng-043 - ng-main-now, CPU ms: median of the pairs +0.180
+load (8.61767578125, 8.95947265625, 10.27392578125)

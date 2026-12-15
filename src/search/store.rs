@@ -29,7 +29,7 @@ use crate::scope::trace;
 
 /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
 /// grammars, the fields, their weights, the stemmer, the dense model.
-const MAGIC: [u8; 8] = *b"ngsem006";
+const MAGIC: [u8; 8] = *b"ngsem007";
 
 /// Build time, the number of chunks.
 const META: u32 = 1;

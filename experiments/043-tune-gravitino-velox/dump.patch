@@ -1,0 +1,326 @@
+--- a/src/search/parity.rs
++++ b/src/search/parity.rs
+@@ -213,3 +213,197 @@
+         }
+     }
+ }
++
++/// TEMPORARY: the whole index and all queries of a tree, for the prototypes of experiments/035.
++/// `ASK=dir DUMP=dir cargo test --release dump_wide -- --ignored`, both below experiments/_cache/043.
++#[test]
++#[ignore = "dump"]
++fn dump_wide() {
++    let dir = Path::new("experiments/_cache/043");
++    let (ask, dump) = (std::env::var("ASK").unwrap(), std::env::var("DUMP").unwrap());
++    for entry in fs::read_dir(dir.join(&ask)).unwrap() {
++        let path = entry.unwrap().path();
++        let reference = read_json(&path);
++        let out = dir.join(&dump).join(path.file_stem().unwrap());
++        fs::create_dir_all(&out).unwrap();
++        let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
++        let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
++        let outlines: Vec<_> = (0..index.files.len()).map(|file| index.outline(file).unwrap()).collect();
++        let write = |name: &str, bytes: Vec<u8>| fs::write(out.join(name), bytes).unwrap();
++        // The dense tokens of every chunk with its names cut into words.
++        let (mut split, mut ends): (Vec<u16>, Vec<u32>) = Default::default();
++        for (file, outline) in index.files.iter().zip(&outlines) {
++            for chunk in &outline.chunks {
++                let text = super::index::text(&root, file, chunk).unwrap();
++                let text = format!("{}\n{text}", outline.header(chunk));
++                let parts: Vec<String> = super::words::words(&text).flat_map(|(_, word)| super::words::parts(word)).collect();
++                split.extend(super::vector::ids(&parts.join(" ")).into_iter().map(|id| u16::try_from(id).unwrap()));
++                ends.push(u32::try_from(split.len()).unwrap());
++            }
++        }
++        write("split.u16", split.iter().flat_map(|x| x.to_le_bytes()).collect());
++        write("split.u32", ends.iter().flat_map(|x| x.to_le_bytes()).collect());
++        if std::env::var_os("ONLY_SPLIT").is_some() {
++            continue;
++        }
++
++        let (mut files, mut heads) = (Vec::new(), Vec::new());
++        let (mut places, mut vectors): (Vec<u32>, Vec<u8>) = Default::default();
++        let mut tokens: [(Vec<u16>, Vec<u32>); 4] = Default::default();
++        for (file, outline) in index.files.iter().zip(&outlines) {
++            let defs: Vec<Value> = outline.definitions().map(|(n, l, f)| json!([n, l, f])).collect();
++            files.push(json!([file.path, outline.lines, outline.chunks.len(), file.encoded.words, defs]));
++            vectors.extend(outline.vector.iter().map(|x| x.cast_unsigned()));
++            let (stem, dirs) = super::encode::path_names(&file.path);
++            let mut add = |i: usize, ids: Vec<u32>| {
++                tokens[i].0.extend(ids.into_iter().map(|id| u16::try_from(id).unwrap()));
++                tokens[i].1.push(u32::try_from(tokens[i].0.len()).unwrap());
++            };
++            add(3, super::vector::ids(&format!("{dirs} {stem}")));
++            for chunk in &outline.chunks {
++                places.extend([chunk.start, chunk.end, chunk.start_line, chunk.end_line]);
++                let (text, head) = (super::index::text(&root, file, chunk).unwrap(), outline.header(chunk));
++                let whole = format!("{head}\n{text}");
++                add(0, super::shimmer::ids(&format!("{} {stem} {stem} {stem} {dirs}", whole.trim())));
++                add(1, super::vector::ids(&text));
++                add(2, super::vector::ids(head));
++                heads.push(head.to_owned());
++            }
++        }
++        write("files.json", json!({"root": root, "files": files}).to_string().into_bytes());
++        write("heads.json", json!(heads).to_string().into_bytes());
++        write("places.u32", places.iter().flat_map(|x| x.to_le_bytes()).collect());
++        write("vectors.i8", vectors);
++        for ((ids, ends), name) in tokens.iter().zip(["shimmer", "text", "head", "path"]) {
++            write(&format!("{name}.u16"), ids.iter().flat_map(|x| x.to_le_bytes()).collect());
++            write(&format!("{name}.u32"), ends.iter().flat_map(|x| x.to_le_bytes()).collect());
++        }
++        let (mut queries, mut scores, mut features) = (Vec::new(), Vec::new(), Vec::new());
++        for text in reference["queries"].as_array().unwrap() {
++            let text = text.as_str().unwrap();
++            let query = Query::new(text);
++            let wide = Search::new(&index, &query).wide(&outlines);
++            scores.extend(wide.chunks.iter().flatten().flat_map(|x| x.to_le_bytes()));
++            for f in &wide.features {
++                let all = [f.bm, f.dens, f.shimmer, f.file_vec, f.def_name, f.lang, f.is_test, f.ex_func];
++                let all = [all.as_slice(), &[f.extra_frac, f.depth_frac, f.n_lines, f.path_vec, f.doc75]].concat();
++                #[allow(clippy::cast_possible_truncation)]
++                features.extend(all.iter().flat_map(|x| (*x as f32).to_le_bytes()));
++            }
++            let hits = super::rank::search(&index, &query, 10).unwrap().into_iter();
++            let hits = hits.map(|h| json!([index.files[h.file].path, h.chunk.start_line, h.chunk.end_line]));
++            queries.push(json!({"query": text, "terms": wide.terms, "gate": wide.gate, "said": wide.said,
++                "wanted": wide.wanted, "shimmer": wide.shimmer, "blink": super::vector::ids(text),
++                "hits": hits.collect::<Vec<_>>()}));
++        }
++        write("queries.json", json!(queries).to_string().into_bytes());
++        write("scores.f32", scores);
++        write("features.f32", features);
++    }
++}
++
++/// TEMPORARY: the postings of the stems in _cache/035/csn/codes.txt for every tree: `terms.json`, and per term its chunks and weights.
++#[test]
++#[ignore = "dump"]
++fn dump_postings() {
++    let dir = Path::new("experiments/_cache/043");
++    let (ask, dump) = (std::env::var("ASK").unwrap(), std::env::var("DUMP").unwrap());
++    let wanted = fs::read_to_string(dir.join("csn/codes.txt")).unwrap();
++    for entry in fs::read_dir(dir.join(&ask)).unwrap() {
++        let path = entry.unwrap().path();
++        let out = dir.join(&dump).join(path.file_stem().unwrap());
++        let root = Path::new(read_json(&path)["root"].as_str().unwrap()).canonicalize().unwrap();
++        let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
++        // The number of a chunk of a segment among all chunks, in the order of the files.
++        let mut numbers: Vec<Vec<u32>> = index.segments.iter().map(|s| vec![0; s.len as usize]).collect();
++        let mut next = 0;
++        for file in &index.files {
++            for chunk in file.encoded.first..file.encoded.first + file.encoded.count {
++                numbers[file.segment][chunk as usize] = next;
++                next += 1;
++            }
++        }
++        let (mut terms, mut ends, mut chunks, mut weights): (Vec<&str>, Vec<u32>, Vec<u32>, Vec<u8>) = Default::default();
++        for term in wanted.lines() {
++            let before = chunks.len();
++            for (segment, numbers) in index.segments.iter().zip(&numbers) {
++                let lists = segment.lists(term).unwrap();
++                chunks.extend(lists.chunks.iter().map(|&chunk| numbers[chunk as usize]));
++                weights.extend(&lists.weights);
++            }
++            if chunks.len() > before {
++                terms.push(term);
++                ends.push(u32::try_from(chunks.len()).unwrap());
++            }
++        }
++        fs::write(out.join("terms.json"), json!(terms).to_string()).unwrap();
++        fs::write(out.join("terms.u32"), ends.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
++        fs::write(out.join("postings.u32"), chunks.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
++        fs::write(out.join("postings.u8"), weights).unwrap();
++    }
++}
++
++/// TEMPORARY: the dense tokens of every file by field (names, comments, code), for experiments/037.
++#[test]
++#[ignore = "dump"]
++fn dump_fields() {
++    let dir = Path::new("experiments/_cache/043");
++    for entry in fs::read_dir(dir.join(std::env::var("ASK").unwrap())).unwrap() {
++        let path = entry.unwrap().path();
++        let out = dir.join(std::env::var("DUMP").unwrap()).join(path.file_stem().unwrap());
++        let root = Path::new(read_json(&path)["root"].as_str().unwrap()).canonicalize().unwrap();
++        let files = read_json(&out.join("files.json"))["files"].take();
++        let mut fields: [(Vec<u16>, Vec<u32>); 3] = Default::default();
++        for file in files.as_array().unwrap() {
++            let path = file[0].as_str().unwrap();
++            let mut texts = [const { String::new() }; 3];
++            if file[2].as_u64().unwrap() > 0 {
++                let text = super::encode::clean(fs::read(root.join(path)).unwrap());
++                let extension = lang::extension(path);
++                let mut parser = Parser::new();
++                let tree = lang::grammar(&extension).and_then(|language| {
++                    parser.set_language(&language).unwrap();
++                    parser.parse(&text, None)
++                });
++                let syntax = tree.map_or_default(|tree| Syntax::of(&tree, &text, &mut Kinds::default()));
++                let mut field_of = syntax.fields();
++                for (at, word) in super::words::words(&text) {
++                    let field = match field_of(at) {
++                        super::syntax::Field::Name => 0,
++                        super::syntax::Field::Comment => 1,
++                        super::syntax::Field::Code => 2,
++                    };
++                    texts[field].push_str(word);
++                    texts[field].push(' ');
++                }
++            }
++            for ((ids, ends), text) in fields.iter_mut().zip(&texts) {
++                ids.extend(super::vector::ids(text).into_iter().map(|id| u16::try_from(id).unwrap()));
++                ends.push(u32::try_from(ids.len()).unwrap());
++            }
++        }
++        for ((ids, ends), name) in fields.iter().zip(["f_name", "f_comment", "f_code"]) {
++            fs::write(out.join(format!("{name}.u16")), ids.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
++            fs::write(out.join(format!("{name}.u32")), ends.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
++        }
++    }
++}
++
++#[test]
++#[ignore = "dump"]
++fn dump_said() {
++    let dir = Path::new("experiments/_cache/043");
++    for entry in fs::read_dir(dir.join(std::env::var("ASK").unwrap())).unwrap() {
++        let path = entry.unwrap().path();
++        let reference = read_json(&path);
++        let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
++        let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
++        let outlines: Vec<_> = (0..index.files.len()).map(|file| index.outline(file).unwrap()).collect();
++        let said = |text: &Value| {
++            let query = Query::new(text.as_str().unwrap());
++            json!(Search::new(&index, &query).said_of(&outlines))
++        };
++        let all: Vec<_> = reference["queries"].as_array().unwrap().iter().map(said).collect();
++        fs::write(dir.join(std::env::var("DUMP").unwrap()).join(path.file_stem().unwrap()).join("said.json"), json!(all).to_string()).unwrap();
++    }
++}
+--- a/src/search/rank.rs
++++ b/src/search/rank.rs
+@@ -1109,3 +1109,92 @@
+         }
+     }
+ }
++
++/// TEMPORARY, experiments/035: what the prototypes need to know about a query, for every file and chunk of the index.
++#[cfg(test)]
++pub struct Wide {
++    pub terms: Vec<(String, f64)>,
++    pub gate: f64,
++    pub said: f64,
++    pub wanted: Vec<String>,
++    pub shimmer: Vec<(u32, f32)>,
++    /// Per file, its chunks.
++    pub chunks: Vec<Vec<f32>>,
++    /// Per file. Cosines are not scaled, `shimmer` is 0, nothing is gated.
++    pub features: Vec<Features>,
++}
++
++#[cfg(test)]
++impl Search<'_> {
++    pub fn wide(&self, outlines: &[Outline]) -> Wide {
++        let mut corrections = HashMap::new();
++        for stem in self.query.words.iter().flat_map(|(_, stems)| stems) {
++            if let Some(correction) = self.correction(stem).unwrap() {
++                corrections.insert(stem.clone(), correction);
++            }
++        }
++        let terms = self.terms(&corrections).unwrap();
++        let (scores, in_paths) = self.bm25f(&terms).unwrap();
++        let files: Vec<usize> = (0..self.index.files.len()).collect();
++        let chunks: Vec<Vec<f32>> = files
++            .iter()
++            .map(|&file| {
++                let Encoded { first, count, .. } = self.index.files[file].encoded;
++                let scores = &scores[self.index.files[file].segment][first as usize..(first + count) as usize];
++                scores.iter().map(|score| score + in_paths[file]).collect()
++            })
++            .collect();
++        let candidates = self.candidates().unwrap();
++        let content = self.query.content_stems(&corrections);
++        let said = self.said_of(outlines).iter().take(TEXT_POOL).map(|found| found.2).fold(0.0, f64::max);
++        let density = self.density(&terms, &files, &in_paths).unwrap();
++        let names: Vec<_> = outlines.iter().map(|outline| self.best_name(&content, outline).unwrap()).collect();
++        let paths: Vec<&str> = files.iter().map(|&file| self.index.files[file].path.as_str()).collect();
++        let unexplained = self.unexplained(&content, &paths).unwrap();
++        let wanted = self.query.wanted();
++        let direction = vector::direction(&self.query.text);
++        let words: HashSet<String> = self.query.words.iter().map(|(word, _)| word.to_lowercase()).collect();
++        let asks_for_tests = words.iter().any(|word| {
++            matches!(word.strip_suffix('s').unwrap_or(word), "test" | "testing" | "spec" | "fixture" | "mock")
++        });
++        let flag = |is_set| f64::from(u8::from(is_set));
++        let features = paths.iter().enumerate().map(|(i, path)| {
++            let extension = lang::extension(path);
++            Features {
++                bm: f64::from(chunks[i].iter().copied().fold(0.0, f32::max)) / 10.0,
++                dens: density[i].0,
++                shimmer: 0.0,
++                file_vec: vector::cosine(&direction, &outlines[i].vector),
++                def_name: names[i].0,
++                lang: flag(words.contains(&extension) || words.contains(lang::name(&extension))),
++                is_test: flag(!asks_for_tests && is_test(path)),
++                ex_func: flag(outlines[i].definitions().any(|(name, _, is_fn)| is_fn && wanted.contains(&name))),
++                extra_frac: unexplained[i],
++                depth_frac: depth(path) / (self.totals.depth / self.totals.files + 1.0),
++                n_lines: f64::from(outlines[i].lines).ln_1p() / LINES_SCALE,
++                path_vec: vector::product(&direction, &vector::direction(&path_words(path))),
++                doc75: density[i].1,
++                quoted: 0.0,
++            }
++        });
++        let features = features.collect();
++        let wanted = wanted.into_iter().map(str::to_owned).collect();
++        let (gate, shimmer) = (self.gate(&content).unwrap(), self.query.shimmer.0.clone());
++        Wide { terms, gate, said, wanted, shimmer, chunks, features }
++    }
++}
++
++#[cfg(test)]
++impl Search<'_> {
++    /// Of the best chunks: file, chunk, the share of the query that it says word for word.
++    pub fn said_of(&self, outlines: &[Outline]) -> Vec<(u32, u32, f64, f64)> {
++        let candidates = self.candidates().unwrap();
++        let parts = self.parts().unwrap();
++        let texts = candidates.pool.iter().map(|&((file, chunk), _)| {
++            let of = &self.index.files[file as usize];
++            let text = text(&self.index.root, of, &outlines[file as usize].chunks[chunk as usize]).unwrap();
++            (file, chunk, said(&parts, &text), said(&parts, &strings(&text)))
++        });
++        texts.collect()
++    }
++}
+--- a/src/search/shimmer.rs
++++ b/src/search/shimmer.rs
+@@ -30,7 +30,7 @@
+ }
+
+ /// The different tokens of a query, sorted, with their weights.
+-pub struct Query(Vec<(u32, f32)>);
++pub struct Query(pub Vec<(u32, f32)>);
+
+ impl Query {
+     pub fn new(text: &str) -> Self {
+@@ -62,3 +62,8 @@
+         sums.into_iter().zip(&self.0).map(score).sum()
+     }
+ }
++
++#[cfg(test)]
++pub fn ids(text: &str) -> Vec<u32> {
++    tokens(VOCAB, text)
++}
+--- a/src/search/vector.rs
++++ b/src/search/vector.rs
+@@ -54,3 +54,8 @@
+     let product: f32 = query.iter().zip(file).map(|(a, b)| a * f32::from(*b)).sum();
+     f64::from(product / length(file.iter().map(|x| f32::from(*x))))
+ }
++
++#[cfg(test)]
++pub fn ids(text: &str) -> Vec<u32> {
++    tokens(VOCAB, text)
++}

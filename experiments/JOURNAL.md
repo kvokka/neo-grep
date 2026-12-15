@@ -554,3 +554,20 @@ Rules:
 - Lesson: 210 queries know a set to ±.03 and a pair to ±.022 at file level. Complete the first labels before the pool, and tell the judge whether a test answers the bare name of a class.
 - Next recipe: find its unjudged results with `042-heldout-sets-3/pooled_<set>.jsonl`.
 - Details: experiments/042-heldout-sets-3/README.md
+## 043-tune-gravitino-velox — ADOPTED (C++ headers with the grammar of C++, the member in a sentence, messages in string literals, documents read deeper); `docs` and `nl-code` stay ties
+- Question: `gravitino` and `velox` are tuning sets from now on. Why does `ng` only tie there, above all on docs, config-error, nl-ident and C++ symbols, and which general fix helps without more time, index or lines?
+- Result, frozen as `f0a6ac4`, then one run. Held out, `iggy` + `galaxy`, against 040: file .492 -> .500, **+.008 [+.003, +.015]**, span .441 -> .450, **+.009 [+.004, +.016]**; minus the best other tool +.082 [+.050, +.116] / +.087 [+.055, +.120]. config-error is won at both levels now (file +.106 [+.012, +.199], was a tie).
+  t3code test half +.003 / +.005, ties. Tuning sets `gravitino` + `velox` +.020 / +.028, and +.043 / +.050 over the best other tool, won in-sample.
+- **New loss**: semble's benchmark .8873 -> .8853, -.002 [-.005, +.000], a tie, but its classes semantic (-.003 [-.005, -.000]) and architecture (-.003 [-.007, -.001]) are lower, proven. Still +.030 [+.013, +.048] over semble. Not repaired, the recipe was frozen.
+- Not won: held out docs (+.031 [-.057, +.126] file) and nl-code (-.007 [-.060, +.034]) are ties with no change at all; symbols at file level a tie near the ceiling. `velox` docs at span level is still lost to semble with all content, -.160 -> -.117 [-.231, -.016].
+- Causes (88 of 300 queries behind): other files before 19, no target among the candidates 18, ranked below 10 12, `.h` read as C 10, documents whose text was not read 9, the member named behind its type 7, a message word for word 6, other lines 5, only a whole entity 2. Every target file is in the index.
+- Cost: warm query +.03 ms (noise .03), CPU +.2 ms (1%), RSS, t3code index and lines the same; the index of `velox` +4%. The format is new, every index is rebuilt once.
+- Closed for nl-code on 119 labelled queries: the inherited score (nl-ident -.034 / -.038, five sets -.007 / -.011), files by vector, by chunk vector or by Shimmer as candidates (+.010 to +.014 file on nl-code, span .000 to +.005, twice as many other lists get worse). Also rejected: all weights fitted (semble -.002 to -.009), a weight for documentation,
+  the section of a document by Shimmer, more documents by BM25F.
+- Parked: 16 more documents by the vector of the file, docs +.017 / +.009 on top, .000 over all; needs these vectors in one place of the index.
+- Lesson: a signal that semble pays for may only be too wide. The word for word share that 037 rejected works when only string literals count.
+- Lesson: ask which input a strong feature got before adding candidates. Documents were among the candidates, only their text was never scored.
+- Lesson: the gain for docs on 117 tuning queries (+.03) is zero on the held-out pair.
+- Lesson: the rarity of a stopword costs as much as it is useless: its list is the longest. Take the count from the dictionary.
+- Open: 31 of the 1,500 results in the held-out top 5 were never judged (043/unjudged.jsonl). The sets of 042 were not opened and not run.
+- Details: experiments/043-tune-gravitino-velox/README.md
