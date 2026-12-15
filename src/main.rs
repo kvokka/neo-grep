@@ -1,5 +1,7 @@
 //! `ng`: code search for AI agents.
 
+mod ast;
+mod astquery;
 mod grep;
 mod index;
 mod litquery;
@@ -22,6 +24,8 @@ struct Cli {
 enum Command {
     /// Exact search: regex or literal, same results as ripgrep
     Grep(Box<grep::GrepArgs>),
+    /// Structural search: code patterns and rules, same results as ast-grep
+    Ast(Box<ast::AstArgs>),
     /// Build or rebuild the index of the repository around the current directory
     Index,
     /// Search by meaning: ranked code chunks for a question, keywords or a symbol name
@@ -31,6 +35,7 @@ enum Command {
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Grep(args) => grep::run(&args),
+        Command::Ast(args) => return ast::run(&args),
         Command::Index => build_index(),
         Command::Search(args) => search::run(&args),
     };

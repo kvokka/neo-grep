@@ -1,0 +1,35 @@
+id	label	lines	sha256	wall_med_ms	wall_min_ms	cpu_med_ms	rss_med_mb	category	command
+sg01	base	6	02a0cc9fe8d9c34c	1735.8	1425.5	9450.0	168.5	rare call	ast-grep run -l ts -p 'Effect.runPromiseExit($$$)'
+sg01	cand	6	02a0cc9fe8d9c34c	57.9	32.2	143.2	27.6	rare call	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'Effect.runPromiseExit($$$)'
+sg02	base	60	60534c11473625ad	2302.0	2020.0	13616.6	354.3	broad call, all languages	ast-grep run -p 'console.log($$$)'
+sg02	cand	60	60534c11473625ad	150.3	145.1	926.4	91.4	broad call, all languages	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -p 'console.log($$$)'
+sg03	base	95	4bda17930b27850f	320.4	305.6	2127.8	39.7	tsx, call with literal arg	ast-grep run -l tsx -p 'useEffect($FN, [])'
+sg03	cand	95	4bda17930b27850f	127.2	119.6	801.2	36.4	tsx, call with literal arg	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l tsx -p 'useEffect($FN, [])'
+sg04	base	106333	4edcc1de3387162d	1529.8	1367.9	10087.7	167.8	very broad, metavariable	ast-grep run -l ts -p 'yield* $X'
+sg04	cand	106333	4edcc1de3387162d	725.6	695.8	5179.8	142.3	very broad, metavariable	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'yield* $X'
+sg05	base	26892	e9487d7e8b3a414e	1491.5	1458.3	10293.5	179.3	broad method call	ast-grep run -l ts -p '$X.pipe($$$)'
+sg05	cand	26892	e9487d7e8b3a414e	842.6	809.8	5906.9	185.7	broad method call	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p '$X.pipe($$$)'
+sg06	base	1479	bb4db1796079fb5f	1342.9	1214.8	9123.5	172.6	constructor call in throw	ast-grep run -l ts -p 'throw new Error($MSG)'
+sg06	cand	1479	bb4db1796079fb5f	569.9	341.5	2589.9	110.6	constructor call in throw	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'throw new Error($MSG)'
+sg07	base	886	08f0383631a0fe36	2174.0	1988.8	9638.9	166.0	nested metavariables	ast-grep run -l ts -p 'Effect.fail(new $E($$$))'
+sg07	cand	886	08f0383631a0fe36	1083.7	797.0	5299.7	182.9	nested metavariables	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'Effect.fail(new $E($$$))'
+sg08	base	9	1f6747352630503f	2435.1	2154.0	10152.2	167.9	import statement	"ast-grep run -l ts -p 'import { $$$ } from ""effect""'"
+sg08	cand	9	1f6747352630503f	71.8	65.5	165.8	31.8	import statement	"env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'import { $$$ } from ""effect""'"
+sg09	base	3012	1a2bfe3a87197a80	1386.0	1301.3	9604.6	170.7	arrow function	ast-grep run -l ts -p 'async ($$$) => { $$$ }'
+sg09	cand	3012	1a2bfe3a87197a80	430.1	372.7	2922.0	183.4	arrow function	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'async ($$$) => { $$$ }'
+sg10	base	946	128410ead67e343e	1318.4	1146.0	10073.8	168.5	type assertion	ast-grep run -l ts -p '$X as unknown as $T'
+sg10	cand	946	128410ead67e343e	896.0	697.8	5971.9	182.8	type assertion	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p '$X as unknown as $T'
+sg11	base	899	1df4058a771e093d	400.7	355.2	2200.2	40.1	jsx element	ast-grep run -l tsx -p '<Button $$$>$$$</Button>'
+sg11	cand	899	1df4058a771e093d	261.2	225.3	1210.4	36.5	jsx element	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l tsx -p '<Button $$$>$$$</Button>'
+sg12	base	0	e3b0c44298fc1c14	1566.9	1429.0	9933.7	164.0	repeated metavariable, zero matches	ast-grep run -l ts -p '$A === $A'
+sg12	cand	0	e3b0c44298fc1c14	1124.7	1018.4	7867.7	137.2	repeated metavariable, zero matches	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p '$A === $A'
+sg13	base	4489	a32d1fe543355a4c	2218.2	1831.1	13055.8	169.6	rule: kind only	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'
+sg13	cand	4489	a32d1fe543355a4c	952.7	815.7	5024.7	170.0	rule: kind only	env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'
+sg14	base	164	39e174f8f86609cb	1698.8	1476.5	11974.2	169.3	rule: kind + has(field, regex)	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: ""^[{][[:space:]]*[}]$""}}}'"
+sg14	cand	164	39e174f8f86609cb	519.1	505.7	4192.0	173.3	rule: kind + has(field, regex)	"env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: ""^[{][[:space:]]*[}]$""}}}'"
+sg15	base	1004	f4370e841deed2d7	1941.1	1706.3	12647.4	170.2	rule: kind + has(pattern, stopBy end)	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: ""await $X"", stopBy: end}}}'"
+sg15	cand	1004	f4370e841deed2d7	1001.1	905.7	5627.7	138.3	rule: kind + has(pattern, stopBy end)	"env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: ""await $X"", stopBy: end}}}'"
+sg16	base	48	f9e288aa096e174e	481.5	422.9	3096.6	40.6	rule: kind + inside + has	"ast-grep scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: ""useEffect($$$)"", stopBy: end}, has: {pattern: ""setTimeout($$$)"", stopBy: end}}}'"
+sg16	cand	48	f9e288aa096e174e	69.3	53.2	280.2	29.5	rule: kind + inside + has	"env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: ""useEffect($$$)"", stopBy: end}, has: {pattern: ""setTimeout($$$)"", stopBy: end}}}'"
+sg17	base	1	d74eb03686c01e58	1847.9	1744.8	13580.9	162.1	rule: kind + has(regex) + inside, rare	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: ""^console[.](log|debug)$""}, inside: {kind: class_declaration, stopBy: end}}}'"
+sg17	cand	1	d74eb03686c01e58	111.4	105.3	530.4	48.3	rule: kind + has(regex) + inside, rare	"env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: ""^console[.](log|debug)$""}, inside: {kind: class_declaration, stopBy: end}}}'"

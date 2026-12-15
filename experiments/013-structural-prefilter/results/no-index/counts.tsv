@@ -1,0 +1,35 @@
+id	label	command	lines	sha256
+sg01	base	ast-grep run -l ts -p 'Effect.runPromiseExit($$$)'	6	02a0cc9fe8d9c34c
+sg01	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'Effect.runPromiseExit($$$)'	6	02a0cc9fe8d9c34c
+sg02	base	ast-grep run -p 'console.log($$$)'	60	60534c11473625ad
+sg02	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -p 'console.log($$$)'	60	60534c11473625ad
+sg03	base	ast-grep run -l tsx -p 'useEffect($FN, [])'	95	4bda17930b27850f
+sg03	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l tsx -p 'useEffect($FN, [])'	95	4bda17930b27850f
+sg04	base	ast-grep run -l ts -p 'yield* $X'	106333	4edcc1de3387162d
+sg04	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'yield* $X'	106333	4edcc1de3387162d
+sg05	base	ast-grep run -l ts -p '$X.pipe($$$)'	26892	e9487d7e8b3a414e
+sg05	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p '$X.pipe($$$)'	26892	e9487d7e8b3a414e
+sg06	base	ast-grep run -l ts -p 'throw new Error($MSG)'	1479	bb4db1796079fb5f
+sg06	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'throw new Error($MSG)'	1479	bb4db1796079fb5f
+sg07	base	ast-grep run -l ts -p 'Effect.fail(new $E($$$))'	886	08f0383631a0fe36
+sg07	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'Effect.fail(new $E($$$))'	886	08f0383631a0fe36
+sg08	base	ast-grep run -l ts -p 'import { $$$ } from "effect"'	9	1f6747352630503f
+sg08	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'import { $$$ } from "effect"'	9	1f6747352630503f
+sg09	base	ast-grep run -l ts -p 'async ($$$) => { $$$ }'	3012	1a2bfe3a87197a80
+sg09	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p 'async ($$$) => { $$$ }'	3012	1a2bfe3a87197a80
+sg10	base	ast-grep run -l ts -p '$X as unknown as $T'	946	128410ead67e343e
+sg10	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p '$X as unknown as $T'	946	128410ead67e343e
+sg11	base	ast-grep run -l tsx -p '<Button $$$>$$$</Button>'	899	1df4058a771e093d
+sg11	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l tsx -p '<Button $$$>$$$</Button>'	899	1df4058a771e093d
+sg12	base	ast-grep run -l ts -p '$A === $A'	0	e3b0c44298fc1c14
+sg12	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast run -l ts -p '$A === $A'	0	e3b0c44298fc1c14
+sg13	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'	4489	a32d1fe543355a4c
+sg13	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'	4489	a32d1fe543355a4c
+sg14	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: "^[{][[:space:]]*[}]$"}}}'	164	39e174f8f86609cb
+sg14	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: "^[{][[:space:]]*[}]$"}}}'	164	39e174f8f86609cb
+sg15	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: "await $X", stopBy: end}}}'	1004	f4370e841deed2d7
+sg15	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: "await $X", stopBy: end}}}'	1004	f4370e841deed2d7
+sg16	base	ast-grep scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: "useEffect($$$)", stopBy: end}, has: {pattern: "setTimeout($$$)", stopBy: end}}}'	48	f9e288aa096e174e
+sg16	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: "useEffect($$$)", stopBy: end}, has: {pattern: "setTimeout($$$)", stopBy: end}}}'	48	f9e288aa096e174e
+sg17	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: "^console[.](log|debug)$"}, inside: {kind: class_declaration, stopBy: end}}}'	1	d74eb03686c01e58
+sg17	cand	env NG_NO_INDEX=1 /tmp/ng-cmp ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: "^console[.](log|debug)$"}, inside: {kind: class_declaration, stopBy: end}}}'	1	d74eb03686c01e58

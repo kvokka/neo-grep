@@ -1,0 +1,9 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <style>.button { color: red; }</style>
+    <script>console.log("in html", 1); const s = "effect";</script>
+    <script lang="ts">interface FromHtml { a: string } throw new Error("html ts");</script>
+  </head>
+  <body><div class="button">text</div></body>
+</html>

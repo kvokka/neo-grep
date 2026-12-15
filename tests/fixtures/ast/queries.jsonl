@@ -1,0 +1,191 @@
+{"id": "str-double", "lang": "ts", "pattern": "import { $$$ } from \"effect\"", "expected_matches": 5}
+{"id": "str-single", "lang": "ts", "pattern": "import { $$$ } from 'effect'", "expected_matches": 1}
+{"id": "str-bare", "lang": "ts", "pattern": "\"effect\"", "expected_matches": 16}
+{"id": "str-bare-single", "lang": "ts", "pattern": "'effect'", "expected_matches": 5}
+{"id": "str-arg", "lang": "ts", "pattern": "call(\"effect\", $$$)", "expected_matches": 1}
+{"id": "str-empty", "lang": "ts", "pattern": "\"\"", "expected_matches": 1}
+{"id": "str-escape", "lang": "ts", "pattern": "\"effect\"", "expected_matches": 16}
+{"id": "str-escaped-quote", "lang": "ts", "pattern": "\"say \\\"hi\\\"\"", "expected_matches": 1}
+{"id": "str-other-quote", "lang": "ts", "pattern": "'say \"hi\"'", "expected_matches": 1}
+{"id": "str-url", "lang": "ts", "pattern": "\"http://example.com/a?b=c&d=e\"", "expected_matches": 1}
+{"id": "str-metavar", "lang": "ts", "pattern": "import $X from \"$MOD\"", "expected_matches": 7}
+{"id": "str-key", "lang": "ts", "pattern": "({ \"effect\": $V })", "expected_matches": 0}
+{"id": "str-jsx", "lang": "tsx", "pattern": "<Text title=\"effect\">$$$</Text>", "expected_matches": 1}
+{"id": "str-js", "lang": "js", "pattern": "require(\"fs\")", "expected_matches": 1}
+{"id": "str-js-single", "lang": "js", "pattern": "require('fs')", "expected_matches": 1}
+{"id": "tpl-plain", "lang": "ts", "pattern": "`effect`", "expected_matches": 2}
+{"id": "tpl-part", "lang": "ts", "pattern": "`effect ${$X} tail`", "expected_matches": 1}
+{"id": "tpl-tag", "lang": "ts", "pattern": "tag`hello ${name} and ${other}`", "expected_matches": 1}
+{"id": "call-member", "lang": "ts", "pattern": "Effect.runPromiseExit($$$)", "expected_matches": 5}
+{"id": "call-optional", "lang": "ts", "pattern": "Effect?.runPromiseExit($$$)", "expected_matches": 1}
+{"id": "call-optional-call", "lang": "ts", "pattern": "Effect?.runPromiseExit?.($A)", "expected_matches": 1}
+{"id": "call-index", "lang": "ts", "pattern": "Effect[\"runPromiseExit\"]($A)", "expected_matches": 1}
+{"id": "call-nonnull", "lang": "ts", "pattern": "Effect!.runPromiseExit($A)", "expected_matches": 1}
+{"id": "chain-optional", "lang": "ts", "pattern": "a?.b?.c", "expected_matches": 1}
+{"id": "chain-plain", "lang": "ts", "pattern": "a.b.c", "expected_matches": 1}
+{"id": "call-args", "lang": "ts", "pattern": "foo(1, 2, 3)", "expected_matches": 2}
+{"id": "call-after-ellipsis", "lang": "ts", "pattern": "foo($$$, 3)", "expected_matches": 2}
+{"id": "call-ellipsis-middle", "lang": "ts", "pattern": "foo(1, $$$A, 3)", "expected_matches": 2}
+{"id": "call-spread", "lang": "ts", "pattern": "foo(...$R)", "expected_matches": 1}
+{"id": "call-typeargs", "lang": "ts", "pattern": "foo<$T>($A)", "expected_matches": 1}
+{"id": "call-numbers", "lang": "ts", "pattern": "foo(0x10, $$$)", "expected_matches": 1}
+{"id": "comment-in-pattern", "lang": "ts", "pattern": "foo(/* c */ 1)", "expected_matches": 0}
+{"id": "log-any-language", "pattern": "console.log($$$)", "expected_matches": 5}
+{"id": "effect-any-language", "pattern": "\"effect\"", "expected_matches": 31}
+{"id": "ident-any-language", "pattern": "Error", "expected_matches": 13}
+{"id": "meta-root", "lang": "ts", "pattern": "$A", "expected_matches": 1192}
+{"id": "meta-binary", "lang": "ts", "pattern": "$A === $A", "expected_matches": 2}
+{"id": "meta-call", "lang": "ts", "pattern": "$F($$$)", "expected_matches": 53}
+{"id": "meta-member", "lang": "ts", "pattern": "$A.$B", "expected_matches": 32}
+{"id": "meta-ternary", "lang": "ts", "pattern": "$C ? $A : $B", "expected_matches": 1}
+{"id": "meta-index", "lang": "ts", "pattern": "$A[$B]", "expected_matches": 1}
+{"id": "meta-lower", "lang": "ts", "pattern": "$a", "expected_matches": 0}
+{"id": "kw-throw", "lang": "ts", "pattern": "throw new Error($MSG)", "expected_matches": 10}
+{"id": "kw-throw-any", "lang": "ts", "pattern": "throw $X", "expected_matches": 15}
+{"id": "kw-await", "lang": "ts", "pattern": "await $X", "expected_matches": 5}
+{"id": "kw-not-await", "lang": "ts", "pattern": "!(await $X)", "expected_matches": 1}
+{"id": "kw-yield", "lang": "ts", "pattern": "yield* $X", "expected_matches": 1}
+{"id": "kw-yield-plain", "lang": "ts", "pattern": "yield $X", "expected_matches": 2}
+{"id": "kw-as", "lang": "ts", "pattern": "$X as unknown as $T", "expected_matches": 1}
+{"id": "kw-satisfies", "lang": "ts", "pattern": "$X satisfies $T", "expected_matches": 1}
+{"id": "kw-typeof", "lang": "ts", "pattern": "typeof $X === \"string\"", "expected_matches": 1}
+{"id": "kw-async-arrow", "lang": "ts", "pattern": "async ($$$) => { $$$ }", "expected_matches": 2}
+{"id": "kw-arrow", "lang": "ts", "pattern": "($A) => $B", "expected_matches": 1}
+{"id": "kw-function", "lang": "ts", "pattern": "function $F() { $$$ }", "expected_matches": 3}
+{"id": "kw-class", "lang": "ts", "pattern": "class $C extends $B { $$$ }", "expected_matches": 1}
+{"id": "kw-interface", "lang": "ts", "pattern": "interface $I { $$$ }", "expected_matches": 4}
+{"id": "kw-try", "lang": "ts", "pattern": "try { $$$ } catch ($E) { $$$ }", "expected_matches": 2}
+{"id": "kw-var", "lang": "ts", "pattern": "var $A = $B", "expected_matches": 1}
+{"id": "kw-let", "lang": "ts", "pattern": "let $A = $B", "expected_matches": 2}
+{"id": "kw-debugger", "lang": "ts", "pattern": "debugger", "expected_matches": 1}
+{"id": "kw-this", "lang": "js", "pattern": "this", "expected_matches": 1}
+{"id": "op-nullish", "lang": "ts", "pattern": "$A ?? $B", "expected_matches": 1}
+{"id": "op-loose", "lang": "ts", "pattern": "$A == null", "expected_matches": 1}
+{"id": "op-assign", "lang": "ts", "pattern": "$A ??= $B", "expected_matches": 1}
+{"id": "op-increment", "lang": "ts", "pattern": "$A++", "expected_matches": 2}
+{"id": "decorator", "lang": "ts", "pattern": "@Input() $NAME: $T", "expected_matches": 0}
+{"id": "private-name", "lang": "ts", "pattern": "this.log.flush()", "expected_matches": 1}
+{"id": "jsx-pair", "lang": "tsx", "pattern": "<Button $$$>$$$</Button>", "expected_matches": 2}
+{"id": "jsx-self", "lang": "tsx", "pattern": "<Button $$$ />", "expected_matches": 1}
+{"id": "jsx-member", "lang": "tsx", "pattern": "<UI.Button>$$$</UI.Button>", "expected_matches": 1}
+{"id": "jsx-attr", "lang": "tsx", "pattern": "<input type=\"text\" $$$ />", "expected_matches": 1}
+{"id": "jsx-text", "lang": "tsx", "pattern": "<Text>plain text</Text>", "expected_matches": 0}
+{"id": "jsx-effect", "lang": "tsx", "pattern": "useEffect($FN, [])", "expected_matches": 3}
+{"id": "jsx-state", "lang": "tsx", "pattern": "useState($INIT)", "expected_matches": 1}
+{"id": "uni-ident", "lang": "ts", "pattern": "größe", "expected_matches": 2}
+{"id": "uni-call", "lang": "ts", "pattern": "obj.größe($A)", "expected_matches": 1}
+{"id": "uni-cyrillic", "lang": "ts", "pattern": "const имя = \"значение\"", "expected_matches": 1}
+{"id": "uni-long-s", "lang": "ts", "pattern": "ſ", "expected_matches": 2}
+{"id": "uni-kelvin", "lang": "ts", "pattern": "\"KELVIN K sign\"", "expected_matches": 1}
+{"id": "py-string", "lang": "python", "pattern": "print(\"effect\")", "expected_matches": 1}
+{"id": "py-await", "lang": "python", "pattern": "await self.fetch($$$)", "expected_matches": 1}
+{"id": "py-raise", "lang": "python", "pattern": "raise $E($M) from $C", "expected_matches": 1}
+{"id": "rs-macro", "lang": "rust", "pattern": "println!(\"effect\")", "expected_matches": 1}
+{"id": "rs-fn", "lang": "rust", "pattern": "fn $N($$$A) -> Result<$T> { $$$B }", "expected_matches": 1}
+{"id": "rs-unsafe", "lang": "rust", "pattern": "unsafe { $$$ }", "expected_matches": 1}
+{"id": "go-if", "lang": "go", "pattern": "if $A != nil { $$$ }", "expected_matches": 0}
+{"id": "php-throw", "lang": "php", "pattern": "throw new Error($M);", "expected_matches": 2}
+{"id": "c-define", "lang": "c", "pattern": "#define WIDE 1", "expected_matches": 1}
+{"id": "css-color", "lang": "css", "pattern": ".button { color: red; }", "expected_matches": 1}
+{"id": "html-script", "lang": "js", "pattern": "console.log(\"in html\", 1)", "expected_matches": 1}
+{"id": "html-ts", "lang": "ts", "pattern": "interface FromHtml { a: string }", "expected_matches": 1}
+{"id": "html-tag", "lang": "html", "pattern": "<div class=\"button\">text</div>", "expected_matches": 1}
+{"id": "md-call", "lang": "markdown", "pattern": "console.log(\"a paragraph of its own\")", "expected_matches": 2}
+{"id": "md-meta", "lang": "markdown", "pattern": "console.log($$$)", "expected_matches": 0}
+{"id": "md-heading", "lang": "markdown", "pattern": "# Effect.runPromiseExit", "expected_matches": 1}
+{"id": "throw-any-language", "pattern": "throw new Error($M)", "expected_matches": 10}
+{"id": "kt-val", "lang": "kotlin", "pattern": "val $A = $B", "expected_matches": 2}
+{"id": "kt-fun", "lang": "kotlin", "pattern": "fun $N($$$) { $$$ }", "expected_matches": 1}
+{"id": "broken", "lang": "ts", "pattern": "foo(((", "expected_matches": 0}
+{"id": "kind-interface", "rule": "{id: kind-interface, language: TypeScript, rule: {kind: interface_declaration}}", "expected_matches": 5}
+{"id": "kind-abstract-class-declaration", "rule": "{id: kind-abstract-class-declaration, language: TypeScript, rule: {kind: abstract_class_declaration}}", "expected_matches": 1}
+{"id": "kind-arrow-function", "rule": "{id: kind-arrow-function, language: TypeScript, rule: {kind: arrow_function}}", "expected_matches": 4}
+{"id": "kind-await-expression", "rule": "{id: kind-await-expression, language: TypeScript, rule: {kind: await_expression}}", "expected_matches": 5}
+{"id": "kind-catch-clause", "rule": "{id: kind-catch-clause, language: TypeScript, rule: {kind: catch_clause}}", "expected_matches": 4}
+{"id": "kind-class", "rule": "{id: kind-class, language: TypeScript, rule: {kind: class}}", "expected_matches": 1}
+{"id": "kind-class-declaration", "rule": "{id: kind-class-declaration, language: TypeScript, rule: {kind: class_declaration}}", "expected_matches": 1}
+{"id": "kind-do-statement", "rule": "{id: kind-do-statement, language: TypeScript, rule: {kind: do_statement}}", "expected_matches": 1}
+{"id": "kind-enum-declaration", "rule": "{id: kind-enum-declaration, language: TypeScript, rule: {kind: enum_declaration}}", "expected_matches": 2}
+{"id": "kind-export-statement", "rule": "{id: kind-export-statement, language: TypeScript, rule: {kind: export_statement}}", "expected_matches": 10}
+{"id": "kind-finally-clause", "rule": "{id: kind-finally-clause, language: TypeScript, rule: {kind: finally_clause}}", "expected_matches": 2}
+{"id": "kind-for-in-statement", "rule": "{id: kind-for-in-statement, language: TypeScript, rule: {kind: for_in_statement}}", "expected_matches": 3}
+{"id": "kind-for-statement", "rule": "{id: kind-for-statement, language: TypeScript, rule: {kind: for_statement}}", "expected_matches": 2}
+{"id": "kind-function-declaration", "rule": "{id: kind-function-declaration, language: TypeScript, rule: {kind: function_declaration}}", "expected_matches": 4}
+{"id": "kind-function-expression", "rule": "{id: kind-function-expression, language: TypeScript, rule: {kind: function_expression}}", "expected_matches": 3}
+{"id": "kind-generator-function", "rule": "{id: kind-generator-function, language: TypeScript, rule: {kind: generator_function}}", "expected_matches": 0}
+{"id": "kind-generator-function-declaration", "rule": "{id: kind-generator-function-declaration, language: TypeScript, rule: {kind: generator_function_declaration}}", "expected_matches": 1}
+{"id": "kind-import-statement", "rule": "{id: kind-import-statement, language: TypeScript, rule: {kind: import_statement}}", "expected_matches": 9}
+{"id": "kind-new-expression", "rule": "{id: kind-new-expression, language: TypeScript, rule: {kind: new_expression}}", "expected_matches": 18}
+{"id": "kind-satisfies-expression", "rule": "{id: kind-satisfies-expression, language: TypeScript, rule: {kind: satisfies_expression}}", "expected_matches": 1}
+{"id": "kind-switch-statement", "rule": "{id: kind-switch-statement, language: TypeScript, rule: {kind: switch_statement}}", "expected_matches": 1}
+{"id": "kind-throw-statement", "rule": "{id: kind-throw-statement, language: TypeScript, rule: {kind: throw_statement}}", "expected_matches": 14}
+{"id": "kind-try-statement", "rule": "{id: kind-try-statement, language: TypeScript, rule: {kind: try_statement}}", "expected_matches": 5}
+{"id": "kind-while-statement", "rule": "{id: kind-while-statement, language: TypeScript, rule: {kind: while_statement}}", "expected_matches": 1}
+{"id": "kind-yield-expression", "rule": "{id: kind-yield-expression, language: TypeScript, rule: {kind: yield_expression}}", "expected_matches": 3}
+{"id": "kind-string", "rule": "{id: kind-string, language: TypeScript, rule: {kind: string}}", "expected_matches": 52}
+{"id": "kind-selector", "rule": "{id: kind-selector, language: TypeScript, rule: {kind: \"class_declaration > class_body\"}}", "expected_matches": 1}
+{"id": "kind-php", "rule": "{id: kind-php, language: php, rule: {kind: catch_clause}}", "expected_matches": 2}
+{"id": "kind-kotlin", "rule": "{id: kind-kotlin, language: kotlin, rule: {kind: simple_identifier}}", "expected_matches": 21}
+{"id": "kind-js", "rule": "{id: kind-js, language: js, rule: {kind: class_declaration}}", "expected_matches": 1}
+{"id": "regex-anchored", "rule": "{id: regex-anchored, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: \"^console[.](log|debug)$\"}}}", "expected_matches": 6}
+{"id": "regex-ci", "rule": "{id: regex-ci, language: TypeScript, rule: {kind: identifier, regex: \"(?i)^EFFECT$\"}}", "expected_matches": 16}
+{"id": "regex-ci-kelvin", "rule": "{id: regex-ci-kelvin, language: TypeScript, rule: {kind: string, regex: \"(?i)kelvin K\"}}", "expected_matches": 2}
+{"id": "regex-ci-group", "rule": "{id: regex-ci-group, language: TypeScript, rule: {kind: member_expression, regex: \"(?i:EFFECT)[.]fail\"}}", "expected_matches": 4}
+{"id": "regex-empty-body", "rule": "{id: regex-empty-body, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: \"^[{][[:space:]]*[}]$\"}}}", "expected_matches": 3}
+{"id": "regex-multiline", "rule": "{id: regex-multiline, language: TypeScript, rule: {kind: call_expression, regex: \"(?m)^Effect$\"}}", "expected_matches": 1}
+{"id": "regex-optional", "rule": "{id: regex-optional, language: TypeScript, rule: {kind: identifier, regex: \"^(effect)?$\"}}", "expected_matches": 1}
+{"id": "regex-unicode", "rule": "{id: regex-unicode, language: TypeScript, rule: {kind: identifier, regex: \"^größe$\"}}", "expected_matches": 2}
+{"id": "has-neighbor", "rule": "{id: has-neighbor, language: TypeScript, rule: {kind: throw_statement, has: {pattern: \"new Error($$$)\"}}}", "expected_matches": 12}
+{"id": "has-end", "rule": "{id: has-end, language: TypeScript, rule: {kind: function_declaration, has: {pattern: \"await $X\", stopBy: end}}}", "expected_matches": 2}
+{"id": "has-stop-rule", "rule": "{id: has-stop-rule, language: TypeScript, rule: {kind: function_declaration, has: {pattern: \"await $X\", stopBy: {kind: arrow_function}}}}", "expected_matches": 1}
+{"id": "inside-end", "rule": "{id: inside-end, language: TypeScript, rule: {pattern: \"console.log($$$)\", inside: {kind: class_declaration, stopBy: end}}}", "expected_matches": 1}
+{"id": "inside-stop-rule", "rule": "{id: inside-stop-rule, language: TypeScript, rule: {pattern: \"$X\", kind: number, inside: {kind: class_declaration, stopBy: {pattern: \"never_there($A)\"}}}}", "expected_matches": 2}
+{"id": "inside-field", "rule": "{id: inside-field, language: TypeScript, rule: {kind: identifier, inside: {kind: function_declaration, field: name}}}", "expected_matches": 4}
+{"id": "precedes", "rule": "{id: precedes, language: TypeScript, rule: {pattern: \"throw error;\", precedes: {kind: for_in_statement}}}", "expected_matches": 1}
+{"id": "follows", "rule": "{id: follows, language: TypeScript, rule: {kind: for_in_statement, follows: {pattern: \"throw error;\", stopBy: end}}}", "expected_matches": 2}
+{"id": "follows-not", "rule": "{id: follows-not, language: TypeScript, rule: {kind: throw_statement, follows: {not: {pattern: \"throw $X\"}}}}", "expected_matches": 5}
+{"id": "not-pattern", "rule": "{id: not-pattern, language: TypeScript, rule: {kind: throw_statement, not: {has: {pattern: \"new Error($$$)\"}}}}", "expected_matches": 2}
+{"id": "not-regex", "rule": "{id: not-regex, language: TypeScript, rule: {pattern: \"throw $X\", not: {regex: zzz_not_there}}}", "expected_matches": 14}
+{"id": "not-all", "rule": "{id: not-all, language: TypeScript, rule: {all: [{pattern: \"foo($$$A)\"}, {not: {pattern: \"foo(1, 2, 3)\"}}]}}", "expected_matches": 4}
+{"id": "any-patterns", "rule": "{id: any-patterns, language: TypeScript, rule: {any: [{pattern: \"console.debug($$$)\"}, {pattern: \"Effect.fail(new $E($$$))\"}]}}", "expected_matches": 2}
+{"id": "any-one-open", "rule": "{id: any-one-open, language: TypeScript, rule: {any: [{pattern: \"never_there($A)\"}, {kind: number}]}}", "expected_matches": 44}
+{"id": "any-one-dead", "rule": "{id: any-one-dead, language: TypeScript, rule: {any: [{pattern: \"never_there($A)\"}, {pattern: \"also_never($A)\"}]}}", "expected_matches": 0}
+{"id": "any-nested", "rule": "{id: any-nested, language: TypeScript, rule: {any: [{all: [{kind: identifier}, {regex: \"^naïve$\"}]}, {any: [{pattern: debugger}, {kind: satisfies_expression}]}]}}", "expected_matches": 3}
+{"id": "all-kinds", "rule": "{id: all-kinds, language: TypeScript, rule: {all: [{kind: class_declaration}, {has: {kind: class_body, has: {pattern: \"constructor($$$) { $$$ }\", stopBy: end}}}]}}", "expected_matches": 0}
+{"id": "pattern-context", "rule": "{id: pattern-context, language: TypeScript, rule: {pattern: {context: \"class A { constructor($$$ARGS) { $$$BODY } }\", selector: method_definition}}}", "expected_matches": 1}
+{"id": "pattern-field", "rule": "{id: pattern-field, language: TypeScript, rule: {pattern: {context: \"class A { @Input() $N: $T }\", selector: public_field_definition}}}", "expected_matches": 1}
+{"id": "strict-cst", "rule": "{id: strict-cst, language: TypeScript, rule: {pattern: {context: 'import { $$$ } from \"effect\"', strictness: cst}}}", "expected_matches": 0}
+{"id": "strict-call-cst", "rule": "{id: strict-call-cst, language: TypeScript, rule: {pattern: {context: \"Effect.runPromiseExit(program)\", strictness: cst}}}", "expected_matches": 1}
+{"id": "strict-throw-cst", "rule": "{id: strict-throw-cst, language: TypeScript, rule: {pattern: {context: \"throw new Error($A)\", strictness: cst}}}", "expected_matches": 1}
+{"id": "strict-async-cst", "rule": "{id: strict-async-cst, language: TypeScript, rule: {pattern: {context: \"async function $F($$$) { $$$ }\", strictness: cst}}}", "expected_matches": 1}
+{"id": "strict-smart", "rule": "{id: strict-smart, language: TypeScript, rule: {pattern: {context: 'import { $$$ } from \"effect\"', strictness: smart}}}", "expected_matches": 5}
+{"id": "strict-call-smart", "rule": "{id: strict-call-smart, language: TypeScript, rule: {pattern: {context: \"Effect.runPromiseExit(program)\", strictness: smart}}}", "expected_matches": 2}
+{"id": "strict-throw-smart", "rule": "{id: strict-throw-smart, language: TypeScript, rule: {pattern: {context: \"throw new Error($A)\", strictness: smart}}}", "expected_matches": 9}
+{"id": "strict-async-smart", "rule": "{id: strict-async-smart, language: TypeScript, rule: {pattern: {context: \"async function $F($$$) { $$$ }\", strictness: smart}}}", "expected_matches": 1}
+{"id": "strict-ast", "rule": "{id: strict-ast, language: TypeScript, rule: {pattern: {context: 'import { $$$ } from \"effect\"', strictness: ast}}}", "expected_matches": 5}
+{"id": "strict-call-ast", "rule": "{id: strict-call-ast, language: TypeScript, rule: {pattern: {context: \"Effect.runPromiseExit(program)\", strictness: ast}}}", "expected_matches": 1}
+{"id": "strict-throw-ast", "rule": "{id: strict-throw-ast, language: TypeScript, rule: {pattern: {context: \"throw new Error($A)\", strictness: ast}}}", "expected_matches": 9}
+{"id": "strict-async-ast", "rule": "{id: strict-async-ast, language: TypeScript, rule: {pattern: {context: \"async function $F($$$) { $$$ }\", strictness: ast}}}", "expected_matches": 4}
+{"id": "strict-relaxed", "rule": "{id: strict-relaxed, language: TypeScript, rule: {pattern: {context: 'import { $$$ } from \"effect\"', strictness: relaxed}}}", "expected_matches": 6}
+{"id": "strict-call-relaxed", "rule": "{id: strict-call-relaxed, language: TypeScript, rule: {pattern: {context: \"Effect.runPromiseExit(program)\", strictness: relaxed}}}", "expected_matches": 2}
+{"id": "strict-throw-relaxed", "rule": "{id: strict-throw-relaxed, language: TypeScript, rule: {pattern: {context: \"throw new Error($A)\", strictness: relaxed}}}", "expected_matches": 9}
+{"id": "strict-async-relaxed", "rule": "{id: strict-async-relaxed, language: TypeScript, rule: {pattern: {context: \"async function $F($$$) { $$$ }\", strictness: relaxed}}}", "expected_matches": 4}
+{"id": "strict-signature", "rule": "{id: strict-signature, language: TypeScript, rule: {pattern: {context: 'import { $$$ } from \"effect\"', strictness: signature}}}", "expected_matches": 7}
+{"id": "strict-call-signature", "rule": "{id: strict-call-signature, language: TypeScript, rule: {pattern: {context: \"Effect.runPromiseExit(program)\", strictness: signature}}}", "expected_matches": 8}
+{"id": "strict-throw-signature", "rule": "{id: strict-throw-signature, language: TypeScript, rule: {pattern: {context: \"throw new Error($A)\", strictness: signature}}}", "expected_matches": 10}
+{"id": "strict-async-signature", "rule": "{id: strict-async-signature, language: TypeScript, rule: {pattern: {context: \"async function $F($$$) { $$$ }\", strictness: signature}}}", "expected_matches": 4}
+{"id": "strict-template", "rule": "{id: strict-template, language: TypeScript, rule: {pattern: {context: 'import { $$$ } from \"effect\"', strictness: template}}}", "expected_matches": 0}
+{"id": "strict-call-template", "rule": "{id: strict-call-template, language: TypeScript, rule: {pattern: {context: \"Effect.runPromiseExit(program)\", strictness: template}}}", "expected_matches": 0}
+{"id": "strict-throw-template", "rule": "{id: strict-throw-template, language: TypeScript, rule: {pattern: {context: \"throw new Error($A)\", strictness: template}}}", "expected_matches": 0}
+{"id": "strict-async-template", "rule": "{id: strict-async-template, language: TypeScript, rule: {pattern: {context: \"async function $F($$$) { $$$ }\", strictness: template}}}", "expected_matches": 0}
+{"id": "constraint", "rule": "{id: constraint, language: TypeScript, rule: {pattern: \"throw new $E($$$)\"}, constraints: {E: {regex: \"^Type\"}}}", "expected_matches": 1}
+{"id": "util", "rule": "{id: util, language: TypeScript, rule: {matches: thrown}, utils: {thrown: {pattern: \"throw new TypeError($$$)\"}}}", "expected_matches": 1}
+{"id": "nth-child", "rule": "{id: nth-child, language: TypeScript, rule: {kind: number, nthChild: 2}}", "expected_matches": 18}
+{"id": "severity-error", "rule": "{id: severity-error, language: TypeScript, rule: {pattern: debugger}, severity: error}", "expected_matches": 1}
+{"id": "severity-error-none", "rule": "{id: severity-error-none, language: TypeScript, rule: {pattern: never_there}, severity: error}", "expected_matches": 0}
+{"id": "file-glob", "rule": "{id: file-glob, language: TypeScript, rule: {pattern: \"throw $X\"}, files: [\"src/**\"], ignores: [\"src/broken.ts\"]}", "expected_matches": 11}
+{"id": "file-glob-none", "rule": "{id: file-glob-none, language: TypeScript, rule: {pattern: \"throw $X\"}, files: [\"nowhere/**\"]}", "expected_matches": 0}
+{"id": "html-css", "rule": "{id: html-css, language: css, rule: {kind: class_selector}}", "expected_matches": 4}
+{"id": "tsx-nested", "rule": "{id: tsx-nested, language: Tsx, rule: {kind: arrow_function, inside: {pattern: \"useEffect($$$)\", stopBy: end}, has: {pattern: \"setTimeout($$$)\", stopBy: end}}}", "expected_matches": 1}
+{"id": "two-rules", "rule": "id: one\nlanguage: ts\nrule: {pattern: 'debugger'}\n---\nid: two\nlanguage: python\nrule: {kind: class_definition}\n", "expected_matches": 2}
+{"id": "two-rules-one-language", "rule": "id: one\nlanguage: ts\nrule: {pattern: 'debugger'}\n---\nid: two\nlanguage: ts\nrule: {pattern: 'never_there($A)'}\n", "expected_matches": 1}

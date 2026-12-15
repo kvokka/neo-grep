@@ -168,3 +168,18 @@ Rules:
   for words with zero df (.652 -> .744 dev, .603 -> .694 test, clean queries unchanged). Tune on both sets from now on, never on semble's alone.
   Open: docs queries (adding Shimmer by score sum gives .79), and 007's rerank must be refitted on this generator.
 - Details: experiments/008-lexical/README.md
+
+## 013-structural-prefilter — ADOPTED
+- Question: can structural search return exactly what ast-grep returns without parsing every file?
+- Result: `ng ast` = ast-grep's crates behind a literal condition derived from the pattern or rule. 222 queries on t3code
+  and 191 on a fixture tree: no difference from ast-grep 0.51.3 in matches, meta-variables and exit codes. Wall / CPU gain
+  with the index: rare call 66x / 154x, rare import 37x / 90x, rare rule 13x / 45x, 1.2x to 4.2x on queries whose words
+  are common, never slower; without the index 30x, 34x and 17x on the same three. The 20x gate fails for `throw new
+  Error($A)`, `Effect.fail(new $E())`, `useEffect($F, [])` and `$A === $A`: parsing is 92 % of the CPU time, and an
+  oracle that opens only files with a match gives 5.5x, 4x and 7x on the first three. Peak RSS is 4 to 10 % above
+  ast-grep on six broad queries. A stored node-kind set per file gains 1.1x and 1.0x on the kind-only and literal-free
+  queries.
+- Decision: literals only, no kind index. A token counts as text only when the grammar proves it: tree-sitter invents
+  MISSING tokens, ast-grep skips ERROR nodes, and a NUL byte ends a string. Next: one "has no ERROR node" bit per file
+  makes the order of the tokens usable, which selects nearly what the oracle selects (2.4x to 5x fewer bytes).
+- Details: experiments/013-structural-prefilter/README.md

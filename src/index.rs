@@ -25,7 +25,7 @@ use ignore::{WalkBuilder, WalkState};
 use crate::litquery::{LitQuery, fold};
 use crate::scope::{base_walker, trace};
 
-const MAGIC: [u8; 8] = *b"ngidx002";
+const MAGIC: [u8; 8] = *b"ngidx003";
 const HEADER_LEN: usize = 8 + 8 * 9;
 /// Dict entries per block.
 const BLOCK: usize = 256;
@@ -48,6 +48,8 @@ const FLAG_ALWAYS: u8 = 1;
 pub const FLAG_HIDDEN: u8 = 2;
 /// An ignore rule skips the file. Only a matching glob brings it back.
 pub const FLAG_IGNORED: u8 = 4;
+/// Has a NUL byte, and the trigrams cover only what is before it.
+const FLAG_BINARY: u8 = 8;
 
 /// What in a directory can change the file list. The position is the bit in the flags of the directory.
 const RULE_INPUTS: [&str; 5] = [".gitignore", ".ignore", ".rgignore", ".git", ".jj"];
@@ -532,14 +534,14 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
     }
     ranges.push(files.len());
 
-    let parts: Vec<(Postings, Vec<u32>)> = std::thread::scope(|scope| {
+    let parts: Vec<(Postings, Vec<u32>, Vec<u32>)> = std::thread::scope(|scope| {
         let files = &*files;
         let workers: Vec<_> = ranges
             .windows(2)
             .map(|range| {
                 scope.spawn(move || {
                     let mut postings = Postings::default();
-                    let mut always = Vec::new();
+                    let (mut always, mut binary) = (Vec::new(), Vec::new());
                     let mut seen = vec![0u64; 1 << 18]; // one bit per trigram
                     let (mut grams, mut folded) = (Vec::new(), Vec::new());
                     for (id, file) in files.iter().enumerate().take(range[1]).skip(range[0]) {
@@ -558,6 +560,7 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
                         // The search stops at the first NUL byte (binary detection), so nothing after it can match.
                         if let Some(nul) = content.iter().position(|&b| b == 0) {
                             content.truncate(nul);
+                            binary.push(id as u32);
                         }
                         folded.clear();
                         fold(&content, &mut folded);
@@ -576,26 +579,28 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
                             posting.last = id as u32;
                         }
                     }
-                    (postings, always)
+                    (postings, always, binary)
                 })
             })
             .collect();
         workers.into_iter().map(|w| w.join().expect("index worker panicked")).collect()
     });
 
-    for (_, always) in &parts {
-        for &id in always {
-            files[id as usize].flags |= FLAG_ALWAYS;
+    for (_, always, binary) in &parts {
+        for (ids, flag) in [(always, FLAG_ALWAYS), (binary, FLAG_BINARY)] {
+            for &id in ids {
+                files[id as usize].flags |= flag;
+            }
         }
     }
-    let mut grams: Vec<u32> = parts.iter().flat_map(|(p, _)| p.keys().copied()).collect();
+    let mut grams: Vec<u32> = parts.iter().flat_map(|(p, ..)| p.keys().copied()).collect();
     grams.sort_unstable();
     grams.dedup();
     grams
         .into_iter()
         .map(|gram| {
             let mut joined = Posting::default();
-            for part in parts.iter().filter_map(|(p, _)| p.get(&gram)) {
+            for part in parts.iter().filter_map(|(p, ..)| p.get(&gram)) {
                 // A worker's first id is absolute; rebase it on the last id of the previous worker.
                 let mut pos = 0;
                 let first = read_varint(&part.data, &mut pos).expect("a posting starts with an id");
@@ -849,6 +854,11 @@ impl Index {
         (0u32..).zip(&self.files).filter(|(_, f)| f.flags & FLAG_ALWAYS != 0).map(|(id, _)| id)
     }
 
+    /// Ids of the files that a search past NUL bytes must read: the trigrams do not cover them whole.
+    pub fn binary(&self) -> impl Iterator<Item = u32> + '_ {
+        (0u32..).zip(&self.files).filter(|(_, f)| f.flags & FLAG_BINARY != 0).map(|(id, _)| id)
+    }
+
     /// Compares the index with the disk. `None`: a rule that selects files may have changed, or something could not be
     /// read, so the file list itself is in doubt and the index must be rebuilt.
     pub fn delta(&self) -> Option<Delta> {
@@ -922,7 +932,7 @@ impl Index {
         for (path, flags) in children.files {
             match find(&self.files, &path) {
                 None => delta.added.push((path, flags)),
-                Some(known) if known.flags & !FLAG_ALWAYS == flags => {}
+                Some(known) if known.flags & !(FLAG_ALWAYS | FLAG_BINARY) == flags => {}
                 Some(_) => return None,
             }
         }
@@ -1082,7 +1092,8 @@ mod tests {
         std::fs::write(root.join(".ignore"), "c.txt\n/src/deep/\n").unwrap();
         std::fs::write(root.join(".hidden.rs"), "").unwrap();
         let index = open(&root);
-        let flags: Vec<_> = index.files.iter().map(|file| (file.path.as_str(), file.flags & !FLAG_ALWAYS)).collect();
+        let flags: Vec<_> =
+            index.files.iter().map(|file| (file.path.as_str(), file.flags & !(FLAG_ALWAYS | FLAG_BINARY))).collect();
         let expected = [
             (".hidden.rs", FLAG_HIDDEN),
             (".ignore", FLAG_HIDDEN),

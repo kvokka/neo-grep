@@ -149,6 +149,15 @@ impl Scope {
         Ok(builder)
     }
 
+    /// `walker` for a search in files of `types`, unless `-t` says otherwise.
+    pub fn walker_of(&self, paths: &[PathBuf], types: &Types) -> Result<WalkBuilder> {
+        let mut builder = self.walker(paths)?;
+        if self.types.0.is_empty() {
+            builder.types(types.clone());
+        }
+        Ok(builder)
+    }
+
     /// The files under `paths` that can satisfy `query` according to the index, sorted by path. `None` when
     /// the index cannot answer; the caller then walks the tree as ripgrep does. No path means the current
     /// directory, shown without the `./` prefix that an explicit `.` gets.
@@ -158,6 +167,17 @@ impl Scope {
 
     /// `indexed`, and whether the filters select any file.
     pub fn find(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Found>> {
+        self.candidates(paths, query, &self.types()?, false)
+    }
+
+    /// `indexed` for a search that does not stop at NUL bytes, as ripgrep does. `types` holds when there is no `-t`.
+    pub fn indexed_past_nul(&self, paths: &[PathBuf], query: &LitQuery, types: &Types) -> Result<Option<Vec<Target>>> {
+        let own = self.types()?;
+        let types = if own.is_empty() { types } else { &own };
+        Ok(self.candidates(paths, query, types, true)?.map(|found| found.targets))
+    }
+
+    fn candidates(&self, paths: &[PathBuf], query: &LitQuery, types: &Types, past_nul: bool) -> Result<Option<Found>> {
         // The index holds what the default filters select.
         if self.hidden || self.no_ignore || self.unrestricted > 0 || std::env::var_os("NG_NO_INDEX").is_some() {
             return Ok(None);
@@ -197,7 +217,7 @@ impl Scope {
             index::spawn_build(&root);
         }
 
-        let (types, overrides) = (self.types()?, self.overrides()?);
+        let overrides = self.overrides()?;
         // A glob that selects a directory brings back all of it, and the index knows nothing below these.
         if overrides.num_whitelists() > 0
             && index.pruned.iter().map(|dir| &dir.path).chain(&delta.pruned).any(|dir| {
@@ -233,6 +253,9 @@ impl Scope {
         let ids = match index.candidates(query) {
             Ok(Some(mut ids)) => {
                 ids.extend(index.always());
+                if past_nul {
+                    ids.extend(index.binary());
+                }
                 ids.extend(delta.changed.keys());
                 ids.sort_unstable();
                 ids.dedup();
@@ -298,20 +321,30 @@ fn relative<'a>(path: &'a str, dir: &str) -> &'a str {
     if dir.is_empty() { path } else { &path[dir.len() + 1..] }
 }
 
-/// Runs `work` on every target on `threads` threads and returns its results in the order of `targets`.
-/// Each thread owns one state from `init`.
-#[allow(dead_code)] // for `ng ast`, which is in the works
+/// Runs `work` on every target on up to `threads` threads and returns its results in the order of `targets`.
+/// Each thread owns one state from `init`. The work must be worth a thread even for one file.
 pub fn par_targets<S, T: Send>(
     threads: usize,
     targets: &[Target],
     init: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, &Target) -> Option<T> + Sync,
 ) -> Vec<T> {
-    par_map(threads, targets, |target| target.size, init, work)
+    run_workers(threads.min(targets.len()), targets, |target| target.size, init, work)
 }
 
-/// `par_targets` for any work items; `weight` estimates the cost of an item.
+/// `par_targets` for any work items, also light ones; `weight` estimates the cost of an item.
 pub fn par_map<I: Sync, S, T: Send>(
+    threads: usize,
+    items: &[I],
+    weight: impl Fn(&I) -> u64,
+    init: impl Fn() -> S + Sync,
+    work: impl Fn(&mut S, &I) -> Option<T> + Sync,
+) -> Vec<T> {
+    // A thread costs more to start than a handful of small files costs to search.
+    run_workers(threads.clamp(1, items.len() / 16 + 1), items, weight, init, work)
+}
+
+fn run_workers<I: Sync, S, T: Send>(
     threads: usize,
     items: &[I],
     weight: impl Fn(&I) -> u64,
@@ -322,8 +355,6 @@ pub fn par_map<I: Sync, S, T: Send>(
     let mut schedule: Vec<usize> = (0..items.len()).collect();
     schedule.sort_by_key(|&i| std::cmp::Reverse(weight(&items[i])));
     let next = AtomicUsize::new(0);
-    // A thread costs more to start than a handful of small files costs to search.
-    let threads = threads.clamp(1, items.len() / 16 + 1);
     let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
         let (next, schedule, init, work) = (&next, &schedule, &init, &work);
         let workers: Vec<_> = (0..threads)
