@@ -33,7 +33,7 @@ pub struct Scope {
     /// -u = --no-ignore, -uu adds --hidden, -uuu adds binary files
     #[arg(short = 'u', long, action = ArgAction::Count, value_parser = clap::value_parser!(u8).range(..=3))]
     pub unrestricted: u8,
-    /// Worker threads (default and 0: number of cores, at most 12)
+    /// Worker threads (default and 0: number of cores, at most 8)
     #[arg(short = 'j', long)]
     threads: Option<usize>,
 }
@@ -114,7 +114,7 @@ pub fn base_walker(paths: &[PathBuf], hidden: bool, respect_ignore: bool) -> Wal
 
 impl Scope {
     pub fn threads(&self) -> usize {
-        let default = || std::thread::available_parallelism().map_or(1, |n| n.get().min(12));
+        let default = || std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
         self.threads.filter(|&n| n > 0).unwrap_or_else(default)
     }
 

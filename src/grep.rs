@@ -284,8 +284,8 @@ impl<'a> Worker<'a> {
         if self.printer.buffer().len() > MAX_KEPT {
             self.take_output();
         }
-        if self.content.len() > MAX_KEPT {
-            self.content = Vec::new();
+        if self.content.len() as u64 > 2 * LONG_LINE {
+            *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner) = std::mem::take(&mut self.content);
         }
     }
 
@@ -420,9 +420,11 @@ pub const SPLIT_MIN: u64 = 1 << 20;
 const STREAM_MIN: u64 = 256 << 20;
 /// With its buffer still in the heap of the thread: glibc maps 128 KiB and more on their own.
 const PIECE: u64 = 120 << 10;
+/// Read with a piece, for the rest of its last line.
+const TAIL: u64 = 4 << 10;
 /// Output that waits for an earlier file may take this much memory.
 const MAX_EARLY: usize = 1 << 20;
-/// A thread frees its buffers after a file or line that made them larger than this.
+/// A thread frees its printer's buffer after a file that made it larger than this.
 const MAX_KEPT: usize = 1 << 20;
 
 /// A unit of work: a whole file, or one piece of a split file.
@@ -431,6 +433,7 @@ struct Task {
     piece: u64,
     /// A whole file has none.
     split: Option<Arc<Split>>,
+    taken: AtomicBool,
 }
 
 /// What the pieces of one file share.
@@ -525,6 +528,8 @@ struct LongLine;
 
 /// A line with more bytes than this is a long one.
 const LONG_LINE: u64 = 512 << 10;
+/// The buffer for the next one. Freed and made again it would grow the heap of every thread that had one.
+static LONG_LINE_BUFFER: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static LONG_LINE_HELD: Mutex<bool> = Mutex::new(false);
 static LONG_LINE_FREE: Condvar = Condvar::new();
 
@@ -558,32 +563,35 @@ fn read_piece(
 ) -> io::Result<(Range<usize>, Option<LongLine>)> {
     // One byte more: the line break in front tells that a line starts right at the edge.
     let from = (piece * PIECE).saturating_sub(1);
-    let mut end = 0;
-    let mut read_to = |buffer: &mut Vec<u8>, to: u64| {
-        let start = end;
-        end = usize::try_from(to.min(size) - from).map_err(io::Error::other)?;
-        buffer.resize(buffer.len().max(end), 0);
-        file.read_exact_at(&mut buffer[start..end], from + start as u64)?;
-        Ok::<_, io::Error>(start..end)
-    };
-    let mut to = (piece + 1) * PIECE;
+    let len_to = |offset: u64| usize::try_from(offset.min(size) - from).map_err(io::Error::other);
+    let share = len_to((piece + 1) * PIECE)?;
+    let (mut seen, mut to) = (0, (piece + 1) * PIECE + TAIL);
+    let mut start = None;
     let mut long = None;
-    let share = read_to(buffer, to)?;
-    let start = if piece == 0 { Some(0) } else { memchr::memchr(b'\n', &buffer[share.clone()]).map(|at| at + 1) };
-    let Some(start) = start.filter(|&start| start < share.end) else { return Ok((0..0, None)) };
-    let mut tail = share.end - 1..share.end;
     loop {
-        if let Some(at) = memchr::memchr(b'\n', &buffer[tail.clone()]) {
-            return Ok((start..tail.start + at + 1, long));
+        let len = len_to(to)?;
+        buffer.resize(buffer.len().max(len), 0);
+        file.read_exact_at(&mut buffer[seen..len], from + seen as u64)?;
+        if start.is_none() {
+            start = if piece == 0 { Some(0) } else { memchr::memchr(b'\n', &buffer[..share]).map(|at| at + 1) };
+            seen = share - 1; // the last byte that can end a line of this piece or be in the middle of one
+        }
+        let Some(start) = start.filter(|&start| start < share) else { return Ok((0..0, None)) };
+        if let Some(at) = memchr::memchr(b'\n', &buffer[seen..len]) {
+            return Ok((start..seen + at + 1, long));
         }
         if to >= size {
-            return Ok((start..tail.end, long));
+            return Ok((start..len, long));
         }
+        seen = len;
         if long.is_none() && to - from > LONG_LINE {
             long = LongLine::wait();
+            let mut big = std::mem::take(&mut *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner));
+            big.resize(big.len().max(len), 0);
+            big[..len].copy_from_slice(&buffer[..len]);
+            *buffer = big;
         }
-        to += PIECE;
-        tail = read_to(buffer, to)?;
+        to += 2 * PIECE;
     }
 }
 
@@ -605,13 +613,6 @@ impl Early {
         }
         Self::Piece(piece, text)
     }
-
-    fn len(&self) -> usize {
-        match self {
-            Self::File(buffer) => buffer.len(),
-            Self::Piece(_, text) => text.len(),
-        }
-    }
 }
 
 /// Prints the results in the order of the tasks, each one as soon as everything before it is there.
@@ -630,7 +631,8 @@ struct Output<'a> {
 struct OutputState {
     /// The task whose result is printed next.
     next: usize,
-    early: HashMap<usize, Early>,
+    /// Each with its part of `early_bytes`.
+    early: HashMap<usize, (usize, Early)>,
     early_bytes: usize,
     /// Threads that wait for their turn.
     waiting: usize,
@@ -642,14 +644,16 @@ struct OutputState {
 
 impl Output<'_> {
     /// Takes the result of task number `order`: what `search_task` returned and left in `worker`.
-    fn put(&self, order: usize, tasks: &[Task], worker: &mut Worker, piece: Option<Piece>) {
+    /// With `ahead` it never waits, and returns how much memory the result takes until its turn.
+    fn put(&self, order: usize, tasks: &[Task], worker: &mut Worker, piece: Option<Piece>, ahead: bool) -> usize {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if order != state.next {
             let len = piece.as_ref().map_or_else(|| worker.printer.buffer().len(), Piece::text_len);
-            if state.early_bytes + len <= MAX_EARLY {
-                state.early_bytes += len;
-                state.early.insert(order, Early::new(worker, piece));
-                return;
+            if ahead || state.early_bytes + len <= MAX_EARLY {
+                let counted = if ahead { 0 } else { len };
+                state.early_bytes += counted;
+                state.early.insert(order, (counted, Early::new(worker, piece)));
+                return len;
             }
             // Tasks start in order, so the thread with the next result never waits here.
             state.waiting += 1;
@@ -664,8 +668,8 @@ impl Output<'_> {
             None => self.print_file(state, worker.printer.buffer()),
         });
         for (next, task) in tasks.iter().enumerate().skip(order + 1) {
-            let Some(early) = state.early.remove(&next) else { break };
-            state.early_bytes -= early.len();
+            let Some((counted, early)) = state.early.remove(&next) else { break };
+            state.early_bytes -= counted;
             self.print(&mut state, |state| match early {
                 Early::File(buffer) => self.print_file(state, &buffer),
                 Early::Piece(piece, text) => self.print_piece(state, path(task), &piece, &text),
@@ -674,6 +678,7 @@ impl Output<'_> {
         if state.waiting > 0 {
             self.turn.notify_all();
         }
+        0
     }
 
     fn print(&self, state: &mut OutputState, print: impl FnOnce(&mut OutputState) -> io::Result<()>) {
@@ -731,9 +736,14 @@ fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter
             let pieces = stamp.size.div_ceil(PIECE);
             let file = Mutex::new(SplitFile::Closed);
             let split = Arc::new(Split { stamp: *stamp, pieces, file, matched: AtomicBool::new(false) });
-            tasks.extend((0..pieces).map(|piece| Task { target, piece, split: Some(split.clone()) }));
+            tasks.extend((0..pieces).map(|piece| Task {
+                target,
+                piece,
+                split: Some(split.clone()),
+                taken: AtomicBool::new(false),
+            }));
         } else {
-            tasks.push(Task { target, piece: 0, split: None });
+            tasks.push(Task { target, piece: 0, split: None, taken: AtomicBool::new(false) });
         }
     }
     let output =
@@ -744,23 +754,45 @@ fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter
     // A thread costs more to start than a handful of small files costs to search.
     let threads = args.scope.threads().min(tasks.len() / 16 + 1);
     std::thread::scope(|scope| {
-        let work = || {
+        let (output, tasks, next) = (&output, &tasks, &next);
+        let work = move |ahead: bool| {
             let mut worker = Worker::new(args, matcher, writer, true);
             worker.output = stdout;
-            while !output.closed.load(Ordering::Relaxed) {
+            let mut run = |order: usize, ahead| {
+                let task = &tasks[order];
+                if task.taken.swap(true, Ordering::Relaxed) {
+                    return 0;
+                }
+                let piece = worker.search_task(task, &targets[task.target].path);
+                let len = output.put(order, tasks, &mut worker, piece, ahead);
+                worker.shrink();
+                len
+            };
+            let is_open = || !output.closed.load(Ordering::Relaxed);
+            if ahead {
+                // One thread starts with the big files: at the end of the list they would keep the others waiting.
+                let size = |order: &usize| tasks[*order].split.as_ref().map(|split| split.stamp.size);
+                let mut pieces: Vec<usize> = (0..tasks.len()).filter(|order| size(order).is_some()).collect();
+                pieces.sort_by_key(|order| std::cmp::Reverse(size(order)));
+                let mut pieces = pieces.into_iter();
+                let mut held = 0;
+                while let Some(order) = pieces.next().filter(|_| is_open() && held <= MAX_EARLY) {
+                    held += run(order, true);
+                }
+            }
+            while is_open() {
                 // In path order, so that only the results of the tasks that run now can wait for an earlier one.
                 let order = next.fetch_add(1, Ordering::Relaxed);
-                let Some(task) = tasks.get(order) else { break };
-                let path = &targets[task.target].path;
-                let piece = worker.search_task(task, path);
-                output.put(order, &tasks, &mut worker, piece);
-                worker.shrink();
+                if order >= tasks.len() {
+                    break;
+                }
+                run(order, false);
             }
         };
         for _ in 1..threads {
-            scope.spawn(work);
+            scope.spawn(move || work(false));
         }
-        work();
+        work(threads > 1);
     });
     trace("search");
     output.state.into_inner().unwrap_or_else(PoisonError::into_inner).any
