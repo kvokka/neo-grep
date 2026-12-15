@@ -43,12 +43,4 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 
 ## Environment variables of `ng`
 
-| Variable | Effect |
-| --- | --- |
-| `NG_INDEX_DIR` | Directory for index files. Default: `$XDG_CACHE_HOME/neo-grep` |
-| `NG_NO_INDEX` | Ignore the indexes: `ng grep` walks and scans as ripgrep does, `ng search` works in memory |
-| `NG_AUTO_INDEX=0` | Do not start a background index build |
-| `NG_NO_PREFILTER` | `ng ast` parses every file of the language, as ast-grep does |
-| `NG_NO_SPLIT` | Search every file whole, on one thread per file |
-| `NG_RECIPE=020` | `ng search` ranks with recipe 020: better on semble's benchmark, worse on large repositories (experiments/022) |
-| `NG_TRACE` | Print stage timings to stderr |
+The list is in [README.md](README.md#environment-variables). Add a new variable there.
