@@ -1031,6 +1031,9 @@ fn search_targets(
     std::thread::scope(|scope| {
         let (output, tasks, next, found) = (&output, &tasks, &next, &found);
         let work = move |ahead: bool| {
+            // A regex has one pool of caches for its threads, and the first of them writes to it on every search. What
+            // shares a cache line with that is slow for all of them, so each thread has a pool of its own.
+            let matcher = &matcher.clone();
             let mut worker = Worker::new(args, matcher, writer, with_path, found);
             worker.output = stdout;
             let mut run = |order: usize, ahead| {
