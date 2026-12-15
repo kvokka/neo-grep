@@ -9,7 +9,7 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use serde_json::{Value, json};
 
-use crate::search::{self, Kept, SearchArgs};
+use crate::search::{self, Resident, SearchArgs};
 
 /// The newest one has no handshake: every request says its version. In the others `initialize` comes first.
 // Not 2025-03-26: it wants several messages in one array.
@@ -161,7 +161,7 @@ impl Tool {
     }
 
     /// The text of the answer, and whether it is an error.
-    fn call(&self, arguments: &Value, kept: &mut Kept) -> Result<(String, bool)> {
+    fn call(&self, arguments: &Value, kept: &mut Resident) -> Result<(String, bool)> {
         let command = self.command(arguments)?;
         if self.name == "search"
             && let Ok(args) = SearchCommand::try_parse_from(&command)
@@ -223,7 +223,7 @@ fn run_child(command: &[String], max_lines: u64) -> Result<(String, bool)> {
 
 /// Answers every message until standard input ends.
 pub fn run() -> Result<bool> {
-    let mut kept = Kept::default();
+    let mut kept = Resident::default();
     // shortcut: one message at a time, so a call waits for the one before it. Answer on threads when a client is seen to
     // send several calls at once and a slow one among them hurts.
     for line in io::stdin().lock().split(b'\n') {
@@ -238,7 +238,7 @@ pub fn run() -> Result<bool> {
 }
 
 /// The answer to one message. A notification, which has no id, gets none.
-fn answer(line: &[u8], kept: &mut Kept) -> Option<Value> {
+fn answer(line: &[u8], kept: &mut Resident) -> Option<Value> {
     if line.trim_ascii().is_empty() {
         return None;
     }

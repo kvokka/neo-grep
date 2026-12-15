@@ -31,14 +31,40 @@ const NOISE: [&str; 9] =
     ["pnpm-lock.yaml", "package-lock.json", ".lock", ".svg", ".ndjson", ".snap", ".map", ".min.js", ".min.css"];
 
 /// A file to search.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     /// Relative to the searched directory, with `/`.
     pub path: String,
     pub stamp: Stamp,
 }
 
+/// What a process that searches a directory many times keeps of `Rules::list`.
+#[derive(Default)]
+pub struct Listed {
+    /// The text index, and that of the hidden directories.
+    parts: Vec<Index>,
+    /// Per part, the files that are searched.
+    selected: Vec<Vec<u32>>,
+    /// Per part, how the disk was different at the last call, and the files that no part has: with the other two, that is
+    /// the whole list.
+    last: Option<(Vec<Delta>, Vec<Found>)>,
+}
+
+impl Listed {
+    /// Makes the next call return the files.
+    pub fn forget_last(&mut self) {
+        self.last = None;
+    }
+}
+
+pub enum List {
+    /// What the last call has returned.
+    Same,
+    Files(Vec<Found>),
+}
+
 /// The rules for the files below `root`, an absolute path without symlinks.
+#[derive(PartialEq)]
 pub struct Rules {
     pub root: PathBuf,
     /// The repository that holds it. Global ignore rules are relative to that.
@@ -108,13 +134,18 @@ impl Rules {
     }
 
     /// The files that `walk` would find, from the text index. `None` when there is none, or when the ignore rules may
-    /// have changed since: then a new one helps. `parts` is the index as the last call in this process has opened it.
-    pub fn list(&self, parts: &mut Vec<Index>) -> Option<Vec<Found>> {
+    /// have changed since: then a new one helps. `kept` is from the last call with these rules.
+    pub fn list(&self, kept: &mut Listed) -> Option<List> {
         let path = index::index_path(&self.repo);
         let base = self.root.strip_prefix(&self.repo).ok()?.to_str()?;
         let paths = [path.clone(), index::hidden_path(&path)];
         let paths = &paths[..=usize::from(self.hidden)];
+        let Listed { parts, selected, last } = kept;
+        // After an error there is nothing to compare the next call with.
+        let mut before = last.take();
         if parts.len() != paths.len() || !parts.iter().zip(paths).all(|(part, path)| part.is_at(path)) {
+            before = None;
+            selected.clear();
             parts.clear();
             // A damaged index is the business of the rebuild that follows.
             parts.push(Index::open(&self.repo, &path).unwrap_or_default()?);
@@ -124,11 +155,27 @@ impl Rules {
         }
         if parts.iter().all(|part| find(&part.dirs, base).is_none()) {
             trace("walk: the directory is hidden or ignored");
-            return self.walk().ok();
+            return self.walk().ok().map(List::Files);
         }
         let root = base;
         let base = if base.is_empty() { String::new() } else { format!("{base}/") };
         trace("open the text index");
+        if selected.is_empty() {
+            selected.extend(parts.iter().map(|part| {
+                // What is not searched, such as all of `.git`, can change as it likes.
+                // The files of a directory are next to each other, and its name takes the most time.
+                let mut last = ("", self.enters(""));
+                let is_searched = |id: &u32| {
+                    let path = &part.files.path(*id)[base.len()..];
+                    if dir_of(path) != last.0 {
+                        last = (dir_of(path), self.enters(dir_of(path)));
+                    }
+                    part.files.flags(*id) & FLAG_IGNORED == 0 && last.1 && !is_noise(name_of(path))
+                };
+                part.files.below(root).filter(is_searched).collect()
+            }));
+            trace("select the files");
+        }
 
         // Hidden directories that are searched and that the index knows nothing about.
         let is_unknown = |dir: &str, flags: u8| {
@@ -140,43 +187,47 @@ impl Rules {
         let unknown: BTreeSet<&str> =
             pruned.filter(|dir| is_unknown(dir.path, dir.flags)).map(|dir| dir.path).collect();
         let walk = |dirs: &[&str]| self.walk_from(&dirs.iter().map(|dir| self.repo.join(dir)).collect::<Vec<_>>());
-        let mut found = Vec::with_capacity(parts[0].files.len() as usize);
+        let (mut deltas, mut others) = (Vec::new(), Vec::new());
         std::thread::scope(|scope| {
             // That walk takes as long as all the rest.
             let walked = scope.spawn(|| walk(&unknown.iter().copied().collect::<Vec<_>>()));
-            for part in &*parts {
-                // What is not searched, such as all of `.git`, can change as it likes.
-                // The files of a directory are next to each other, and its name takes the most time.
-                let mut last = ("", self.enters(""));
-                let is_searched = |id: &u32| {
-                    let path = &part.files.path(*id)[base.len()..];
-                    if dir_of(path) != last.0 {
-                        last = (dir_of(path), self.enters(dir_of(path)));
-                    }
-                    part.files.flags(*id) & FLAG_IGNORED == 0 && last.1 && !is_noise(name_of(path))
-                };
-                let files: Vec<u32> = part.files.below(root).filter(is_searched).collect();
-                let Delta { changed, gone, added, pruned } = part.delta_below(&[root], files.clone())?;
-                for id in files.into_iter().filter(|id| !gone.contains(id)) {
-                    let path = part.files.path(id)[base.len()..].to_owned();
-                    let stamp = changed.get(&id).copied().unwrap_or_else(|| part.files.stamp(id));
-                    found.push(Found { path, stamp });
-                }
-                for (path, _) in added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
+            for (part, files) in parts.iter().zip(&*selected) {
+                let delta = part.delta_below(&[root], files)?;
+                for (path, _) in delta.added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
                     if let Some(path) = path.strip_prefix(&base).filter(|path| self.selects(path)) {
                         let stamp = Stamp::lstat(&self.root.join(path)).ok()?;
-                        found.push(Found { path: path.to_owned(), stamp });
+                        others.push(Found { path: path.to_owned(), stamp });
                     }
                 }
-                let new = pruned.iter().filter(|(dir, flags)| is_unknown(dir, *flags) && !unknown.contains(&**dir));
-                found.extend(walk(&new.map(|(dir, _)| &**dir).collect::<Vec<_>>()));
+                let pruned = delta.pruned.iter();
+                let new = pruned.filter(|(dir, flags)| is_unknown(dir, *flags) && !unknown.contains(&**dir));
+                others.extend(walk(&new.map(|(dir, _)| &**dir).collect::<Vec<_>>()));
+                deltas.push(delta);
             }
-            found.extend(walked.join().expect("the walk of the hidden directories panicked"));
+            others.extend(walked.join().expect("the walk of the hidden directories panicked"));
             Some(())
         })?;
+        // A walk finds them in any order.
+        others.sort_by(|a, b| a.path.cmp(&b.path));
+        let now = (deltas, others);
+        let is_same = before.is_some_and(|before| before == now);
+        let (deltas, others) = last.insert(now);
+        if is_same {
+            return Some(List::Same);
+        }
+
+        let mut found = Vec::with_capacity(selected.iter().map(Vec::len).sum::<usize>() + others.len());
+        for ((part, files), Delta { changed, gone, .. }) in parts.iter().zip(selected).zip(deltas) {
+            for &id in files.iter().filter(|id| !gone.contains(id)) {
+                let path = part.files.path(id)[base.len()..].to_owned();
+                let stamp = changed.get(&id).copied().unwrap_or_else(|| part.files.stamp(id));
+                found.push(Found { path, stamp });
+            }
+        }
+        found.extend_from_slice(others);
         found.sort_by(|a, b| a.path.cmp(&b.path));
         found.dedup_by(|a, b| a.path == b.path);
-        Some(found)
+        Some(List::Files(found))
     }
 }
 

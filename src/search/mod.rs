@@ -29,11 +29,17 @@ use anyhow::{Context, ensure};
 use clap::Args;
 
 use crate::scope::trace;
-use index::Index;
-pub use index::Kept;
+use index::{Index, Kept};
 use rank::{Hit, Query};
 use segment::Chunk;
 use walk::Rules;
+
+/// Directories that a server keeps at hand. Each takes about 10 MB for ten thousand files.
+const MAX_KEPT: usize = 3;
+
+/// What `resident` keeps between two calls, the last directory last.
+#[derive(Default)]
+pub struct Resident(Vec<(Rules, Kept)>);
 
 #[derive(Args)]
 pub struct SearchArgs {
@@ -87,15 +93,22 @@ pub fn run(args: &SearchArgs) -> anyhow::Result<bool> {
 }
 
 /// What `run` prints, from the index on disk. `None` when that is not all it takes: `run` has the fallbacks, and the errors
-/// to report. `kept` is for the next call.
-pub fn resident(args: &SearchArgs, kept: &mut Kept) -> Option<String> {
+/// to report.
+pub fn resident(args: &SearchArgs, Resident(kept): &mut Resident) -> Option<String> {
     if args.query.trim().is_empty() || std::env::var_os("NG_NO_INDEX").is_some() {
         return None;
     }
     trace("start");
     let rules = Rules::new(&args.path.canonicalize().ok()?, args.hidden);
     let query = Query::new(&args.query);
-    Index::with_stored(&rules, kept, |index| answer(index, &query, args)).ok()?
+    let known = kept.iter().position(|(known, _)| *known == rules);
+    let (rules, mut last) = known.map_or_else(|| (rules, Kept::default()), |at| kept.remove(at));
+    let out = Index::with_stored(&rules, &mut last, |index| answer(index, &query, args)).ok()??;
+    if kept.len() == MAX_KEPT {
+        kept.remove(0);
+    }
+    kept.push((rules, last));
+    Some(out)
 }
 
 /// What the search prints. Complete before anything is printed: an error on the way means that all of it is wrong.
