@@ -12,7 +12,8 @@ use ignore::overrides::{Override, OverrideBuilder};
 use ignore::types::{Types, TypesBuilder};
 use ignore::{Match, WalkBuilder};
 
-use crate::index::{self, FLAG_HIDDEN, FLAG_IGNORED, Index};
+use crate::grep::SPLIT_MIN;
+use crate::index::{self, FLAG_HIDDEN, FLAG_IGNORED, Index, Stamp};
 use crate::litquery::LitQuery;
 
 /// Flags keep ripgrep's names and meaning.
@@ -75,6 +76,8 @@ pub struct Target {
     pub path: String,
     /// 0 when unknown.
     pub size: u64,
+    /// For a big file that has no NUL byte as long as it is in this state.
+    pub text: Option<Box<Stamp>>,
 }
 
 /// What the index knows about a query.
@@ -271,10 +274,15 @@ impl Scope {
             if delta.gone.contains(&id) {
                 return None;
             }
-            let size = delta.changed.get(&id).unwrap_or(&file.stamp).size;
-            Some(Target { path: shown(&file.path, file.flags)?, size })
+            let changed = delta.changed.get(&id);
+            let text =
+                (changed.is_none() && file.stamp.size >= SPLIT_MIN && file.is_text()).then(|| Box::new(file.stamp));
+            Some(Target { path: shown(&file.path, file.flags)?, size: changed.unwrap_or(&file.stamp).size, text })
         };
-        let added = delta.added.iter().filter_map(|(path, flags)| Some(Target { path: shown(path, *flags)?, size: 0 }));
+        let added = delta
+            .added
+            .iter()
+            .filter_map(|(path, flags)| Some(Target { path: shown(path, *flags)?, size: 0, text: None }));
         let mut targets: Vec<Target> = ids.into_iter().filter_map(known).chain(added).collect();
         targets.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         let any = !targets.is_empty() || index.all().any(|id| known(id).is_some());

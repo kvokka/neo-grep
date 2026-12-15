@@ -134,6 +134,11 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Whether the file had no NUL byte, and is not UTF-16.
+    pub fn is_text(&self) -> bool {
+        self.flags & (FLAG_ALWAYS | FLAG_BINARY) == 0
+    }
+
     pub fn write(&self, out: &mut Vec<u8>) {
         let Self { path, stamp, flags } = self;
         for n in [stamp.dev, stamp.ino, stamp.ctime, stamp.mtime, stamp.size] {

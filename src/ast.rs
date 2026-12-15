@@ -325,7 +325,8 @@ fn targets(query: &Query, args: &CommonArgs) -> Result<Vec<Target>> {
                     // shortcut: a path that is not UTF-8 is skipped, as in the index; make `Target::path` a `PathBuf`
                     // when a user reports one.
                     if let Some(path) = path.to_str() {
-                        let target = Target { path: path.to_owned(), size: entry.metadata().map_or(0, |m| m.len()) };
+                        let size = entry.metadata().map_or(0, |m| m.len());
+                        let target = Target { path: path.to_owned(), size, text: None };
                         found.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(target);
                     }
                 }
