@@ -104,7 +104,8 @@ fn benchmark_trees() {
             (row[0], row[2]) = (row[0] + 1, row[2] + count);
         }
         let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
-        let found: BTreeSet<_> = Rules::new(&root, false).walk().unwrap().into_iter().map(|file| file.path).collect();
+        let found = Rules::new(&root, false).walk().unwrap().into_iter();
+        let found: BTreeSet<_> = found.map(|file| file.path.into_owned()).collect();
         let files: BTreeSet<_> = reference["files"].as_object().unwrap().keys().cloned().collect();
         files.difference(&found).for_each(|path| println!("SCOPE not searched {} {path}", root.display()));
         for path in found.difference(&files) {

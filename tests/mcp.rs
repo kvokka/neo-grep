@@ -149,6 +149,34 @@ fn an_error_tells_what_is_wrong() {
     server.stop();
 }
 
+/// A pipe without a writer holds up the first call until a thread writes to it.
+#[test]
+fn a_slow_call_does_not_hold_up_the_next_ones() {
+    let f = fixture("mcp-slow");
+    let pipe = f.root.join("pipe");
+    assert!(Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    let mut server = Server::start(command(&f));
+    let (answered, wait) = std::sync::mpsc::channel::<()>();
+    let writer = std::thread::spawn(move || {
+        let _ = wait.recv_timeout(Duration::from_secs(20));
+        std::fs::write(pipe, "total\n").unwrap();
+    });
+    let call = |id: &str, tool: &str, arguments: Value| {
+        let params = json!({ "name": tool, "arguments": arguments });
+        json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }).to_string()
+    };
+    server.send(&call("slow", "grep", json!({ "pattern": "total", "path": "pipe" })));
+    server.send(&call("search", "search", json!({ "query": "tax" })));
+    server.send(&call("grep", "grep", json!({ "pattern": "tax" })));
+    let mut fast = [server.read()["id"].clone(), server.read()["id"].clone()];
+    fast.sort_by_key(Value::to_string);
+    assert_eq!(fast, ["grep", "search"]);
+    drop(answered);
+    assert_eq!(server.read()["id"], "slow");
+    writer.join().unwrap();
+    server.stop();
+}
+
 /// Nothing is built between the calls.
 #[test]
 fn a_call_sees_the_edit_before_it() {

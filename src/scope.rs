@@ -329,7 +329,7 @@ impl Scope {
             };
             trace("pick");
             // The file list itself is in doubt.
-            let Some(delta) = index.delta_below(&dirs, skipped) else {
+            let Some(delta) = index.delta_below(&dirs, &skipped) else {
                 rebuild(&root, self.hidden);
                 return Ok(None);
             };

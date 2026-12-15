@@ -358,7 +358,7 @@ pub fn encode(rules: &Rules, files: &[&Found]) -> (Vec<Segment>, Vec<Option<(usi
         while let Some(&i) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
             let (text, starts) = if files[i].stamp.size > MAX_FILE_BYTES {
                 (String::new(), vec![0])
-            } else if let Ok((text, starts, _)) = read_text(&rules.root.join(&files[i].path)) {
+            } else if let Ok((text, starts, _)) = read_text(&rules.root.join(&*files[i].path)) {
                 (text, starts)
             } else {
                 continue;
