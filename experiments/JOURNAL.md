@@ -183,3 +183,15 @@ Rules:
   MISSING tokens, ast-grep skips ERROR nodes, and a NUL byte ends a string. Next: one "has no ERROR node" bit per file
   makes the order of the tokens usable, which selects nearly what the oracle selects (2.4x to 5x fewer bytes).
 - Details: experiments/013-structural-prefilter/README.md
+
+## 013-structural-prefilter, one grammar set — ADOPTED
+- Question: can `ng search` and `ng ast` share one set of tree-sitter grammars, and what does semble's chunk parity cost to give up?
+- Result: two versions of a grammar export one C symbol and the linker silently keeps one: `ng ast` parsed Kotlin and
+  Haskell wrongly. With ast-grep's grammars for both: NDCG@10 0.8562 (0.8551 with semble's), recall@10 equal, 18 of 19
+  languages unchanged; Kotlin +0.024 from 5 queries whose chunk borders moved, which is luck, not a method. Chunks still
+  equal semble's on 50 of 63 repos. `ng ast` = ast-grep on 17 + 15 t3code queries and on Kotlin, Haskell, Scala, PHP and
+  Swift repos. Binary 60.5 MB without `ng ast`, 66.8 MB with it. CPU time of `ng search` -19 % to +4 %.
+- Decision: the only grammars are those of ast-grep-language, at the versions of ast-grep's lock file. CMake and ERB lost
+  theirs and are cut by lines; Starlark uses Python's. Never add a grammar crate that ast-grep-language already brings.
+  `-fno-strict-aliasing` stays: six of its scanners have the same bug that crashed the old Haskell grammar.
+- Details: experiments/013-structural-prefilter/README.md, "One grammar set"

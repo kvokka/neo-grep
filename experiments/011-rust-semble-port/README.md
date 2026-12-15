@@ -1,5 +1,9 @@
 # 011-rust-semble-port: `ng search` reproduces semble 0.9.1 in Rust
 
+> This is the state before `ng ast`. The grammars are now ast-grep's, so the chunks are no longer semble's byte for byte,
+> and the test on the benchmark repos is deleted:
+> [013, "One grammar set"](../013-structural-prefilter/README.md#one-grammar-set).
+
 Code: `src/search/`, `build.rs`, `NOTICE`. Specification: [001-semble](../001-semble/README.md).
 
 | stage | file | what it does |

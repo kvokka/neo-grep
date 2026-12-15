@@ -49,11 +49,9 @@ The kind of an unnamed token proves its text in the file except in three cases, 
 ### Files that the index did not have
 
 ast-grep, given a language, also reads the hidden files of that language (`.coderabbit.config.ts`), but not hidden
-directories: in the `ignore` crate a file type that selects a file overrides the hidden filter. `rg -t ts` does the same,
-and `ng grep -t ts` with an index missed such files. The index now lists hidden files in a table of their own, and
-`Scope` adds them when a type or a glob selects them. Two more errors of the shared scope code came up: `ng grep X .`
-found nothing with an index (the prefix `.` matched no path; fixed), and a positive `-g` glob overrides `.gitignore` in
-ripgrep, which the index still cannot follow (not fixed).
+directories: in the `ignore` crate a file type that selects a file overrides the hidden filter. `rg -t ts` does the same.
+The index missed such files, and the path `.` matched nothing in it. Both are fixed by
+[015-exact-path-fixes](../015-exact-path-fixes/README.md): the index also records hidden and ignored files.
 
 ## Correctness
 
@@ -61,7 +59,7 @@ ripgrep, which the index still cannot follow (not fixed).
   (`results/compare-t3code.tsv`). Compared are exit code, file, range, text, lines, rule and meta-variables, for ast-grep
   and for `ng ast` with the index, without the index and without the prefilter. The run found two real differences on the
   way: the Markdown one above and the hidden files.
-- `tests/ast.rs` (in CI): 191 patterns and rules (`tests/fixtures/ast/queries.jsonl`) on a small tree with damaged,
+- `tests/ast.rs` (in CI): 195 patterns and rules (`tests/fixtures/ast/queries.jsonl`) on a small tree with damaged,
   CRLF, BOM, NUL, Latin-1 and empty files. Output and exit code are equal with the index, without it, and without the
   prefilter, and the counts equal those of ast-grep 0.51.3.
 - Fuzzing (`matches_in_damaged_sources_meet_the_condition`): cuts and insertions in 11 sources of 7 languages; each match
@@ -168,18 +166,102 @@ Even a perfect choice of files gives 7x, 5x and 4x on sg03, sg06 and sg07. `$A =
   tokens of a pattern, and an ERROR node holds any text.
 - **A case-sensitive test alone**: the condition from a regex and from PHP keywords is known only up to case.
 
-## Open: one binary with `ng search`
+## One grammar set
 
-`ng search` and ast-grep want different grammars, and the C symbols of a grammar exist once per binary:
+A grammar exports one C symbol whatever its version, so a binary can hold it only once. `ng search` came with semble's
+grammars and `ng ast` with ast-grep's. The linker kept one Kotlin and one Haskell without a word, and `ng ast` parsed
+both languages with the wrong one: `kind: simple_identifier` and `kind: type_synonym` were invalid rules.
 
-- `tree-sitter` 0.26 and 0.27 cannot be linked together. `ng search` passes its fixture parity test on 0.27.
-- `tree-sitter-kotlin-ng` (search) and `tree-sitter-kotlin-sg` (ast-grep) both define `tree_sitter_kotlin`. The linker
-  keeps the first one without a word, and `ng ast` then parses Kotlin with the wrong grammar: the rule `kind:
-  simple_identifier` is an error (68,740 matches on t3code in ast-grep). Haskell 0.23/0.24 collide in the same way.
+Now both commands use the grammars of ast-grep-language 0.51.3, through `SupportLang::get_ts_language`. `Cargo.lock` has
+the versions of ast-grep's own lock file; semble's pins had held Scala and Swift back. The only grammar crates left are
+the ones that ast-grep-language brings.
 
-Either `ng search` takes ast-grep's grammars (chunk borders in Kotlin, Haskell and PHP can then differ from semble's), or
-one side loses these languages. The Kotlin queries of the test fail until that is decided. Branch `t3/ast-on-main` has
-the merge with everything else done.
+| Language | Grammar before, in `ng search` | Now |
+| --- | --- | --- |
+| CMake, ERB | own grammar | **none: cut by lines** |
+| Starlark (`.bzl`, `.star`) | own grammar | Python's, as ast-grep does |
+| Kotlin | kotlin-ng 1.1.0 | kotlin-sg 0.4.1, another grammar |
+| PHP | php 0.24.2 with HTML around the code | php 0.25.1, `php_only` |
+| Haskell, Scala, Swift | 0.23.1, 0.26.0, 0.7.3 | 0.24.1, 0.26.13, 0.7.4 |
+| Dart, HCL and Terraform, Nix, Solidity | none | own grammar |
+| the other 15 | | same version |
+
+The tree-sitter runtime went from 0.26 to 0.27.
+
+### Accuracy of `ng search`
+
+semble's benchmark, 1251 queries, 63 repos, the binaries of `main` and of this change one after the other
+(`results/search-one-grammar-set.json`):
+
+| | before | after | difference |
+| --- | ---: | ---: | ---: |
+| **NDCG@10, mean over repos** | 0.8551 | **0.8562** | +0.0011 |
+| recall@10 | 0.9653 | 0.9653 | 0 |
+| MRR@10 | 0.8364 | 0.8380 | +0.0016 |
+| kotlin, NDCG@10 | 0.823 | 0.847 | +0.024 |
+
+The other 18 languages do not change: bash 0.867, c 0.761, cpp 0.840, csharp 0.845, elixir 0.924, go 0.920, haskell
+0.716, java 0.855, javascript 0.898, lua 0.835, php 0.885, python 0.868, ruby 0.911, rust 0.856, scala 0.925, swift
+0.844, typescript 0.738, zig 0.910.
+
+**Kotlin** moved by more than 0.02 because of 5 of its 60 queries, 4 up and 1 down; three of them go from rank 2 or
+lower to rank 1. The borders of the chunks moved. In the case looked at, `sync/Mutex.kt`, the new grammar keeps all
+imports in one `import_list` node. The doc comment of `Mutex` was in a chunk with the imports (lines 1 to 22) and is now
+in one with `public interface Mutex` (11 to 23), which takes the query "Mutex and Semaphore for coroutine
+synchronization" to rank 1. This is a lucky border, not a better method: do not count it as a gain.
+
+The chunk table is still equal to semble's on 50 of the 63 repos. The others: 3 Kotlin, 3 Scala, vapor (Swift), laravel
+(PHP templates), abseil-cpp (`.cmake`), rails (`.erb`), fmtlib, and bash-it and curl as before. In fmtlib it is a C++
+header that goes through the C grammar. That grammar has not changed, so the cause must be the new runtime, probably its
+error recovery.
+
+Speed did not change: CPU time of one `ng search` without an index, median of 15 runs, back to back, under a load average
+of about 30.
+
+| | before, ms | after, ms |
+| --- | ---: | ---: |
+| ktor (Kotlin) | 125 | 101 |
+| exposed (Kotlin) | 247 | 216 |
+| laravel (PHP) | 742 | 772 |
+| zig std | 2002 | 1904 |
+| http4s (Scala) | 270 | 239 |
+| vapor (Swift) | 553 | 552 |
+
+### Identity of `ng ast`
+
+- `run.sh` of experiment 003: `same` is `yes` for all 17 `sg` queries. `compare.py` on t3code: 17 `sg` queries and the 15
+  checks of experiment 005, 0 differences with the index, without it and without the prefilter.
+- Kotlin and Haskell on real code: the 7 Kotlin and Haskell queries of the fixture set on ktor, exposed,
+  kotlinx-coroutines, aeson, xmonad and pandoc, 0 differences (up to 314,815 matches). Scala, PHP and Swift, whose
+  versions also moved: 6 queries on http4s, laravel and vapor, 0 differences.
+- `tests/ast.rs` now has Haskell too. `type_synonym` exists only in the right version (0.23 has `type_synomym`), so the
+  test fails if a second Haskell grammar comes back, and `simple_identifier` does the same for Kotlin.
+- The other 190 fixture queries ran on the small tree in `tests/ast.rs`, not again on t3code.
+
+### Tests
+
+Deleted: `every_stage_matches_semble_on_the_benchmark_repos` with its token check, which demanded semble's chunks on 61
+repos. Kept: the fixture repo (chunks, both retrievers, fusion and final scores against fixed values), the tokenizer
+cases, and the unit tests of the chunker.
+
+### Build
+
+Cold `cargo build --release`, each in its own directory. CPU time is what compares; the load differed.
+
+| | binary | wall | CPU |
+| --- | ---: | ---: | ---: |
+| `main`, no `ng ast` | 60.5 MB | 49 s | 109 s |
+| both features, two sets of grammars | 65.8 MB | 66 s | 170 s |
+| both features, one set | 66.8 MB | 69 s | 150 s |
+
+One set is 1 MB larger than two because the linker had already dropped a Kotlin, and ast-grep's Kotlin tables are 2.3 MB
+larger than the ones it replaces. Kotlin (5.8 MB), C# (5.3), Scala (4.6) and Swift (4.2) are the largest.
+
+### `-fno-strict-aliasing` stays
+
+The Haskell grammar that crashed is gone: 0.24.1 has the repaired `array.h`. But the scanners of bash, html, kotlin,
+python, ruby and yaml still use the old one, with the same cast to `Array *`. No crash of theirs is known; the flag is
+kept as a precaution.
 
 ## Next step with numbers
 
