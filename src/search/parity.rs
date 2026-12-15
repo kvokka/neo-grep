@@ -169,7 +169,7 @@ fn is_close(a: &Value, b: &Value) -> bool {
 fn every_stage_of_a_query_matches_the_reference() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    for (recipe, file) in [("017", "reference.json"), ("020", "reference-020.json")] {
+    for (recipe, file) in [("017", "reference.json"), ("020", "reference-020.json"), ("024", "reference-024.json")] {
         let reference = read_json(&Path::new(FIXTURE).join(file));
         for expected in reference["queries"].as_array().unwrap() {
             let mut ours = stages(&index, expected["query"].as_str().unwrap(), Recipe::named(recipe));

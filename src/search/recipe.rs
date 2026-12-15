@@ -1,5 +1,5 @@
-//! Every constant of the ranking, as data: experiments/017-consolidation and
-//! experiments/020-semble-gap chose them, and their READMEs have the formulas.
+//! Every constant of the ranking, as data: experiments/017-consolidation, 020-semble-gap and 024-one-recipe chose them,
+//! and their READMEs have the formulas.
 //! A refit changes numbers here, and nothing else.
 
 /// How a field counts: weight, how much its length matters, its usual number of words.
@@ -66,6 +66,9 @@ pub struct Recipe {
     /// How much the query says, as the sum of the rarity of its stems: up to the first the gate is open, from the second
     /// it is shut.
     pub gate: (f64, f64),
+    /// The gate is shut too when the query says where to look: when one of the texts has this share of it word for word, or
+    /// when it is one symbol with one definition.
+    pub said: Option<f64>,
     pub weights: Features,
 }
 
@@ -73,6 +76,7 @@ pub struct Recipe {
 const R017: Recipe = Recipe {
     files: 0,
     gate: (-2.0, -1.0),
+    said: None,
     weights: Features {
         bm: 1.24,
         dens: 2.68,
@@ -94,6 +98,7 @@ const R017: Recipe = Recipe {
 const R020: Recipe = Recipe {
     files: 64,
     gate: (15.0, 30.0),
+    said: None,
     weights: Features {
         bm: 1.28,
         dens: 3.57,
@@ -111,13 +116,33 @@ const R020: Recipe = Recipe {
     },
 };
 
+/// experiments/024-one-recipe: the weights of 017, and what 020 has more behind a gate that also looks at the texts.
+const R024: Recipe = Recipe {
+    said: Some(0.7),
+    weights: Features {
+        ex_func: 1.86,
+        extra_frac: -0.91,
+        depth_frac: -1.89,
+        n_lines: 4.08,
+        path_vec: 1.59,
+        doc75: -4.16,
+        ..R017.weights
+    },
+    ..R020
+};
+
 impl Recipe {
     pub fn named(name: &str) -> &'static Self {
-        if name == "020" { &R020 } else { &R017 }
+        match name {
+            "020" => &R020,
+            "024" => &R024,
+            _ => &R017,
+        }
     }
 
-    /// 017, unless `NG_RECIPE=020`. 017 is better on large repositories and on questions about places in the code, 020 on
-    /// semble's benchmark, where the central file of a small project is the answer (experiments/022-recipe-020-port).
+    /// 017, unless `NG_RECIPE` is `020` or `024`. 017 is better on large repositories and on questions about places in the
+    /// code, 020 on semble's benchmark, where the central file of a small project is the answer
+    /// (experiments/022-recipe-020-port). 024 is one recipe for both.
     pub fn chosen() -> &'static Self {
         Self::named(&std::env::var("NG_RECIPE").unwrap_or_default())
     }
