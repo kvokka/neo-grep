@@ -128,8 +128,7 @@ The server searches the directory that the client starts it in. It has three too
 Only the first argument of each is required. `grep` and `ast` return at most 1,000 lines and 1 MB, and say so when there is
 more. `max_results` of `grep` changes the number of lines.
 
-A relative `path` starts at the directory of the server. For `grep` and `ast`, prefer it to an absolute one, which makes
-them walk the tree.
+A relative `path` starts at the directory of the server.
 
 `search` runs in the server, which keeps the index open between calls and takes about 50 MB of memory. Every call compares
 the index with the disk as the command does, so it sees an edit made a moment before. `grep` and `ast` run as a child
