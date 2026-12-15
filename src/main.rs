@@ -7,10 +7,11 @@ mod scope;
 
 use std::process::ExitCode;
 
+use anyhow::Context as _;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(name = "ng", version, about)]
+#[command(name = "ng", version, about, args_override_self = true)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -43,7 +44,10 @@ fn main() -> ExitCode {
 fn build_index() -> anyhow::Result<bool> {
     let root = index::find_root(&std::env::current_dir()?);
     let path = index::index_path(&root);
-    if index::build(&root, &path)? {
+    // Some ignore rules are relative to the current directory. The index is the answer for the root.
+    std::env::set_current_dir(&root)?;
+    let built = index::build(&root, &path);
+    if built.with_context(|| format!("no index for {}, searches walk the tree", root.display()))? {
         eprintln!("ng: index written to {}", path.display());
     } else {
         eprintln!("ng: another process is building the index");
