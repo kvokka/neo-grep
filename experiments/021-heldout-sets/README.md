@@ -5,6 +5,7 @@ ast-grep checks, for the final comparison with semble and zvec-grep. The format 
 [005](../005-t3code-evalset/README.md) and [010](../010-t3code-eval/README.md).
 
 **Use them once, for the final claim. Do not tune on them and do not read the failures to fix a recipe.**
+**Since [037](../037-tune-otp-juju/README.md) both sets are tuning sets and may be read; held out are `iggy`, `galaxy` and newer sets.**
 neo-grep was not run and its rankings were not seen. Of 007, 008, 012 and 017 only the journal entries were read.
 
 **Since then:** 022 used both sets. [025](../025-fair-labels/README.md) completed the labels with a blind pool that includes neo-grep (`queries-fair.jsonl`, which the harness

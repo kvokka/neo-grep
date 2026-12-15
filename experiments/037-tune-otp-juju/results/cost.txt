@@ -1,0 +1,16 @@
+load (4.12744140625, 4.611328125, 5.591796875)
+build ng-main, 5: wall ms 3167.17 (min 2979.72, p95 3257.15), CPU ms 20616.59 (min 20469.52, p95 20819.32), RSS MB 339.80 (min 330.54, p95 344.23), output KB 0.00 (min 0.00, p95 0.00)
+build ng-main2, 5: wall ms 3137.84 (min 2970.28, p95 3206.30), CPU ms 20653.58 (min 20440.72, p95 20815.57), RSS MB 341.02 (min 331.86, p95 347.23), output KB 0.00 (min 0.00, p95 0.00)
+build ng-037, 5: wall ms 3228.31 (min 2901.98, p95 3578.65), CPU ms 20565.48 (min 20384.95, p95 20983.21), RSS MB 337.63 (min 329.63, p95 342.78), output KB 0.00 (min 0.00, p95 0.00)
+ng-main bytes on disk 52142039 ['KB: meta 0, files 1316, top 83, terms 11896, lists 28057, outlines 10787: 60.15 ms']
+ng-main2 bytes on disk 52165939 ['KB: meta 0, files 1316, top 83, terms 11915, lists 28062, outlines 10787: 54.05 ms']
+ng-037 bytes on disk 52161767 ['KB: meta 0, files 1316, top 83, terms 11913, lists 28060, outlines 10787: 48.65 ms']
+query ng-main, 960: wall ms 7.57 (min 5.40, p95 10.88), CPU ms 18.95 (min 16.21, p95 22.37), RSS MB 29.26 (min 23.61, p95 34.57), output KB 7.61 (min 4.58, p95 11.30)
+query ng-main2, 960: wall ms 7.50 (min 5.48, p95 10.81), CPU ms 18.84 (min 16.31, p95 22.09), RSS MB 29.35 (min 23.61, p95 34.33), output KB 7.61 (min 4.58, p95 11.30)
+query ng-037, 960: wall ms 7.55 (min 5.43, p95 10.87), CPU ms 18.94 (min 16.52, p95 22.14), RSS MB 29.24 (min 23.61, p95 34.13), output KB 7.54 (min 4.79, p95 10.89)
+ng-main2 - ng-main, wall ms: median of the pairs -0.044
+ng-main2 - ng-main, CPU ms: median of the pairs -0.058
+ng-037 - ng-main, wall ms: median of the pairs +0.003
+ng-037 - ng-main, CPU ms: median of the pairs +0.035
+load (6.34619140625, 5.37646484375, 5.79736328125)
+flock ../_cache/heavy.lock mise x -- uv run python  4 5 $C/ng-main $C/ng-main  340.15s user 29.29s system 144% cpu 4:15.89 total

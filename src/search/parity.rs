@@ -1,7 +1,7 @@
 //! Differential test against the reference in Python, stage by stage. The reference of chunks and definitions is recipe.py
 //! of experiments/017-consolidation (expected values: experiments/019-recipe-port/reference.py), that of a query is
-//! recipe.py of experiments/024-one-recipe (experiments/028-recipe-024-port/reference.py), and that of its results is
-//! lab.py of experiments/031-accuracy-ties.
+//! recipe.py of experiments/024-one-recipe (experiments/028-recipe-024-port/reference.py) with the vectors of
+//! experiments/037-tune-otp-juju, and that of its results is final.py there.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -170,7 +170,7 @@ fn is_close(a: &Value, b: &Value) -> bool {
 fn every_stage_of_a_query_matches_the_reference() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    let reference = read_json(&Path::new(FIXTURE).join("reference-024.json"));
+    let reference = read_json(&Path::new(FIXTURE).join("reference-037.json"));
     for expected in reference["queries"].as_array().unwrap() {
         let ours = stages(&index, expected["query"].as_str().unwrap());
         for stage in ["terms", "gate", "bm25f", "files"] {
@@ -181,12 +181,12 @@ fn every_stage_of_a_query_matches_the_reference() {
     }
 }
 
-/// The last step, against lab.py of experiments/031-accuracy-ties.
+/// The last step, against final.py of experiments/037-tune-otp-juju.
 #[test]
 fn the_results_match_the_prototype() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    for (text, expected) in read_json(&Path::new(FIXTURE).join("reference-031.json")).as_object().unwrap() {
+    for (text, expected) in read_json(&Path::new(FIXTURE).join("results-037.json")).as_object().unwrap() {
         let hits = super::rank::search(&index, &Query::new(text), 10).unwrap().into_iter();
         let hits = hits.map(|hit| json!([index.files[hit.file].path, hit.chunk.start_line, hit.chunk.end_line]));
         assert_eq!(hits.collect::<Vec<_>>(), *expected.as_array().unwrap(), "{text}");

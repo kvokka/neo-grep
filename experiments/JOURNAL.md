@@ -470,3 +470,19 @@ Rules:
 - Lesson: 10,000 bootstrap draws move a bound by .0005, enough to call `gravitino` at file level won. Draw 100,000 or more when a bound is near zero.
 - Lesson: showing the whole definition and counting only answers that touch no label removed the artefact of 034.
 - Details: experiments/036-heldout-sets-2/README.md
+## 037-tune-otp-juju — ADOPTED (the member before its type, `name kind` is a symbol, a file vector by the root of the counts); `otp` symbols are a tie now, `otp` span, docs and nl-code stay ties
+- Question: `juju` and `otp` are tuning sets from now on. Why is `ng` behind another tool there, and which general fix helps without more output, time or index?
+- Result, frozen, then one run. Held out, `iggy` + `galaxy`, 300 queries, against 031: file .482 -> .492, **+.010 [+.004, +.017]**, span .434 -> .441, **+.007 [+.001, +.013]**; minus the best other tool +.074 [+.042, +.106] / +.077 [+.046, +.109].
+  t3code test half +.011 [+.001, +.023] / +.002 [-.001, +.007]; semble's benchmark test -.002 [-.011, +.007], all .8893 -> .8864, -.003 [-.009, +.002], still +.031 [+.014, +.048] over semble.
+- Ties of 034: `otp` symbols at span level .953 -> .992, -.003 [-.008, +.000] against zvec-grep (was a loss, tuning set); `otp` file +.041 [+.009, +.074] (won on a tuning set); `otp` span +.026 [-.010, +.062], docs file held out +.027 [-.060, +.120],
+  nl-code held out -.007 [-.060, +.034] / -.004 [-.045, +.028]: ties. On the 50 held-out nl-code queries no score changed.
+- Cost: warm query 7.57 -> 7.55 ms, CPU, RSS, build and index size the same, 90 lines in the top 5 before and after, r100L -.001 [-.005, +.003].
+- New loss: symbol queries on semble's benchmark .968 -> .959, -.009 [-.018, -.002] over both halves (each half alone is a tie). The new vector lets a small file that defines a name pass the large one that repeats it. Not repaired, the recipe was frozen.
+- Causes (80 of 300 queries behind the best other tool): no target among the candidates 17, ranked below 10 10, other files before 37, other lines 7, only a whole entity of zvec-grep hits 6, `Type.member` or name + kind 3. Of all 50 nl-code queries 38 have
+  no target among the candidates, of 50 docs 21: the words are missing, as 031 and 035 found.
+- Rejected for good: the inherited score that 035 parked, .000 / .000 on the 50 nl-code queries and -.027 on nl-ident. Also rejected: files by their vector as candidates (the vector has twice as many nl-code targets in its best 128 as BM25F, and the ranking cannot
+  use them), wider pools, new weights, the vector of read chunks, MaxSim, word-for-word share as a feature (config-error +.018, but semble loses), names and comments alone as the vector, tests first when asked.
+- Lesson: judge a signal in the recipe, not alone. A vector of names and comments finds nl-code targets twice as well as the one adopted, and adds less, because it repeats BM25F.
+- Lesson: ablate before adopting. Four parts gained together, and only one of them held up on top of the others.
+- Open: 101 of the 1,500 results in the held-out top 5 were never judged (037/unjudged.jsonl), so these numbers are a lower bound. `iggy` and `galaxy` have had the run of this recipe. The sets of 036 were not run.
+- Details: experiments/037-tune-otp-juju/README.md
