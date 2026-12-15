@@ -74,6 +74,9 @@ def classify(data, root):
                 late.append((hit.start_byte, hit.end_byte, NAME))
             if FUNC.search(t) and "type" not in t:
                 in_func = True
+        if "heading" in t and n.is_named and n.child_count:  # Markdown: a heading names its section
+            late.append((n.start_byte, n.end_byte, NAME))
+            continue
         if "comment" in t or "haddock" in t:
             late.append((n.start_byte, n.end_byte, COMMENT))
             continue

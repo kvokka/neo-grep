@@ -28,9 +28,6 @@ METRICS = ("raw_ndcg10", "raw_recall10", "raw_recall128", "rerank_ndcg10", "touc
 TOKEN = re.compile(r"\w+")
 CAMEL = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+|[^\W\d_a-zA-Z]+")
 FIELDS = ("body", "name", "sig", "comment", "string", "stem", "dirs", "scope")
-STOP = frozenset("a an and are as at be been by can could do does for from had has have how if in into is it its of on or over "
-                 "should so that the their then there these this those to under use used uses using via was were what when where "
-                 "which who why will with within without would".split())
 FULL = bool(os.environ.get("FULL"))  # keep every term, to count postings
 DISC = 1 / np.log2(np.arange(10) + 2)
 
@@ -95,6 +92,14 @@ def osa(a, b, lim):
             return lim + 1
         pp, p = p, c
     return min(p[-1], lim + 1)
+
+
+STOP = frozenset("a an and are as at be been by can could do does for from had has have how if in into is it its of on or over "
+                 "should so that the their then there these this those to under use used uses using via was were what when where "
+                 "which who why will with within without would".split())
+STOP2 = STOP | frozenset("i me my we our us you your he she they them not no may must might shall also any all some each other than such "
+                        "before after between during about out up down off again only just get gets got make makes let s t d ll re ve "
+                        "one two still yet per via instead so then now here".split())
 
 
 def parts(raw):
@@ -347,11 +352,12 @@ class Repo:
     def query_terms(self, qi, v):
         """{term: weight before idf}: parts, parts of compounds, joined forms, adjacent word pairs."""
         how, out = v["stem"], {}
-        stop = v["stop"] and any(raw.lower() not in STOP for raw, _, _ in self.qraw[qi])
+        out_words = {False: (), True: STOP, 2: STOP2}[v["stop"]]
+        stop = any(raw.lower() not in out_words for raw, _, _ in self.qraw[qi])  # a query of stopwords only keeps them
         for raw, _, _ in self.qraw[qi]:
             ts = terms(raw, how)
             compound = len(ts) > 2
-            if stop and raw.lower() in STOP:
+            if stop and raw.lower() in out_words:
                 continue
             for kind, w in ts:
                 x = (v["q_cpart"] if compound else 1.0) if kind == "p" else v["q_join"] if kind == "j" else v["q_whole"] if kind == "w" else v["q_exact"]
@@ -556,6 +562,19 @@ class Repo:
                 s, e = csc.indptr[t], csc.indptr[t + 1]
                 scores[qi][csc.indices[s:e]] += math.sqrt(b[t]) * diag[t] ** v["p"] * idf[t] * csc.data[s:e]
                 touched[qi] += e - s
+        if v["oov_exact"]:  # one extra exact term for every query word that the vocabulary breaks
+            P = {w: i for i, w in enumerate(dict.fromkeys("".join(parts(t)) for q in self.qraw for t, _, _ in q if M[self.vid[t]].sum() > 1))}
+            ij = [(i, P[w]) for i, t in enumerate(self.vocab) if (w := "".join(parts(t))) in P]
+            J = sp.csr_matrix((np.ones(len(ij)), tuple(zip(*ij))), (len(self.vocab), len(P)), np.float32)
+            T = (X @ J).tocsc()
+            T.data = (T.data * np.maximum(L, 1)[T.indices] ** -v["alpha"]) ** v["gamma"]
+            T.data = T.data * (v["k1"] + 1) / (T.data + v["k1"])
+            for qi, q in enumerate(self.qraw):
+                for t, _, _ in q:
+                    if (j := P.get("".join(parts(t)))) is not None:
+                        s, e = T.indptr[j], T.indptr[j + 1]
+                        scores[qi][T.indices[s:e]] += v["oov_exact"] * T.data[s:e]
+                        touched[qi] += e - s
         return scores, touched, {"postings": pooled.nnz, "terms": int((df > 0).sum()), "bag": bag.nnz}
 
     def shimmer_exact(self, v):
@@ -632,7 +651,7 @@ BM25F = {"gen": "bm25f", "stem": "none", "kinds": "p", "k1": 1.2, "b": {"*": 0.7
          "prior": 0.0, "prior_model": "shimmer", "oov": 1.2, "cap": 99.0, "idf_on": "chunk",
          "exp": 0.0, "exp_model": "shimmer", "exp_k": 15, "exp_tau": 0.4, "fallback": "", "tri_min": 0.5, "fb_top": 3, "fb_w": 1.0, "avg": None, "len": 0, "quant": False, "path_w": 0.0, "path_k1": 1.0, "file_w": 0.0, "file_b": 0.5, "file_k1": 2.0}
 SHIM = {"gen": "shim", "model": "shimmer", "split": False, "k": 15, "tau": 0.4, "gamma": 0.7, "alpha": 0.4, "k1": 0.2,
-        "p": 1.0, "hard": 0.0, "idf": 0.0, "idf_on": "bag", "w": dict.fromkeys(FIELDS[:5], 1.0) | {"stem": 3.0, "dirs": 1.0}}
+        "p": 1.0, "hard": 0.0, "oov_exact": 0.0, "idf": 0.0, "idf_on": "bag", "w": dict.fromkeys(FIELDS[:5], 1.0) | {"stem": 3.0, "dirs": 1.0}}
 
 
 def rrf(a, b, w):

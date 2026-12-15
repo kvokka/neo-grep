@@ -3,18 +3,18 @@
   "gen": "bm25f",
   "stem": "porter",
   "kinds": "pjwx",
-  "k1": 1.2,
+  "k1": 0.45,
   "b": {
-   "code": 0.75,
-   "name": 0.3,
-   "comment": 0.3,
+   "code": 0.5,
+   "name": 0.75,
+   "comment": 0.5,
    "stem": 1.0,
    "dirs": 0.0
   },
-  "idf": 0.75,
+  "idf": 1.0,
   "w": {
    "code": 1.0,
-   "name": 3.0,
+   "name": 6.0,
    "comment": 1.5,
    "stem": 2.0,
    "dirs": 1.0
@@ -22,9 +22,9 @@
   "q_cpart": 1.0,
   "q_join": 1.0,
   "q_whole": 1.0,
-  "q_exact": 0.05,
+  "q_exact": 0.0625,
   "stop": true,
-  "q_adj": 0.25,
+  "q_adj": 0.0625,
   "prior": 0.0,
   "prior_model": "shimmer",
   "oov": 1.2,
@@ -45,11 +45,12 @@
    "stem": 1.6,
    "dirs": 1
   },
+  "len": 0,
   "quant": true,
-  "path_w": 1.0,
-  "path_k1": 4.0,
-  "file_w": 0.5,
-  "file_b": 0.0,
+  "path_w": 0.4,
+  "path_k1": 8.0,
+  "file_w": 0.0,
+  "file_b": 0.5,
   "file_k1": 2.0
  },
  "terms": {
@@ -222,45 +223,45 @@
     "url": 1.0,
     "for": 1.0,
     "urlfor": 1.0,
-    "=urlfor": 0.05
+    "=urlfor": 0.0625
    },
    "how does the blueprint register routes": {
     "blueprint": 1.0,
-    "=blueprint": 0.05,
+    "=blueprint": 0.0625,
     "regist": 1.0,
-    "=regist": 0.05,
+    "=regist": 0.0625,
     "rout": 1.0,
-    "=rout": 0.05,
-    "howdoe": 0.25,
-    "doethe": 0.25,
-    "theblueprint": 0.25,
-    "blueprintregist": 0.25,
-    "registrout": 0.25
+    "=rout": 0.0625,
+    "howdoe": 0.0625,
+    "doethe": 0.0625,
+    "theblueprint": 0.0625,
+    "blueprintregist": 0.0625,
+    "registrout": 0.0625
    },
    "session cookie signing": {
     "session": 1.0,
-    "=session": 0.05,
+    "=session": 0.0625,
     "cooki": 1.0,
-    "=cooki": 0.05,
+    "=cooki": 0.0625,
     "sign": 1.0,
-    "=sign": 0.05,
-    "sessioncooki": 0.25,
-    "cookisign": 0.25
+    "=sign": 0.0625,
+    "sessioncooki": 0.0625,
+    "cookisign": 0.0625
    },
    "Blueprint": {
     "blueprint": 1.0,
-    "=blueprint": 0.05
+    "=blueprint": 0.0625
    },
    "streaming response with context": {
     "stream": 1.0,
-    "=stream": 0.05,
+    "=stream": 0.0625,
     "respons": 1.0,
-    "=respons": 0.05,
+    "=respons": 0.0625,
     "context": 1.0,
-    "=context": 0.05,
-    "streamrespons": 0.25,
-    "responswith": 0.25,
-    "withcontext": 0.25
+    "=context": 0.0625,
+    "streamrespons": 0.0625,
+    "responswith": 0.0625,
+    "withcontext": 0.0625
    }
   },
   "top5": {
@@ -269,31 +270,31 @@
      "app.py",
      1102,
      1113,
-     11.7133
+     10.1271
     ],
     [
      "helpers.py",
      192,
      209,
-     11.5293
+     10.1271
     ],
     [
      "app.py",
      1175,
      1178,
-     10.3102
+     7.6406
     ],
     [
      "sansio/app.py",
      981,
      994,
-     10.1044
+     7.4213
     ],
     [
      "sansio/app.py",
-     958,
-     976,
-     9.2425
+     327,
+     343,
+     7.1824
     ]
    ],
    "how does the blueprint register routes": [
@@ -301,31 +302,31 @@
      "sansio/blueprints.py",
      120,
      170,
-     13.2451
+     8.2817
+    ],
+    [
+     "blueprints.py",
+     83,
+     102,
+     7.6373
     ],
     [
      "sansio/blueprints.py",
      255,
      271,
-     12.8575
+     7.3219
     ],
     [
-     "sansio/blueprints.py",
-     274,
-     301,
-     12.3707
+     "sansio/app.py",
+     591,
+     609,
+     7.1498
     ],
     [
-     "sansio/blueprints.py",
-     49,
-     70,
-     12.2524
-    ],
-    [
-     "sansio/blueprints.py",
-     479,
-     495,
-     12.1511
+     "sansio/app.py",
+     568,
+     591,
+     7.0027
     ]
    ],
    "session cookie signing": [
@@ -333,31 +334,31 @@
      "sessions.py",
      285,
      301,
-     20.565
+     14.7086
+    ],
+    [
+     "sessions.py",
+     354,
+     373,
+     14.1858
+    ],
+    [
+     "sessions.py",
+     323,
+     339,
+     13.9711
+    ],
+    [
+     "sessions.py",
+     58,
+     71,
+     12.6857
     ],
     [
      "sessions.py",
      202,
      213,
-     19.6503
-    ],
-    [
-     "sessions.py",
-     187,
-     200,
-     19.6195
-    ],
-    [
-     "sessions.py",
-     162,
-     173,
-     19.1843
-    ],
-    [
-     "sessions.py",
-     215,
-     221,
-     19.0806
+     11.5563
     ]
    ],
    "Blueprint": [
@@ -365,31 +366,31 @@
      "blueprints.py",
      1,
      18,
-     8.3666
+     5.3455
     ],
     [
      "sansio/blueprints.py",
      110,
      120,
-     8.0282
+     5.317
     ],
     [
      "sansio/blueprints.py",
      255,
      271,
-     7.9277
+     4.5665
+    ],
+    [
+     "sansio/blueprints.py",
+     655,
+     670,
+     4.4908
     ],
     [
      "sansio/blueprints.py",
      49,
      70,
-     7.7481
-    ],
-    [
-     "sansio/blueprints.py",
-     35,
-     48,
-     7.6857
+     4.4801
     ]
    ],
    "streaming response with context": [
@@ -397,31 +398,31 @@
      "helpers.py",
      66,
      115,
-     15.4514
-    ],
-    [
-     "helpers.py",
-     51,
-     66,
-     12.9606
+     10.1798
     ],
     [
      "templating.py",
      163,
      178,
-     12.3881
+     9.8394
     ],
     [
      "templating.py",
      200,
      212,
-     11.3794
+     8.3086
+    ],
+    [
+     "__init__.py",
+     17,
+     29,
+     8.2566
     ],
     [
      "templating.py",
      181,
      197,
-     11.1587
+     8.2336
     ]
    ]
   }

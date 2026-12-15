@@ -56,6 +56,14 @@ VARIANTS = {
     "md500": ("wide", P(md_max=500)),
     "md2000": ("wide", P(md_max=2000)),
     "data-tree": ("wide", P(data="tree")),
+    # round 2: the best size and header together
+    "sym500": ("wide", P(max=500, header="sym")),
+    "sym600": ("wide", P(max=600, header="sym")),
+    "sym750": ("wide", P(max=750, header="sym")),
+    "sym750-pack0": ("wide", P(max=750, pack=0, header="sym")),
+    "sym750-pack400": ("wide", P(max=750, pack=400, header="sym")),
+    "sym750-doc": ("wide", P(max=750, header="sym", doc=True)),
+    "sym750-narrow": ("semble", P(max=750, header="sym")),  # semble's file filter
 }
 
 # The wide filter: every text file of the tree except these.

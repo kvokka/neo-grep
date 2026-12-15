@@ -153,3 +153,18 @@ Rules:
   grammars must be compiled with `-fno-strict-aliasing` (gcc 15 -O3 otherwise corrupts the heap in tree-sitter-haskell).
   Next: store the index, since the rebuild is the whole cost of a call.
 - Details: experiments/011-rust-semble-port/README.md
+
+## 008-lexical — ADOPTED (code-aware BM25F, no model, replaces Shimmer as the sparse generator)
+- Question: what is the best lexical candidate generator, and can Shimmer be beaten or rebuilt for code?
+- Result (NDCG@10, recipe vs Shimmer): semble raw dev .793 / .734, test .754 / .731, all .780 / .733 (+.047 [+.027, +.067]); under semble's
+  fusion + rerank dev .881 / .867, test .856 / .838 (+.019 [+.001, +.036]), all .872 / .857. Without any dense model + rerank: .864, equal to full
+  semble (.857). t3code raw file / span: t3-test .711 / .607 vs .674 / .578 (+.037 [-.010, +.086] / +.029 [-.022, +.080], not proven alone).
+  53 postings and about 193 B per chunk vs 136 postings; half the postings read. Symbols .99 vs .78, but docs queries .69 vs .86: Shimmer is
+  still better there. A recipe tuned on semble's repos only scored higher there (test .791 / .867) and LOST to Shimmer on t3code (.635 vs .672).
+  Shimmer = norms + 15 neighbours of blink-8M (rebuilt exactly); tables from blink-code / potion-code do not help and cost 3-5x the postings.
+  Corpus IDF, camel split and exact terms for out-of-vocabulary words on Shimmer: no gain. semble's old BM25 equals Shimmer after the rerank (-.002).
+- Decision: port the recipe (camel/snake/digit parts + Porter2 + joined neighbours; fields name 6, comment 1.5, code 1; path as a separate weak
+  per-file term; k1 .45; fixed average lengths, so postings never depend on other chunks; u8 weights). Typos: edit distance to the dictionary, only
+  for words with zero df (.652 -> .744 dev, .603 -> .694 test, clean queries unchanged). Tune on both sets from now on, never on semble's alone.
+  Open: docs queries (adding Shimmer by score sum gives .79), and 007's rerank must be refitted on this generator.
+- Details: experiments/008-lexical/README.md

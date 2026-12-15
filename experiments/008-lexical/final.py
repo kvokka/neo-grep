@@ -1,14 +1,14 @@
 """Finalists on dev, test and all 63 repos, with paired repo-cluster bootstrap against Shimmer and the index cost.
 Run with FULL=1. Writes results.json (per repo means) next to this file."""
-from recipe import RECIPE, TUNED
+from recipe import RECIPE, SEMBLE_ONLY
 from lab import *  # noqa: F403
 
 NB = opt(RECIPE, exp=0.6, exp_model="potion-code-16M-v2")
 V = {"shimmer (semble)": SHIM, "dense only": {"gen": "dense_only"}, "old semble BM25": {"gen": "old_bm25"}, "BM25 split parts": BM25F,
      "BM25 split + porter": opt(BM25F, stem="porter"), "BM25 split + porter + joined": opt(BM25F, stem="porter", kinds="pjw", q_adj=0.25),
      "shimmer * corpus idf": opt(SHIM, idf=1.0), "shimmer, camel split": opt(SHIM, split=True), "shimmer table from blink-code": opt(SHIM, model="blink-code-16M"), "shimmer table from potion-code": opt(SHIM, model="potion-code-16M-v2"),
-     "tuned BM25F (corpus averages, f32)": TUNED, "RECIPE": RECIPE, "RECIPE + potion-code neighbours": NB,
-     "RECIPE + shimmer rrf .85": {"gen": "rrf", "a": RECIPE, "b_": SHIM, "mix": 0.85}}
+     "tuned on semble dev only": SEMBLE_ONLY, "RECIPE": RECIPE, "RECIPE + potion-code neighbours": NB,
+     "RECIPE + shimmer rrf .7": {"gen": "rrf", "a": RECIPE, "b_": SHIM, "mix": 0.7}}
 if __name__ == "__main__":
     assert FULL
     res = run(V, jobs=2)
@@ -24,7 +24,7 @@ if __name__ == "__main__":
             if v != "shimmer (semble)":
                 print(f"| {v} | " + " | ".join("{:+.4f} [{:+.4f}, {:+.4f}]".format(*boot(res[v], res["shimmer (semble)"], repos, i)) for i in (0, 3, 6)) + " |")
         print("RECIPE + neighbours vs RECIPE", ["{:+.4f} [{:+.4f}, {:+.4f}]".format(*boot(res["RECIPE + potion-code neighbours"], res["RECIPE"], repos, i)) for i in (0, 3, 6)])
-        print("tuned vs RECIPE", ["{:+.4f} [{:+.4f}, {:+.4f}]".format(*boot(res["tuned BM25F (corpus averages, f32)"], res["RECIPE"], repos, i)) for i in (0, 3, 6)])
+        print("semble-only vs RECIPE", ["{:+.4f} [{:+.4f}, {:+.4f}]".format(*boot(res["tuned on semble dev only"], res["RECIPE"], repos, i)) for i in (0, 3, 6)])
         print("RECIPE no dense + rerank vs semble full", "{:+.4f} [{:+.4f}, {:+.4f}]".format(*boot(res["RECIPE"], res["shimmer (semble)"], repos, 6, other=3)))
         print("RECIPE raw 1/file vs semble full", "{:+.4f}".format(means(res["RECIPE"], repos)[5] - means(res["shimmer (semble)"], repos)[3]))
     print("\n| generator | postings/chunk | terms/chunk | touched/query (mean over repos) | doc-id bytes | +u8 weight | dictionary | total bytes/chunk |\n|---|---:|---:|---:|---:|---:|---:|---:|")
@@ -33,7 +33,8 @@ if __name__ == "__main__":
         if t["postings"]:
             c = t["chunks"]
             print(f"| {v} | {t['postings'] / c:.0f} | {t['terms'] / c:.2f} | {means(r, REPOS)[4]:.0f} | " + (f"{t['doc_bytes'] / c:.0f} | {t['postings'] / c:.0f} | {t['dict_bytes'] / c:.0f} | {(t['doc_bytes'] + t['postings'] + t['dict_bytes'] + 2 * t['path_postings']) / c:.0f} |" if t["doc_bytes"] else "| | | |"))
-    (HERE / "results.json").write_text(json.dumps({v: {x: dict(zip(METRICS, np.round(r[x][0].mean(0), 4).tolist())) for x in REPOS} for v, r in res.items()}) + "\n")
+    keep = ("shimmer (semble)", "old semble BM25", "tuned on semble dev only", "RECIPE")
+    (HERE / "results.json").write_text(json.dumps({"columns": METRICS} | {v: {x: np.round(res[v][x][0].mean(0), 4).tolist() for x in REPOS} for v in keep}) + "\n")
     specs = bench.load_tasks(bench.load_specs())
     cat = {r: [t["category"] for t in specs if t["repo"] == r] for r in REPOS}
     print("\nby category, all repos, mean over queries: raw, rerank")
