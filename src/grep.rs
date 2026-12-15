@@ -1,20 +1,18 @@
 //! Exact search without an index. It runs ripgrep's own library crates, so the results match ripgrep.
 
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, bail};
 use grep_printer::{JSON, Standard, StandardBuilder, Summary, SummaryBuilder, SummaryKind};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
-use ignore::overrides::{Override, OverrideBuilder};
-use ignore::types::{Types, TypesBuilder};
-use ignore::{WalkBuilder, WalkParallel, WalkState};
+use ignore::WalkState;
 use termcolor::{Buffer, BufferWriter, ColorChoice};
 
-use crate::index::{self, Index};
 use crate::litquery::{self, LitQuery};
+use crate::scope::{Scope, par_targets, trace};
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
@@ -73,30 +71,17 @@ pub struct GrepArgs {
     /// Lines of context around a match
     #[arg(short = 'C', long)]
     context: Option<usize>,
-    /// Search only files of this type (e.g. ts, rust, md)
-    #[arg(short = 't', long = "type")]
-    types: Vec<String>,
-    /// Skip files of this type
-    #[arg(short = 'T', long = "type-not")]
-    types_not: Vec<String>,
-    /// Include or exclude (with a leading `!`) paths by glob
-    #[arg(short = 'g', long = "glob")]
-    globs: Vec<String>,
-    /// Search hidden files
-    #[arg(short = '.', long)]
-    hidden: bool,
-    /// Do not respect ignore files
-    #[arg(long)]
-    no_ignore: bool,
-    /// -u = --no-ignore, -uu adds --hidden, -uuu adds binary files
-    #[arg(short = 'u', long, action = clap::ArgAction::Count)]
-    unrestricted: u8,
     /// Search binary files as text
     #[arg(short = 'a', long)]
     text: bool,
-    /// Worker threads (default: number of cores, at most 12)
-    #[arg(short = 'j', long)]
-    threads: Option<usize>,
+    /// Print the number of matches per file
+    #[arg(long)]
+    count_matches: bool,
+    /// Print the files that would be searched, and search nothing
+    #[arg(long)]
+    files: bool,
+    #[command(flatten)]
+    scope: Scope,
 }
 
 enum Printer {
@@ -109,8 +94,12 @@ impl Printer {
     fn new(args: &GrepArgs, buffer: Buffer, with_path: bool) -> Self {
         if args.json {
             Self::Json(JSON::new(buffer))
-        } else if args.files_with_matches || args.count {
-            let kind = if args.count { SummaryKind::Count } else { SummaryKind::PathWithMatch };
+        } else if args.files_with_matches || args.count || args.count_matches {
+            let kind = match (args.count_matches, args.count) {
+                (true, _) => SummaryKind::CountMatches,
+                (_, true) => SummaryKind::Count,
+                _ => SummaryKind::PathWithMatch,
+            };
             Self::Summary(SummaryBuilder::new().kind(kind).path(with_path).build(buffer))
         } else {
             Self::Standard(
@@ -172,21 +161,43 @@ impl<'a> Worker<'a> {
 
 /// Returns whether anything matched.
 pub fn run(args: &GrepArgs) -> Result<bool> {
+    trace("start");
     let (patterns, paths) = split_patterns_and_paths(args)?;
+    if let Some(missing) = paths.iter().find(|p| !p.exists()) {
+        bail!("path does not exist: {}", missing.display());
+    }
+    if args.files {
+        return list_files(args, &paths);
+    }
     let matcher = build_matcher(args, &patterns)?;
     // ripgrep prints no path when the only target is one file.
     let with_path = !(paths.len() == 1 && paths[0].is_file());
     let color = if std::io::stdout().is_terminal() { ColorChoice::Auto } else { ColorChoice::Never };
-    let writer = BufferWriter::stdout(color);
-    if let Some(missing) = paths.iter().find(|p| !p.exists()) {
-        bail!("path does not exist: {}", missing.display());
+    let mut writer = BufferWriter::stdout(color);
+    if args.context.unwrap_or(args.before_context.max(args.after_context)) > 0 {
+        writer.separator(Some(b"--".to_vec()));
     }
-    if let Some(targets) = indexed_targets(args, &patterns, &paths)? {
-        return Ok(search_targets(args, &matcher, &writer, &targets));
+    trace("setup");
+    // `--text` searches past NUL bytes, where the index did not look.
+    let targets = if args.text { None } else { args.scope.indexed(&paths, &prefilter(args, &patterns))? };
+    if let Some(targets) = targets {
+        let init = || Worker::new(args, &matcher, writer.buffer(), true);
+        let outputs = par_targets(args.scope.threads(), &targets, init, |worker, target| {
+            let buffer = worker.search(Path::new(&target.path), Path::new(&target.path), true);
+            (!buffer.is_empty()).then(|| std::mem::replace(buffer, writer.buffer()))
+        });
+        trace("search");
+        for buffer in &outputs {
+            if writer.print(buffer).is_err() {
+                break; // stdout is closed
+            }
+        }
+        trace("print");
+        return Ok(!outputs.is_empty());
     }
 
     let found = AtomicBool::new(false);
-    build_walker(args, &paths)?.run(|| {
+    args.scope.walker(&paths)?.build_parallel().run(|| {
         let mut worker = Worker::new(args, &matcher, writer.buffer(), with_path);
         let (writer, found) = (&writer, &found);
         Box::new(move |entry| {
@@ -211,97 +222,27 @@ pub fn run(args: &GrepArgs) -> Result<bool> {
             WalkState::Continue
         })
     });
+    trace("walk and search");
     Ok(found.load(Ordering::Relaxed))
 }
 
-/// Searches the given files on all cores and prints the results in the order of `targets`.
-fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter, targets: &[String]) -> bool {
-    let next = AtomicUsize::new(0);
-    // A thread costs more to start than a handful of small files costs to search.
-    let threads = thread_count(args).min(targets.len() / 16 + 1);
-    let mut outputs: Vec<(usize, Buffer)> = std::thread::scope(|scope| {
-        let next = &next;
-        let workers: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(move || {
-                    let mut worker = Worker::new(args, matcher, writer.buffer(), true);
-                    let mut outputs = Vec::new();
-                    loop {
-                        let order = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(target) = targets.get(order) else { break };
-                        let buffer = worker.search(Path::new(target), Path::new(target), true);
-                        if !buffer.is_empty() {
-                            outputs.push((order, std::mem::replace(buffer, writer.buffer())));
-                        }
-                    }
-                    outputs
-                })
-            })
-            .collect();
-        workers.into_iter().flat_map(|w| w.join().expect("search worker panicked")).collect()
-    });
-    outputs.sort_unstable_by_key(|(order, _)| *order);
-    for (_, buffer) in &outputs {
-        if writer.print(buffer).is_err() {
+/// `--files`: the paths a search would cover, sorted.
+fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
+    let mut files: Vec<String> = if let Some(targets) = args.scope.indexed(paths, &LitQuery::All)? {
+        targets.into_iter().map(|target| target.path).collect()
+    } else {
+        let entries = args.scope.walker(paths)?.build().filter_map(Result::ok);
+        let files = entries.filter(|entry| entry.file_type().is_some_and(|t| t.is_file()));
+        files.map(|entry| entry.path().strip_prefix("./").unwrap_or(entry.path()).display().to_string()).collect()
+    };
+    files.sort_unstable();
+    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    for file in &files {
+        if writeln!(out, "{file}").is_err() {
             break; // stdout is closed
         }
     }
-    !outputs.is_empty()
-}
-
-/// The files that the index says can match, relative to the current directory and sorted. `None` when the
-/// index cannot answer this query; the caller then walks the tree as ripgrep does.
-fn indexed_targets(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<Option<Vec<String>>> {
-    // The index holds what the default filters select.
-    if args.hidden || args.no_ignore || args.unrestricted > 0 || args.text || std::env::var_os("NG_NO_INDEX").is_some()
-    {
-        return Ok(None);
-    }
-    let cwd = std::env::current_dir()?;
-    let root = index::find_root(&cwd);
-    let Some(base) = cwd.strip_prefix(&root).ok().and_then(Path::to_str) else { return Ok(None) };
-    // Directories below the current one, as path prefixes. An explicit file is searched even when it is
-    // ignored, which the index cannot know, so that goes the ripgrep way too.
-    let mut prefixes = Vec::new();
-    for path in paths {
-        let Some(text) = path.to_str().filter(|t| !path.is_absolute() && !t.contains("..") && path.is_dir()) else {
-            return Ok(None);
-        };
-        prefixes.push(text.trim_start_matches("./").trim_end_matches('/'));
-    }
-    let Some(index) = Index::open(&root, &index::index_path(&root))? else { return Ok(None) };
-    let Some(delta) = index.delta() else { return Ok(None) };
-
-    let ids: Vec<u32> = match index.candidates(&prefilter(args, patterns))? {
-        Some(mut ids) => {
-            ids.extend(index.always());
-            ids.extend(&delta.stale);
-            ids.sort_unstable();
-            ids.dedup();
-            ids
-        }
-        None => index.all().collect(),
-    };
-    let (types, overrides) = (build_types(args)?, build_overrides(args)?);
-    let keep = |shown: &str| {
-        prefixes.iter().any(|p| p.is_empty() || shown.strip_prefix(p).is_some_and(|rest| rest.starts_with('/')))
-            && types.as_ref().is_none_or(|t| !t.matched(shown, false).is_ignore())
-            && overrides.as_ref().is_none_or(|o| {
-                // The walk tests a glob on each directory on the way down; do the same.
-                let mut dirs = Path::new(shown).ancestors().skip(1).filter(|d| !d.as_os_str().is_empty());
-                !o.matched(shown, false).is_ignore() && dirs.all(|d| !o.matched(d, true).is_ignore())
-            })
-    };
-    let mut targets: Vec<String> = ids
-        .iter()
-        .map(|&id| index.files[id as usize].path.as_str())
-        .chain(delta.added.iter().map(String::as_str))
-        .filter_map(|path| if base.is_empty() { Some(path) } else { path.strip_prefix(base)?.strip_prefix('/') })
-        .filter(|shown| keep(shown))
-        .map(str::to_owned)
-        .collect();
-    targets.sort_unstable();
-    Ok(Some(targets))
+    Ok(!files.is_empty())
 }
 
 /// A condition that the folded content of every matching file meets, for the index to pick candidates.
@@ -324,7 +265,9 @@ fn prefilter(args: &GrepArgs, patterns: &[String]) -> LitQuery {
 
 fn split_patterns_and_paths(args: &GrepArgs) -> Result<(Vec<String>, Vec<PathBuf>)> {
     let mut rest = args.args.iter();
-    let patterns = if args.regexps.is_empty() {
+    let patterns = if args.files {
+        Vec::new()
+    } else if args.regexps.is_empty() {
         vec![rest.next().context("no pattern given")?.clone()]
     } else {
         args.regexps.clone()
@@ -354,8 +297,11 @@ fn build_matcher(args: &GrepArgs, patterns: &[String]) -> Result<RegexMatcher> {
 }
 
 fn build_searcher(args: &GrepArgs) -> Searcher {
-    let binary =
-        if args.text || args.unrestricted >= 3 { BinaryDetection::none() } else { BinaryDetection::quit(b'\x00') };
+    let binary = if args.text || args.scope.unrestricted >= 3 {
+        BinaryDetection::none()
+    } else {
+        BinaryDetection::quit(b'\x00')
+    };
     SearcherBuilder::new()
         .line_number(!args.no_line_number)
         .multi_line(args.multiline)
@@ -364,57 +310,4 @@ fn build_searcher(args: &GrepArgs) -> Searcher {
         .after_context(args.context.unwrap_or(args.after_context))
         .max_matches(args.max_count)
         .build()
-}
-
-fn thread_count(args: &GrepArgs) -> usize {
-    args.threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(12)))
-}
-
-fn build_types(args: &GrepArgs) -> Result<Option<Types>> {
-    if args.types.is_empty() && args.types_not.is_empty() {
-        return Ok(None);
-    }
-    let mut types = TypesBuilder::new();
-    types.add_defaults();
-    for name in &args.types {
-        types.select(name);
-    }
-    for name in &args.types_not {
-        types.negate(name);
-    }
-    Ok(Some(types.build().context("unknown file type")?))
-}
-
-fn build_overrides(args: &GrepArgs) -> Result<Option<Override>> {
-    if args.globs.is_empty() {
-        return Ok(None);
-    }
-    let mut overrides = OverrideBuilder::new(std::env::current_dir()?);
-    for glob in &args.globs {
-        overrides.add(glob)?;
-    }
-    Ok(Some(overrides.build()?))
-}
-
-fn build_walker(args: &GrepArgs, paths: &[PathBuf]) -> Result<WalkParallel> {
-    let mut builder = WalkBuilder::new(&paths[0]);
-    for path in &paths[1..] {
-        builder.add(path);
-    }
-    let respect_ignore = !(args.no_ignore || args.unrestricted >= 1);
-    builder
-        .threads(thread_count(args))
-        .hidden(!(args.hidden || args.unrestricted >= 2))
-        .parents(respect_ignore)
-        .ignore(respect_ignore)
-        .git_ignore(respect_ignore)
-        .git_global(respect_ignore)
-        .git_exclude(respect_ignore);
-    if let Some(types) = build_types(args)? {
-        builder.types(types);
-    }
-    if let Some(overrides) = build_overrides(args)? {
-        builder.overrides(overrides);
-    }
-    Ok(builder.build_parallel())
 }

@@ -3,6 +3,7 @@
 mod grep;
 mod index;
 mod litquery;
+mod scope;
 
 use std::process::ExitCode;
 
