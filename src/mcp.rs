@@ -19,7 +19,9 @@ const MODERN: usize = 1;
 /// Lines of an answer, unless the call says otherwise.
 const MAX_LINES: u64 = 1000;
 /// Of an answer. No model reads that much, and one line can be a file of megabytes.
-const MAX_BYTES: u64 = 1 << 20;
+const MAX_BYTES: usize = 1 << 20;
+/// Of the messages of a child: one per unreadable file adds up.
+const MAX_MESSAGES: u64 = 16 << 10;
 
 struct Tool {
     name: &'static str,
@@ -167,7 +169,9 @@ impl Tool {
         {
             return Ok((answer, false));
         }
-        run_child(&command, arguments[LIMIT].as_u64().unwrap_or(MAX_LINES))
+        // A search without an index answers with its `k` chunks, as the one above does.
+        let lines = if self.name == "search" { u64::MAX } else { MAX_LINES };
+        run_child(&command, arguments[LIMIT].as_u64().unwrap_or(lines))
     }
 }
 
@@ -177,7 +181,7 @@ struct SearchCommand {
     search: SearchArgs,
 }
 
-/// What `ng` prints for this command line, but no more than `max_lines`. Then its messages.
+/// What `ng` prints for this command line, but no more than `max_lines`. Then the first of its messages.
 fn run_child(command: &[String], max_lines: u64) -> Result<(String, bool)> {
     let mut child = Command::new(std::env::current_exe()?)
         .args(command)
@@ -188,23 +192,33 @@ fn run_child(command: &[String], max_lines: u64) -> Result<(String, bool)> {
     let mut messages = child.stderr.take().context("no stderr")?;
     let messages = std::thread::spawn(move || {
         let mut text = Vec::new();
-        messages.read_to_end(&mut text).map(|_| text)
+        (&mut messages).take(MAX_MESSAGES).read_to_end(&mut text)?;
+        // The child would wait for a reader of the rest.
+        io::copy(&mut messages, &mut io::sink()).map(|_| text)
     });
     let mut output = BufReader::new(child.stdout.take().context("no stdout")?);
     let (mut text, mut lines) = (Vec::new(), 0);
-    while lines < max_lines && (&mut output).take(MAX_BYTES - text.len() as u64).read_until(b'\n', &mut text)? > 0 {
+    while lines < max_lines && (&mut output).take((MAX_BYTES - text.len()) as u64).read_until(b'\n', &mut text)? > 0 {
         lines += 1;
     }
     let is_cut = !output.fill_buf()?.is_empty();
     if is_cut {
         child.kill()?;
     }
-    let failed = child.wait()?.code().is_some_and(|code| code > 1);
+    let code = child.wait()?.code();
+    // An invalid byte becomes three.
+    let mut text = String::from_utf8_lossy(&text).into_owned();
+    let is_cut = is_cut || text.len() > MAX_BYTES;
+    text.truncate(text.floor_char_boundary(MAX_BYTES));
     if is_cut {
-        writeln!(text, "\n[cut after {lines} lines: there is more, narrow the search]")?;
+        let note = format!("\n[cut after {lines} lines: there is more, narrow the search]\n");
+        text.push_str(&note);
+    } else if code.is_none() {
+        text.push_str("ng: a signal ended the search before it was done\n");
     }
-    text.extend(messages.join().expect("the reader of stderr panicked")?);
-    Ok((String::from_utf8_lossy(&text).into_owned(), failed))
+    text.push_str(&String::from_utf8_lossy(&messages.join().expect("the reader of stderr panicked")?));
+    // Without a code a signal has ended it: ours, if the answer was cut.
+    Ok((text, code.map_or(!is_cut, |code| code > 1)))
 }
 
 /// Answers every message until standard input ends.
@@ -237,7 +251,15 @@ fn answer(line: &[u8], kept: &mut Kept) -> Option<Value> {
     let Some(method) = message["method"].as_str() else {
         return Some(error(id, -32600, "not a request: no method"));
     };
-    message.get("id")?;
+    let id = message.get("id")?;
+    let is_id = id.is_string() || id.is_number();
+    if message["jsonrpc"] != "2.0" || !is_id {
+        let id = if is_id { id } else { &Value::Null };
+        return Some(error(id, -32600, "not a request: `jsonrpc` must be \"2.0\" and `id` a string or a number"));
+    }
+    if !(params.is_object() || params.is_null()) {
+        return Some(error(id, -32602, "`params` must be an object"));
+    }
     let version = &params["_meta"]["io.modelcontextprotocol/protocolVersion"];
     if !version.is_null() && !VERSIONS.iter().any(|known| version == known) {
         let mut refusal = error(id, -32022, "Unsupported protocol version");

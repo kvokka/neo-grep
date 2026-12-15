@@ -248,7 +248,10 @@ impl Segment {
                 break;
             }
         }
-        self.counted.borrow_mut().insert(stem.to_owned(), count);
+        // A query can be megabytes of letters, and ten thousand of those would stay.
+        if stem.len() <= 64 {
+            self.counted.borrow_mut().insert(stem.to_owned(), count);
+        }
         Ok(count)
     }
 

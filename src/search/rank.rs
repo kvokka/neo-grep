@@ -553,11 +553,12 @@ impl<'a> Search<'a> {
             let mut can_match = |name: &str| {
                 let letters = letters(name);
                 // The letters alone rule out most names, and are faster to compare.
-                let mut starts = starts.iter().filter(|(start, _)| letters & start == *start).peekable();
-                starts.peek().is_some() && {
+                let mut starts = starts.iter().filter(|(start, _)| letters & start == *start);
+                // Outside ASCII a letter can turn into another one in a stem, as the Kelvin sign into `k`.
+                !name.is_ascii() || {
                     name.clone_into(&mut lower);
                     lower.make_ascii_lowercase();
-                    !name.is_ascii() || starts.any(|(_, start)| lower.contains(start))
+                    starts.any(|(_, start)| lower.contains(start))
                 }
             };
             let mut names = Vec::new();

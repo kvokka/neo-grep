@@ -126,7 +126,8 @@ The server searches the directory that the client starts it in. It has three too
 | `ast` | `pattern`, `lang`, `path` | What `ng ast` prints |
 
 Only the first argument of each is required. `grep` and `ast` return at most 1,000 lines and 1 MB, and say so when there is
-more. `max_results` of `grep` changes the number of lines.
+more. `max_results` of `grep` changes the number of lines. Of their warnings, such as one per unreadable file, the first
+16 KB follow the results.
 
 A relative `path` starts at the directory of the server. For `grep` and `ast`, prefer it to an absolute one, which makes
 them walk the tree.

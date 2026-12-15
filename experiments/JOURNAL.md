@@ -398,3 +398,15 @@ Rules:
 - Lesson: measure a resident tool with pauses too. After 50 ms without work the cores of this VM sleep, and the same call takes 2.5x to 5x the time, for every tool.
 - Lesson: the MCP specification of 2026-07-28 has no `initialize`. Support both: clients still send it.
 - Details: experiments/030-resident-mode/README.md
+
+## 033-astra-review-mcp — REVIEW, 8 of 10 FIXED
+- Question: what is wrong in `ng mcp` and the resident search (`942af3b..34ffcb9`)? Review by Astra with a reproduction for every finding (`repro.py N`).
+- Fixed, each reproduction now gives the expected answer: (1) a kept text index was reused after the working directory of the server was renamed, and paths resolved from the old one; (2) a `search` without an index was cut at 1,000 lines;
+  (3) the letter mask of the stem prefilter dropped names outside ASCII that fold to the stem (Kelvin sign); (4) a child ended by a signal answered `No matches` without an error; (5) wrong `jsonrpc`, an id that is no string or number and
+  `params` that is no object were answered as valid; (8) warnings of a child and the three bytes per invalid byte were outside the limit of 1 MB; (9) the counts kept between calls had keys of any length (52 MiB after 400 long queries, now 13.5);
+  (10) two comments.
+- Open: (7) one call at a time, so a `grep` on a FIFO blocks the server and `notifications/cancelled` is not read: waits for the concurrent calls of 032. (6) Requests of the 2026-07-28 revision without `clientCapabilities`, and its removed
+  `ping` and `initialize`, are still answered: lenient on purpose, no client is hurt.
+- Not found in 336 comparisons with a fresh `ng search`: stale results after edits, renames, changed ignore rules, rebuilt or damaged indexes, alternating directories. No flag injection through pattern, path, glob, type or lang.
+- Lesson: a filter in front of an exact comparison needs its exception before the filter, not after it.
+- Details: experiments/033-astra-review-mcp/README.md

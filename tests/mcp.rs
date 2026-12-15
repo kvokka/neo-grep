@@ -58,7 +58,16 @@ fn a_client_gets_its_answers() {
     let code = |answer: Value| answer["error"]["code"].as_i64();
     assert_eq!(code(server.ask("resources/list", &json!({}))), Some(-32601));
     assert_eq!(code(server.ask("tools/call", &json!({ "name": "replace" }))), Some(-32602));
-    for (line, expected) in [("{\"id\": 1,", -32700), ("[]", -32600), ("{\"id\": 1}", -32600), ("\u{0}", -32700)] {
+    for (line, expected) in [
+        ("{\"id\": 1,", -32700),
+        ("[]", -32600),
+        ("{\"id\": 1}", -32600),
+        ("\u{0}", -32700),
+        (r#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#, -32600),
+        (r#"{"jsonrpc":"2.0","id":{},"method":"ping"}"#, -32600),
+        (r#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#, -32600),
+        (r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":1}"#, -32602),
+    ] {
         server.send(line);
         assert_eq!(code(server.read()), Some(expected), "{line}");
     }
@@ -111,6 +120,10 @@ fn every_tool_prints_what_its_command_prints() {
     assert!(
         !server.call("grep", &json!({ "pattern": "^", "path": "src/shop.rs", "max_results": 4 })).0.contains("cut")
     );
+    // Three bytes for every invalid one, after the cut of what the child has printed.
+    f.write("blob", [b"x".as_slice(), &vec![0xff; 600_000], b"\n"].concat());
+    let (text, _) = server.call("grep", &json!({ "pattern": "x", "path": "blob", "glob": "blob" }));
+    assert!(text.len() < (1 << 20) + 100 && text.contains("cut after 1 lines"), "{}", text.len());
     server.stop();
 }
 

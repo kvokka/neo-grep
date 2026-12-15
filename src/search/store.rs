@@ -47,7 +47,7 @@ const DIR_ENTRY: usize = 4 + 8 * 3;
 const MAX_SECTIONS: u32 = 64;
 
 pub struct Store {
-    /// Of the file that it is in.
+    /// A build replaces the file: one with another stamp is at the path then.
     pub state: Stamp,
     pub segment: Segment,
     pub built: u64,

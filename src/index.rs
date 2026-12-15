@@ -266,11 +266,17 @@ fn read_section(file: &File, at: &mut u64, sum: &mut u64, len: u64) -> io::Resul
     Ok(data)
 }
 
+/// The current directory as a prefix of the paths below it, if it is in `root`.
+fn here(root: &Path) -> Option<String> {
+    let cwd = std::env::current_dir().ok()?;
+    let here = cwd.strip_prefix(root).ok()?.to_str()?;
+    Some(if here.is_empty() { String::new() } else { format!("{here}/") })
+}
+
 pub struct Index {
     file: File,
-    /// Of that file.
+    /// A build replaces the file: one with another stamp is at the path then.
     state: Stamp,
-    /// The current directory as a prefix of the paths below it, if it is in the root.
     here: Option<String>,
     root: PathBuf,
     /// Whether this is the index of the hidden directories.
@@ -907,9 +913,10 @@ impl Index {
         Self::open_part(root, path, false)
     }
 
-    /// Whether this is the index that is at `path` now. A build puts a new file there.
+    /// Whether this is the index that is at `path` now. A build puts a new file there, and a current directory that
+    /// was renamed is another start for the paths.
     pub fn is_at(&self, path: &Path) -> bool {
-        Stamp::lstat(path).is_ok_and(|now| now == self.state)
+        Stamp::lstat(path).is_ok_and(|now| now == self.state) && here(&self.root) == self.here
     }
 
     /// Opens the index of the hidden directories, next to the index at `path`. An older one than that index does not
@@ -962,12 +969,10 @@ impl Index {
         let mut r = Reader(&top);
         let top =
             (0..dict_entries.div_ceil(BLOCK as u64)).map(|_| Ok((r.u32()?, r.u64()?))).collect::<io::Result<_>>()?;
-        let cwd = std::env::current_dir().ok();
-        let here = cwd.as_deref().and_then(|cwd| cwd.strip_prefix(root).ok()?.to_str());
         Ok(Some(Self {
             file,
             state,
-            here: here.map(|here| if here.is_empty() { String::new() } else { format!("{here}/") }),
+            here: here(root),
             root: root.to_path_buf(),
             hidden,
             built,
