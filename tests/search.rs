@@ -31,6 +31,13 @@ fn text_shows_the_location_and_the_chunk() {
 }
 
 #[test]
+fn a_query_can_look_like_a_flag() {
+    let out = search(&["--json", "--base-delay", "repo", "-k", "1"]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.starts_with(r#"{"path":"web/httpClient.ts""#) && text.lines().count() == 1, "{text}");
+}
+
+#[test]
 fn errors_and_empty_results_have_their_exit_codes() {
     assert_eq!(search(&["x", "no/such/dir"]).status.code(), Some(2));
     assert_eq!(search(&[" ", "repo"]).status.code(), Some(2));
