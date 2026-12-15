@@ -23,14 +23,16 @@ pub type Hit = (u32, f64);
 pub fn search(index: &Index, query: &str, k: usize) -> Vec<Hit> {
     let query = query.trim();
     let tokens = Tokens::of(query);
+    let (dense, sparse) = (dense(index, &tokens, k * OVERFETCH), sparse(index, &tokens, k * OVERFETCH));
+    fuse(index, query, &dense, &sparse, k)
+}
+
+/// Joins the two rankings by rank alone, then reranks.
+pub fn fuse(index: &Index, query: &str, dense: &[(u32, f32)], sparse: &[(u32, f32)], k: usize) -> Vec<Hit> {
     let dense_weight = if rank::is_symbol(query) { DENSE_WEIGHT_SYMBOL } else { DENSE_WEIGHT };
     let mut fused: HashMap<u32, f64> = HashMap::new();
-    let rankings = [
-        (dense(index, &tokens, k * OVERFETCH), dense_weight),
-        (sparse(index, &tokens, k * OVERFETCH), 1.0 - dense_weight),
-    ];
-    for (ranking, weight) in rankings {
-        for (i, (chunk, _)) in ranking.into_iter().enumerate() {
+    for (ranking, weight) in [(dense, dense_weight), (sparse, 1.0 - dense_weight)] {
+        for (i, &(chunk, _)) in ranking.iter().enumerate() {
             *fused.entry(chunk).or_default() += weight * (1.0 / (RRF_K + (i + 1) as f64));
         }
     }

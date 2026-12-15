@@ -89,3 +89,16 @@ Rules:
   rules, and keeps a full rg-speed scan path for common tokens and literal-free regexes. Check identity with
   `NG_RG=ng NG_SG="ng ast" ./run.sh` (`same` column).
 - Details: experiments/003-exact-structural-baselines/README.md
+
+## 011-rust-semble-port — ADOPTED
+- Question: can `ng search` reproduce semble 0.9.1's ranking in Rust, and what does it cost with no index on disk?
+- Result: NDCG@10 0.8551 vs 0.8556 on 1251 queries / 63 repos, recall@10 equal (0.9653). Chunks and token ids identical
+  on 61 repos, final scores within 1e-12 given semble's candidate order; the 2 queries whose NDCG differs are ties in
+  numpy's sort order. Back to back on a loaded machine, semble -> ng: in-process build 375 -> 39 ms (fastapi),
+  2,668 -> 240 ms (laravel), 5,024 -> 603 ms (zig std); a CLI call that builds everything 45 / 320 / 698 ms vs 1.5-1.7 s
+  for semble with a warm index; RSS 47-201 MB vs 211-517 MB. Fixed start cost 1.1 ms CPU. t3code: 5.4-10 s, 2.06 GB.
+  Tree-sitter parsing is about 65% of the build CPU.
+- Decision: this is the base for ranking experiments; models are flat tables inside the binary, no model2vec-rs. The
+  grammars must be compiled with `-fno-strict-aliasing` (gcc 15 -O3 otherwise corrupts the heap in tree-sitter-haskell).
+  Next: store the index, since the rebuild is the whole cost of a call.
+- Details: experiments/011-rust-semble-port/README.md

@@ -31,37 +31,35 @@ fn same_chunks(index: &Index, expected: &Value) -> bool {
     ours == *expected
 }
 
-/// The number of queries where both retrievers rank exactly as semble's do, all scores checked on the way. Chunks with
-/// equal scores come out of numpy in no particular order, so for the other queries the final ranking may differ.
+/// Checks the scores of both retrievers, and the final scores that our fusion gives to semble's own candidates: equal
+/// chunks have equal scores, and their order is an accident of numpy's sort that we do not reproduce. Returns the number
+/// of queries where that accident changes our final ranking.
 fn check_rankings(index: &Index, expected: &Value) -> usize {
-    let hits = |list: &Value| -> Vec<(u64, f64)> {
-        list.as_array().unwrap().iter().map(|hit| (hit[0].as_u64().unwrap(), hit[1].as_f64().unwrap())).collect()
+    let hits = |list: &Value| -> Vec<(u32, f64)> {
+        let chunk = |hit: &Value| u32::try_from(hit[0].as_u64().unwrap()).unwrap();
+        list.as_array().unwrap().iter().map(|hit| (chunk(hit), hit[1].as_f64().unwrap())).collect()
     };
-    let same_scores = |ours: &[(u64, f64)], expected: &[(u64, f64)], tolerance: f64| {
+    let same_scores = |ours: &[(u32, f64)], expected: &[(u32, f64)], tolerance: f64| {
         ours.len() == expected.len() && ours.iter().zip(expected).all(|(a, b)| (a.1 - b.1).abs() <= tolerance)
     };
-    let mut identical = 0;
+    let mut changed = 0;
     for q in expected["queries"].as_array().unwrap() {
         let text = q["query"].as_str().unwrap();
         let tokens = Tokens::of(text);
-        let mut same_order = true;
         for (stage, ours) in
             [("sparse", query::sparse(index, &tokens, 50)), ("dense", query::dense(index, &tokens, 50))]
         {
-            let ours: Vec<_> = ours.into_iter().map(|(chunk, score)| (u64::from(chunk), f64::from(score))).collect();
+            let ours: Vec<_> = ours.into_iter().map(|(chunk, score)| (chunk, f64::from(score))).collect();
             let expected = hits(&q[stage]);
             assert!(same_scores(&ours, &expected, ROUNDING), "{text}: {stage}\n{ours:?}\n{expected:?}");
-            same_order &= ours.iter().zip(&expected).all(|(a, b)| a.0 == b.0);
         }
-        if same_order {
-            let ours: Vec<_> =
-                query::search(index, text, 10).into_iter().map(|(chunk, score)| (chunk.into(), score)).collect();
-            let expected = hits(&q["final"]);
-            assert!(same_scores(&ours, &expected, 1e-12), "{text}: final\n{ours:?}\n{expected:?}");
-            identical += 1;
-        }
+        let candidates = |stage: &str| hits(&q[stage]).into_iter().map(|(chunk, _)| (chunk, 0.0)).collect::<Vec<_>>();
+        let (fused, expected) =
+            (query::fuse(index, text, &candidates("dense"), &candidates("sparse"), 10), hits(&q["final"]));
+        assert!(same_scores(&fused, &expected, 1e-12), "{text}: final\n{fused:?}\n{expected:?}");
+        changed += usize::from(!same_scores(&query::search(index, text, 10), &expected, 1e-12));
     }
-    identical
+    changed
 }
 
 #[test]
@@ -69,7 +67,7 @@ fn every_stage_matches_semble_on_the_fixture() {
     let index = index::build(&Path::new(FIXTURE).join("repo").canonicalize().unwrap()).unwrap();
     let expected = read_json(&Path::new(FIXTURE).join("semble.json"));
     assert!(same_chunks(&index, &expected));
-    assert_eq!(check_rankings(&index, &expected), expected["queries"].as_array().unwrap().len());
+    assert_eq!(check_rankings(&index, &expected), 0);
 }
 
 #[test]
@@ -108,9 +106,9 @@ fn every_stage_matches_semble_on_the_benchmark_repos() {
             query::search(&index, q["query"].as_str().unwrap(), 10);
         }
         let mean = started.elapsed() / u32::try_from(queries.len()).unwrap();
-        let untied = check_rankings(&index, &expected);
+        let changed = check_rankings(&index, &expected);
         println!(
-            "{name}: {} chunks, {untied}/{} queries without ties, build {build:.1?}, query {mean:.2?}",
+            "{name}: {} chunks, ties change {changed} of {} queries, build {build:.1?}, query {mean:.2?}",
             index.chunks.len(),
             queries.len()
         );
