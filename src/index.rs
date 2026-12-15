@@ -986,21 +986,35 @@ impl Index {
     }
 
     /// Whether ripgrep, started in `cwd`, finds the same files below `dir` as the walk from the root did for `parts`, the
-    /// index and maybe that of the hidden directories. Both are relative to the root.
-    pub fn covers(parts: &[Self], cwd: &str, dir: &str) -> bool {
+    /// index and maybe that of the hidden directories. `dir` is relative to the root.
+    pub fn covers(parts: &[Self], cwd: &Path, dir: &str) -> bool {
         let flags = |dir: &str| parts.iter().find_map(|part| Some(part.dirs.flags(part.dirs.position(dir)?)));
         let is_cwd_bound = |part: &Self| (0..part.dirs.len()).any(|id| part.dirs.flags(id) & DIR_CWD_EXCLUDE != 0);
         // ripgrep reads the rules above the start directory on their own, and fails on an invalid line there.
         let mut above = dir.match_indices('/').map(|(at, _)| &dir[..at]).chain((!dir.is_empty()).then_some(""));
-        flags(cwd).is_some()
-            && flags(dir).is_some()
-            && !above.any(|dir| flags(dir).is_none_or(|flags| flags & DIR_BAD_RULE != 0))
-            && (cwd.is_empty()
-                || !parts.iter().any(is_cwd_bound)
-                    && std::fs::read(global_excludes()).map_or(true, |rules| {
-                        let exists = |name: &str| parts[0].root.join(cwd).join(name).symlink_metadata().is_ok();
-                        String::from_utf8_lossy(&rules).lines().all(|rule| is_cwd_free(rule, cwd, exists))
-                    }))
+        if flags(dir).is_none() || above.any(|dir| flags(dir).is_none_or(|flags| flags & DIR_BAD_RULE != 0)) {
+            return false;
+        }
+        let root = &parts[0].root;
+        if cwd == root {
+            return true;
+        }
+        // Where `cwd` is in the root, when all of `dir` is below it. Else the global rules see absolute paths, without `cwd`
+        // in front where that is.
+        let inside = cwd.strip_prefix(root).ok().filter(|cwd| root.join(dir).starts_with(root.join(cwd)));
+        let from = inside.map_or_else(|| vec![cwd, root.as_path()], |cwd| vec![cwd]);
+        let exists = |path: &str| {
+            let is_in = |dir: &Path| dir.join(path).symlink_metadata().is_ok();
+            is_in(cwd) || inside.is_none() && is_in(root)
+        };
+        let rules = std::fs::read(global_excludes()).unwrap_or_default();
+        let rules = String::from_utf8_lossy(&rules);
+        !parts.iter().any(is_cwd_bound)
+            && from.iter().all(|from| {
+                let Some(from) = from.to_str() else { return false };
+                let from = from.strip_prefix('/').unwrap_or(from);
+                rules.lines().all(|rule| is_cwd_free(rule, from, exists))
+            })
     }
 
     /// Where the posting list of `gram` is, or `None` when no file has it.
@@ -1264,27 +1278,33 @@ pub fn find<'a>(table: &'a Table, path: &str) -> Option<Entry<&'a str>> {
 }
 
 /// Whether a global ignore rule selects the same files for a process in `cwd`, a path relative to the root, as for one
-/// in the root. A rule with a slash is relative to the current directory. `exists` looks for a name in `cwd`.
+/// in the root. A rule with a slash is relative to the current directory. `exists` looks for a path in `cwd`.
 fn is_cwd_free(rule: &str, cwd: &str, exists: impl Fn(&str) -> bool) -> bool {
     let rule = rule.strip_prefix('!').unwrap_or(rule).trim_end().trim_end_matches('/');
     if rule.starts_with('#') || !rule.contains('/') {
         return true;
     }
+    let is_pattern = |part: &str| part.contains(['*', '?', '[', '{', '\\']);
     let anywhere = rule.strip_prefix("**/");
-    let rest = anywhere.unwrap_or(rule.strip_prefix('/').unwrap_or(rule));
-    let first = rest.split('/').next().unwrap_or(rest);
-    if anywhere.is_some() && first == rest {
+    let parts: Vec<&str> = anywhere.unwrap_or(rule.strip_prefix('/').unwrap_or(rule)).split('/').collect();
+    if anywhere.is_some() && parts.len() == 1 {
         return true;
     }
-    if first.contains(['*', '?', '[', '{', '\\']) {
+    if is_pattern(parts[0]) {
         return false;
     }
+    let dirs: Vec<&str> = cwd.split('/').collect();
     if anywhere.is_some() {
-        // `**/a/b` can only tell the difference when the current directory is inside an `a`.
-        cwd.split('/').all(|dir| dir != first)
+        // `**/a/b` can only tell the difference when the current directory is an `a`, and `**/a/**` when it is inside one.
+        let is_end = |len: usize| {
+            let end = dirs.iter().rev().take(len).rev();
+            len <= dirs.len() && end.zip(&parts).all(|(dir, part)| dir == part || is_pattern(part))
+        };
+        if parts.contains(&"**") { !dirs.contains(&parts[0]) } else { !(1..parts.len()).any(is_end) }
     } else {
         // `a/b` is about the `a` of the root for one, and about the `a` of the current directory for the other.
-        cwd.split('/').next() != Some(first) && !exists(first)
+        let known: Vec<&str> = parts.iter().copied().take_while(|part| !is_pattern(part)).collect();
+        dirs[0] != parts[0] && !exists(&known.join("/"))
     }
 }
 
@@ -1526,14 +1546,23 @@ mod tests {
             ("**/node_modules/", "src", true),
             ("**/.claude/settings.json", "src", true),
             ("**/a/b", "x/a", false),
+            ("**/a/b", "a/x", true),
+            ("**/a/b/c", "x/a/b", false),
+            ("**/a/*/c", "x/a/b", false),
+            ("**/a/b/c", "x/b", true),
+            ("**/a/**", "a/x", false),
+            ("**/a/**/c", "a/x", false),
             ("**/*/b", "src", false),
             ("**/a/", "x/a", true),
             ("/tmp", "src", true),
             ("/there", "src", false),
+            ("there/b", "src", true),
+            ("there/*.b", "src", false),
             ("a/b", "src", true),
             ("a/b", "a/src", false),
             ("a/b", "src/a", true),
-            ("!there/b", "src", false),
+            ("!there/", "src", true),
+            ("!/there/", "src", false),
             (".claude/worktrees/", "src", true),
             ("a*/b", "src", false),
         ] {

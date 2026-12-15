@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Compares `ng grep` with `rg -n` on random trees, ignore files, flags and edits.
 
-Usage: fuzz.py NG SEED ROUNDS [hidden]. Stops at the first difference and prints the seed. Each round is 60 comparisons:
+Usage: fuzz.py NG SEED ROUNDS [hidden] [absolute]. Stops at the first difference and prints the seed. Each round is 60 comparisons:
 30 argument lists, each as it is and with NG_NO_INDEX. With `hidden` three of four lists have --hidden, the index covers
-hidden directories, and edits and rules reach into `.git`.
+hidden directories, and edits and rules reach into `.git`. With `absolute` half of the paths are absolute, some searches
+start outside of the repository, and some patterns need a byte outside of ASCII.
 """
 
 import os, random, shutil, subprocess, sys, re, time
@@ -11,7 +12,7 @@ import os, random, shutil, subprocess, sys, re, time
 N = sys.argv[1]
 seed0 = int(sys.argv[2])
 rounds = int(sys.argv[3])
-hidden = sys.argv[4:] == ["hidden"]
+hidden, absolute = "hidden" in sys.argv[4:], "absolute" in sys.argv[4:]
 base = f"/tmp/ngfuzz-{os.getpid()}"
 OLD = 1000000000
 names = ["a", "b", "src", "skip", ".h", "x.rs", "y.ts", "z.txt", ".c.rs", "w.log", "deep"]
@@ -86,6 +87,8 @@ contents = [
     "needle " + "long " * 50 + "\nhay\nneedle\n",
     "\ufeffneedle\n",
 ]
+contents += ["\u00e9 needle\n", "needle\n\u0416\n"] if absolute else []
+rules += ["src/x.rs", "**/root/a", "**/src/a", "a/b"] if absolute else []
 
 
 def env():
@@ -192,9 +195,14 @@ def args(R, root, cwd):
     if R.random() < 0.3:
         a += ["--files"]
     else:
-        a += [R.choice(["needle", "needle", "Needle", "hay", "n.*e", "(ne+)dle$", "absent"])]
+        more = [r"[^\x00-\x7F]", r"\p{Cyrillic}", r"\p{L}+ needle"] if absolute else []
+        a += [R.choice(["needle", "needle", "Needle", "hay", "n.*e", "(ne+)dle$", "absent"] + more)]
     for _ in range(R.choice([0, 0, 0, 1, 1, 2])):
-        p = os.path.relpath(R.choice([rdir(R, root)] * 4 + [rfile(R, rdir(R, root))]), cwd)
+        p = R.choice([rdir(R, root)] * 4 + [rfile(R, rdir(R, root))])
+        if absolute and R.random() < 0.5:
+            a += [p + R.choice(["", "/", ""])]
+            continue
+        p = os.path.relpath(p, cwd)
         a += [R.choice(["", "./", "", ""]) + p + R.choice(["", "/", ""])]
     return a
 
@@ -228,6 +236,8 @@ for s in range(seed0, seed0 + rounds):
                 edit(R, root)
         for _ in range(6):
             cwd = root if R.random() < 0.7 else rdir(R, root)
+            if absolute and R.random() < 0.3:
+                cwd = R.choice([base, base + "/up", base + "/home"])
             a = args(R, root, cwd)
             r = run(["rg", "-n"], a, cwd)
             for more in {}, {"NG_NO_INDEX": "1"}:
@@ -240,7 +250,7 @@ for s in range(seed0, seed0 + rounds):
                 idx_hidden += ix and "--hidden" in a
                 used_after += ix and phase in (1, 2, 4)
                 if g[:2] != r[:2]:
-                    print("DIFF seed", s, "phase", phase, "cwd", cwd[len(root) :], a, "index" if ix else "walk", g[1], r[1])
+                    print("DIFF seed", s, "phase", phase, "cwd", cwd, a, "index" if ix else "walk", g[1], r[1])
                     print("  ng only", [x for x in g[0] if x not in r[0]][:5])
                     print("  rg only", [x for x in r[0] if x not in g[0]][:5])
                     print("  rg says", r[2].split(b"\n")[:3])
