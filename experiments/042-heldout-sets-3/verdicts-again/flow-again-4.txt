@@ -1,0 +1,109 @@
+4040 0
+4041 0
+4042 2  # the tokenize method itself: null when the snippet does not parse
+4043 2 [20-28]  # tests that a broken snippet does not tokenize
+4044 0
+4045 0
+4046 0
+4047 0
+4048 0
+4049 0
+4050 0
+4051 0
+2765 1 [54-54]  # defines the constant LogicalType::TIMESTAMP, not the type with its unit
+2766 0
+2767 0
+2768 2 [11-16]  # the class LogicalType\Timestamp
+2769 0
+2770 0
+2771 0
+3484 0
+3485 0
+3486 0
+3487 0
+3488 2 [662-680]  # the format's own enum with the codec numbers
+3489 0
+3490 0
+3491 2 [7-17]  # enum Compressions with the numbers
+3492 2 [33-61]  # thrift model twin with the same numbers
+3493 0
+3494 0
+4790 0
+4791 0
+4792 0
+4793 0
+4794 0
+4795 0
+4796 0
+4797 0
+4798 0
+4799 0
+4800 0
+4801 0
+4802 0
+4803 0
+4804 0
+4805 0
+2621 0
+2622 0
+2623 0
+2624 0
+2625 0
+2626 0
+2627 0
+2628 0
+2629 0
+2630 0
+2631 2 [200-226]  # filtering reads: statistics prove that a row group or page has no match, it is never read
+2632 0
+2633 0
+2634 0
+2635 0
+2636 0
+4574 0
+4575 0
+4576 0
+4577 0
+4578 0
+4579 0
+4580 0
+4581 0
+4582 0
+4583 0
+4584 1 [61-79]  # ON CONFLICT (conflictColumns) is built here, the option is defined elsewhere
+4585 0
+4586 0
+4587 0
+4588 0
+4589 0
+4378 0
+4379 0
+4380 0
+4381 0
+4382 0
+4383 2 [66-109]  # Calculator::divide throws exactly this error
+4384 0
+4385 0
+4386 2  # test of divide by zero with this error and message
+4876 2 [62-69]  # the check and the message
+4877 1 [83-87]  # documents the allowed http keys
+4878 0
+4879 0
+4880 0
+4881 2  # test of exactly this message
+4882 0
+4883 0
+3510 0
+3511 0
+3512 0
+3513 1 [1622-1625]  # call site overrides the defaults; nothing on caching
+3514 0
+3515 0
+3516 0
+3517 0
+3518 2 [73-115]  # loggers cached by key, per-call values win
+3519 0
+3520 1 [94-113]  # call site overrides the defaults; nothing on caching
+3521 2 [25-56]  # provider always creates a new one, Telemetry caches; per-call values win
+3522 0
+3523 0

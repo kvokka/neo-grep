@@ -1,0 +1,239 @@
+
+## file NDCG@10
+
+| queries | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| orchard | .508 | .369 | .457 | .363 | .363 |
+| flow | .506 | .389 | .469 | .446 | .446 |
+| both, 420 | .507 | .379 | .463 | .405 | .405 |
+| config-error | .533 | .384 | .447 | .476 | .476 |
+| cross-lang-misc | .156 | .108 | .124 | .116 | .116 |
+| docs | .425 | .091 | .436 | .351 | .351 |
+| nl-code | .059 | .042 | .068 | .062 | .062 |
+| nl-ident | .898 | .766 | .809 | .562 | .562 |
+| symbol | .973 | .884 | .893 | .862 | .862 |
+| orchard config-error | .506 | .372 | .439 | .466 | .466 |
+| orchard cross-lang-misc | .166 | .072 | .098 | .100 | .100 |
+| orchard docs | .404 | .078 | .412 | .351 | .351 |
+| orchard nl-code | .050 | .006 | .075 | .065 | .065 |
+| orchard nl-ident | .931 | .813 | .836 | .349 | .349 |
+| orchard symbol | .993 | .873 | .881 | .848 | .848 |
+| flow config-error | .560 | .396 | .454 | .486 | .486 |
+| flow cross-lang-misc | .147 | .144 | .150 | .132 | .132 |
+| flow docs | .446 | .104 | .459 | .350 | .350 |
+| flow nl-code | .069 | .078 | .062 | .058 | .058 |
+| flow nl-ident | .865 | .718 | .782 | .776 | .776 |
+| flow symbol | .953 | .895 | .906 | .876 | .876 |
+
+## file NDCG@10, neo-grep minus the best other
+
+| queries | difference | best other | |
+| --- | --- | --- | --- |
+| orchard | +0.051 [+0.022, +0.082] | semble-all | won |
+| flow | +0.038 [+0.006, +0.070] | semble-all | won |
+| both, 420 | +0.045 [+0.023, +0.067] | semble-all | won |
+| config-error | +0.057 [+0.002, +0.113] | zvec-grep | won |
+| cross-lang-misc | +0.032 [-0.021, +0.088] | semble-all | tie |
+| docs | -0.011 [-0.068, +0.042] | semble-all | tie |
+| nl-code | -0.009 [-0.037, +0.015] | semble-all | tie |
+| nl-ident | +0.089 [+0.030, +0.153] | semble-all | won |
+| symbol | +0.080 [+0.031, +0.137] | semble-all | won |
+| orchard config-error | +0.040 [-0.035, +0.118] | zvec-grep | tie |
+| orchard cross-lang-misc | +0.066 [+0.002, +0.139] | zvec-grep | won |
+| orchard docs | -0.009 [-0.085, +0.062] | semble-all | tie |
+| orchard nl-code | -0.025 [-0.056, -0.001] | semble-all | lost |
+| orchard nl-ident | +0.095 [+0.020, +0.183] | semble-all | won |
+| orchard symbol | +0.113 [+0.033, +0.212] | semble-all | won |
+| flow config-error | +0.074 [-0.005, +0.155] | zvec-grep | tie |
+| flow cross-lang-misc | -0.003 [-0.086, +0.081] | semble-all | tie |
+| flow docs | -0.013 [-0.101, +0.064] | semble-all | tie |
+| flow nl-code | -0.009 [-0.060, +0.033] | semble | tie |
+| flow nl-ident | +0.083 [-0.006, +0.177] | semble-all | tie |
+| flow symbol | +0.048 [-0.006, +0.101] | semble-all | tie |
+
+## file NDCG@10, neo-grep minus every other
+
+| queries | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | --- | --- | --- | --- |
+| orchard | +0.139 [+0.101, +0.178] won | +0.051 [+0.022, +0.082] won | +0.145 [+0.102, +0.189] won | +0.145 [+0.102, +0.189] won |
+| flow | +0.117 [+0.079, +0.157] won | +0.038 [+0.006, +0.070] won | +0.060 [+0.023, +0.098] won | +0.060 [+0.023, +0.098] won |
+| both, 420 | +0.128 [+0.101, +0.156] won | +0.045 [+0.023, +0.067] won | +0.103 [+0.074, +0.132] won | +0.103 [+0.074, +0.132] won |
+| config-error | +0.149 [+0.088, +0.210] won | +0.086 [+0.029, +0.144] won | +0.057 [+0.002, +0.113] won | +0.057 [+0.002, +0.113] won |
+| cross-lang-misc | +0.048 [-0.021, +0.119] tie | +0.032 [-0.021, +0.088] tie | +0.041 [-0.017, +0.097] tie | +0.041 [-0.017, +0.097] tie |
+| docs | +0.333 [+0.246, +0.422] won | -0.011 [-0.068, +0.042] tie | +0.074 [+0.009, +0.140] won | +0.074 [+0.009, +0.140] won |
+| nl-code | +0.017 [-0.015, +0.049] tie | -0.009 [-0.037, +0.015] tie | -0.003 [-0.045, +0.036] tie | -0.003 [-0.045, +0.036] tie |
+| nl-ident | +0.132 [+0.073, +0.195] won | +0.089 [+0.030, +0.153] won | +0.335 [+0.235, +0.437] won | +0.335 [+0.235, +0.437] won |
+| symbol | +0.089 [+0.039, +0.146] won | +0.080 [+0.031, +0.137] won | +0.111 [+0.054, +0.174] won | +0.111 [+0.054, +0.174] won |
+| orchard config-error | +0.134 [+0.047, +0.221] won | +0.067 [-0.001, +0.134] tie | +0.040 [-0.035, +0.118] tie | +0.040 [-0.035, +0.118] tie |
+| orchard cross-lang-misc | +0.094 [-0.013, +0.201] tie | +0.068 [+0.004, +0.141] won | +0.066 [+0.002, +0.139] won | +0.066 [+0.002, +0.139] won |
+| orchard docs | +0.326 [+0.209, +0.439] won | -0.009 [-0.085, +0.062] tie | +0.052 [-0.027, +0.142] tie | +0.052 [-0.027, +0.142] tie |
+| orchard nl-code | +0.044 [+0.005, +0.090] won | -0.025 [-0.056, -0.001] lost | -0.016 [-0.042, +0.005] tie | -0.016 [-0.042, +0.005] tie |
+| orchard nl-ident | +0.118 [+0.040, +0.207] won | +0.095 [+0.020, +0.183] won | +0.582 [+0.455, +0.704] won | +0.582 [+0.455, +0.704] won |
+| orchard symbol | +0.120 [+0.039, +0.219] won | +0.113 [+0.033, +0.212] won | +0.145 [+0.066, +0.235] won | +0.145 [+0.066, +0.235] won |
+| flow config-error | +0.163 [+0.078, +0.248] won | +0.105 [+0.012, +0.199] won | +0.074 [-0.005, +0.155] tie | +0.074 [-0.005, +0.155] tie |
+| flow cross-lang-misc | +0.003 [-0.085, +0.092] tie | -0.003 [-0.086, +0.081] tie | +0.015 [-0.079, +0.099] tie | +0.015 [-0.079, +0.099] tie |
+| flow docs | +0.341 [+0.211, +0.477] won | -0.013 [-0.101, +0.064] tie | +0.096 [-0.007, +0.190] tie | +0.096 [-0.007, +0.190] tie |
+| flow nl-code | -0.009 [-0.060, +0.033] tie | +0.007 [-0.042, +0.046] tie | +0.010 [-0.073, +0.083] tie | +0.010 [-0.073, +0.083] tie |
+| flow nl-ident | +0.146 [+0.059, +0.237] won | +0.083 [-0.006, +0.177] tie | +0.089 [-0.017, +0.205] tie | +0.089 [-0.017, +0.205] tie |
+| flow symbol | +0.059 [+0.003, +0.115] won | +0.048 [-0.006, +0.101] tie | +0.077 [+0.000, +0.166] won | +0.077 [+0.000, +0.166] won |
+
+## span NDCG@10
+
+| queries | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| orchard | .452 | .290 | .340 | .310 | .179 |
+| flow | .442 | .328 | .368 | .393 | .350 |
+| both, 420 | .447 | .309 | .354 | .352 | .264 |
+| config-error | .424 | .274 | .291 | .419 | .177 |
+| cross-lang-misc | .151 | .104 | .116 | .092 | .089 |
+| docs | .303 | .072 | .259 | .193 | .173 |
+| nl-code | .038 | .025 | .036 | .041 | .036 |
+| nl-ident | .801 | .560 | .597 | .526 | .427 |
+| symbol | .962 | .819 | .826 | .840 | .684 |
+| orchard config-error | .421 | .249 | .267 | .403 | .099 |
+| orchard cross-lang-misc | .159 | .072 | .090 | .058 | .055 |
+| orchard docs | .260 | .056 | .249 | .224 | .208 |
+| orchard nl-code | .022 | .006 | .040 | .030 | .018 |
+| orchard nl-ident | .866 | .552 | .578 | .305 | .127 |
+| orchard symbol | .983 | .807 | .814 | .842 | .565 |
+| flow config-error | .428 | .299 | .315 | .434 | .256 |
+| flow cross-lang-misc | .143 | .136 | .142 | .126 | .123 |
+| flow docs | .346 | .088 | .269 | .161 | .138 |
+| flow nl-code | .055 | .044 | .031 | .053 | .053 |
+| flow nl-ident | .736 | .569 | .616 | .747 | .726 |
+| flow symbol | .941 | .831 | .837 | .839 | .804 |
+
+## span NDCG@10, neo-grep minus the best other
+
+| queries | difference | best other | |
+| --- | --- | --- | --- |
+| orchard | +0.112 [+0.073, +0.153] | semble-all | won |
+| flow | +0.048 [+0.005, +0.092] | zvec-grep | won |
+| both, 420 | +0.092 [+0.065, +0.120] | semble-all | won |
+| config-error | +0.006 [-0.060, +0.074] | zvec-grep | tie |
+| cross-lang-misc | +0.035 [-0.020, +0.092] | semble-all | tie |
+| docs | +0.043 [-0.023, +0.116] | semble-all | tie |
+| nl-code | -0.003 [-0.044, +0.033] | zvec-grep | tie |
+| nl-ident | +0.204 [+0.115, +0.296] | semble-all | won |
+| symbol | +0.122 [+0.056, +0.193] | zvec-grep | won |
+| orchard config-error | +0.018 [-0.061, +0.100] | zvec-grep | tie |
+| orchard cross-lang-misc | +0.068 [+0.000, +0.149] | semble-all | won |
+| orchard docs | +0.011 [-0.063, +0.091] | semble-all | tie |
+| orchard nl-code | -0.019 [-0.045, +0.002] | semble-all | tie |
+| orchard nl-ident | +0.288 [+0.143, +0.439] | semble-all | won |
+| orchard symbol | +0.141 [+0.060, +0.234] | zvec-grep | won |
+| flow config-error | -0.007 [-0.110, +0.102] | zvec-grep | tie |
+| flow cross-lang-misc | +0.001 [-0.080, +0.083] | semble-all | tie |
+| flow docs | +0.076 [-0.030, +0.197] | semble-all | tie |
+| flow nl-code | +0.002 [-0.078, +0.070] | zvec-grep | tie |
+| flow nl-ident | -0.011 [-0.144, +0.123] | zvec-grep | tie |
+| flow symbol | +0.103 [+0.004, +0.215] | zvec-grep | won |
+
+## span NDCG@10, neo-grep minus every other
+
+| queries | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | --- | --- | --- | --- |
+| orchard | +0.161 [+0.119, +0.205] won | +0.112 [+0.073, +0.153] won | +0.142 [+0.096, +0.188] won | +0.273 [+0.220, +0.327] won |
+| flow | +0.114 [+0.075, +0.154] won | +0.073 [+0.037, +0.110] won | +0.048 [+0.005, +0.092] won | +0.091 [+0.046, +0.138] won |
+| both, 420 | +0.138 [+0.109, +0.167] won | +0.092 [+0.065, +0.120] won | +0.095 [+0.063, +0.127] won | +0.182 [+0.146, +0.219] won |
+| config-error | +0.150 [+0.090, +0.215] won | +0.133 [+0.068, +0.202] won | +0.006 [-0.060, +0.074] tie | +0.247 [+0.160, +0.337] won |
+| cross-lang-misc | +0.047 [-0.022, +0.117] tie | +0.035 [-0.020, +0.092] tie | +0.059 [-0.003, +0.121] tie | +0.062 [-0.000, +0.124] tie |
+| docs | +0.231 [+0.149, +0.318] won | +0.043 [-0.023, +0.116] tie | +0.110 [+0.035, +0.190] won | +0.130 [+0.055, +0.210] won |
+| nl-code | +0.014 [-0.006, +0.034] tie | +0.003 [-0.015, +0.021] tie | -0.003 [-0.044, +0.033] tie | +0.003 [-0.039, +0.039] tie |
+| nl-ident | +0.241 [+0.153, +0.331] won | +0.204 [+0.115, +0.296] won | +0.275 [+0.158, +0.391] won | +0.374 [+0.253, +0.493] won |
+| symbol | +0.143 [+0.081, +0.211] won | +0.136 [+0.073, +0.206] won | +0.122 [+0.056, +0.193] won | +0.278 [+0.185, +0.374] won |
+| orchard config-error | +0.172 [+0.088, +0.261] won | +0.154 [+0.075, +0.240] won | +0.018 [-0.061, +0.100] tie | +0.322 [+0.201, +0.446] won |
+| orchard cross-lang-misc | +0.087 [-0.020, +0.195] tie | +0.068 [+0.000, +0.149] won | +0.101 [+0.025, +0.189] won | +0.104 [+0.029, +0.192] won |
+| orchard docs | +0.204 [+0.115, +0.301] won | +0.011 [-0.063, +0.091] tie | +0.036 [-0.062, +0.141] tie | +0.052 [-0.046, +0.155] tie |
+| orchard nl-code | +0.016 [-0.009, +0.045] tie | -0.019 [-0.045, +0.002] tie | -0.008 [-0.033, +0.018] tie | +0.003 [-0.020, +0.029] tie |
+| orchard nl-ident | +0.314 [+0.170, +0.463] won | +0.288 [+0.143, +0.439] won | +0.561 [+0.416, +0.695] won | +0.739 [+0.629, +0.839] won |
+| orchard symbol | +0.176 [+0.081, +0.287] won | +0.169 [+0.074, +0.280] won | +0.141 [+0.060, +0.234] won | +0.418 [+0.286, +0.554] won |
+| flow config-error | +0.129 [+0.043, +0.224] won | +0.113 [+0.010, +0.221] won | -0.007 [-0.110, +0.102] tie | +0.172 [+0.054, +0.297] won |
+| flow cross-lang-misc | +0.007 [-0.079, +0.095] tie | +0.001 [-0.080, +0.083] tie | +0.017 [-0.078, +0.102] tie | +0.020 [-0.075, +0.104] tie |
+| flow docs | +0.258 [+0.121, +0.405] won | +0.076 [-0.030, +0.197] tie | +0.184 [+0.078, +0.302] won | +0.207 [+0.102, +0.326] won |
+| flow nl-code | +0.011 [-0.019, +0.042] tie | +0.024 [+0.004, +0.052] won | +0.002 [-0.078, +0.070] tie | +0.002 [-0.078, +0.070] tie |
+| flow nl-ident | +0.167 [+0.075, +0.262] won | +0.120 [+0.026, +0.218] won | -0.011 [-0.144, +0.123] tie | +0.010 [-0.124, +0.143] tie |
+| flow symbol | +0.110 [+0.034, +0.191] won | +0.104 [+0.026, +0.190] won | +0.103 [+0.004, +0.215] won | +0.137 [+0.028, +0.258] won |
+
+## Success at 1 and size
+
+| queries | metric | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short | neo-grep minus the best other |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| orchard | file S@1 | .490 | .362 | .424 | .310 | .310 | +0.067 [+0.019, +0.114] won semble-all |
+| orchard | span S@1 | .438 | .281 | .329 | .248 | .143 | +0.110 [+0.057, +0.167] won semble-all |
+| orchard | lines in top 5 | 86 | 79 | 61 | 117 | 43 | |
+| flow | file S@1 | .490 | .405 | .448 | .424 | .424 | +0.043 [-0.005, +0.095] tie semble-all |
+| flow | span S@1 | .410 | .343 | .348 | .381 | .329 | +0.029 [-0.038, +0.095] tie zvec-grep |
+| flow | lines in top 5 | 89 | 222 | 168 | 171 | 37 | |
+| both, 420 | file S@1 | .490 | .383 | .436 | .367 | .367 | +0.055 [+0.019, +0.090] won semble-all |
+| both, 420 | span S@1 | .424 | .312 | .338 | .314 | .236 | +0.086 [+0.048, +0.124] won semble-all |
+| both, 420 | lines in top 5 | 88 | 150 | 115 | 144 | 40 | |
+
+## With other labels: the first labels only
+
+| queries | level | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short | neo-grep minus the best other |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| orchard | file | .475 | .376 | .421 | .323 | .323 | +0.054 [+0.024, +0.087] won semble-all |
+| orchard | span | .424 | .289 | .311 | .283 | .160 | +0.113 [+0.069, +0.158] won semble-all |
+| flow | file | .495 | .420 | .480 | .444 | .444 | +0.015 [-0.016, +0.046] tie semble-all |
+| flow | span | .428 | .362 | .385 | .401 | .356 | +0.027 [-0.017, +0.071] tie zvec-grep |
+| both, 420 | file | .485 | .398 | .451 | .384 | .384 | +0.035 [+0.012, +0.057] won semble-all |
+| both, 420 | span | .426 | .325 | .348 | .342 | .258 | +0.078 [+0.049, +0.107] won semble-all |
+| config-error | file | .510 | .425 | .448 | .462 | .462 | +0.048 [+0.000, +0.099] won zvec-grep |
+| config-error | span | .385 | .312 | .297 | .405 | .136 | -0.019 [-0.083, +0.046] tie zvec-grep |
+| cross-lang-misc | file | .110 | .088 | .076 | .066 | .066 | +0.022 [-0.040, +0.084] tie semble |
+| cross-lang-misc | span | .110 | .088 | .075 | .063 | .063 | +0.022 [-0.040, +0.084] tie semble |
+| docs | file | .363 | .071 | .387 | .314 | .314 | -0.024 [-0.087, +0.036] tie semble-all |
+| docs | span | .247 | .056 | .229 | .161 | .156 | +0.018 [-0.062, +0.100] tie semble-all |
+| nl-code | file | .024 | .042 | .029 | .024 | .024 | -0.018 [-0.042, -0.001] lost semble |
+| nl-code | span | .014 | .018 | .009 | .022 | .022 | -0.007 [-0.045, +0.024] tie zvec-grep |
+| nl-ident | file | .925 | .845 | .847 | .569 | .569 | +0.078 [+0.018, +0.145] won semble-all |
+| nl-ident | span | .829 | .635 | .638 | .555 | .468 | +0.191 [+0.100, +0.286] won semble-all |
+| symbol | file | .979 | .916 | .916 | .868 | .868 | +0.063 [+0.010, +0.123] won semble |
+| symbol | span | .968 | .844 | .839 | .846 | .701 | +0.122 [+0.053, +0.198] won zvec-grep |
+
+## With other labels: of the pool only grade 2
+
+| queries | level | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short | neo-grep minus the best other |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| orchard | file | .491 | .370 | .440 | .346 | .346 | +0.051 [+0.020, +0.083] won semble-all |
+| orchard | span | .438 | .289 | .330 | .299 | .171 | +0.109 [+0.068, +0.152] won semble-all |
+| flow | file | .502 | .387 | .461 | .442 | .442 | +0.041 [+0.007, +0.075] won semble-all |
+| flow | span | .435 | .332 | .365 | .391 | .348 | +0.044 [+0.001, +0.088] won zvec-grep |
+| both, 420 | file | .496 | .379 | .450 | .394 | .394 | +0.046 [+0.023, +0.069] won semble-all |
+| both, 420 | span | .437 | .311 | .348 | .345 | .260 | +0.089 [+0.061, +0.118] won semble-all |
+| config-error | file | .529 | .386 | .434 | .463 | .463 | +0.066 [+0.013, +0.121] won zvec-grep |
+| config-error | span | .412 | .279 | .285 | .404 | .164 | +0.008 [-0.055, +0.074] tie zvec-grep |
+| cross-lang-misc | file | .138 | .090 | .104 | .100 | .100 | +0.034 [-0.021, +0.093] tie semble-all |
+| cross-lang-misc | span | .138 | .090 | .102 | .085 | .085 | +0.036 [-0.020, +0.095] tie semble-all |
+| docs | file | .387 | .081 | .408 | .329 | .329 | -0.021 [-0.081, +0.037] tie semble-all |
+| docs | span | .272 | .067 | .241 | .179 | .160 | +0.031 [-0.040, +0.106] tie semble-all |
+| nl-code | file | .036 | .042 | .045 | .043 | .043 | -0.009 [-0.039, +0.016] tie semble-all |
+| nl-code | span | .024 | .025 | .027 | .029 | .029 | -0.005 [-0.044, +0.029] tie zvec-grep |
+| nl-ident | file | .907 | .781 | .819 | .566 | .566 | +0.087 [+0.025, +0.155] won semble-all |
+| nl-ident | span | .807 | .577 | .606 | .528 | .429 | +0.201 [+0.110, +0.296] won semble-all |
+| symbol | file | .980 | .893 | .892 | .862 | .862 | +0.087 [+0.035, +0.146] won semble |
+| symbol | span | .968 | .827 | .824 | .844 | .690 | +0.124 [+0.058, +0.195] won zvec-grep |
+
+## With other labels: without the first labels that the judge refuses
+
+| queries | level | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short | neo-grep minus the best other |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| orchard | file | .509 | .366 | .455 | .364 | .364 | +0.054 [+0.025, +0.085] won semble-all |
+| orchard | span | .451 | .286 | .337 | .311 | .178 | +0.115 [+0.076, +0.156] won semble-all |
+| flow | file | .506 | .390 | .469 | .445 | .445 | +0.037 [+0.005, +0.069] won semble-all |
+| flow | span | .441 | .328 | .368 | .392 | .349 | +0.048 [+0.005, +0.093] won zvec-grep |
+| both, 420 | file | .507 | .378 | .462 | .405 | .405 | +0.046 [+0.024, +0.068] won semble-all |
+| both, 420 | span | .446 | .307 | .353 | .351 | .264 | +0.094 [+0.066, +0.122] won semble-all |
+| config-error | file | .535 | .387 | .448 | .476 | .476 | +0.059 [+0.005, +0.115] won zvec-grep |
+| config-error | span | .427 | .277 | .292 | .419 | .177 | +0.008 [-0.058, +0.075] tie zvec-grep |
+| cross-lang-misc | file | .154 | .107 | .123 | .111 | .111 | +0.031 [-0.023, +0.087] tie semble-all |
+| cross-lang-misc | span | .149 | .103 | .115 | .087 | .084 | +0.034 [-0.021, +0.091] tie semble-all |
+| docs | file | .426 | .091 | .434 | .353 | .353 | -0.009 [-0.065, +0.044] tie semble-all |
+| docs | span | .304 | .072 | .257 | .195 | .176 | +0.047 [-0.020, +0.119] tie semble-all |
+| nl-code | file | .059 | .039 | .069 | .062 | .062 | -0.010 [-0.038, +0.015] tie semble-all |
+| nl-code | span | .038 | .022 | .036 | .041 | .036 | -0.003 [-0.044, +0.033] tie zvec-grep |
+| nl-ident | file | .897 | .760 | .804 | .562 | .562 | +0.093 [+0.032, +0.158] won semble-all |
+| nl-ident | span | .797 | .552 | .589 | .526 | .423 | +0.208 [+0.119, +0.301] won semble-all |
+| symbol | file | .973 | .884 | .893 | .862 | .862 | +0.080 [+0.031, +0.137] won semble-all |
+| symbol | span | .962 | .819 | .826 | .840 | .684 | +0.122 [+0.056, +0.193] won zvec-grep |

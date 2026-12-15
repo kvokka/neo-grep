@@ -1,0 +1,547 @@
+## nl-code
+c | the two sorts of things that can travel between ETL stages: tables or finished documents
+2 src/OrchardCore/OrchardCore.DataPipelines.Abstractions/Steps/DataPipelinePortKind.cs@DataPipelinePortKind
+1 src/OrchardCore/OrchardCore.DataPipelines.Abstractions/Steps/DataPipelinePort.cs@DataPipelinePort
+1 src/docs/reference/modules/DataPipelines/README.md:45-45
+c | what can an importable setup json say about our identity provider: grants, x509 keys, which URLs are switched on
+2 src/OrchardCore.Modules/OrchardCore.OpenId/Recipes/OpenIdServerSettingsStepModel.cs@OpenIdServerSettingsStepModel
+1 src/OrchardCore.Modules/OrchardCore.OpenId/Settings/OpenIdServerSettings.cs@OpenIdServerSettings
+1 src/docs/reference/modules/OpenId/README.md:77-115
+c | choices an editor has when attaching categories to an article: one or several, only the deepest ones, may create more
+2 src/OrchardCore.Modules/OrchardCore.Taxonomies/Settings/TaxonomyFieldSettings.cs@TaxonomyFieldSettings
+1 src/OrchardCore.Modules/OrchardCore.Taxonomies/Views/TaxonomyFieldSettings.Edit.cshtml:1-70
+c | which pieces make up a row of the passwords overview and who sees the tick box
+2 src/OrchardCore.Modules/OrchardCore.Secrets/Drivers/SecretListEntryDisplayDriver.cs@DisplayAsync
+c | check what somebody typed for a text message step before saving: recipient, sender and the template syntax
+2 src/OrchardCore.Modules/OrchardCore.Sms/Drivers/SmsTaskDisplayDriver.cs@UpdateAsync
+1 src/OrchardCore.Modules/OrchardCore.Sms/Activities/SmsTask.cs@SmsTask
+c | contract for keeping passwords and keys in several vaults at once, lookup stops as soon as one has it
+2 src/OrchardCore/OrchardCore.Secrets.Abstractions/ISecretManager.cs@ISecretManager
+1 src/OrchardCore/OrchardCore.Secrets.Core/Services/SecretManager.cs@SecretManager
+c | button that switches the look of the website or of the back office, depending on what was picked
+2 src/OrchardCore.Modules/OrchardCore.Themes/Controllers/AdminController.cs@SetCurrentTheme
+c | refuse an item when a mandatory clock input was left blank
+2 src/OrchardCore.Modules/OrchardCore.ContentFields/Handlers/TimeFieldHandler.cs@ValidatingAsync
+2 src/OrchardCore.Modules/OrchardCore.ContentFields/Drivers/TimeFieldDisplayDriver.cs@UpdateAsync
+c | form data for automatically installing a fresh sub-site: admin account, db connection and starter package
+2 src/OrchardCore.Modules/OrchardCore.Tenants/Workflows/ViewModels/SetupTenantTaskViewModel.cs@SetupTenantTaskViewModel
+1 src/OrchardCore.Modules/OrchardCore.Tenants/Workflows/Activities/SetupTenantTask.cs@SetupTenantTask
+c | let the browser side search box find entries on the page that shows all kinds of articles and pages
+2 src/OrchardCore.Modules/OrchardCore.ContentTypes/Drivers/ContentTypeEntryDisplayDriver.cs@DisplayAsync
+c | append one article to the syndication XML document
+2 src/OrchardCore/OrchardCore.Feeds.Core/Rss/RssFeedBuilder.cs@AddItem
+c | history of a process definition from the database, newest revision on top
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Services/WorkflowTypeVersionStore.cs@ListAsync
+1 src/OrchardCore/OrchardCore.Workflows.Abstractions/Services/IWorkflowTypeVersionStore.cs@IWorkflowTypeVersionStore
+c | where does the admin switch for html comments with template names take effect
+2 src/OrchardCore.Modules/OrchardCore.Settings/ShapeRenderingOptionsConfiguration.cs@ShapeRenderingOptionsConfiguration
+c | who may look at or change the swagger pages out of the box
+2 src/OrchardCore/OrchardCore.OpenApi.Core/Permissions.cs@Permissions
+1 src/OrchardCore/OrchardCore.OpenApi.Core/OpenApiPermissions.cs@OpenApiPermissions
+c | thread safe lookup for the ctrl+k palette: which hits belong to which origin, swapped as a whole
+2 src/OrchardCore.Modules/OrchardCore.Admin/QuickNavigation/QuickNavigationIndex.cs@QuickNavigationIndex
+1 src/OrchardCore/OrchardCore.Admin.Abstractions/QuickNavigation/IQuickNavigationIndex.cs@IQuickNavigationIndex
+c* | complain when nobody told us how to reach the cahce srv
+2 src/OrchardCore.Modules/OrchardCore.Redis/RedisOptionsExtension.cs@Validate
+c | exporting an instruction that makes the other site refill its Microsoft cloud full text tables
+2 src/OrchardCore/OrchardCore.AzureAI.Core/Deployment/AzureAISearchIndexRebuildDeploymentSource.cs@AzureAISearchIndexRebuildDeploymentSource
+1 src/OrchardCore/OrchardCore.AzureAI.Core/Deployment/AzureAISearchIndexRebuildDeploymentStep.cs@AzureAISearchIndexRebuildDeploymentStep
+c | interface behind signing in with a company Entra account: read, change and check its configuration
+2 src/OrchardCore.Modules/OrchardCore.Microsoft.Authentication/Services/IAzureADService.cs@IAzureADService
+1 src/OrchardCore.Modules/OrchardCore.Microsoft.Authentication/Services/AzureADService.cs@AzureADService
+c | all the states an automation run can be in
+2 src/OrchardCore/OrchardCore.Workflows.Abstractions/Models/WorkflowStatus.cs@WorkflowStatus
+c | strip the sub-site part from the address so that links with a tilde work, and create the chain of handlers on the first hit
+2 src/OrchardCore/OrchardCore/Modules/ModularTenantRouterMiddleware.cs@Invoke
+c | one line of the overview of article kinds, which designers can restyle
+2 src/OrchardCore.Modules/OrchardCore.ContentTypes/Models/ContentTypeEntry.cs@ContentTypeEntry
+c | dropdown for how many rows to show, every choice links back to the start of the list
+2 src/OrchardCore/OrchardCore.Navigation.Core/PageSizeSelector.cs@PageSizeSelector
+c | switches for the sign-in form: may people edit their nickname or mail address, stay signed in, see the front end look
+2 src/OrchardCore/OrchardCore.Users.Core/Models/LoginSettings.cs@LoginSettings
+c | mapping knobs of one column in the .net full text engine: tokenizer, keep the original, multiply numbers
+2 src/OrchardCore/OrchardCore.Search.Lucene.Abstractions/Indexing/Property.cs@Property
+c | look up a single past execution of an import/export flow by its key, nothing if blank
+2 src/OrchardCore.Modules/OrchardCore.DataPipelines/Services/DataPipelineRunManager.cs@GetAsync
+c | basics every article exposes in the query API: author, dates, is it live
+2 src/OrchardCore/OrchardCore.ContentManagement.GraphQL/Queries/Types/ContentItemType.cs@ContentItemType
+1 src/OrchardCore/OrchardCore.ContentManagement.GraphQL/Queries/Types/ContentItemInterface.cs@ContentItemInterface
+c* | admin screen for trying out searches agianst the local text engine w/ a prefilled "everything" example
+2 src/OrchardCore.Modules/OrchardCore.Lucene/Controllers/AdminController.cs:99-121
+c | narrow down past executions of import flows by flow, words in its title and outcome
+2 src/OrchardCore.Modules/OrchardCore.DataPipelines/Services/DataPipelineRunFilter.cs@DataPipelineRunFilter
+c | form of an already created search engine URL list, title, address and on/off
+2 src/OrchardCore.Modules/OrchardCore.Sitemaps/Drivers/EditSitemapDisplayDriver.cs@EditSitemapDisplayDriver
+c | same short id for a sidebar link on every server behind haproxy and after a reboot
+2 src/OrchardCore/OrchardCore.Navigation.Core/NavigationHelper.cs@ComputeStableHash
+c | wire up which languages visitors may ask for at boot and whether fr-CA visitors see fr texts
+2 src/OrchardCore.Modules/OrchardCore.Localization/Startup.cs@ConfigureAsync
+c | double curly braces typed in an article must come out unchanged, test
+2 test/OrchardCore.Tests/Modules/OrchardCore.Markdown/MarkdownTests.cs@MarkdownDisplayService_LiquidSyntax_IsNotExecuted
+c | test that a hook can swap the class that is instantiated for a UI building block
+2 test/OrchardCore.Tests/DisplayManagement/ShapeFactoryTests.cs@ShapeFactoryUsesCustomShapeType_Default_Succeeds
+c* | integration tst: caller with just reading rights gets the blog through the query api
+2 test/OrchardCore.Tests/Apis/GraphQL/ContentManagement/ContentItemQueryTests.cs@Return_ViewContentPermissionIsGranted_Succeeds
+c | test: the advertising line telling which CMS runs the site is written
+2 test/OrchardCore.Tests/Modules/PoweredByMiddlewareTests.cs@InjectPoweredByHeader_Default_Succeeds
+1 src/OrchardCore/OrchardCore/Modules/PoweredByMiddleware.cs@PoweredByMiddleware
+
+## nl-ident
+i | SeoLocalizationSources: which headings of the search engine tab are declared for translators
+2 src/OrchardCore.Modules/OrchardCore.Seo/SeoLocalizationSources.cs@SeoLocalizationSources
+i | ScheduledPublishingBackgroundTask: how are the articles picked whose planned moment has come
+2 src/OrchardCore.Modules/OrchardCore.PublishLater/Services/ScheduledPublishingBackgroundTask.cs@ScheduledPublishingBackgroundTask
+i | MapToData: what happens for an argument without a payload and for a tag nobody knows
+2 src/OrchardCore.Modules/OrchardCore.XmlRpc/Services/XmlRpcReader.cs@MapToData
+i | ChangeEmailSettingsDisplayDriver UpdateAsync: who is silently refused when saving
+2 src/OrchardCore.Modules/OrchardCore.Users/Drivers/ChangeEmailSettingsDisplayDriver.cs@UpdateAsync
+i | QueriesDocumentMigrationHelper: why is the work postponed until the request is over
+2 src/OrchardCore/OrchardCore.Queries.Core/QueriesDocumentMigrationHelper.cs@Migrate
+i | NormalizeDependencies: are blanks and repeated ids removed from a manifest
+2 src/OrchardCore/OrchardCore.Abstractions/Modules/Manifest/FeatureAttribute.cs@NormalizeDependencies
+i | HttpRedirectTaskViewModel: can the editor choose between 301 and 302
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Http/ViewModels/HttpRedirectTaskViewModel.cs@HttpRedirectTaskViewModel
+i | HtmlBodyPartSettingsDisplayDriver Edit: which switch is shown in the form and where on the page is it
+2 src/OrchardCore.Modules/OrchardCore.Html/Settings/HtmlBodyPartSettingsDisplayDriver.cs@Edit
+i | ShellsSettingsSources RemoveAsync: how is a deleted sub-site taken out of the shared file on disk
+2 src/OrchardCore/OrchardCore/Shell/Configuration/ShellsSettingsSources.cs@RemoveAsync
+i | GetCornishPluralForm: how many variants and which numbers belong to each
+2 src/OrchardCore/OrchardCore.Localization.Core/DefaultPluralRuleProvider.cs@GetCornishPluralForm
+i | ElasticsearchConstants: names of the built-in tokenizer presets
+2 src/OrchardCore/OrchardCore.Elasticsearch.Core/ElasticsearchConstants.cs@ElasticsearchConstants
+i | PrefixFilterProvider: long and short notation of "starts with" in the query DSL
+2 src/OrchardCore/OrchardCore.Lucene.Core/QueryProviders/Filters/PrefixFilterProvider.cs@CreateFilteredQuery
+i | SitemapPartViewModel: what can an author tune for one page towards crawlers
+2 src/OrchardCore.Modules/OrchardCore.Sitemaps/ViewModels/SitemapPartViewModel.cs@SitemapPartViewModel
+1 src/OrchardCore.Modules/OrchardCore.Sitemaps/Models/SitemapPart.cs@SitemapPart
+1 src/docs/reference/modules/Sitemaps/README.md### SitemapPart
+i | VersionOptions: difference between asking for a work in progress copy and forcing one
+2 src/OrchardCore/OrchardCore.ContentManagement.Abstractions/VersionOptions.cs@VersionOptions
+i* | JsonRecipeDeploymentStepDriver: wich mistakes in the pasted text are reported to the admin
+2 src/OrchardCore.Modules/OrchardCore.Deployment/Steps/JsonRecipeDeploymentStepDriver.cs@UpdateAsync
+i | SitemapRouteTransformer: how does a custom xml address end up at the right controller
+2 src/OrchardCore.Modules/OrchardCore.Sitemaps/Routing/SitemapRouteTransformer.cs@TransformAsync
+i | RequiredStartupAttribute: how to have something loaded on all sites no matter what is switched on
+2 src/OrchardCore/OrchardCore.Abstractions/Modules/RequiredStartupAttribute.cs@RequiredStartupAttribute
+i | ClearAlternatesTagHelper: forget the more specific template candidates from Razor
+2 src/OrchardCore/OrchardCore.DisplayManagement/TagHelpers/ClearAlternatesTagHelper.cs@ClearAlternatesTagHelper
+1 src/docs/reference/modules/DisplayManagement/README.md:73-73
+i | DeploymentPlanDeploymentStep: can an export package contain the definitions of other packages
+2 src/OrchardCore.Modules/OrchardCore.Deployment/Deployment/DeploymentPlanDeploymentStep.cs@DeploymentPlanDeploymentStep
+i | TenantLayoutRenderer: what is written for lines that come from outside any site
+2 src/OrchardCore/OrchardCore.Logging.NLog/TenantLayoutRenderer.cs@Append
+i | ListSitemapIndexViewModel: data for the overview screen with paging and table mode
+2 src/OrchardCore.Modules/OrchardCore.Sitemaps/ViewModels/ListSitemapIndexViewModel.cs@ListSitemapIndexViewModel
+i | RateLimitPolicyEntryViewModel: what does one throttling rule show in the overview
+2 src/OrchardCore.Modules/OrchardCore.RateLimits/ViewModels/RateLimitPolicyEntryViewModel.cs@RateLimitPolicyEntryViewModel
+i | SitemapIndexTypeUpdateHandler: when does a changed article touch the parent file that lists the others
+2 src/OrchardCore.Modules/OrchardCore.Sitemaps/Handlers/SitemapIndexTypeUpdateHandler.cs@UpdateSitemapAsync
+i | SignalEventDisplayDriver: how is the typed text stored so that it may contain Liquid
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Http/Drivers/SignalEventDisplayDriver.cs@SignalEventDisplayDriver
+i | PoweredByOrchardCoreExtensions: hide or rebrand the advertising line of the web server
+2 src/OrchardCore/OrchardCore/Modules/Extensions/PoweredByOrchardCoreExtensions.cs@PoweredByOrchardCoreExtensions
+i* | AddIndexPrefix: where does the txt in front of every search table name come frm
+2 src/OrchardCore.Modules/OrchardCore.Elasticsearch/Extensions/ElasticsearchOptionsExtensions.cs@AddIndexPrefix
+1 src/OrchardCore/OrchardCore.Elasticsearch.Core/Models/ElasticsearchOptions.cs@IndexPrefix
+1 src/OrchardCore/OrchardCore.Elasticsearch.Core/ConfigurationSchema.json:93-96
+i | QueryContext: by which criteria can saved searches be listed
+2 src/OrchardCore/OrchardCore.Indexing.Abstractions/QueryContext.cs@QueryContext
+i | HasOwnership: how do we know that the visitor wrote the article
+2 src/OrchardCore.Modules/OrchardCore.Contents/Security/ContentTypeAuthorizationHandler.cs@HasOwnership
+2 src/OrchardCore.Modules/OrchardCore.ContentLocalization/Security/LocalizeContentAuthorizationHandler.cs@HasOwnership
+i | IndexingPermissionsProvider: who may do everything out of the box
+2 src/OrchardCore.Modules/OrchardCore.Indexing/IndexingPermissionsProvider.cs@GetDefaultStereotypes
+1 src/OrchardCore/OrchardCore.Indexing.Core/IndexingPermissions.cs@IndexingPermissions
+i | AddDeploymentServices: lifetime of what gets registered in the container
+2 src/OrchardCore/OrchardCore.Deployment.Core/ServiceCollectionExtensions.cs@AddDeploymentServices
+i | AdminSettings: toggles for the dark mode button, palette and crumbs of the back office
+2 src/OrchardCore/OrchardCore.Admin.Abstractions/Models/AdminSettings.cs@AdminSettings
+i | CreateTenantAsync in the browser tests: why may the database dropdown be missing
+2 test/OrchardCore.Tests.Functional/Helpers/TenantHelper.cs@CreateTenantAsync
+i* | HttpMethodsProviderTests CreateScope: how is the js enviroment for the tests put together
+2 test/OrchardCore.Tests/Workflows/HttpMethodsProviderTests.cs:96-110
+i | Parse_LimitOffsetClause_Succeeds: expected T-SQL for paging
+2 test/OrchardCore.Tests/Orchard.Queries/SqlParserTests.cs@Parse_LimitOffsetClause_Succeeds
+i | TestRegistrationFormEvents: fake that counts calls and can turn somebody away
+2 test/OrchardCore.Tests/Modules/OrchardCore.Users/OrchardCore.Users.Core/UserServiceRegisterTests.cs@TestRegistrationFormEvents
+
+## symbol
+s | OpenApiLocalizationSources
+2 src/OrchardCore.Modules/OrchardCore.OpenApi/OpenApiLocalizationSources.cs@OpenApiLocalizationSources
+s | ElasticQueryViewModel
+2 src/OrchardCore.Modules/OrchardCore.Elasticsearch/ViewModels/ElasticQueryViewModel.cs@ElasticQueryViewModel
+s | ContentAuditTrailEventHandler
+2 src/OrchardCore.Modules/OrchardCore.Contents/AuditTrail/Services/ContentAuditTrailEventHandler.cs@ContentAuditTrailEventHandler
+s | DefaultNotificationsAdminListQueryService
+2 src/OrchardCore/OrchardCore.Notifications.Core/DefaultNotificationsAdminListQueryService.cs@DefaultNotificationsAdminListQueryService
+s | ValidateTwilioCredentialsAsync
+2 src/OrchardCore.Modules/OrchardCore.Sms/HealthChecks/SmsHealthCheck.cs@ValidateTwilioCredentialsAsync
+s | ShortcodeOptions
+2 src/OrchardCore/OrchardCore.Shortcodes.Abstractions/ShortcodeOptions.cs@ShortcodeOptions
+s | DisplayDeploymentPlanViewModel
+2 src/OrchardCore.Modules/OrchardCore.Deployment/ViewModels/DisplayDeploymentPlanViewModel.cs@DisplayDeploymentPlanViewModel
+s | RewriteRuleOptions
+2 src/OrchardCore.Modules/OrchardCore.UrlRewriting/ViewModels/RewriteRuleOptions.cs@RewriteRuleOptions
+s | ContentTaskDisplayDriver
+2 src/OrchardCore.Modules/OrchardCore.Contents/Workflows/Drivers/ContentTaskDisplayDriver.cs@ContentTaskDisplayDriver
+s | ExternalLoginOptions
+2 src/OrchardCore/OrchardCore.Users.Core/Models/ExternalLoginOptions.cs@ExternalLoginOptions
+s | SiteThemeSelector GetThemeAsync
+2 src/OrchardCore.Modules/OrchardCore.Themes/Services/SiteThemeSelector.cs@GetThemeAsync
+s | ContentTypeSitemapEntry
+2 src/OrchardCore/OrchardCore.Sitemaps.Abstractions/Models/ContentTypesSitemapSource.cs@ContentTypeSitemapEntry
+s | IMediaFileTextProvider
+2 src/OrchardCore/OrchardCore.Media.Abstractions/Indexing/IMediaFileTextProvider.cs@IMediaFileTextProvider
+s | CommonPartSettingsDisplayDriver
+2 src/OrchardCore.Modules/OrchardCore.Contents/Settings/CommonPartSettingsDisplayDriver.cs@CommonPartSettingsDisplayDriver
+s | RetrieveContentTaskDisplayDriver
+2 src/OrchardCore.Modules/OrchardCore.Contents/Workflows/Drivers/RetrieveContentTaskDisplayDriver.cs@RetrieveContentTaskDisplayDriver
+s | ContentPickerFieldLuceneEditorSettingsDriver
+2 src/OrchardCore.Modules/OrchardCore.Lucene/Settings/ContentPickerFieldLuceneEditorSettingsDriver.cs@ContentPickerFieldLuceneEditorSettingsDriver
+s | CreateMinimumContextAsync
+2 src/OrchardCore/OrchardCore.Abstractions/Shell/Extensions/ShellContextFactoryExtensions.cs@CreateMinimumContextAsync
+s | SignalRWorkflowDesignerNotifier
+2 src/OrchardCore.Modules/OrchardCore.Workflows/RealTime/SignalRWorkflowDesignerNotifier.cs@SignalRWorkflowDesignerNotifier
+s | JavascriptConditionEvaluator
+2 src/OrchardCore.Modules/OrchardCore.Rules/Services/JavascriptConditionEvaluator.cs@JavascriptConditionEvaluator
+s | UserConfirmedEventViewModel
+2 src/OrchardCore.Modules/OrchardCore.Users/Workflows/ViewModels/UserConfirmedEventViewModel.cs@UserConfirmedEventViewModel
+s | FeaturesViewModel
+2 src/OrchardCore.Modules/OrchardCore.Features/ViewModels/FeaturesViewModel.cs@FeaturesViewModel
+s | InitializeLocalizationSettingsAsync
+2 src/OrchardCore.Modules/OrchardCore.Localization/Services/LocalizationService.cs@InitializeLocalizationSettingsAsync
+s | SearchSettingsDeploymentStepDriver
+2 src/OrchardCore.Modules/OrchardCore.Search/Deployment/SearchSettingsDeploymentStepDriver.cs@SearchSettingsDeploymentStepDriver
+s | ListPartViewModel
+2 src/OrchardCore.Modules/OrchardCore.Lists/ViewModels/ListPartViewModel.cs@ListPartViewModel
+s | InitializedQueryContext
+2 src/OrchardCore/OrchardCore.Queries.Abstractions/Models/InitializedQueryContext.cs@InitializedQueryContext
+s | _updateContentItemMethod
+2 src/OrchardCore.Modules/OrchardCore.Contents/Scripting/ContentMethodsProvider.cs@_updateContentItemMethod
+s | ResourcesTagHelper ProcessAsync
+2 src/OrchardCore/OrchardCore.ResourceManagement/TagHelpers/ResourcesTagHelper.cs@ProcessAsync
+s | SelectSecretViewComponent
+2 src/OrchardCore.Modules/OrchardCore.Secrets/ViewComponents/SelectSecretViewComponent.cs@SelectSecretViewComponent
+s | CacheContextEntryExtensions
+2 src/OrchardCore.Modules/OrchardCore.DynamicCache/CacheContextEntryExtensions.cs@CacheContextEntryExtensions
+s | DesignerUrls
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Helpers/WorkflowDesignerConfigBuilder.cs@DesignerUrls
+s | InitializedContext
+2 src/OrchardCore/OrchardCore.Infrastructure.Abstractions/Entities/InitializedContext.cs@InitializedContext
+s | ClickActionAsync
+2 test/OrchardCore.Tests.Functional/Helpers/ButtonHelper.cs@ClickActionAsync
+s | TemplateCreate_TypingFilterPipe_SuggestsLiquidFilters
+2 test/OrchardCore.Tests.Functional/Tests/Cms/MonacoLiquidIntelliSenseTests.cs@TemplateCreate_TypingFilterPipe_SuggestsLiquidFilters
+s | PatchAsync
+2 test/OrchardCore.Tests/Apis/Context/Extensions/HttpRequestExtensions.cs@PatchAsync
+2 src/OrchardCore/OrchardCore.Apis.GraphQL.Client/Extensions/HttpRequestExtensions.cs@PatchAsync
+s | ResetPasswordControllerTests
+2 test/OrchardCore.Tests/Modules/OrchardCore.Users/ResetPasswordControllerTests.cs@ResetPasswordControllerTests
+
+## docs
+d | installation snippet that makes a particular article the landing page when installing
+2 src/docs/reference/modules/HomeRoute/README.md### Setting it from a recipe
+1 src/docs/reference/modules/Recipes/README.md:134-153
+1 .agents/skills/orchardcore-recipe-creator/references/steps.md### `settings`
+d | can several branches of the sidebar stay expanded at once and is that remembered per person
+2 src/docs/reference/modules/Admin/README.md### Navigation menu behavior
+2 src/docs/user-manual/getting-started/finding-your-way.md:218-218
+2 src/docs/user-manual/settings/general.md:103-103
+1 src/OrchardCore/OrchardCore.Admin.Abstractions/Models/AdminMenuBehavior.cs@AdminMenuBehavior
+d | which operators can I use for dates or yes/no columns when narrowing down input of an import flow
+2 src/docs/reference/modules/DataPipelines/README.md#### Filtering the rows of a data source
+2 src/docs/user-manual/forms-and-automation/data-sources.md### Filter the rows of a data source
+1 src/docs/reference/modules/DataSources/README.md### Filter operators
+1 src/OrchardCore/OrchardCore.DataSources.Abstractions/DataFilterOperatorExtensions.cs:9-20
+d | what must my module implement so that its data can be exported in a package
+2 src/docs/reference/modules/Deployment/README.md### Extending deployment
+1 src/OrchardCore/OrchardCore.Deployment.Abstractions/IDeploymentSource.cs@IDeploymentSource
+d | plan for turning inline razor scripts into modules: the first small candidate and what to test by hand
+2 plans/es-module-migration.md#### Phase 1 — Pilot
+d | logged out visitors get no hits, how do I open it up for them
+2 src/docs/guides/implement-fulltext-search/README.md### 4th step : Set index permissions
+1 src/docs/reference/modules/Search/README.md### Permissions
+d | keep crawlers out of the back office, what is the default and what if I put my own file on disk
+2 src/docs/reference/modules/Seo/README.md### `robots.txt` File
+2 src/docs/user-manual/content/seo.md### Set up robots.txt
+1 src/OrchardCore/OrchardCore.Seo.Abstractions/RobotsSettings.cs@RobotsSettings
+d | force everybody to use a second login step and choose how many backup codes they get
+2 src/docs/user-manual/users/login-and-registration.md### Set up two-factor authentication
+2 src/docs/reference/modules/Users/README.md#### Two-Factor Authentication Settings
+1 src/docs/reference/modules/Users/README.md### Two-factor Authentication
+1 src/OrchardCore/OrchardCore.Users.Core/Models/TwoFactorLoginSettings.cs@TwoFactorLoginSettings
+d | editor manual: where can an import flow take its data from, spreadsheet or existing content
+2 src/docs/user-manual/forms-and-automation/data-pipeline-steps.md### Sources
+1 src/docs/reference/modules/DataPipelines/README.md#### Sources
+d | overview for editors: categories, collections, navigation, where to read about each
+2 src/docs/user-manual/organize/index.md### Pages in this section
+d | can I rename a sub-site afterwards, and until when may I pick another starter package
+2 src/docs/user-manual/administration/tenants.md### Edit a tenant
+d | does the RSS of my blog include unfinished posts and in what order
+2 src/docs/user-manual/search/feeds.md### What the feed contains
+d | order in which the wording of shared designer components is looked up, server text or built-in English
+2 .scripts/bloom/designer/README.md### Translations
+1 .scripts/bloom/designer/core/i18n.ts:1-35
+d* | upgrading to the october 2022 version: S3 region setting moved, lucene queries stoped working
+2 src/docs/releases/1.5.0.md### Breaking Changes
+1 src/docs/releases/1.5.0.md### Lucene Migration
+d | commands to compile a new look for the site, run the CMS and switch it on
+2 .agents/skills/orchardcore-theme-creator/SKILL.md#### Step 7: Build and Activate
+d | turn an empty visual studio web project into the CMS, which lines in the startup class
+2 src/docs/reference/modules/Modules/README.md### Getting started
+d | which parent should my driver inherit for a part, for a field, or for a site configuration section
+2 .agents/skills/orchardcore-display-management/references/drivers.md### Base classes
+d | razor snippet for a picker of article kinds in my own editor
+2 src/docs/reference/modules/ContentTypes/README.md#### Sample
+d | what do you get for being voted contributor of the year
+2 src/docs/community/jean-thierry-community-award/README.md### Perks of winning
+d* | the post should not go live next monday after all, how do I undo taht
+2 src/docs/user-manual/content/scheduling.md### Change or cancel a scheduled publication
+2 src/docs/reference/modules/PublishLater/README.md:24-24
+1 src/docs/user-manual/use-cases/build-a-blog.md:121-121
+d | which templates to copy to restyle the page with the hits
+2 src/docs/reference/modules/Search/README.md### Theming
+d | which release changed primary keys from int to long and what must I fix in my own entities
+2 src/docs/releases/1.7.0.md:1-60
+d | how does an automation sleep until something from outside wakes it
+2 .agents/skills/orchardcore-workflow-activity/references/activities.md### Event lifecycle
+d | let people sign in with their octocat account, what to enter where
+2 src/docs/reference/modules/GitHub/README.md:1-92
+2 src/docs/user-manual/users/external-sign-in.md### Connect GitHub
+d | folder and file name for a starter package inside a theme so that it is offered at installation
+2 .agents/skills/orchardcore-recipe-creator/references/recipe-structure.md### Where recipes live
+d | msbuild: at what moment are the module attributes generated and how do I hook my own target in
+2 src/docs/guides/leverage-csproj-meta-info/README.md### Targets order dependencies
+d | let somebody change just one of my own configuration pages and not the others
+2 src/docs/reference/modules/CustomSettings/README.md#### Permissions
+d | point the virus scanner for uploads to another machine through env vars
+2 src/docs/reference/modules/Antivirus/README.md#### Configuration
+1 src/OrchardCore.Modules/OrchardCore.Antivirus/ConfigurationSchema.json:1-44
+1 src/OrchardCore.Modules/OrchardCore.Antivirus/ClamAV/ClamAVOptions.cs@ClamAvOptions
+d | python helpers for drawing the pictures of a tutorial recording, what may I use
+2 .agents/skills/orchardcore-video-producer/references/storyboard.md### Writing the slides
+d | comment that tells what an untranslated text holder is meant for and that it can be shared between sites
+2 src/OrchardCore/OrchardCore.Abstractions/Localization/LocalizationSource.cs:3-11
+d | where is it explained how the tokenizer for a new full text table is picked
+2 src/OrchardCore/OrchardCore.Elasticsearch.Core/Services/ElasticsearchIndexManager.cs:110-118
+d* | how many secs until the green success msg disappears, setting per site
+2 src/OrchardCore/OrchardCore.DisplayManagement/Notify/NotifierOptions.cs:3-18
+2 src/docs/reference/modules/Admin/README.md### Success notifications delay
+d | explanation which conditions make sense for which kind of column
+2 src/OrchardCore/OrchardCore.DataSources.Abstractions/DataFilterOperatorExtensions.cs:9-20
+1 src/docs/reference/modules/DataPipelines/README.md#### Filtering the rows of a data source
+1 src/docs/reference/modules/DataSources/README.md### Filter operators
+d | writing one excel file with several tabs without keeping everything in memory, what must the caller guarantee
+2 src/OrchardCore/OrchardCore.DataSources.Abstractions/Files/IDataWorkbookFormat.cs:8-21
+d | which C operators may the rule for singular and plural in a gettext catalogue use, and what about dividing by nothing
+2 src/OrchardCore/OrchardCore.Localization.Core/PortableObject/PluralFormsParser.cs:5-15
+1 src/docs/reference/modules/Localize/README.md#### Plural rules of PO files
+
+## config-error
+e | PluralForms array can't be empty, it must contain at least one element
+2 src/OrchardCore/OrchardCore.Localization.Abstractions/Extensions/HtmlLocalizerExtensions.cs:40-40
+e | ArgumentException: Invalid term query
+2 src/OrchardCore/OrchardCore.Lucene.Core/QueryProviders/Filters/TermFilterProvider.cs:43-43
+2 src/OrchardCore/OrchardCore.Lucene.Core/QueryProviders/TermQueryProvider.cs:37-37
+e | There is no time zone named 'Europe/Kyivv'.
+2 src/OrchardCore/OrchardCore.DataPipelines.Core/Steps/Transforms/ConvertTimeZoneStep.cs:89-89
+2 src/OrchardCore/OrchardCore.DataPipelines.Core/Steps/Transforms/ConvertTimeZoneStep.cs:75-75
+e | Asset cache purged, with errors.
+2 src/OrchardCore.Modules/OrchardCore.Media/Controllers/MediaCacheController.cs:68-68
+e | An implementation of 'LiquidTemplateContext' is required
+2 src/OrchardCore/OrchardCore.DisplayManagement.Liquid/Values/TrackingConsentValue.cs:65-65
+2 src/OrchardCore/OrchardCore.DisplayManagement.Liquid/Values/TrackingConsentValue.cs:75-75
+2 src/OrchardCore/OrchardCore.DisplayManagement.Liquid/Values/CultureValue.cs:81-81
+2 src/OrchardCore/OrchardCore.DisplayManagement.Liquid/Values/CultureValue.cs:93-93
+2 src/OrchardCore/OrchardCore.DisplayManagement.Liquid/Values/HttpContextValue.cs:58-58
+2 src/OrchardCore/OrchardCore.DisplayManagement.Liquid/Values/HttpRequestValue.cs:78-78
+2 src/OrchardCore/OrchardCore.Liquid.Abstractions/LiquidFilterDelegateResolver.cs:12-12
+e | Argument already exists: contentItemId
+2 src/OrchardCore/OrchardCore.Apis.GraphQL.Client/ContentTypeQueryResourceBuilder.cs:84-84
+2 src/OrchardCore/OrchardCore.Apis.GraphQL.Client/ContentTypeQueryResourceBuilder.cs:35-35
+2 src/OrchardCore/OrchardCore.Apis.GraphQL.Client/ContentTypeQueryResourceBuilder.cs:55-55
+e | The Meta Conversions API access token could not be decrypted. It may have been encrypted using a different key.
+2 src/OrchardCore.Modules/OrchardCore.Facebook/Drivers/FacebookPixelSettingsDisplayDriver.cs:58-58
+2 src/OrchardCore.Modules/OrchardCore.Facebook/Services/MetaConversionsApiService.cs:74-74
+e | Summary can't be longer than 255 characters.
+2 src/OrchardCore.Modules/OrchardCore.ContentFields/Drivers/TextFieldDisplayDriver.cs:65-65
+e | SMS settings must be configured before an SMS message can be sent.
+2 src/OrchardCore/OrchardCore.Sms.Core/Services/SmsService.cs:33-33
+e | InvalidOperationException: The application details cannot be found.
+2 src/OrchardCore.Modules/OrchardCore.OpenId/Controllers/AccessController.cs:229-229
+2 src/OrchardCore.Modules/OrchardCore.OpenId/Controllers/AccessController.cs:117-117
+2 src/OrchardCore.Modules/OrchardCore.OpenId/Controllers/AccessController.cs:479-479
+e* | Elasticsearch: Couldnt execute search. No default query setings were configured
+2 src/OrchardCore/OrchardCore.Elasticsearch.Core/Services/ElasticsearchService.cs:88-88
+2 src/OrchardCore/OrchardCore.Elasticsearch.Core/Services/ElasticsearchService.cs:81-81
+e | Content field name contains invalid characters (Parameter 'name')
+2 src/OrchardCore/OrchardCore.ContentManagement.Abstractions/Metadata/Builders/ContentPartDefinitionBuilder.cs:233-233
+e | The 'UnpublishContentTask' can't unpublish the content item as it is executed inline from a starting 'ContentUnpublishedEvent'
+2 src/OrchardCore.Modules/OrchardCore.Contents/Workflows/Activities/UnpublishContentTask.cs:55-55
+e | The Widget content item with id 4ty8n2 has no matching Paragraph content type definition.
+2 src/OrchardCore.Modules/OrchardCore.Flows/Drivers/BagPartDisplayDriver.cs:213-213
+2 src/OrchardCore.Modules/OrchardCore.Flows/Drivers/BagPartDisplayDriver.cs:211-211
+2 src/OrchardCore.Modules/OrchardCore.Flows/Drivers/FlowPartDisplayDriver.cs:88-88
+2 src/OrchardCore.Modules/OrchardCore.Layers/Controllers/AdminController.cs:135-136
+e | Expected a scope of type JavaScriptScope
+2 src/OrchardCore/OrchardCore.Scripting.JavaScript/JavaScriptEngine.cs:224-224
+e | Application Id is required microsoft account
+2 src/OrchardCore.Modules/OrchardCore.Microsoft.Authentication/ViewModels/MicrosoftAccountSettingsViewModel.cs:8-8
+1 src/OrchardCore.Modules/OrchardCore.Microsoft.Authentication/ViewModels/AzureADSettingsViewModel.cs:10-10
+e | Unexpected merge array handling when merging JSON.
+2 src/OrchardCore/OrchardCore.Abstractions/Json/Nodes/JArray.cs:210-210
+e | A join needs as many left keys as right keys.
+2 src/OrchardCore/OrchardCore.DataSources.Core/Operations/DataJoin.cs:50-50
+e | extra styling on the box around all lines of a back office listing
+2 src/OrchardCore/OrchardCore.Admin.Abstractions/Models/AdminListLayoutOptions.cs@RowsCssClass
+1 src/docs/reference/modules/Admin/README.md:394-396
+1 src/docs/reference/modules/Admin/README.md:437-437
+e | build the nickname of people who come from google login with own javascript
+2 src/OrchardCore.Modules/OrchardCore.Users/Models/ExternalRegistrationSettings.cs@UseScriptToGenerateUsername
+2 src/OrchardCore.Modules/OrchardCore.Users/Models/ExternalRegistrationSettings.cs@GenerateUsernameScript
+1 src/docs/reference/modules/Users/README.md:388-389
+1 src/docs/user-manual/users/external-sign-in.md:173-173
+1 src/OrchardCore.Modules/OrchardCore.Users/Views/ExternalRegistrationSettings-Script.Edit.cshtml:1-57
+e | identifier half of the credential pair for the elastic server
+2 src/OrchardCore/OrchardCore.Elasticsearch.Core/Models/ElasticsearchConnectionOptions.cs@KeyId
+1 src/OrchardCore.Cms.Web/appsettings.json:238-238
+1 src/OrchardCore/OrchardCore.Elasticsearch.Core/ConfigurationSchema.json:71-74
+1 src/docs/reference/modules/Elasticsearch/README.md:280-280
+e | find members only by their complete nickname instead of by single words
+2 src/OrchardCore/OrchardCore.Users.Core/Models/UsersAdminListFilterOptions.cs@UseExactMatch
+e | address of the remote identity provider whose access tokens my API accepts
+2 src/OrchardCore.Modules/OrchardCore.OpenId/Settings/OpenIdValidationSettings.cs@Authority
+1 src/docs/reference/modules/OpenId/README.md:274-274
+e | character between prefix and rest of the sql tables of a sub-site
+2 src/OrchardCore/OrchardCore.Data.Abstractions/DatabaseTableOptions.cs@TableNameSeparator
+1 src/OrchardCore.Cms.Web/appsettings.json:42-42
+1 src/OrchardCore/OrchardCore.Data.YesSql/ConfigurationSchema.json:77-81
+1 src/docs/reference/modules/Data/README.md:98-98
+e | let everybody see the swagger document without logging in
+2 src/OrchardCore/OrchardCore.OpenApi.Core/Settings/OpenApiSettings.cs@AllowAnonymousSchemaAccess
+1 src/docs/reference/modules/OpenApi/README.md:28-28
+e | flag for article kinds that ship with the platform so that nobody can delete them
+2 src/OrchardCore/OrchardCore.ContentManagement.Abstractions/Metadata/Settings/ContentSettings.cs@IsSystemDefined
+1 src/docs/reference/modules/ContentTypes/README.md:269-290
+e | connect to elastic with one encoded string instead of name and password
+2 src/OrchardCore/OrchardCore.Elasticsearch.Core/Models/ElasticsearchConnectionOptions.cs@Base64ApiKey
+1 src/OrchardCore.Cms.Web/appsettings.json:234-234
+1 src/OrchardCore/OrchardCore.Elasticsearch.Core/ConfigurationSchema.json:67-70
+1 src/docs/reference/modules/Elasticsearch/README.md:276-276
+e | new sign-ups wait until an administrator has approved them
+2 src/OrchardCore/OrchardCore.Users.Core/Models/RegistrationOptions.cs@UsersAreModerated
+2 src/OrchardCore.Modules/OrchardCore.Users/Models/RegistrationSettings.cs@UsersAreModerated
+1 src/docs/reference/modules/Users/README.md:326-326
+e | id of the hosted deployment at elastic.co
+2 src/OrchardCore/OrchardCore.Elasticsearch.Core/Models/ElasticsearchConnectionOptions.cs@CloudId
+1 src/OrchardCore.Cms.Web/appsettings.json:235-235
+1 src/OrchardCore/OrchardCore.Elasticsearch.Core/ConfigurationSchema.json:40-43
+1 src/docs/reference/modules/Elasticsearch/README.md:277-277
+e | change the caption for appending an element to a collection in the editor
+2 src/OrchardCore/OrchardCore.Flows.Core/Models/BagPartBlocksEditorSettings.cs@AddButtonText
+e | only trust X-Forwarded-For from the IP of my load balancer
+2 src/OrchardCore.Modules/OrchardCore.ReverseProxy/Settings/ReverseProxySettings.cs@KnownProxies
+1 src/OrchardCore.Cms.Web/appsettings.json:342-342
+1 src/OrchardCore.Modules/OrchardCore.ReverseProxy/ConfigurationSchema.json:33-40
+1 src/docs/reference/modules/ReverseProxy/README.md:28-28
+e* | rename the csrf coockie
+2 src/OrchardCore/OrchardCore/Cookies/CoreCookieOptions.cs@Antiforgery
+1 src/OrchardCore/OrchardCore/ConfigurationSchema.json:15-18
+1 src/docs/reference/modules/Configuration/README.md:222-222
+e | encrypted credential of the account at the outgoing mail server
+2 src/OrchardCore/OrchardCore.Email.Abstractions/SmtpSettings.cs@Password
+1 src/OrchardCore.Modules/OrchardCore.Email.Smtp/ConfigurationSchema.json:81-84
+e | pause before the common store is asked again after the distributed cache went down
+2 src/OrchardCore/OrchardCore.Infrastructure.Abstractions/Documents/Options/DocumentOptions.cs@FailoverRetryLatency
+2 src/OrchardCore/OrchardCore.Infrastructure.Abstractions/Documents/Options/DocumentSharedOptions.cs:5-5
+1 src/OrchardCore/OrchardCore.Infrastructure.Abstractions/Documents/Options/IDocumentSharedOptions.cs:5-5
+1 src/OrchardCore/OrchardCore.Infrastructure/ConfigurationSchema.json:26-30
+e | load the debug variant of the javascript from Meta
+2 src/OrchardCore.Modules/OrchardCore.Facebook/Settings/FacebookSettings.cs@SdkJs
+1 src/OrchardCore.Cms.Web/appsettings.json:349-349
+1 src/OrchardCore.Modules/OrchardCore.Facebook/ConfigurationSchema.json:27-30
+1 src/docs/reference/modules/Facebook/README.md:131-131
+
+## cross-lang-misc
+x | spec for the colouring of boxes by progress and the numbers under them
+2 src/OrchardCore.Modules/OrchardCore.DataPipelines/Assets/designer/src/runs/__tests__/runOverlay.spec.ts:1-43
+1 src/OrchardCore.Modules/OrchardCore.DataPipelines/Assets/designer/src/runs/runOverlay.ts:1-109
+x | form for a package step: refill all tables of the .net full text engine or just the ticked ones
+2 src/OrchardCore.Modules/OrchardCore.Lucene/Views/Items/LuceneIndexRebuildDeploymentStep.Fields.Edit.cshtml:1-38
+x | markup of one automation in the back office overview, links vertically in the middle
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Views/WorkflowEntry.SummaryAdmin.cshtml:1-47
+x | configuration form of the text message gateway: sender with country prefix, account sid and token
+2 src/OrchardCore.Modules/OrchardCore.Sms/Views/TwilioSettings.Edit.cshtml:1-41
+x | sizes and pixel positions of boxes, their plugs and the lines between them in the ETL editor
+2 src/OrchardCore.Modules/OrchardCore.DataPipelines/Assets/designer/src/canvas/geometry.ts:1-106
+1 .scripts/bloom/designer/canvas/geometry.ts:1-153
+x | client side script of the installation wizard: hide the db credentials when sqlite is chosen, show how good the password is
+2 src/OrchardCore.Modules/OrchardCore.Setup/Assets/ts/setup.ts:1-308
+x | side panel with collapsible headings and a box for typing, from which building blocks are dragged
+2 src/OrchardCore.Modules/OrchardCore.DataPipelines/Assets/designer/src/toolbox/StepToolbox.vue:1-93
+1 src/OrchardCore.Modules/OrchardCore.DataPipelines/Assets/designer/src/toolbox/filter.ts:1-77
+x | view where the owner forbids first time visitors coming from google or facebook
+2 src/OrchardCore.Modules/OrchardCore.Users/Views/ExternalRegistrationSettings.Edit.cshtml:1-54
+x | razor page for changing a part that is attached to an article kind, with the trail back to the parent
+2 src/OrchardCore.Modules/OrchardCore.ContentTypes/Views/Admin/EditTypePart.cshtml:1-62
+x | automation activity that sends mail, form with from, reply to, cc and html body
+2 src/OrchardCore.Modules/OrchardCore.Email/Views/Items/EmailTask.Fields.Edit.cshtml:1-69
+1 src/OrchardCore.Modules/OrchardCore.Email/Views/Items/EmailTaskMessage.Fields.Edit.cshtml:1-42
+x | schema so that the editor completes the keys of the bird app integration
+2 src/OrchardCore.Modules/OrchardCore.Twitter/ConfigurationSchema.json:1-46
+x* | commented out sample settings of the web host, where do unfinished uploads go on a network drve
+2 src/OrchardCore.Cms.Web/appsettings.json:14-17
+1 src/docs/reference/core/temporary-file-storage.md### Configuration
+x | template for the "you are here" trail above the page heading in the new back office look
+2 src/OrchardCore.Themes/TheAdmin/Views/Breadcrumb.cshtml:1-44
+2 src/OrchardCore.Themes/TheOldAdmin/Views/Breadcrumb.cshtml:1-44
+1 src/OrchardCore.Modules/OrchardCore.Navigation/Views/Breadcrumb.cshtml:1-38
+x | invisible fields that hand translated texts to the picture chooser, printed a single time
+2 src/OrchardCore.Modules/OrchardCore.Media/Views/Shared/MediaFieldEditLocalization.cshtml:1-13
+x | shared msbuild configuration: which compiler complaints make compilation fail
+2 Directory.Build.props:1-67
+x | "x to y of z" under the log of who did what
+2 src/OrchardCore.Modules/OrchardCore.AuditTrail/Views/AuditTrailAdminListSummary.cshtml:1-8
+x | front end unit tests of the widget for attaching pictures to an article
+2 src/OrchardCore.Modules/OrchardCore.Media/Assets/media-picker/src/components/__tests__/MediaFieldBasic.spec.ts:1-881
+1 src/OrchardCore.Modules/OrchardCore.Media/Assets/media-picker/src/components/MediaFieldBasic.vue:1-397
+x | sass: bright golden main tint of the one-page company template
+2 src/OrchardCore.Themes/TheAgencyTheme/Assets/TheAgencyTheme/src/scss/variables/_colors.scss:1-15
+x | previous back office look: sidebar with a box for typing to narrow it down
+2 src/OrchardCore.Themes/TheOldAdmin/Views/Navigation-admin.cshtml:1-31
+1 src/OrchardCore.Themes/TheAdmin/Views/Navigation-admin.cshtml:1-31
+x | form for sending results to a remote server: TLS mode, self-signed allowed, directory, overwrite
+2 src/OrchardCore.Modules/OrchardCore.DataPipelines.Ftp/Views/UploadToFtp.Fields.Edit.cshtml:1-91
+x | bundler manifest entry for the script of the handle/slug part settings
+2 src/OrchardCore.Modules/OrchardCore.Alias/Assets.json:1-9
+x | in which zone and order do the publish, clone and delete buttons appear, json of the module
+2 src/OrchardCore.Modules/OrchardCore.Contents/placement.json:1-66
+x | project file of the tests that scan sources for translatable strings, roslyn taken from the installed sdk
+2 test/OrchardCore.Localization.Extraction.Tests/OrchardCore.Localization.Extraction.Tests.csproj:1-29
+x | typescript declarations that mark what is new, gone or shifted when two revisions of an automation are put side by side
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Assets/designer/src/canvas/changes.ts:1-9
+x | razor view for putting a hand typed address into the file for google, how often it is modified
+2 src/OrchardCore.Modules/OrchardCore.Sitemaps/Views/CustomPathSitemapSource.Edit.cshtml:1-45
+x* | win batch that wipes compiler ouput everywhere
+2 cleanup.bat:1-9
+1 cleanup.sh:1-9
+x | css spacing of the previous/next links in the default look
+2 src/OrchardCore.Themes/TheTheme/Assets/scss/modules/_pager.scss:1-5
+x | change and drop links for a set of allowed modules for sub-sites
+2 src/OrchardCore.Modules/OrchardCore.Tenants/Views/FeatureProfileEntry.Buttons.SummaryAdmin.cshtml:1-8
+x | json that hides the live view for navigation trees
+2 src/OrchardCore.Modules/OrchardCore.Menu/placement.json:1-8
+x | box in the diagram for an activity that splits into parallel branches, how are their names listed
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Views/Items/ForkTask.Fields.Design.cshtml:1-14
+x | box in the diagram that shows the schedule string under a watch icon
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Views/Items/TimerEvent.Fields.Design.cshtml:1-7
+x* | chips in the exprot plan that tell which own site options go along
+2 src/OrchardCore.Modules/OrchardCore.CustomSettings/Views/Items/CustomSettingsDeploymentStep.Fields.Summary.cshtml:1-24
+x | box in the diagram with a planet icon and the number returned to the caller, 200 or 404
+2 src/OrchardCore.Modules/OrchardCore.Workflows/Views/Items/HttpResponseTask.Fields.Design.cshtml:1-6
+x | browser code that reads the data attributes and starts the widget for choosing site languages
+2 src/OrchardCore.Modules/OrchardCore.Localization/Assets/ts/localization-settings.ts:1-26
+1 .scripts/bloom/components/culture-settings-editor.ts:1-138
+x | drawing a line from one step to the next: refuse loops, replace a line that is already plugged in, undo
+2 src/OrchardCore.Modules/OrchardCore.DataPipelines/Assets/designer/src/canvas/useConnect.ts:1-125
+1 src/OrchardCore.Modules/OrchardCore.DataPipelines/Assets/designer/src/state/ports.ts:1-83

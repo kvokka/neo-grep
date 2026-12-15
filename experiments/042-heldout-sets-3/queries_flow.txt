@@ -1,0 +1,490 @@
+## nl-code
+c | measure how long ordering the shop data takes, once fitting in RAM and once overflowing to disk
+2 benchmarks/suites/Sorting/SortOrdersBench.php@SortOrdersBench
+c | combine totals of two halves where the first half came before, keeping first and last right
+2 src/core/etl/src/Flow/ETL/Functions/PerGroupAggregation.php@absorbEarlier
+1 src/core/etl/src/Flow/ETL/Functions/TotalsByGroup.php@absorbEarlier
+c | what shape did the data kept in RAM under a name have, nothing if unknown
+2 src/core/etl/src/Flow/ETL/Storage/MemoryRowsStorage.php@schema
+1 src/core/etl/src/Flow/ETL/Storage/RowsStorage.php@schema
+c | pick only the destinations out of everything hanging at the end of a plan
+2 src/core/etl/src/Flow/ETL/Planning/Logical/Node/Outputs.php@writes
+c | building the syntax tree for setting or dropping a partial undo mark
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Transaction/SavepointBuilder.php@toAst
+c | join two nested dictionaries deeply, right side wins, numbers as names stay as they are
+2 src/lib/parquet/src/Flow/Parquet/functions.php@array_merge_recursive
+c | contract for a timestamped note attached to a traced operation, can be turned to plain data and back
+2 src/lib/telemetry/src/Flow/Telemetry/Tracer/SpanEvent.php@SpanEvent
+1 src/lib/telemetry/src/Flow/Telemetry/Tracer/GenericEvent.php@GenericEvent
+c | turn all found elements of a markup document into one table, missing fields filled up
+2 src/adapter/etl-adapter-xml/src/Flow/ETL/Adapter/XML/IO/Extractor/XMLNodeBatches.php@batch
+c | making one user group a member of another, optionally allowed to pass it on, as a tree
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/Grant/GrantRoleBuilder.php@toAst
+c | literal data used like a relation in FROM, refuses to be empty
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Table/ValuesTable.php@ValuesTable
+c | address of an object in Microsoft's cloud storage from customer name, bucket and key
+2 src/lib/azure-sdk/src/Flow/Azure/SDK/BlobService/URLFactory/AzureURLFactory.php@create
+c | reading integers stored as small differences in bit-squeezed groups
+2 src/lib/parquet/src/Flow/Parquet/Data/DeltaBinaryPackedDecoder.php@readBlock
+c | collect simple scalars one after the other and tally the missing ones
+2 src/core/etl/src/Flow/ETL/Values/Column/Php/ScalarColumnBuilder.php@appendPhysical
+c | print the structure of a data set on one line, question mark for optional
+2 src/core/etl/src/Flow/ETL/IO/Formatter/Schema/InlineSchemaFormatter.php@format
+c | expand one chunk of a columnar file: first nesting info, then the payload, maybe through a lookup table
+2 src/lib/parquet/src/Flow/Parquet/Reader/ColumnDataDecoder.php@ColumnDataDecoder
+c | which modifiers can I chain before saying what a database hook runs
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/Trigger/CreateTriggerOptionsStep.php@CreateTriggerOptionsStep
+c | factory for the piece that makes OpenTelemetry entries out of the popular PHP logging library's ones
+2 src/bridge/monolog/telemetry/src/Flow/Bridge/Monolog/Telemetry/DSL/functions.php@log_record_converter
+1 src/bridge/monolog/telemetry/src/Flow/Bridge/Monolog/Telemetry/LogRecordConverter.php@LogRecordConverter
+c | take several named things out of a nested list at a given position, row by row
+2 src/core/etl/src/Flow/ETL/Functions/ArrayGetCollection.php@eval
+c | parsed removal statement back to a fluent object: alias, extra tables, with, returning
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Delete/DeleteBuilder.php@fromAst
+c | guess the size of a result from the optimizer without running it, doctrine on pg
+2 src/adapter/etl-adapter-doctrine/src/Flow/ETL/Adapter/Doctrine/IO/Extractor/Explain/PostgreSqlExplainedRows.php@PostgreSqlExplainedRows
+1 src/adapter/etl-adapter-postgresql/src/Flow/ETL/Adapter/PostgreSql/IO/Extractor/ExplainedRows.php@ExplainedRows
+1 src/adapter/etl-adapter-doctrine/src/Flow/ETL/Adapter/Doctrine/IO/Extractor/Explain/ExplainedRows.php@ExplainedRows
+c* | standard names for describing the runing prog in traces: pid, binary, user
+2 src/lib/telemetry/src/Flow/Telemetry/Resource/Attribute/ProcessAttribute.php@ProcessAttribute
+c | command line tool that shows the beginning of a data file as a table, with skipping and cutting long cells
+2 src/cli/src/Flow/CLI/Command/FileReadCommand.php@execute
+1 documentation/components/cli/docs.md:273-318
+c | small reusable wrapper to apply a single step to a pipeline by calling it like a method
+2 src/core/etl/src/Flow/ETL/API/Transformation/With.php@With
+c | removal of number generators, tolerate absent ones and take dependents along, as a tree
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/DropSequence/DropSequenceBuilder.php@toAst
+c | serialize cells uncompressed and uncoded according to their storage kind
+2 src/lib/parquet/src/Flow/Parquet/Data/PlainValuesPacker.php@PlainValuesPacker
+c* | repeats + squeezing for whole numbers, optionaly preceded by their size
+2 src/lib/parquet/src/Flow/Parquet/Writer/PageBuilder/RLEBitPackedPacker.php@RLEBitPackedPacker
+1 src/lib/parquet/src/Flow/Parquet/Data/RLEBitPackedHybrid.php@RLEBitPackedHybrid
+c | eight octets per whole number, little endian, absent ones as zero
+2 src/core/etl/src/Flow/ETL/Values/Column/Layout/Int64Layout.php@Int64Layout
+c | marker that links a helper to a runnable sample on the website
+2 src/tools/documentation/src/Flow/Documentation/Attribute/DocumentationExample.php@DocumentationExample
+c | walk from some starting types to their parents and traits and describe everything callable from outside
+2 src/tools/documentation/src/Flow/Documentation/ClassesExtractor.php@extract
+c | start or end of the sliding range in an OVER clause: so many before, so many after, unlimited
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Clause/FrameBound.php@FrameBound
+c | blog sample that marks a customer record as good or bad by looking at mail, street lines and postcode
+2 web/landing/templates/blog/posts/2025-01-25/data-processing-in-php/validation-transformation.php@Validation
+c | spec: a wrapper around symfony's link maker passes the host and path info on to what it wraps
+2 src/bridge/symfony/telemetry-bundle/tests/Flow/Bridge/Symfony/TelemetryBundle/Tests/Unit/Routing/TraceContextUrlGeneratorTest.php@test_delegates_request_context_to_the_inner_generator
+c | spec for which partition a number lands in when there are just a pair of them
+2 src/core/etl/tests/Flow/ETL/Tests/Unit/Kernels/Bucketing/HashBucketingTest.php@test_two_buckets_put_an_encoded_key_into_the_bucket_of_its_hash
+c* | unit tst: giving back a mutex for schema updates that nobody took must blow up
+2 src/bridge/symfony/postgresql-bundle/tests/Flow/Bridge/Symfony/PostgreSqlBundle/Tests/Unit/Lock/SymfonyMigrationLockTest.php@test_release_without_acquire_throws
+c | test that long running queue consumers do not pile up recorded traces for the debug toolbar
+2 src/bridge/symfony/telemetry-bundle/tests/Flow/Bridge/Symfony/TelemetryBundle/Tests/Unit/Profiler/ProfilerStoreWorkerResetSubscriberTest.php@ProfilerStoreWorkerResetSubscriberTest
+
+## nl-ident
+i | DSLProvider: which addresses of the helper reference are rendered to static html
+2 web/landing/src/Flow/Website/StaticSourceProvider/DSLProvider.php@DSLProvider
+i | ColumnTypes::observe: what happens to a text with leading blanks when guessing
+2 src/core/etl/src/Flow/ETL/IO/Inference/ColumnTypes.php@observe
+i | array_to_generator: why would I need it
+2 src/adapter/etl-adapter-parquet/src/Flow/ETL/Adapter/Parquet/functions.php@array_to_generator
+i | SellersDataset: how are the shops for the performance suite found
+2 benchmarks/src/Datasets/SellersDataset.php@SellersDataset
+i | RevokeRoleFinalStep: can I also take it away from those who got it through others
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/Grant/RevokeRoleFinalStep.php@RevokeRoleFinalStep
+1 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/Grant/RevokeRoleBuilder.php@RevokeRoleBuilder
+i | ColumnChunk::withLocations: what can be patched in after everything is on disk
+2 src/lib/parquet/src/Flow/Parquet/ParquetFile/RowGroup/ColumnChunk.php@withLocations
+i | Domain::create: parts of a user defined type with a restriction
+2 src/lib/postgresql/src/Flow/PostgreSql/Schema/Domain.php@Domain
+i | RustJsonEncoder: what does the PHP stub do without the native library
+2 src/extension/flow-php-ext/php/Flow/ETL/Adapter/JSON/IO/Loader/RustJsonEncoder.php@RustJsonEncoder
+i | Count::withChildren: when does it complain about the number of arguments
+2 src/core/etl/src/Flow/ETL/Functions/Count.php@withChildren
+i | SpanProcessor: in which order should a custom one clean up when the app stops
+2 src/lib/telemetry/src/Flow/Telemetry/Tracer/SpanProcessor.php@SpanProcessor
+i | Literal::toAst: how are whole numbers beyond 32 bit represented
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Expression/Literal.php@toAst
+i | AsFilesystemFactory: how do I plug my own storage into the Symfony integration
+2 src/bridge/symfony/filesystem-bundle/src/Flow/Bridge/Symfony/FilesystemBundle/Attribute/AsFilesystemFactory.php@AsFilesystemFactory
+1 documentation/components/bridges/symfony-filesystem-bundle.md### Custom Filesystem Factory
+i | TableDefinition::exactName: dotted identifiers on sqlite or mysql
+2 src/lib/doctrine-dbal-bulk/src/Flow/Doctrine/Bulk/TableDefinition.php:157-182
+i | FilesystemTelemetryConfig: what must be handed over to trace reads and writes of files
+2 src/lib/filesystem/src/Flow/Filesystem/Telemetry/FilesystemTelemetryConfig.php@FilesystemTelemetryConfig
+i | FenceSymbols::tokenize: broken snippets in the docs
+2 src/tools/documentation/src/Flow/Documentation/Docs/FenceSymbols.php@tokenize
+i | DecimalConverter::forColumn: for which kind of storage is it not used
+2 src/lib/parquet/src/Flow/Parquet/ParquetFile/Data/Converter/DecimalConverter.php@forColumn
+i | HostAttribute: standard keys for machine, network cards and OS image
+2 src/lib/telemetry/src/Flow/Telemetry/Resource/Attribute/HostAttribute.php@HostAttribute
+1 src/lib/telemetry/src/Flow/Telemetry/Resource/Detector/HostDetector.php@HostDetector
+i | MultisetDigest::wrappingAdd: avoid that PHP turns the sum into a float
+2 src/core/etl/src/Flow/ETL/Values/Column/MultisetDigest.php@wrappingAdd
+i* | ConnectionException: situtations in which we cant talk to the server
+2 src/lib/postgresql/src/Flow/PostgreSql/Client/Exception/ConnectionException.php@ConnectionException
+i | AddRowIndex: number the records of a data frame, from zero or one
+2 src/core/etl/src/Flow/ETL/API/Transformation/AddRowIndex.php@AddRowIndex
+1 src/core/etl/src/Flow/ETL/Operators/Transformer/AddRowIndexTransformer.php@AddRowIndexTransformer
+1 src/core/etl/src/Flow/ETL/Operators/Transformer/AddRowIndex/StartFrom.php@StartFrom
+i | NumericConverter: are exact numbers passed as double or as text
+2 src/lib/postgresql/src/Flow/PostgreSql/Client/Types/Converter/NumericConverter.php@NumericConverter
+i | FooterStatistics::normalize: which two figures are saved at the end of the file
+2 src/core/etl/src/Flow/ETL/Storage/Floe/FooterStatistics.php@normalize
+i* | DbalLoader::load: how does it pick insert, update or delte
+2 src/adapter/etl-adapter-doctrine/src/Flow/ETL/Adapter/Doctrine/IO/Loader/DbalLoader.php@load
+i | BooleanLayout: yes/no packed how tightly
+2 src/core/etl/src/Flow/ETL/Values/Column/Layout/BooleanLayout.php@BooleanLayout
+1 src/core/etl/src/Flow/ETL/Values/Column/Layout/BufferLayout.php@BufferLayout
+i | PostgreSqlTelemetryConfig: what does the database client need for tracing statements
+2 src/lib/postgresql/src/Flow/PostgreSql/Client/Telemetry/PostgreSqlTelemetryConfig.php@PostgreSqlTelemetryConfig
+i | KeySet in the doctrine adapter: is the order of the sort columns kept
+2 src/adapter/etl-adapter-doctrine/src/Flow/ETL/Adapter/Doctrine/IO/Extractor/Pagination/KeySet.php@KeySet
+i | ExampleMeta::hiddenOf: default when the yaml says nothing about visibility
+2 web/landing/src/Flow/Website/Service/Examples/ExampleMeta.php@hiddenOf
+i | ReferentialAction: one letter codes for what a foreign key does on delete
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/ReferentialAction.php@ReferentialAction
+i* | TType: wire codes of the serialisation protcol
+2 src/lib/parquet/src/Thrift/Type/TType.php@TType
+i | DremelShredder::shred: from records to separate lists before saving
+2 src/lib/parquet/src/Flow/Parquet/Dremel/DremelShredder.php@shred
+i | Compressions: numbers of the codecs in the file format
+2 src/lib/parquet/src/Flow/Parquet/ParquetFile/Compressions.php@Compressions
+i | test_topics_navigation_carries_the_action_as_label_and_the_count_of_examples: which fixture is used
+2 web/landing/tests/Flow/Website/Tests/Integration/ExamplesTest.php@test_topics_navigation_carries_the_action_as_label_and_the_count_of_examples
+i | DescribableRoundTripTest csv: does a new reader without sample data make the build red
+2 src/adapter/etl-adapter-csv/tests/Flow/ETL/Adapter/CSV/Tests/Unit/DescribableRoundTripTest.php@DescribableRoundTripTest
+i | ScalarFunctionFixtures::schema: why may everything be empty there
+2 src/core/etl/tests/Flow/ETL/Tests/Context/ScalarFunctionFixtures.php@schema
+i | RetypeTest::accepted: which conversions of a column are harmless
+2 src/core/etl/tests/Flow/ETL/Tests/Unit/Values/Column/RetypeTest.php@accepted
+
+## symbol
+s | FLOAT_QUOTIENT_MAX_INPUT_ERROR
+2 src/core/etl/src/Flow/ETL/Foundation/Calculator/Calculator.php@FLOAT_QUOTIENT_MAX_INPUT_ERROR
+s | StrictValidator
+2 src/core/etl/src/Flow/ETL/Values/Schema/Validator/StrictValidator.php@StrictValidator
+s | DropOwnedFinalStep
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/Ownership/DropOwnedFinalStep.php@DropOwnedFinalStep
+s | JsonFactory
+2 src/core/etl/src/Flow/ETL/Values/Column/Physical/JsonFactory.php@JsonFactory
+s | MysqliResultColumns
+2 src/adapter/etl-adapter-doctrine/src/Flow/ETL/Adapter/Doctrine/IO/Extractor/MysqliResultColumns.php@MysqliResultColumns
+s | OnError
+2 src/core/etl/src/Flow/ETL/API/Transformation/OnError.php@OnError
+s | AlterRoleRenameBuilder toAst
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/Role/AlterRoleRenameBuilder.php@toAst
+s | CreateMatViewOptionsStep
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Schema/View/CreateMaterializedView/CreateMatViewOptionsStep.php@CreateMatViewOptionsStep
+s | OpenAPIMetadata
+2 src/bridge/openapi/specification/src/Flow/Bridge/OpenAPI/Specification/OpenAPIMetadata.php@OpenAPIMetadata
+s | Parquet SchemaConverter
+2 src/adapter/etl-adapter-parquet/src/Flow/ETL/Adapter/Parquet/Values/Schema/SchemaConverter.php@SchemaConverter
+s | lastModifiedAt
+2 src/lib/azure-sdk/src/Flow/Azure/SDK/BlobService/ListBlobs/Blob.php@lastModifiedAt
+2 src/lib/azure-sdk/src/Flow/Azure/SDK/BlobService/GetBlobProperties/BlobProperties.php@lastModifiedAt
+2 src/lib/filesystem/src/Flow/Filesystem/Local/Memory/Memory.php@lastModifiedAt
+s | Constraint
+2 src/core/etl/src/Flow/ETL/Operators/Constraint.php@Constraint
+s | BinaryReader
+2 src/lib/parquet/src/Flow/Parquet/BinaryReader.php@BinaryReader
+s | LogicalType Timestamp
+2 src/lib/parquet/src/Flow/Parquet/ParquetFile/Schema/LogicalType/Timestamp.php@Timestamp
+s | AddRowIndex
+2 src/core/etl/src/Flow/ETL/API/Transformation/AddRowIndex.php@AddRowIndex
+s | ColumnDiff
+2 src/lib/postgresql/src/Flow/PostgreSql/Schema/Diff/ColumnDiff.php@ColumnDiff
+s | Dremel Validator
+2 src/lib/parquet/src/Flow/Parquet/Dremel/Validator.php@Validator
+s | ExtractionError
+2 src/core/etl/src/Flow/ETL/Runtime/ErrorHandler/ExtractionError.php@ExtractionError
+s | SpanProcessor
+2 src/lib/telemetry/src/Flow/Telemetry/Tracer/SpanProcessor.php@SpanProcessor
+s | TraceState
+2 src/lib/telemetry/src/Flow/Telemetry/Context/TraceState.php@TraceState
+s | Dremel ColumnData Stack
+2 src/lib/parquet/src/Flow/Parquet/Dremel/ColumnData/Stack.php@Stack
+s | TraceServiceClient
+2 src/bridge/telemetry/otlp/src/Opentelemetry/Proto/Collector/Trace/V1/TraceServiceClient.php@TraceServiceClient
+s | ReassignStatement
+2 src/lib/postgresql/src/Flow/PostgreSql/AST/Nodes/Statement/ReassignStatement.php@ReassignStatement
+s | PlaceholderRewriter
+2 src/adapter/etl-adapter-doctrine/src/Flow/ETL/Adapter/Doctrine/IO/Extractor/PlaceholderRewriter.php@PlaceholderRewriter
+s | Guides CardGenerator
+2 web/landing/src/Flow/Website/SocialCard/Guides/CardGenerator.php@CardGenerator
+s | TypeStructureReturnTypeProvider
+2 src/bridge/mago/types/src/Flow/Bridge/Mago/Types/TypeStructureReturnTypeProvider.php@TypeStructureReturnTypeProvider
+s | Conjuncts::of
+2 src/core/etl/src/Flow/ETL/Functions/Conjuncts.php@of
+s | CommandLocatorPass
+2 src/bridge/symfony/postgresql-bundle/src/Flow/Bridge/Symfony/PostgreSqlBundle/DependencyInjection/Compiler/CommandLocatorPass.php@CommandLocatorPass
+s | AttributeFilteringMetricProcessor shouldDrop
+2 src/lib/telemetry/src/Flow/Telemetry/Meter/Processor/AttributeFilteringMetricProcessor.php@shouldDrop
+s | option_list_of_strings
+2 src/cli/src/Flow/CLI/DSL/functions.php@option_list_of_strings
+s | BloomFilterPruner
+2 src/lib/parquet/src/Flow/Parquet/Reader/Pruning/BloomFilterPruner.php@BloomFilterPruner
+s | test_source_returns_the_listed_file
+2 src/adapter/etl-adapter-parquet/tests/Flow/ETL/Adapter/Parquet/Tests/Unit/IO/Extractor/ParquetSourceFileTest.php@test_source_returns_the_listed_file
+2 src/core/etl/tests/Flow/ETL/Tests/Unit/IO/Floe/FloeSourceFileTest.php@test_source_returns_the_listed_file
+s | ChannelLoggerContext
+2 src/bridge/symfony/telemetry-bundle/tests/Flow/Bridge/Symfony/TelemetryBundle/Tests/Context/ChannelLoggerContext.php@ChannelLoggerContext
+s | test_allows_null_max_parameters_as_unlimited
+2 src/bridge/symfony/postgresql-bundle/tests/Flow/Bridge/Symfony/PostgreSqlBundle/Tests/Unit/Profiler/QueryRecorderOptionsTest.php@test_allows_null_max_parameters_as_unlimited
+s | FeedExtractorTest
+2 src/core/etl/tests/Flow/ETL/Tests/Unit/IO/Extractor/FeedExtractorTest.php@FeedExtractorTest
+
+## docs
+d | what has to be enabled on my machine before I can install the postgres connector with composer
+2 documentation/installation/packages/etl-adapter-postgresql.md:8-31
+d | deleting a custom sql type should fail while a table still uses it
+2 documentation/components/libs/postgresql/domain-query-builder.md#### RESTRICT
+d | separate test databases for parallel workers without a second connection string
+2 documentation/components/libs/postgresql/client-connection.md### Overriding Parsed Parameters
+d | are conditions on a columnar file checked while reading so that whole chunks can be left out
+2 documentation/components/adapters/parquet.md### Filter pushdown
+d | make a number generator in another namespace than the default one with the fluent API
+2 documentation/components/libs/postgresql/sequence-query-builder.md:25-36
+d | php runs out of RAM when I load a huge list of orders line by line into an array, why
+2 web/landing/content/guides/read-large-csv-file-in-php.md### Why file() ends with "Allowed memory size exhausted"
+d | I already use a popular logging library, how do my entries get the id of the current request trace
+2 web/landing/content/guides/php-logs-with-trace-id.md### Keep Monolog and add the trace id
+d | fill a read only object from a select when the database uses underscores and my class does not
+2 documentation/components/libs/postgresql/client-constructor-mapper.md### Column Name Aliasing
+d | is there a faster native way to parse comma separated files and which version of it clashes
+2 documentation/installation/packages/etl-adapter-csv.md:8-23
+d | one of my tests really has to commit, how do I switch off the automatic undo
+2 documentation/components/bridges/phpunit-postgresql-bridge.md#### Skipping Transaction Rollback
+1 documentation/components/bridges/symfony-postgresql-bundle.md### Skipping Rollback
+d | introduction for beginners: what is a batch made of, names, types and may it be empty
+2 documentation/components/core/building-blocks.md:1-78
+d | browser playground stopped answering after about fifty runs until the page was reloaded, what was the cause
+2 documentation/contributing/wasm.md#### The wasm memory leak
+d | read a value from every element of a nested list although some of them lack it
+2 documentation/components/libs/array-dot.md##### Nullsafe Wildcard Operator
+d | short readme: tool that gathers all helper functions so that the site can show them
+2 src/tools/documentation/README.md:1-4
+d | why can I not open the Apache row format with schema registry here
+2 documentation/components/adapters/avro.md:1-14
+2 src/adapter/etl-adapter-avro/README.md:1-8
+d | leave out the initial entries, example with five people
+2 documentation/components/core/offset.md#### offset() - Skip rows from beginning
+d | progress output for build servers that have no terminal
+2 documentation/components/bridges/symfony-console-bridge.md#### log
+d | design principles of the type library: helper functions, own types, phpstan templates
+2 documentation/components/libs/types/architecture.md### Architecture
+d | how is data laid out in memory while it travels through a pipeline and who decides that
+2 documentation/architecture.md### Batches and columns
+1 documentation/components/core/column-backend.md:1-40
+d | marketing blurb about spreadsheets
+2 src/adapter/etl-adapter-excel/README.md:1-20
+d | which fields do I get for a broken line that was sent aside, and what is the position counted in
+2 documentation/components/core/corrupted-records.md### The routed row
+1 web/landing/content/examples/topics/reading/corrupted_records_routing/description.md:1-2
+d* | which of my unit tests take longest, w/o extra tools, only the report that is buit in
+2 web/landing/content/guides/find-slow-phpunit-tests.md### Find slow tests with the JUnit log of PHPUnit
+d* | run the project website localy w/ https
+2 web/landing/README.md### Setup
+d | round trip example for the fast compression from Google
+2 documentation/components/libs/snappy.md### Usage
+d | my server still has 8.3, can I get the library and will it receive anything new
+2 documentation/installation/php-versions.md### Older PHP Versions
+d | hand a standard logger object to a third party library and have placeholders and severity kept
+2 documentation/components/bridges/psr3-telemetry-bridge.md### Basic Usage
+d | are we allowed to record existing analyser complaints in a file and silence them
+2 documentation/adrs/static-analysis-baseline.md### Decision
+d | readme of the connector for algolia, meilisearch, solr and friends
+2 src/adapter/etl-adapter-seal/README.md:1-15
+d | whom do I tell about a hole in the software without making it known to everybody
+2 SECURITY.md:1-6
+2 documentation/security.md:1-7
+d | sample in a comment how to turn an api description of an object into a table structure and the other way round
+2 src/bridge/openapi/specification/src/Flow/Bridge/OpenAPI/Specification/OpenAPIConverter.php:59-79
+1 documentation/components/bridges/openapi-specification-bridge.md:1-100
+d | explanation why the number of records is unknown when the reader was told to stop early
+2 src/core/etl/src/Flow/ETL/Runtime/Executor/RunCounts.php:60-70
+d | comment on how checking the content of columns differs from converting it and which bad record is named first
+2 src/core/etl/src/Flow/ETL/Values/Rows/ColumnRetyping.php:118-126
+d* | are loggers from the provider cached, and whose atributes win, those of the call or the defaults
+2 src/lib/telemetry/src/Flow/Telemetry/Logger/LoggerProvider.php:25-37
+d | what may I return from a visitor that changes a parsed query: drop it, replace it, stop
+2 src/lib/postgresql/src/Flow/PostgreSql/AST/NodeModifier.php:36-53
+2 documentation/components/libs/postgresql.md:650-662
+d | may a batch read from the native file be smaller than asked, and how does skipping the first records work there
+2 src/core/etl/src/Flow/ETL/Storage/Floe/FloeStreamReader.php:65-75
+
+## config-error
+e | from_xml() reads every matched element into the "node" column, the schema declares no such column: id, name
+2 src/adapter/etl-adapter-xml/src/Flow/ETL/Adapter/XML/IO/Extractor/XMLParserExtractor.php:191-191
+e | Data frame processing failed
+2 src/core/etl/src/Flow/ETL/Runtime/Telemetry/TelemetryContext.php:158-158
+e | S3 client "http" holds unknown keys: retries. Allowed: timeout, max_duration, max_retries
+2 src/bridge/filesystem/async-aws/src/Flow/Filesystem/Bridge/AsyncAWS/ConfiguredS3Client.php:65-65
+e | Precision must be between 0 and 9, got 12.
+2 src/core/etl/src/Flow/ETL/Foundation/Clock/HighResolutionTime.php:77-77
+e | DivisionByZeroError: Division by zero. calculator
+2 src/core/etl/src/Flow/ETL/Foundation/Calculator/Calculator.php:105-105
+e | Primary keys must be specified for UPDATE operation
+2 src/adapter/etl-adapter-postgresql/src/Flow/ETL/Adapter/PostgreSql/IO/Loader/QueryBuilder/UpdateQueryBuilder.php:41-41
+2 src/adapter/etl-adapter-postgresql/src/Flow/ETL/Adapter/PostgreSql/IO/Loader/QueryBuilder/DeleteQueryBuilder.php:40-40
+e | KeySet requires at least one key
+2 src/adapter/etl-adapter-postgresql/src/Flow/ETL/Adapter/PostgreSql/IO/Extractor/Pagination/KeySet.php:24-24
+2 src/adapter/etl-adapter-doctrine/src/Flow/ETL/Adapter/Doctrine/IO/Extractor/Pagination/KeySet.php:27-27
+e | Expected AEXPR_OP for OperatorCondition
+2 src/lib/postgresql/src/Flow/PostgreSql/QueryBuilder/Condition/OperatorCondition.php:36-36
+e | HeartbeatStage is rebuilt by Rebuild::progress()
+2 src/core/etl/src/Flow/ETL/Runtime/Heartbeat/HeartbeatStage.php:51-51
+e* | Out of date! 3 pending migraton(s).
+2 src/bridge/symfony/postgresql-bundle/src/Flow/Bridge/Symfony/PostgreSqlBundle/Command/UpToDateCommand.php:45-45
+e | Flow\ETL\Functions\Join\Condition\Any holds at least one comparison
+2 src/core/etl/src/Flow/ETL/Functions/Join/Condition/Any.php:37-37
+e | Chunk size must be greater than 0
+2 src/core/etl/src/Flow/ETL/Storage/Memory/ArrayMemory.php:35-35
+e | RuntimeException QueryCarrier is read-only
+2 src/bridge/symfony/http-foundation-telemetry/src/Flow/Bridge/Symfony/HttpFoundationTelemetry/QueryCarrier.php:35-35
+e | Now function requires valid DateTimeZone
+2 src/core/etl/src/Flow/ETL/Functions/Now.php:91-91
+e | Counter amount must be >= 0, got -1
+2 src/lib/telemetry/src/Flow/Telemetry/Meter/Instrument/Counter.php:82-82
+e | Offset must be >= 0 if provided, $offset provided: -5
+2 src/bridge/filesystem/async-aws/src/Flow/Filesystem/Bridge/AsyncAWS/AsyncAWSS3SourceStream/Range.php:22-22
+e | FloeException Floe writer session is closed
+2 src/core/etl/src/Flow/ETL/Storage/Floe/FloeStreamWriter.php:233-233
+e | Limit can't be lower or equal zero, given: 0
+2 src/core/etl/src/Flow/ETL/Operators/Transformer/LimitTransformer.php:26-26
+2 src/core/etl/src/Flow/ETL/Planning/Logical/Node/Limit.php:24-24
+e | run a statement from the console against another database than the default one
+2 src/bridge/symfony/postgresql-bundle/src/Flow/Bridge/Symfony/PostgreSqlBundle/Command/RunSqlCommand.php:41-41
+e | console: only some fields of a columnar document
+2 src/cli/src/Flow/CLI/Options/ParquetInputOptions.php:14-19
+1 documentation/components/cli/docs.md:141-141
+e | print since when a counter has been counting in the terminal output
+2 src/lib/telemetry/src/Flow/Telemetry/Provider/Console/ConsoleMetricOptions.php@withStartTimestamp
+e | how big are the pieces in which files go over ssh
+2 src/bridge/filesystem/sftp/src/Flow/Filesystem/Bridge/SFTP/Options.php@withBlockSize
+1 documentation/components/bridges/filesystem-sftp-bridge.md:130-130
+e | upsert in postgres by the name of a unique rule instead of by fields
+2 src/lib/doctrine-dbal-bulk/src/Flow/Doctrine/Bulk/Dialect/PostgreSQLInsertOptions.php@constraint
+e | give up quickly when the collector does not answer, limit for the handshake only
+2 src/bridge/telemetry/otlp/src/Flow/Bridge/Telemetry/OTLP/Transport/CurlTransportOptions.php@withConnectTimeout
+1 documentation/components/bridges/telemetry-otlp-bridge.md:163-163
+1 documentation/components/bridges/telemetry-otlp-bridge.md:547-547
+1 src/bridge/telemetry/otlp/src/Flow/Bridge/Telemetry/OTLP/Transport/AsyncCurlTransportOptions.php@withConnectTimeout
+e | several files with different headers, keep all fields instead of only the initial ones, cli flag
+2 src/cli/src/Flow/CLI/Options/SchemaInferenceOptions.php:43-48
+1 documentation/components/cli/docs.md:145-145
+e | shorten the min and max of long texts in the file metadata to fewer letters
+2 src/lib/parquet/src/Flow/Parquet/Option.php:184-191
+1 documentation/components/libs/parquet.md:420-420
+e | turn on counters for the pipeline, not only spans
+2 src/core/etl/src/Flow/ETL/Runtime/Telemetry/TelemetryOptions.php@collectMetrics
+1 documentation/components/core/telemetry.md### Telemetry Options
+e | how many files on one screen when listing a directory with the symfony command
+2 src/bridge/symfony/filesystem-bundle/src/Flow/Bridge/Symfony/FilesystemBundle/Command/LsCommand.php:58-64
+1 documentation/components/bridges/symfony-filesystem-bundle.md### `ls` output
+e | on which fields does sqlite detect that the record is already there
+2 src/lib/doctrine-dbal-bulk/src/Flow/Doctrine/Bulk/Dialect/SqliteInsertOptions.php@conflictColumns
+e | ask azure for the details of an older version of a file
+2 src/lib/azure-sdk/src/Flow/Azure/SDK/BlobService/GetBlobProperties/GetBlobPropertiesOptions.php@withSnapshot
+e | switch for the database panel in the symfony debug toolbar, how many statements it remembers
+2 src/bridge/symfony/postgresql-bundle/src/Flow/Bridge/Symfony/PostgreSqlBundle/FlowPostgreSqlBundle.php:569-603
+1 documentation/components/bridges/symfony-postgresql-bundle.md:158-185
+e* | skip the first records of a file when analysing it from the comand line
+2 src/cli/src/Flow/CLI/Command/FileAnalyzeCommand.php:80-86
+1 documentation/components/cli/docs.md:243-243
+e | cli: which part inside the document holds the list to read
+2 src/cli/src/Flow/CLI/Options/JSONInputOptions.php:14-20
+1 documentation/components/cli/docs.md:118-118
+e | do not show changed planner parameters in the query plan
+2 src/lib/postgresql/src/Flow/PostgreSql/AST/Transformers/ExplainConfig.php@withoutSettings
+e | what happens to older versions when copying an object in azure
+2 src/lib/azure-sdk/src/Flow/Azure/SDK/BlobService/CopyBlob/CopyBlobOptions.php@withDeleteSnapshots
+
+## cross-lang-misc
+x | entry of the sample gallery about paging through a postgres table natively, not run automatically
+2 web/landing/content/examples/topics/reading/postgresql/limit_offset/_meta.yaml:1-6
+2 web/landing/content/examples/topics/reading/postgresql/limit_offset/code.php:1-48
+2 web/landing/content/examples/topics/reading/postgresql/limit_offset/description.md:1-2
+x | phpt: the parser gives the same records no matter in how small pieces the text arrives
+2 src/extension/flow-php-ext/tests/phpt/043_csv_chunk_boundaries.phpt:1-24
+x | browser script so that all install/usage switches remember and follow the chosen one
+2 web/landing/assets/controllers/code_tabs_controller.js:1-49
+x | phpt: rust guesses the type of texts exactly as the php class does, incl. random input
+2 src/extension/flow-php-ext/tests/phpt/046_csv_narrow_parity.phpt:1-113
+x | page that offers hiring the maintainer for architecture advice, first talk costs nothing
+2 web/landing/templates/work-shop/consulting/index.html.twig:1-86
+x | after paying show the purchase number from the address bar, only if it looks valid
+2 web/landing/assets/controllers/work_shop_order_controller.js:1-19
+x | yaml of the sample that gives a bunch of fields another label in a single go
+2 web/landing/content/examples/topics/columns/rename_map/_meta.yaml:1-4
+2 web/landing/content/examples/topics/columns/rename_map/code.php:1-21
+2 web/landing/content/examples/topics/columns/rename_map/description.md:1-2
+x | rust: reader struct that yields records of a delimited text file to php
+2 src/extension/flow-php-ext/src/csv/mod.rs:58-405
+x | yaml of the sample about how many items one cell holds
+2 web/landing/content/examples/topics/transformations/size/_meta.yaml:1-4
+2 web/landing/content/examples/topics/transformations/size/code.php:1-17
+2 web/landing/content/examples/topics/transformations/size/description.md:1-2
+x | sample metadata: a broken record takes its neighbours along when errors are ignored
+2 web/landing/content/examples/topics/errors/skip_rows/_meta.yaml:1-4
+2 web/landing/content/examples/topics/errors/skip_rows/code.php:1-23
+2 web/landing/content/examples/topics/errors/skip_rows/description.md:1-2
+x | python script that writes test files with dates, times and decimals in all units via pyarrow
+2 src/lib/parquet/resources/python/generators/logical_types.py:1-35
+x | shop page of the cheapest monthly support plan
+2 web/landing/templates/work-shop/sponsoring/1-month/index.html.twig:1-15
+1 web/landing/templates/work-shop/sponsoring/_page.html.twig:1-101
+x | template that sells the plugins for anthropic's coding agent
+2 web/landing/templates/work-shop/ai/claude-skills/index.html.twig:1-124
+x | phpt: native reader vs. php reader for all combinations of delimiter, quote and escape
+2 src/extension/flow-php-ext/tests/phpt/041_csv_dialect_options.phpt:1-73
+x | website settings: where do log messages go in development and in tests
+2 web/landing/config/packages/monolog.yaml:1-22
+x | gallery entry for loading data through the doctrine connection
+2 web/landing/content/examples/topics/reading/dbal/_meta.yaml:1-6
+1 web/landing/content/examples/topics/reading/dbal/query/_meta.yaml:1-4
+x | infrastructure code for the domain at the CDN
+2 terraform/cloudflare/main.tf:1-20
+x | template of the generated php file that undoes a data migration
+2 src/bridge/symfony/postgresql-bundle/src/Flow/Bridge/Symfony/PostgreSqlBundle/Resources/templates/data_rollback.php.twig:1-22
+x | gallery entry for loading a columnar file without guessing types
+2 web/landing/content/examples/topics/reading/parquet/_meta.yaml:1-5
+2 web/landing/content/examples/topics/reading/parquet/code.php:1-18
+2 web/landing/content/examples/topics/reading/parquet/description.md:1-2
+x | rust, all reasons why a received memory block is rejected
+2 src/extension/flow-php-ext/crates/flow-batch-frame/src/error.rs:1-176
+x | sample about tolerating an additional field or rejecting it, yaml
+2 web/landing/content/examples/topics/schema/strict_or_evolving/_meta.yaml:1-4
+2 web/landing/content/examples/topics/schema/strict_or_evolving/code.php:1-32
+2 web/landing/content/examples/topics/schema/strict_or_evolving/description.md:1-2
+x* | cargo manifest of the library that is compiled into two diffrent modules
+2 src/extension/parquet-engine/Cargo.toml:1-17
+x | announcement of the november 2026 version: conditions are evaluated inside the file reader
+2 web/landing/templates/blog/posts/2026-11-02/flow-php-release-0470/post.html.twig:1-170
+x | phpt: file written by pandas with lookup tables and view types is read the same by php and rust
+2 src/extension/arrow-ext/tests/phpt/068_parquet_schema_hint_read.phpt:1-29
+1 src/extension/arrow-ext/tests/phpt/fixtures/arrow_schema_hints.py:1-10
+x | phpt: a wrong column type is rejected as soon as the file is opened, not at the first batch
+2 src/extension/flow-php-ext/tests/phpt/090_parquet_schema_refused_at_open.phpt:1-55
+x | cargo manifest of the crate with the hash and comparison functions
+2 src/extension/flow-php-ext/crates/flow-column-kernels/Cargo.toml:1-19
+x* | standalone web page in wich a diagram's json is inserted
+2 src/adapter/etl-adapter-chartjs/src/Flow/ETL/Adapter/ChartJS/Resources/template/full_page.html:1-17
+x | rust check for a 36 character identifier with dashes
+2 src/extension/flow-php-ext/src/uuid_check.rs:1-8
+x | phpt: memory estimate for ordering must not count a shared buffer several times
+2 src/extension/flow-php-ext/tests/phpt/117_sort_working_bytes_of_slices.phpt:1-41
+x | yaml of the sample that merges everything into a single piece before the next step
+2 web/landing/content/examples/topics/batching/collect/_meta.yaml:1-4
+2 web/landing/content/examples/topics/batching/collect/code.php:1-19
+2 web/landing/content/examples/topics/batching/collect/description.md:1-3
+x | phpt: no leak, native memory goes back to where it was after reading
+2 src/extension/arrow-ext/tests/phpt/073_allocated_bytes_follow_a_parquet_read.phpt:1-28
+x | worker at the edge: how often may one visitor send something each day and how big may it be
+2 terraform/cloudflare/workers/snippet-upload.js:1-35
+1 terraform/cloudflare/workers/snippet-upload.js:26-220
+1 web/landing/docs/playground/playground-share.md:1-148
+x* | phpt: timestamps with an offset at the end are parsd the same by the shortcut as by the normal conversion
+2 src/extension/flow-php-ext/tests/phpt/066_iso_datetime_fast_path_parity.phpt:1-132
+x | makefile piece so that the rust library is compiled and copies the result
+2 src/extension/flow-php-ext/ext/Makefile.frag:1-17
+1 src/extension/arrow-ext/ext/Makefile.frag:1-14
+x | targets for compiling, testing and installing the native memory format extension
+2 src/extension/arrow-ext/Makefile:1-85

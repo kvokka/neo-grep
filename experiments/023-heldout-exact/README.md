@@ -27,3 +27,5 @@ Not covered: memory (the script does not record it), flags beyond those the 60 c
 On `iggy` (Rust) and `galaxy` (Python), the sets of 025, `run.py <ng binary> iggy galaxy`: output equal on 60 of 60 and 30 of 30. Numbers: [025](../025-fair-labels/README.md#exact-and-structural-search).
 
 On `gravitino` (Java) and `velox` (C++), the sets of 036: output equal on 60 of 60 and 30 of 30, `ng ast` uses more CPU than ast-grep on `velox`. `run.py` also records peak RSS since then. Numbers: [036](../036-heldout-sets-2/README.md#exact-and-structural-search).
+
+On `orchard` (C#) and `flow` (PHP), the sets of 042: output equal on 60 of 60 and 30 of 30, `ng ast` is slower than ast-grep on one C# check. Numbers: [042](../042-heldout-sets-3/README.md#exact-and-structural-search).

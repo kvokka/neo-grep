@@ -543,3 +543,14 @@ Rules:
 - ast-grep itself is not stable: with two or more metavariables or labels in a match, three runs gave three different outputs (order of a hash map). `ng ast` orders metavariables by name and labels by position; the comparison sorts both sides.
 - Not a defect, now in the README: without `--json`, `ng ast` prints `path:line:column: text of the match`, ast-grep `path:line:` and the whole line.
 - Lesson: say what "the same output" compares. Ranges, parsed records and bytes are three different claims.
+## 042-heldout-sets-3 — MEASURED: `orchard` (C#) and `flow` (PHP), 210 queries each, judged blind from the start; `ng` (040) wins both, `orchard` firmly, `flow` only with the labels of the pool
+- **Held out: do not open the queries, the pools or the verdicts of `042-heldout-sets-3/`.** One run per frozen recipe: `t3.py run neo-grep --scope orchard` and `flow`. Labels of the pool have `by: pool-042`.
+- Result against the best other tool (semble with all content unless named), 200,000 draws. File NDCG@10: `orchard` +.051 [+.022, +.082], `flow` +.038 [+.006, +.070], both, 420 queries, +.045 [+.023, +.067]. Span: +.112 [+.073, +.153], +.048 [+.005, +.092] (zvec-grep), +.092 [+.065, +.120]. All won.
+- `flow` is a tie with the first labels only (file +.015, span +.027) and without the tests that some judges accepted for the bare name of a class (+.026, +.044). `orchard` and the pair stay won with every set of labels.
+- The lead is in queries with a name: `nl-ident` +.089, `symbol` +.080 file, both won. `docs`, `cross-lang-misc` and `nl-code` tie with semble with all content. `config-error` at file level (+.057) and the loss of `orchard` `nl-code` (-.025 [-.056, -.001]) hang on single queries.
+- Judges: 52 runs, 5,229 candidates, 0 sources recognised, 250 of 256 first labels of grade 2 accepted, kappa .70 (the first labels were less complete than in 036: 205 new ones). A second judge on 865: 97.8%, kappa .91.
+- zvec-grep 0.3.1 reads C# as plain text, without symbols, so its gap on `orchard` is not a result about a language it parses.
+- Exact and structural: 90 of 90 the same output, wall time halved. `ng ast` is slower than ast-grep on a C# call that is in most files (399 against 308 ms, under load).
+- Lesson: 210 queries know a set to ±.03 and a pair to ±.022 at file level. Complete the first labels before the pool, and tell the judge whether a test answers the bare name of a class.
+- Next recipe: find its unjudged results with `042-heldout-sets-3/pooled_<set>.jsonl`.
+- Details: experiments/042-heldout-sets-3/README.md

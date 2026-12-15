@@ -1,0 +1,37 @@
+| set | candidates | hold a first label | others | new labels | grade 2 | queries with a new label |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| orchard | 2620 | 143 | 2477 | 102 | 42 | 65 |
+| flow | 2609 | 140 | 2469 | 103 | 59 | 76 |
+| both | 5229 | 283 | 4946 | 205 | 101 | 141 |
+
+| set | system | candidates | hold a first label | new, grade 2 | new, grade 1 | only it |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| orchard | neo-grep | 987 | 123 | 31 | 38 | 14 |
+| orchard | semble | 1050 | 93 | 15 | 13 | 4 |
+| orchard | semble-all | 1050 | 100 | 28 | 35 | 10 |
+| orchard | zvec-grep | 1042 | 93 | 23 | 29 | 11 |
+| orchard | zvec-grep-short | 1042 | 93 | 23 | 29 | 11 |
+| flow | neo-grep | 1001 | 119 | 42 | 24 | 26 |
+| flow | semble | 1047 | 100 | 13 | 9 | 8 |
+| flow | semble-all | 1048 | 114 | 21 | 22 | 17 |
+| flow | zvec-grep | 1021 | 111 | 31 | 18 | 14 |
+| flow | zvec-grep-short | 1021 | 110 | 31 | 18 | 14 |
+
+| first label in the candidate | now 0 | now 1 | now 2 |
+| --- | ---: | ---: | ---: |
+| none | 4742 | 104 | 100 |
+| 1 | 5 | 10 | 12 |
+| 2 | 6 | 9 | 241 |
+
+| accepted or not, first labels against the judge | the same | kappa | same grade |
+| --- | ---: | ---: | ---: |
+| all, 5229 | 95.9% | 0.70 | 95.5% |
+| orchard, 2620 | 95.9% | 0.70 | 95.5% |
+| flow, 2609 | 95.9% | 0.69 | 95.4% |
+| neo-grep, 1988 | 93.0% | 0.73 | 92.3% |
+| semble, 2097 | 97.3% | 0.85 | 97.1% |
+| semble-all, 2098 | 94.7% | 0.76 | 94.3% |
+| zvec-grep, 2063 | 94.9% | 0.76 | 94.3% |
+| zvec-grep-short, 2063 | 94.8% | 0.76 | 94.2% |
+
+A second judge for 865 candidates: accepted or not the same 97.8%, kappa 0.91, same grade 97.0%; Counter({(0, 0): 725, (2, 2): 85, (1, 1): 29, (0, 1): 11, (1, 0): 8, (2, 1): 5, (1, 2): 2})

@@ -1,7 +1,7 @@
 """Validate the held-out sets against the pinned commits.
 
     uv run python validate.py [--recompute]
-Checks: unique ids, 25 queries per class, 10 typo queries, at least half of the natural-language queries without a word of the
+Checks: unique ids, 25 queries per class (35 since 042), 10 typo queries (14), at least half of the natural-language queries without a word of the
 target, every span inside an existing file, no generated or vendored target, a grade-2 span per query,
 queries-fair.jsonl the same queries with the same labels first. --recompute reruns ripgrep
 and ast-grep on clean checkouts and compares the counts. Exit status 1 on any problem.
@@ -30,9 +30,10 @@ for repo in REPOS:
     queries, exact, structural = (load(repo, f"{n}.jsonl") for n in ("queries", "exact", "structural"))
     for id_, n in Counter(o["id"] for o in queries + exact + structural).items():
         check(n == 1, f"duplicate id {id_}")
+    n_class = REPOS[repo].get("per_class", 25)
     classes = Counter(q["class"] for q in queries)
-    check(classes == {c: 25 for c in CLASSES.values()}, f"{repo}: classes {classes}")
-    check(sum(q.get("typo", False) for q in queries) == 10, f"{repo}: typo queries")
+    check(classes == {c: n_class for c in CLASSES.values()}, f"{repo}: classes {classes}")
+    check(sum(q.get("typo", False) for q in queries) == n_class * 2 // 5, f"{repo}: typo queries")
     check((len(exact), len(structural)) == (30, 15), f"{repo}: number of checks")
     clean = language = 0
     known, texts = set(files(repo)), [q["query"] for q in queries]
@@ -50,8 +51,8 @@ for repo in REPOS:
             check(r["grade"] in (1, 2), f"{q['id']}: grade {r['grade']}")
         first = q["relevant"][0]["path"]
         check(not SKIP.search(first) and not (first.endswith(REPOS[repo]["ext"]) and is_generated(repo, first)), f"{q['id']}: generated target {first}")
-        # Quoted error messages (the first 13 of config-error) and symbol names are not natural language.
-        if q["class"] != "symbol" and not (q["class"] == "config-error" and int(q["id"][-2:]) <= 13):
+        # Quoted error messages (the first 13 of 25 or 18 of 35 in config-error) and symbol names are not natural language.
+        if q["class"] != "symbol" and not (q["class"] == "config-error" and int(q["id"][-2:]) <= (n_class + 1) // 2):
             language += 1
             clean += not overlap(repo, q)[0]
     check(clean * 2 >= language, f"{repo}: only {clean} of {language} natural-language queries share no word with the target")
