@@ -1,0 +1,326 @@
+//! Files to segments: chunks, fields, terms and their weights.
+
+// A file is at most 1 MB, and 2^32 chunks are out of reach.
+#![allow(clippy::cast_possible_truncation)]
+
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::io;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::time::Instant;
+
+use tree_sitter::Parser;
+
+use super::chunk::{Lines, chunks};
+use super::lang;
+use super::recipe::{CODE, COMMENT, DIRECTORIES, Field, HEADER, NAME, STEM};
+use super::segment::{Chunk, Data, Lists, Outline, Outlined, Segment, Writer, pack};
+use super::syntax::{self, Syntax};
+use super::walk::{Found, Rules};
+use super::words::{exact_term, stems, terms, words};
+use crate::index::{Stamp, checksum};
+
+/// A larger file has no chunks.
+pub const MAX_FILE_BYTES: u64 = 1_000_000;
+/// A segment in the making takes about 20 bytes for a posting, and one that is done 3.
+const MAX_POSTINGS: usize = 1 << 20;
+
+/// Where the threads of a build spend their time, in nanoseconds.
+pub static PARSING: AtomicU64 = AtomicU64::new(0);
+pub static CHUNKING: AtomicU64 = AtomicU64::new(0);
+pub static WEIGHING: AtomicU64 = AtomicU64::new(0);
+pub static SORTING: AtomicU64 = AtomicU64::new(0);
+
+fn timed<T>(counter: &AtomicU64, work: impl FnOnce() -> T) -> T {
+    let started = Instant::now();
+    let result = work();
+    counter.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    result
+}
+
+/// A file in a segment.
+#[derive(Clone, Copy, Debug)]
+pub struct Encoded {
+    pub first: u32,
+    pub count: u32,
+    pub outline: Outlined,
+}
+
+/// The terms of one word, by number.
+struct Word {
+    parts: u32,
+    terms: Vec<u32>,
+    exact: u32,
+}
+
+#[derive(Default)]
+pub struct Encoder {
+    parser: Option<Parser>,
+    /// The number of a term.
+    terms: HashMap<String, u32>,
+    words: HashMap<String, Word>,
+    /// Term, chunk, weight.
+    postings: Vec<(u32, u32, u8)>,
+    paths: Vec<(u32, u32, f32)>,
+    definers: Vec<(u32, u32)>,
+    outlines: Vec<u8>,
+    /// The number of chunks.
+    len: u32,
+    sums: Sums,
+}
+
+/// What the terms of one chunk add up to. Reused, since a chunk has few of all terms.
+#[derive(Default)]
+struct Sums {
+    /// Per term: how often the field has it, and its weight so far.
+    terms: Vec<(u32, f64)>,
+    touched: Vec<u32>,
+    in_field: Vec<u32>,
+}
+
+impl Sums {
+    fn count(&mut self, term: u32) {
+        let index = term as usize;
+        if index >= self.terms.len() {
+            self.terms.resize(index + 1, (0, 0.0));
+        }
+        self.terms[index].0 += 1;
+        if self.terms[index].0 == 1 {
+            self.in_field.push(term);
+        }
+    }
+
+    /// Ends a field with this many words.
+    fn weigh(&mut self, field: &Field, words: u32) {
+        let norm = 1.0 - field.length + field.length * f64::from(words) / field.average;
+        for term in self.in_field.drain(..) {
+            let (count, weight) = &mut self.terms[term as usize];
+            if *weight == 0.0 {
+                self.touched.push(term);
+            }
+            *weight += f64::from(*count) * field.weight / norm;
+            *count = 0;
+        }
+    }
+
+    /// The weight of every term.
+    fn take(&mut self) -> impl Iterator<Item = (u32, f64)> {
+        let weights = &mut self.terms;
+        self.touched.drain(..).map(|term| (term, std::mem::take(&mut weights[term as usize].1)))
+    }
+}
+
+/// The number of `term`.
+fn number(numbers: &mut HashMap<String, u32>, term: String) -> u32 {
+    let next = numbers.len() as u32;
+    *numbers.entry(term).or_insert(next)
+}
+
+impl Encoder {
+    /// Counts the terms of a word in the current field, and returns the number of its parts.
+    fn count(&mut self, word: &str, with_exact: bool) -> u32 {
+        let word = if let Some(word) = self.words.get(word) {
+            word
+        } else {
+            let stems = stems(word);
+            let parts = stems.len() as u32;
+            let exact = number(&mut self.terms, exact_term(&stems));
+            let terms = terms(stems).into_iter().map(|term| number(&mut self.terms, term)).collect();
+            self.words.entry(word.to_owned()).or_insert(Word { parts, terms, exact })
+        };
+        word.terms.iter().for_each(|&term| self.sums.count(term));
+        if with_exact && word.parts > 0 {
+            self.sums.count(word.exact);
+        }
+        word.parts
+    }
+
+    fn field<'a>(&mut self, field: &Field, words: impl Iterator<Item = &'a str>, with_exact: bool) -> u32 {
+        let parts = words.map(|word| self.count(word, with_exact)).sum();
+        self.sums.weigh(field, parts);
+        parts
+    }
+
+    /// `text` is that of `read_text`, and `raw_starts` where its lines start in the file.
+    fn add(&mut self, path: &str, text: &str, raw_starts: &[usize]) -> Encoded {
+        let extension = lang::extension(path);
+        let parser = self.parser.get_or_insert_with(Parser::new);
+        let tree = lang::grammar(&extension)
+            .filter(|language| !text.trim().is_empty() && parser.set_language(language).is_ok())
+            .and_then(|_| timed(&PARSING, || parser.parse(text, None)));
+        let lines = Lines::new(text);
+        let (cut, mut syntax) = timed(&CHUNKING, || {
+            let chunks = chunks(&lines, lang::name(&extension), tree.as_ref());
+            (chunks, tree.as_ref().map_or_default(|tree| Syntax::of(tree, text)))
+        });
+        timed(&WEIGHING, || {
+            let first = self.len;
+            let definitions = std::mem::take(&mut syntax.definitions);
+            let mut outline = Outline { definitions, ..Outline::default() };
+            let mut field_of = syntax.fields();
+            let mut words = words(text).peekable();
+            for (i, chunk) in cut.iter().enumerate() {
+                let next = cut.get(i + 1);
+                let end = next.map_or(text.len(), |next| lines.start(next.first));
+                let [mut names, mut comments, mut code] = [const { Vec::new() }; 3];
+                while let Some((at, word)) = words.next_if(|(at, _)| *at < end) {
+                    match field_of(at) {
+                        syntax::Field::Name => names.push(word),
+                        syntax::Field::Comment => comments.push(word),
+                        syntax::Field::Code => code.push(word),
+                    }
+                }
+                for (field, words, is_name) in [(&NAME, names, true), (&COMMENT, comments, false), (&CODE, code, false)]
+                {
+                    outline.words += self.field(field, words.into_iter(), is_name);
+                }
+                self.field(&HEADER, super::words::words(&chunk.header).map(|(_, word)| word), false);
+                let postings = self.sums.take().map(|(term, weight)| (term, self.len, pack(weight)));
+                self.postings.extend(postings);
+                outline.chunks.push(Chunk {
+                    start: raw_starts[chunk.first] as u32,
+                    end: raw_starts[next.map_or(raw_starts.len() - 1, |next| next.first)] as u32,
+                    start_line: chunk.first as u32 + 1,
+                    end_line: chunk.last as u32 + 1,
+                    header: chunk.header.clone(),
+                });
+                self.len += 1;
+            }
+            if !cut.is_empty() {
+                self.add_names(path, first, &outline);
+            }
+            let at = self.outlines.len();
+            outline.write(&mut self.outlines);
+            let data = &self.outlines[at..];
+            let outlined = Outlined { at: at as u64, len: data.len() as u32, sum: checksum(0, data) };
+            Encoded { first, count: self.len - first, outline: outlined }
+        })
+    }
+
+    /// What the file is found by as a whole.
+    fn add_names(&mut self, path: &str, first: u32, outline: &Outline) {
+        let (stem, dirs) = path_names(path);
+        self.field(&STEM, words(stem).map(|(_, word)| word), true);
+        self.field(&DIRECTORIES, words(&dirs).map(|(_, word)| word), false);
+        self.paths.extend(self.sums.take().map(|(term, weight)| (term, first, weight as f32)));
+        let stems = outline.definitions.iter().flat_map(|definition| stems(&definition.name));
+        let mut definers: Vec<_> = stems.map(|stem| (number(&mut self.terms, stem), first)).collect();
+        definers.sort_unstable();
+        definers.dedup();
+        self.definers.extend(definers);
+    }
+
+    fn finish(mut self) -> Segment {
+        timed(&SORTING, || {
+            // The chunks of every term stay in order.
+            self.postings.sort_by_key(|posting| posting.0);
+            self.paths.sort_by_key(|path| path.0);
+            self.definers.sort_by_key(|definer| definer.0);
+            let mut terms: Vec<(String, u32)> = self.terms.into_iter().collect();
+            terms.sort_unstable();
+            let mut writer = Writer::default();
+            for (term, number) in terms {
+                let mut lists = Lists::default();
+                for &(_, chunk, weight) in of(&self.postings, number, |posting| posting.0) {
+                    lists.chunks.push(chunk);
+                    lists.weights.push(weight);
+                }
+                let paths = of(&self.paths, number, |path| path.0);
+                lists.paths = paths.iter().map(|&(_, file, weight)| (file, weight)).collect();
+                lists.definers =
+                    of(&self.definers, number, |definer| definer.0).iter().map(|&(_, file)| file).collect();
+                if !lists.is_empty() {
+                    writer.add(&term, &lists);
+                }
+            }
+            writer.finish();
+            let Writer { top, terms, lists, .. } = writer;
+            let [terms, lists, outlines] = [terms, lists, self.outlines].map(Data::Memory);
+            Segment::new(&top, terms, lists, outlines, self.len).expect("what was written can be read")
+        })
+    }
+}
+
+/// The items of `sorted` for one term.
+fn of<T>(sorted: &[T], number: u32, key: impl Fn(&T) -> u32) -> &[T] {
+    let start = sorted.partition_point(|item| key(item) < number);
+    &sorted[start..][..sorted[start..].partition_point(|item| key(item) == number)]
+}
+
+/// The name of a file without its extension, and its last three directories.
+pub fn path_names(path: &str) -> (&str, String) {
+    let (dirs, _) = path.rsplit_once('/').unwrap_or_default();
+    let dirs: Vec<&str> = dirs.split('/').collect();
+    let stem = Path::new(path).file_stem().and_then(|stem| stem.to_str()).unwrap_or_default();
+    (stem, dirs[dirs.len().saturating_sub(3)..].join(" "))
+}
+
+/// The text of a file as it is searched, where its lines start in the file, and the stamp it had then.
+fn read_text(path: &Path) -> io::Result<(String, Vec<usize>, Stamp)> {
+    let mut file = std::fs::File::open(path)?;
+    let stamp = Stamp::new(file.metadata())?;
+    let mut bytes = Vec::with_capacity(stamp.size as usize + 1);
+    io::Read::read_to_end(&mut file, &mut bytes)?;
+    if bytes[..bytes.len().min(8192)].contains(&0) {
+        return Ok((String::new(), vec![0], stamp)); // binary
+    }
+    let ends = bytes
+        .iter()
+        .enumerate()
+        .filter(|&(at, byte)| *byte == b'\n' || *byte == b'\r' && bytes.get(at + 1) != Some(&b'\n'));
+    let mut starts: Vec<usize> = std::iter::once(0).chain(ends.map(|(at, _)| at + 1)).collect();
+    if starts.last() != Some(&bytes.len()) {
+        starts.push(bytes.len());
+    }
+    Ok((clean(bytes), starts, stamp))
+}
+
+/// Line ends are `\n`, and what is not UTF-8 is replaced.
+pub fn clean(bytes: Vec<u8>) -> String {
+    let text = String::from_utf8(bytes).unwrap_or_else(|err| String::from_utf8_lossy(err.as_bytes()).into_owned());
+    if text.contains('\r') { text.replace("\r\n", "\n").replace('\r', "\n") } else { text }
+}
+
+/// Encodes `files` in parallel. Returns the segments, and for every file the number of its segment and its place there,
+/// or `None` if it is gone or cannot be read.
+pub fn encode(rules: &Rules, files: &[&Found]) -> (Vec<Segment>, Vec<Option<(usize, Encoded)>>) {
+    // Largest first, so that no thread is left alone with a big file at the end.
+    let mut order: Vec<usize> = (0..files.len()).collect();
+    order.sort_by_key(|&i| Reverse(files[i].stamp.size));
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let (mut encoder, mut done) = (Encoder::default(), Vec::new());
+        let mut made: Vec<(Segment, Vec<(usize, Encoded)>)> = Vec::new();
+        while let Some(&i) = order.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let (text, starts) = if files[i].stamp.size > MAX_FILE_BYTES {
+                (String::new(), vec![0])
+            } else if let Ok((text, starts, _)) = read_text(&rules.root.join(&files[i].path)) {
+                (text, starts)
+            } else {
+                continue;
+            };
+            done.push((i, encoder.add(&files[i].path, &text, &starts)));
+            if encoder.postings.len() >= MAX_POSTINGS {
+                made.push((std::mem::take(&mut encoder).finish(), std::mem::take(&mut done)));
+            }
+        }
+        if !done.is_empty() {
+            made.push((encoder.finish(), done));
+        }
+        made
+    };
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get).min(files.len());
+    let made: Vec<_> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(work)).collect();
+        workers.into_iter().flat_map(|worker| worker.join().expect("an index worker panicked")).collect()
+    });
+    let (mut segments, mut places) = (Vec::new(), vec![None; files.len()]);
+    for (segment, done) in made {
+        for (i, encoded) in done {
+            places[i] = Some((segments.len(), encoded));
+        }
+        segments.push(segment);
+    }
+    (segments, places)
+}

@@ -43,6 +43,10 @@ impl Rules {
         Self { root: root.to_path_buf(), repo: index::find_root(root), hidden }
     }
 
+    pub fn has_text_index(&self) -> bool {
+        index::index_path(&self.repo).exists()
+    }
+
     fn enters(&self, dir: &str) -> bool {
         dir.split('/').all(|name| enters(name, self.hidden))
     }

@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 use tree_sitter::Parser;
 
 use super::chunk::{self, Lines};
+use super::index::Index;
 use super::lang;
+use super::rank::{Query, Search, search};
 use super::stem::stem;
 use super::syntax::Syntax;
 use super::walk::Rules;
@@ -124,5 +126,74 @@ fn benchmark_trees() {
     }
     for ((stage, extension), [files, different, chunks]) in table.iter().filter(|(_, row)| row[1] > 0) {
         println!("TABLE {stage} .{extension}: {different} of {files} files differ, {chunks} chunks");
+    }
+}
+
+/// Every stage of a query in the form of the reference.
+fn stages(index: &Index, text: &str) -> Value {
+    let query = Query::new(text);
+    let candidates = Search::new(index, &query).candidates().unwrap();
+    let path = |file: usize| index.files[file].path.as_str();
+    let best = candidates.pool.iter().take(10).map(|&((file, chunk), score)| {
+        let chunk = &index.outline(file as usize).unwrap().chunks[chunk as usize];
+        json!([path(file as usize), chunk.start_line, chunk.end_line, score])
+    });
+    let best: Vec<Value> = best.collect();
+    let features = candidates
+        .files
+        .iter()
+        .zip(&candidates.features)
+        .map(|(&file, f)| (path(file).to_owned(), json!([f.bm, f.dens, f.shimmer, f.def_name, f.lang, f.is_test])));
+    let features: serde_json::Map<_, _> = features.collect();
+    let hits = search(index, &query, 10).unwrap().into_iter();
+    let hits: Vec<_> = hits.map(|h| json!([path(h.file), h.chunk.start_line, h.chunk.end_line, h.score])).collect();
+    json!({"query": text, "terms": candidates.terms, "bm25f": best, "files": features, "hits": hits})
+}
+
+/// Whether two values are the same but for the last digits of numbers.
+fn is_close(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 1e-4,
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_close(a, b)),
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| is_close(a, b)))
+        }
+        _ => a == b,
+    }
+}
+
+#[test]
+fn every_stage_of_a_query_matches_the_reference() {
+    let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
+    let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
+    let mut reference = read_json(&Path::new(FIXTURE).join("reference.json"));
+    for expected in reference["queries"].as_array_mut().unwrap() {
+        for features in expected["files"].as_object_mut().unwrap().values_mut() {
+            features.as_array_mut().unwrap().remove(3); // the file vector, which we do not have
+        }
+        let ours = stages(&index, expected["query"].as_str().unwrap());
+        for stage in ["terms", "bm25f", "files"] {
+            let (ours, expected) = (&ours[stage], &expected[stage]);
+            assert!(is_close(ours, expected), "{}: {stage}\n{ours}\n{expected}", ours["query"]);
+        }
+    }
+}
+
+/// Writes the stages of all benchmark queries for compare.py: `cargo test --release -- --ignored benchmark_queries`.
+#[test]
+#[ignore = "needs the benchmark repositories"]
+fn benchmark_queries() {
+    let dir = Path::new("experiments/_cache/019");
+    for (scope, hidden) in [("ours", false), ("ours-hidden", true)] {
+        fs::create_dir_all(dir.join(scope)).unwrap();
+        for entry in fs::read_dir(dir.join("reference")).unwrap() {
+            let path = entry.unwrap().path();
+            let reference = read_json(&path);
+            let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
+            let index = Index::in_memory(&Rules::new(&root, hidden)).unwrap();
+            let queries = reference["queries"].as_array().unwrap().iter();
+            let queries: Vec<_> = queries.map(|query| stages(&index, query["query"].as_str().unwrap())).collect();
+            fs::write(dir.join(scope).join(path.file_name().unwrap()), json!(queries).to_string()).unwrap();
+        }
     }
 }

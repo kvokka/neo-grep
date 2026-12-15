@@ -40,6 +40,11 @@ impl<'a> Lines<'a> {
         self.starts.len() - 1
     }
 
+    /// Where the row starts.
+    pub fn start(&self, row: usize) -> usize {
+        self.starts[row]
+    }
+
     fn line(&self, row: usize) -> &'a str {
         &self.text[self.starts[row]..self.starts[row + 1] - 1]
     }
@@ -50,7 +55,7 @@ impl<'a> Lines<'a> {
     }
 
     fn size(&self, first: usize, last: usize) -> usize {
-        self.starts[last + 1] - self.starts[first]
+        self.start(last + 1) - self.start(first)
     }
 
     fn is_blank(&self, row: usize) -> bool {
