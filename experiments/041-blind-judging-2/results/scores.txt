@@ -1,0 +1,296 @@
+
+## file NDCG@10, before -> after
+
+| queries | n | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | ---: | --- | --- | --- | --- | --- |
+| all four | 600 | .476 -> .475 | .378 -> .377 | .422 -> .420 | .428 -> .427 | .428 -> .427 |
+| iggy + galaxy | 300 | .492 -> .492 | .369 -> .369 | .407 -> .405 | .418 -> .418 | .418 -> .418 |
+| gravitino + velox | 300 | .460 -> .459 | .388 -> .386 | .437 -> .435 | .438 -> .437 | .438 -> .437 |
+| iggy | 150 | .466 -> .465 | .370 -> .370 | .405 -> .404 | .423 -> .423 | .423 -> .423 |
+| galaxy | 150 | .518 -> .518 | .367 -> .367 | .408 -> .406 | .414 -> .412 | .414 -> .412 |
+| gravitino | 150 | .480 -> .479 | .385 -> .381 | .427 -> .423 | .453 -> .451 | .453 -> .451 |
+| velox | 150 | .439 -> .439 | .390 -> .391 | .447 -> .447 | .423 -> .423 | .423 -> .423 |
+| all four, config-error | 100 | .476 -> .477 | .399 -> .399 | .435 -> .435 | .391 -> .392 | .391 -> .392 |
+| all four, cross-lang-misc | 100 | .177 -> .176 | .068 -> .068 | .107 -> .106 | .077 -> .077 | .077 -> .077 |
+| all four, docs | 100 | .270 -> .270 | .079 -> .079 | .258 -> .256 | .272 -> .270 | .272 -> .270 |
+| all four, nl-code | 100 | .036 -> .036 | .040 -> .040 | .035 -> .035 | .040 -> .040 | .040 -> .040 |
+| all four, nl-ident | 100 | .916 -> .915 | .779 -> .777 | .786 -> .783 | .838 -> .836 | .838 -> .836 |
+| all four, symbol | 100 | .980 -> .979 | .905 -> .901 | .910 -> .906 | .950 -> .948 | .950 -> .948 |
+| iggy + galaxy, config-error | 50 | .501 -> .501 | .411 -> .411 | .439 -> .439 | .372 -> .372 | .372 -> .372 |
+| iggy + galaxy, cross-lang-misc | 50 | .230 -> .229 | .080 -> .080 | .130 -> .127 | .108 -> .108 | .108 -> .108 |
+| iggy + galaxy, docs | 50 | .290 -> .289 | .048 -> .048 | .205 -> .201 | .262 -> .258 | .262 -> .258 |
+| iggy + galaxy, nl-code | 50 | .037 -> .037 | .035 -> .035 | .022 -> .022 | .044 -> .044 | .044 -> .044 |
+| iggy + galaxy, nl-ident | 50 | .902 -> .902 | .711 -> .711 | .716 -> .716 | .782 -> .782 | .782 -> .782 |
+| iggy + galaxy, symbol | 50 | .993 -> .993 | .928 -> .928 | .928 -> .928 | .942 -> .942 | .942 -> .942 |
+| gravitino + velox, config-error | 50 | .450 -> .453 | .386 -> .386 | .431 -> .432 | .410 -> .411 | .410 -> .411 |
+| gravitino + velox, cross-lang-misc | 50 | .124 -> .124 | .055 -> .056 | .084 -> .085 | .046 -> .045 | .046 -> .045 |
+| gravitino + velox, docs | 50 | .251 -> .251 | .111 -> .111 | .311 -> .311 | .282 -> .282 | .282 -> .282 |
+| gravitino + velox, nl-code | 50 | .036 -> .036 | .045 -> .045 | .048 -> .048 | .037 -> .037 | .037 -> .037 |
+| gravitino + velox, nl-ident | 50 | .930 -> .928 | .848 -> .843 | .855 -> .850 | .894 -> .889 | .894 -> .889 |
+| gravitino + velox, symbol | 50 | .967 -> .964 | .882 -> .874 | .892 -> .884 | .958 -> .954 | .958 -> .954 |
+| iggy, config-error | 25 | .459 -> .459 | .427 -> .427 | .469 -> .469 | .366 -> .366 | .366 -> .366 |
+| iggy, cross-lang-misc | 25 | .152 -> .149 | .040 -> .040 | .112 -> .107 | .102 -> .102 | .102 -> .102 |
+| iggy, docs | 25 | .254 -> .254 | .040 -> .040 | .134 -> .134 | .213 -> .213 | .213 -> .213 |
+| iggy, nl-code | 25 | .028 -> .028 | .009 -> .009 | .000 -> .000 | .010 -> .010 | .010 -> .010 |
+| iggy, nl-ident | 25 | .901 -> .901 | .723 -> .723 | .734 -> .734 | .860 -> .860 | .860 -> .860 |
+| iggy, symbol | 25 | 1.000 -> 1.000 | .983 -> .983 | .983 -> .983 | .988 -> .988 | .988 -> .988 |
+| galaxy, config-error | 25 | .542 -> .542 | .395 -> .395 | .409 -> .409 | .379 -> .379 | .379 -> .379 |
+| galaxy, cross-lang-misc | 25 | .309 -> .309 | .121 -> .121 | .147 -> .147 | .114 -> .114 | .114 -> .114 |
+| galaxy, docs | 25 | .325 -> .324 | .055 -> .055 | .277 -> .268 | .312 -> .303 | .312 -> .303 |
+| galaxy, nl-code | 25 | .046 -> .046 | .062 -> .062 | .044 -> .044 | .077 -> .077 | .077 -> .077 |
+| galaxy, nl-ident | 25 | .904 -> .904 | .698 -> .698 | .698 -> .698 | .704 -> .704 | .704 -> .704 |
+| galaxy, symbol | 25 | .985 -> .985 | .873 -> .873 | .873 -> .873 | .897 -> .897 | .897 -> .897 |
+| gravitino, config-error | 25 | .519 -> .523 | .346 -> .346 | .398 -> .400 | .467 -> .471 | .467 -> .471 |
+| gravitino, cross-lang-misc | 25 | .090 -> .090 | .030 -> .030 | .041 -> .041 | .038 -> .038 | .038 -> .038 |
+| gravitino, docs | 25 | .297 -> .297 | .109 -> .109 | .305 -> .305 | .269 -> .269 | .269 -> .269 |
+| gravitino, nl-code | 25 | .028 -> .028 | .036 -> .036 | .030 -> .030 | .024 -> .024 | .024 -> .024 |
+| gravitino, nl-ident | 25 | .963 -> .960 | .915 -> .905 | .912 -> .903 | .945 -> .936 | .945 -> .936 |
+| gravitino, symbol | 25 | .983 -> .977 | .876 -> .860 | .876 -> .860 | .974 -> .966 | .974 -> .966 |
+| velox, config-error | 25 | .382 -> .382 | .426 -> .426 | .464 -> .464 | .352 -> .352 | .352 -> .352 |
+| velox, cross-lang-misc | 25 | .157 -> .158 | .081 -> .082 | .127 -> .128 | .054 -> .052 | .054 -> .052 |
+| velox, docs | 25 | .204 -> .204 | .112 -> .112 | .317 -> .317 | .296 -> .296 | .296 -> .296 |
+| velox, nl-code | 25 | .043 -> .043 | .053 -> .053 | .066 -> .066 | .051 -> .051 | .051 -> .051 |
+| velox, nl-ident | 25 | .896 -> .896 | .781 -> .781 | .798 -> .798 | .843 -> .843 | .843 -> .843 |
+| velox, symbol | 25 | .951 -> .951 | .889 -> .889 | .908 -> .908 | .942 -> .942 | .942 -> .942 |
+
+## file NDCG@10, neo-grep minus the best other
+
+| queries | before | | after | | after, without the doubtful labels | |
+| --- | --- | --- | --- | --- | --- | --- |
+| all four | +0.048 [+0.027, +0.068] zvec-grep | won | +0.048 [+0.028, +0.069] zvec-grep | won | +0.048 [+0.027, +0.068] zvec-grep | won |
+| iggy + galaxy | +0.074 [+0.042, +0.106] zvec-grep | won | +0.074 [+0.043, +0.107] zvec-grep | won | +0.074 [+0.042, +0.106] zvec-grep | won |
+| gravitino + velox | +0.022 [-0.003, +0.047] zvec-grep | tie | +0.023 [-0.003, +0.048] zvec-grep | tie | +0.022 [-0.003, +0.047] zvec-grep | tie |
+| iggy | +0.043 [+0.005, +0.084] zvec-grep | won | +0.042 [+0.005, +0.083] zvec-grep | won | +0.043 [+0.005, +0.084] zvec-grep | won |
+| galaxy | +0.105 [+0.055, +0.156] zvec-grep | won | +0.106 [+0.056, +0.157] zvec-grep | won | +0.105 [+0.055, +0.156] zvec-grep | won |
+| gravitino | +0.027 [-0.003, +0.059] zvec-grep | tie | +0.029 [-0.002, +0.060] zvec-grep | tie | +0.027 [-0.003, +0.059] zvec-grep | tie |
+| velox | -0.008 [-0.048, +0.032] semble-all | tie | -0.008 [-0.048, +0.032] semble-all | tie | -0.008 [-0.048, +0.032] semble-all | tie |
+| all four, config-error | +0.041 [-0.017, +0.098] semble-all | tie | +0.041 [-0.016, +0.098] semble-all | tie | +0.041 [-0.017, +0.098] semble-all | tie |
+| all four, cross-lang-misc | +0.070 [+0.030, +0.114] semble-all | won | +0.070 [+0.030, +0.114] semble-all | won | +0.070 [+0.030, +0.114] semble-all | won |
+| all four, docs | -0.002 [-0.072, +0.068] zvec-grep | tie | -0.000 [-0.070, +0.070] zvec-grep | tie | -0.002 [-0.072, +0.068] zvec-grep | tie |
+| all four, nl-code | -0.004 [-0.038, +0.027] zvec-grep | tie | -0.004 [-0.038, +0.027] zvec-grep | tie | -0.004 [-0.038, +0.027] zvec-grep | tie |
+| all four, nl-ident | +0.078 [+0.035, +0.126] zvec-grep | won | +0.079 [+0.036, +0.127] zvec-grep | won | +0.078 [+0.035, +0.126] zvec-grep | won |
+| all four, symbol | +0.030 [+0.002, +0.063] zvec-grep | won | +0.030 [+0.003, +0.063] zvec-grep | won | +0.030 [+0.002, +0.063] zvec-grep | won |
+| iggy + galaxy, config-error | +0.062 [-0.030, +0.154] semble-all | tie | +0.062 [-0.030, +0.154] semble-all | tie | +0.062 [-0.030, +0.154] semble-all | tie |
+| iggy + galaxy, cross-lang-misc | +0.101 [+0.035, +0.174] semble-all | won | +0.102 [+0.035, +0.175] semble-all | won | +0.101 [+0.035, +0.174] semble-all | won |
+| iggy + galaxy, docs | +0.027 [-0.060, +0.122] zvec-grep | tie | +0.031 [-0.057, +0.126] zvec-grep | tie | +0.027 [-0.060, +0.122] zvec-grep | tie |
+| iggy + galaxy, nl-code | -0.007 [-0.060, +0.034] zvec-grep | tie | -0.007 [-0.060, +0.034] zvec-grep | tie | -0.007 [-0.060, +0.034] zvec-grep | tie |
+| iggy + galaxy, nl-ident | +0.120 [+0.048, +0.201] zvec-grep | won | +0.120 [+0.048, +0.201] zvec-grep | won | +0.120 [+0.048, +0.201] zvec-grep | won |
+| iggy + galaxy, symbol | +0.050 [+0.000, +0.111] zvec-grep | tie | +0.050 [+0.000, +0.111] zvec-grep | tie | +0.050 [+0.000, +0.111] zvec-grep | tie |
+| gravitino + velox, config-error | +0.019 [-0.047, +0.084] semble-all | tie | +0.020 [-0.047, +0.085] semble-all | tie | +0.019 [-0.047, +0.084] semble-all | tie |
+| gravitino + velox, cross-lang-misc | +0.040 [-0.006, +0.086] semble-all | tie | +0.039 [-0.006, +0.085] semble-all | tie | +0.040 [-0.006, +0.086] semble-all | tie |
+| gravitino + velox, docs | -0.060 [-0.152, +0.033] semble-all | tie | -0.060 [-0.152, +0.033] semble-all | tie | -0.060 [-0.152, +0.033] semble-all | tie |
+| gravitino + velox, nl-code | -0.012 [-0.058, +0.029] semble-all | tie | -0.012 [-0.058, +0.029] semble-all | tie | -0.012 [-0.058, +0.029] semble-all | tie |
+| gravitino + velox, nl-ident | +0.035 [-0.005, +0.088] zvec-grep | tie | +0.038 [-0.002, +0.091] zvec-grep | tie | +0.035 [-0.005, +0.088] zvec-grep | tie |
+| gravitino + velox, symbol | +0.010 [-0.013, +0.035] zvec-grep | tie | +0.010 [-0.013, +0.036] zvec-grep | tie | +0.010 [-0.013, +0.035] zvec-grep | tie |
+| iggy, config-error | -0.010 [-0.157, +0.136] semble-all | tie | -0.010 [-0.157, +0.136] semble-all | tie | -0.010 [-0.157, +0.136] semble-all | tie |
+| iggy, cross-lang-misc | +0.041 [+0.000, +0.107] semble-all | tie | +0.042 [+0.000, +0.107] semble-all | tie | +0.041 [+0.000, +0.107] semble-all | tie |
+| iggy, docs | +0.042 [-0.045, +0.150] zvec-grep | tie | +0.042 [-0.045, +0.150] zvec-grep | tie | +0.042 [-0.045, +0.150] zvec-grep | tie |
+| iggy, nl-code | +0.018 [-0.010, +0.056] zvec-grep | tie | +0.018 [-0.010, +0.056] zvec-grep | tie | +0.018 [-0.010, +0.056] zvec-grep | tie |
+| iggy, nl-ident | +0.041 [-0.040, +0.144] zvec-grep | tie | +0.041 [-0.040, +0.144] zvec-grep | tie | +0.041 [-0.040, +0.144] zvec-grep | tie |
+| iggy, symbol | +0.012 [+0.000, +0.036] zvec-grep | tie | +0.012 [+0.000, +0.036] zvec-grep | tie | +0.012 [+0.000, +0.036] zvec-grep | tie |
+| galaxy, config-error | +0.134 [+0.032, +0.242] semble-all | won | +0.134 [+0.032, +0.242] semble-all | won | +0.134 [+0.032, +0.242] semble-all | won |
+| galaxy, cross-lang-misc | +0.161 [+0.042, +0.290] semble-all | won | +0.161 [+0.042, +0.290] semble-all | won | +0.161 [+0.042, +0.290] semble-all | won |
+| galaxy, docs | +0.013 [-0.135, +0.172] zvec-grep | tie | +0.021 [-0.128, +0.181] zvec-grep | tie | +0.013 [-0.135, +0.172] zvec-grep | tie |
+| galaxy, nl-code | -0.032 [-0.132, +0.040] zvec-grep | tie | -0.032 [-0.132, +0.040] zvec-grep | tie | -0.032 [-0.132, +0.040] zvec-grep | tie |
+| galaxy, nl-ident | +0.199 [+0.093, +0.321] zvec-grep | won | +0.199 [+0.093, +0.321] zvec-grep | won | +0.199 [+0.093, +0.321] zvec-grep | won |
+| galaxy, symbol | +0.089 [-0.004, +0.204] zvec-grep | tie | +0.089 [-0.004, +0.204] zvec-grep | tie | +0.089 [-0.004, +0.204] zvec-grep | tie |
+| gravitino, config-error | +0.051 [-0.055, +0.171] zvec-grep | tie | +0.052 [-0.054, +0.172] zvec-grep | tie | +0.051 [-0.055, +0.171] zvec-grep | tie |
+| gravitino, cross-lang-misc | +0.049 [+0.010, +0.100] semble-all | won | +0.049 [+0.010, +0.100] semble-all | won | +0.049 [+0.010, +0.100] semble-all | won |
+| gravitino, docs | -0.008 [-0.111, +0.096] semble-all | tie | -0.008 [-0.111, +0.096] semble-all | tie | -0.008 [-0.111, +0.096] semble-all | tie |
+| gravitino, nl-code | -0.008 [-0.066, +0.040] semble | tie | -0.008 [-0.066, +0.040] semble | tie | -0.008 [-0.066, +0.040] semble | tie |
+| gravitino, nl-ident | +0.018 [-0.022, +0.058] zvec-grep | tie | +0.024 [-0.017, +0.065] zvec-grep | tie | +0.018 [-0.022, +0.058] zvec-grep | tie |
+| gravitino, symbol | +0.010 [-0.002, +0.032] zvec-grep | tie | +0.011 [-0.001, +0.034] zvec-grep | tie | +0.010 [-0.002, +0.032] zvec-grep | tie |
+| velox, config-error | -0.082 [-0.172, -0.000] semble-all | lost | -0.082 [-0.172, -0.000] semble-all | lost | -0.082 [-0.172, -0.000] semble-all | lost |
+| velox, cross-lang-misc | +0.030 [-0.050, +0.109] semble-all | tie | +0.030 [-0.050, +0.108] semble-all | tie | +0.030 [-0.050, +0.109] semble-all | tie |
+| velox, docs | -0.113 [-0.261, +0.040] semble-all | tie | -0.113 [-0.261, +0.040] semble-all | tie | -0.113 [-0.261, +0.040] semble-all | tie |
+| velox, nl-code | -0.023 [-0.105, +0.050] semble-all | tie | -0.023 [-0.105, +0.050] semble-all | tie | -0.023 [-0.105, +0.050] semble-all | tie |
+| velox, nl-ident | +0.053 [-0.014, +0.149] zvec-grep | tie | +0.053 [-0.014, +0.149] zvec-grep | tie | +0.053 [-0.014, +0.149] zvec-grep | tie |
+| velox, symbol | +0.010 [-0.032, +0.056] zvec-grep | tie | +0.010 [-0.032, +0.056] zvec-grep | tie | +0.010 [-0.032, +0.056] zvec-grep | tie |
+
+## file NDCG@10, neo-grep minus every other, after
+
+| queries | semble |  | semble-all |  | zvec-grep |  | zvec-grep-short |  |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all four | +0.098 [+0.077, +0.120] semble | won | +0.055 [+0.035, +0.076] semble-all | won | +0.048 [+0.028, +0.069] zvec-grep | won | +0.048 [+0.028, +0.069] zvec-grep-short | won |
+| iggy + galaxy | +0.123 [+0.089, +0.157] semble | won | +0.086 [+0.055, +0.119] semble-all | won | +0.074 [+0.043, +0.107] zvec-grep | won | +0.074 [+0.043, +0.107] zvec-grep-short | won |
+| gravitino + velox | +0.073 [+0.047, +0.100] semble | won | +0.024 [-0.001, +0.049] semble-all | tie | +0.023 [-0.003, +0.048] zvec-grep | tie | +0.023 [-0.003, +0.048] zvec-grep-short | tie |
+| iggy | +0.095 [+0.053, +0.140] semble | won | +0.061 [+0.019, +0.104] semble-all | won | +0.042 [+0.005, +0.083] zvec-grep | won | +0.042 [+0.005, +0.083] zvec-grep-short | won |
+| galaxy | +0.151 [+0.100, +0.204] semble | won | +0.112 [+0.065, +0.160] semble-all | won | +0.106 [+0.056, +0.157] zvec-grep | won | +0.106 [+0.056, +0.157] zvec-grep-short | won |
+| gravitino | +0.098 [+0.065, +0.133] semble | won | +0.056 [+0.026, +0.086] semble-all | won | +0.029 [-0.002, +0.060] zvec-grep | tie | +0.029 [-0.002, +0.060] zvec-grep-short | tie |
+| velox | +0.049 [+0.009, +0.089] semble | won | -0.008 [-0.048, +0.032] semble-all | tie | +0.017 [-0.024, +0.057] zvec-grep | tie | +0.017 [-0.024, +0.057] zvec-grep-short | tie |
+| all four, config-error | +0.078 [+0.025, +0.131] semble | won | +0.041 [-0.016, +0.098] semble-all | tie | +0.085 [+0.027, +0.146] zvec-grep | won | +0.085 [+0.027, +0.146] zvec-grep-short | won |
+| all four, cross-lang-misc | +0.108 [+0.057, +0.163] semble | won | +0.070 [+0.030, +0.114] semble-all | won | +0.100 [+0.054, +0.150] zvec-grep | won | +0.100 [+0.054, +0.150] zvec-grep-short | won |
+| all four, docs | +0.191 [+0.118, +0.266] semble | won | +0.014 [-0.053, +0.083] semble-all | tie | -0.000 [-0.070, +0.070] zvec-grep | tie | -0.000 [-0.070, +0.070] zvec-grep-short | tie |
+| all four, nl-code | -0.004 [-0.035, +0.026] semble | tie | +0.001 [-0.027, +0.028] semble-all | tie | -0.004 [-0.038, +0.027] zvec-grep | tie | -0.004 [-0.038, +0.027] zvec-grep-short | tie |
+| all four, nl-ident | +0.138 [+0.093, +0.187] semble | won | +0.132 [+0.083, +0.184] semble-all | won | +0.079 [+0.036, +0.127] zvec-grep | won | +0.079 [+0.036, +0.127] zvec-grep-short | won |
+| all four, symbol | +0.077 [+0.038, +0.121] semble | won | +0.072 [+0.033, +0.117] semble-all | won | +0.030 [+0.003, +0.063] zvec-grep | won | +0.030 [+0.003, +0.063] zvec-grep-short | won |
+
+## file NDCG@10, neo-grep minus the best other, with other labels
+
+| queries | of this round only grade 2 | | only labels that the result shows | | and what this judge accepts of the earlier results | |
+| --- | --- | --- | --- | --- | --- | --- |
+| all four | +0.048 [+0.028, +0.069] zvec-grep | won | +0.048 [+0.028, +0.069] zvec-grep | won | +0.048 [+0.028, +0.069] zvec-grep | won |
+| iggy + galaxy | +0.074 [+0.043, +0.107] zvec-grep | won | +0.074 [+0.043, +0.107] zvec-grep | won | +0.074 [+0.043, +0.107] zvec-grep | won |
+| gravitino + velox | +0.022 [-0.003, +0.047] zvec-grep | tie | +0.023 [-0.003, +0.048] zvec-grep | tie | +0.023 [-0.003, +0.048] zvec-grep | tie |
+| iggy | +0.043 [+0.005, +0.084] zvec-grep | won | +0.042 [+0.005, +0.083] zvec-grep | won | +0.042 [+0.005, +0.083] zvec-grep | won |
+| galaxy | +0.106 [+0.056, +0.157] zvec-grep | won | +0.106 [+0.056, +0.157] zvec-grep | won | +0.107 [+0.057, +0.158] zvec-grep | won |
+| gravitino | +0.027 [-0.003, +0.059] zvec-grep | tie | +0.029 [-0.002, +0.060] zvec-grep | tie | +0.029 [-0.002, +0.060] zvec-grep | tie |
+| velox | -0.008 [-0.048, +0.032] semble-all | tie | -0.008 [-0.048, +0.032] semble-all | tie | -0.008 [-0.048, +0.032] semble-all | tie |
+| all four, config-error | +0.041 [-0.017, +0.098] semble-all | tie | +0.041 [-0.016, +0.098] semble-all | tie | +0.040 [-0.018, +0.097] semble-all | tie |
+| all four, cross-lang-misc | +0.070 [+0.030, +0.114] semble-all | won | +0.070 [+0.030, +0.114] semble-all | won | +0.070 [+0.030, +0.114] semble-all | won |
+| all four, docs | -0.000 [-0.070, +0.070] zvec-grep | tie | -0.000 [-0.070, +0.070] zvec-grep | tie | -0.000 [-0.070, +0.070] zvec-grep | tie |
+| all four, nl-code | -0.004 [-0.038, +0.027] zvec-grep | tie | -0.004 [-0.038, +0.027] zvec-grep | tie | -0.004 [-0.038, +0.027] zvec-grep | tie |
+| all four, nl-ident | +0.078 [+0.035, +0.126] zvec-grep | won | +0.079 [+0.036, +0.127] zvec-grep | won | +0.079 [+0.036, +0.127] zvec-grep | won |
+| all four, symbol | +0.030 [+0.003, +0.063] zvec-grep | won | +0.030 [+0.003, +0.063] zvec-grep | won | +0.030 [+0.003, +0.063] zvec-grep | won |
+
+## span NDCG@10, before -> after
+
+| queries | n | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | ---: | --- | --- | --- | --- | --- |
+| all four | 600 | .420 -> .420 | .284 -> .283 | .313 -> .311 | .371 -> .370 | .333 -> .332 |
+| iggy + galaxy | 300 | .441 -> .441 | .277 -> .277 | .300 -> .299 | .364 -> .363 | .321 -> .321 |
+| gravitino + velox | 300 | .399 -> .399 | .292 -> .289 | .326 -> .323 | .379 -> .377 | .345 -> .344 |
+| iggy | 150 | .421 -> .421 | .278 -> .278 | .306 -> .305 | .376 -> .376 | .337 -> .337 |
+| galaxy | 150 | .461 -> .461 | .276 -> .276 | .293 -> .293 | .351 -> .351 | .304 -> .304 |
+| gravitino | 150 | .414 -> .413 | .297 -> .293 | .315 -> .311 | .398 -> .396 | .360 -> .357 |
+| velox | 150 | .385 -> .385 | .286 -> .286 | .336 -> .336 | .359 -> .359 | .331 -> .330 |
+| all four, config-error | 100 | .387 -> .388 | .300 -> .300 | .312 -> .312 | .321 -> .321 | .226 -> .226 |
+| all four, cross-lang-misc | 100 | .176 -> .175 | .066 -> .065 | .099 -> .098 | .069 -> .069 | .057 -> .057 |
+| all four, docs | 100 | .181 -> .182 | .055 -> .055 | .167 -> .167 | .167 -> .167 | .139 -> .138 |
+| all four, nl-code | 100 | .026 -> .026 | .018 -> .018 | .020 -> .020 | .024 -> .024 | .020 -> .020 |
+| all four, nl-ident | 100 | .793 -> .792 | .489 -> .487 | .493 -> .491 | .741 -> .739 | .670 -> .667 |
+| all four, symbol | 100 | .959 -> .957 | .779 -> .775 | .784 -> .780 | .904 -> .902 | .888 -> .886 |
+| iggy + galaxy, config-error | 50 | .421 -> .421 | .324 -> .324 | .331 -> .331 | .313 -> .313 | .185 -> .185 |
+| iggy + galaxy, cross-lang-misc | 50 | .230 -> .229 | .080 -> .080 | .126 -> .124 | .096 -> .096 | .085 -> .085 |
+| iggy + galaxy, docs | 50 | .204 -> .205 | .020 -> .020 | .104 -> .104 | .176 -> .174 | .135 -> .133 |
+| iggy + galaxy, nl-code | 50 | .025 -> .025 | .016 -> .016 | .013 -> .013 | .030 -> .030 | .025 -> .025 |
+| iggy + galaxy, nl-ident | 50 | .781 -> .781 | .397 -> .397 | .399 -> .399 | .674 -> .674 | .621 -> .621 |
+| iggy + galaxy, symbol | 50 | .984 -> .984 | .824 -> .824 | .824 -> .824 | .894 -> .894 | .874 -> .874 |
+| gravitino + velox, config-error | 50 | .353 -> .355 | .276 -> .276 | .292 -> .292 | .329 -> .329 | .266 -> .266 |
+| gravitino + velox, cross-lang-misc | 50 | .121 -> .122 | .051 -> .050 | .072 -> .072 | .043 -> .042 | .029 -> .028 |
+| gravitino + velox, docs | 50 | .158 -> .158 | .089 -> .089 | .231 -> .231 | .159 -> .159 | .143 -> .143 |
+| gravitino + velox, nl-code | 50 | .026 -> .026 | .020 -> .020 | .027 -> .027 | .018 -> .018 | .015 -> .015 |
+| gravitino + velox, nl-ident | 50 | .804 -> .803 | .581 -> .576 | .588 -> .584 | .809 -> .804 | .718 -> .713 |
+| gravitino + velox, symbol | 50 | .934 -> .931 | .734 -> .727 | .743 -> .735 | .914 -> .911 | .902 -> .898 |
+| iggy, config-error | 25 | .371 -> .371 | .341 -> .341 | .348 -> .348 | .298 -> .298 | .161 -> .161 |
+| iggy, cross-lang-misc | 25 | .152 -> .149 | .040 -> .040 | .105 -> .100 | .102 -> .102 | .081 -> .081 |
+| iggy, docs | 25 | .230 -> .230 | .040 -> .040 | .126 -> .126 | .197 -> .197 | .180 -> .180 |
+| iggy, nl-code | 25 | .013 -> .013 | .000 -> .000 | .000 -> .000 | .004 -> .004 | .004 -> .004 |
+| iggy, nl-ident | 25 | .779 -> .779 | .419 -> .419 | .428 -> .428 | .739 -> .739 | .720 -> .720 |
+| iggy, symbol | 25 | .982 -> .982 | .830 -> .830 | .830 -> .830 | .918 -> .918 | .878 -> .878 |
+| galaxy, config-error | 25 | .470 -> .470 | .306 -> .306 | .314 -> .314 | .329 -> .329 | .209 -> .209 |
+| galaxy, cross-lang-misc | 25 | .309 -> .309 | .121 -> .121 | .147 -> .147 | .090 -> .090 | .090 -> .090 |
+| galaxy, docs | 25 | .179 -> .181 | .000 -> .000 | .082 -> .082 | .154 -> .152 | .089 -> .086 |
+| galaxy, nl-code | 25 | .038 -> .038 | .033 -> .033 | .027 -> .027 | .055 -> .055 | .046 -> .046 |
+| galaxy, nl-ident | 25 | .782 -> .782 | .376 -> .376 | .369 -> .369 | .609 -> .609 | .523 -> .523 |
+| galaxy, symbol | 25 | .985 -> .985 | .817 -> .817 | .817 -> .817 | .870 -> .870 | .870 -> .870 |
+| gravitino, config-error | 25 | .383 -> .387 | .229 -> .229 | .224 -> .224 | .386 -> .386 | .320 -> .320 |
+| gravitino, cross-lang-misc | 25 | .090 -> .090 | .030 -> .030 | .027 -> .027 | .038 -> .038 | .025 -> .025 |
+| gravitino, docs | 25 | .216 -> .216 | .083 -> .083 | .201 -> .201 | .102 -> .102 | .089 -> .089 |
+| gravitino, nl-code | 25 | .016 -> .016 | .015 -> .015 | .016 -> .016 | .009 -> .009 | .004 -> .004 |
+| gravitino, nl-ident | 25 | .813 -> .810 | .616 -> .606 | .613 -> .604 | .906 -> .896 | .784 -> .774 |
+| gravitino, symbol | 25 | .963 -> .957 | .811 -> .795 | .810 -> .795 | .949 -> .941 | .940 -> .933 |
+| velox, config-error | 25 | .322 -> .322 | .322 -> .322 | .360 -> .360 | .272 -> .272 | .212 -> .212 |
+| velox, cross-lang-misc | 25 | .152 -> .153 | .071 -> .070 | .117 -> .116 | .048 -> .046 | .033 -> .031 |
+| velox, docs | 25 | .101 -> .101 | .095 -> .095 | .260 -> .260 | .216 -> .216 | .196 -> .196 |
+| velox, nl-code | 25 | .035 -> .035 | .024 -> .024 | .037 -> .037 | .026 -> .026 | .026 -> .026 |
+| velox, nl-ident | 25 | .796 -> .796 | .545 -> .545 | .563 -> .563 | .711 -> .711 | .652 -> .652 |
+| velox, symbol | 25 | .905 -> .905 | .658 -> .658 | .676 -> .676 | .880 -> .880 | .864 -> .864 |
+
+## span NDCG@10, neo-grep minus the best other
+
+| queries | before | | after | | after, without the doubtful labels | |
+| --- | --- | --- | --- | --- | --- | --- |
+| all four | +0.049 [+0.028, +0.071] zvec-grep | won | +0.050 [+0.028, +0.071] zvec-grep | won | +0.049 [+0.028, +0.071] zvec-grep | won |
+| iggy + galaxy | +0.077 [+0.046, +0.110] zvec-grep | won | +0.077 [+0.046, +0.110] zvec-grep | won | +0.077 [+0.046, +0.110] zvec-grep | won |
+| gravitino + velox | +0.021 [-0.008, +0.050] zvec-grep | tie | +0.022 [-0.007, +0.051] zvec-grep | tie | +0.021 [-0.008, +0.050] zvec-grep | tie |
+| iggy | +0.045 [+0.006, +0.086] zvec-grep | won | +0.044 [+0.006, +0.085] zvec-grep | won | +0.045 [+0.006, +0.086] zvec-grep | won |
+| galaxy | +0.109 [+0.062, +0.159] zvec-grep | won | +0.110 [+0.062, +0.160] zvec-grep | won | +0.109 [+0.062, +0.159] zvec-grep | won |
+| gravitino | +0.015 [-0.022, +0.053] zvec-grep | tie | +0.017 [-0.020, +0.055] zvec-grep | tie | +0.015 [-0.022, +0.053] zvec-grep | tie |
+| velox | +0.026 [-0.017, +0.070] zvec-grep | tie | +0.027 [-0.017, +0.071] zvec-grep | tie | +0.026 [-0.017, +0.070] zvec-grep | tie |
+| all four, config-error | +0.065 [+0.007, +0.126] zvec-grep | won | +0.066 [+0.008, +0.127] zvec-grep | won | +0.065 [+0.007, +0.126] zvec-grep | won |
+| all four, cross-lang-misc | +0.077 [+0.035, +0.120] semble-all | won | +0.077 [+0.036, +0.122] semble-all | won | +0.077 [+0.035, +0.120] semble-all | won |
+| all four, docs | +0.014 [-0.053, +0.082] zvec-grep | tie | +0.014 [-0.051, +0.082] semble-all | tie | +0.014 [-0.053, +0.082] zvec-grep | tie |
+| all four, nl-code | +0.002 [-0.024, +0.027] zvec-grep | tie | +0.002 [-0.024, +0.027] zvec-grep | tie | +0.002 [-0.024, +0.027] zvec-grep | tie |
+| all four, nl-ident | +0.051 [-0.009, +0.114] zvec-grep | tie | +0.053 [-0.008, +0.115] zvec-grep | tie | +0.051 [-0.009, +0.114] zvec-grep | tie |
+| all four, symbol | +0.055 [+0.019, +0.095] zvec-grep | won | +0.055 [+0.020, +0.095] zvec-grep | won | +0.055 [+0.019, +0.095] zvec-grep | won |
+| iggy + galaxy, config-error | +0.089 [+0.005, +0.177] semble-all | won | +0.089 [+0.005, +0.177] semble-all | won | +0.089 [+0.005, +0.177] semble-all | won |
+| iggy + galaxy, cross-lang-misc | +0.104 [+0.038, +0.178] semble-all | won | +0.105 [+0.039, +0.178] semble-all | won | +0.104 [+0.038, +0.178] semble-all | won |
+| iggy + galaxy, docs | +0.028 [-0.052, +0.114] zvec-grep | tie | +0.031 [-0.051, +0.117] zvec-grep | tie | +0.028 [-0.052, +0.114] zvec-grep | tie |
+| iggy + galaxy, nl-code | -0.004 [-0.045, +0.028] zvec-grep | tie | -0.004 [-0.045, +0.028] zvec-grep | tie | -0.004 [-0.045, +0.028] zvec-grep | tie |
+| iggy + galaxy, nl-ident | +0.107 [+0.024, +0.197] zvec-grep | won | +0.107 [+0.024, +0.197] zvec-grep | won | +0.107 [+0.024, +0.197] zvec-grep | won |
+| iggy + galaxy, symbol | +0.090 [+0.030, +0.159] zvec-grep | won | +0.090 [+0.030, +0.159] zvec-grep | won | +0.090 [+0.030, +0.159] zvec-grep | won |
+| gravitino + velox, config-error | +0.023 [-0.053, +0.105] zvec-grep | tie | +0.025 [-0.051, +0.107] zvec-grep | tie | +0.023 [-0.053, +0.105] zvec-grep | tie |
+| gravitino + velox, cross-lang-misc | +0.049 [+0.002, +0.096] semble-all | won | +0.050 [+0.002, +0.098] semble-all | won | +0.049 [+0.002, +0.096] semble-all | won |
+| gravitino + velox, docs | -0.072 [-0.167, +0.020] semble-all | tie | -0.072 [-0.167, +0.020] semble-all | tie | -0.072 [-0.167, +0.020] semble-all | tie |
+| gravitino + velox, nl-code | -0.001 [-0.031, +0.031] semble-all | tie | -0.001 [-0.031, +0.031] semble-all | tie | -0.001 [-0.031, +0.031] semble-all | tie |
+| gravitino + velox, nl-ident | -0.004 [-0.088, +0.082] zvec-grep | tie | -0.001 [-0.086, +0.085] zvec-grep | tie | -0.004 [-0.088, +0.082] zvec-grep | tie |
+| gravitino + velox, symbol | +0.020 [-0.016, +0.060] zvec-grep | tie | +0.020 [-0.015, +0.060] zvec-grep | tie | +0.020 [-0.016, +0.060] zvec-grep | tie |
+| iggy, config-error | +0.023 [-0.108, +0.162] semble-all | tie | +0.023 [-0.108, +0.162] semble-all | tie | +0.023 [-0.108, +0.162] semble-all | tie |
+| iggy, cross-lang-misc | +0.047 [+0.000, +0.112] semble-all | tie | +0.046 [-0.046, +0.154] zvec-grep | tie | +0.047 [+0.000, +0.112] semble-all | tie |
+| iggy, docs | +0.032 [-0.049, +0.140] zvec-grep | tie | +0.032 [-0.049, +0.140] zvec-grep | tie | +0.032 [-0.049, +0.140] zvec-grep | tie |
+| iggy, nl-code | +0.009 [+0.000, +0.026] zvec-grep | tie | +0.009 [+0.000, +0.026] zvec-grep | tie | +0.009 [+0.000, +0.026] zvec-grep | tie |
+| iggy, nl-ident | +0.040 [-0.067, +0.157] zvec-grep | tie | +0.040 [-0.067, +0.157] zvec-grep | tie | +0.040 [-0.067, +0.157] zvec-grep | tie |
+| iggy, symbol | +0.065 [-0.008, +0.150] zvec-grep | tie | +0.065 [-0.008, +0.150] zvec-grep | tie | +0.065 [-0.008, +0.150] zvec-grep | tie |
+| galaxy, config-error | +0.142 [+0.038, +0.262] zvec-grep | won | +0.142 [+0.038, +0.262] zvec-grep | won | +0.142 [+0.038, +0.262] zvec-grep | won |
+| galaxy, cross-lang-misc | +0.161 [+0.042, +0.290] semble-all | won | +0.161 [+0.042, +0.290] semble-all | won | +0.161 [+0.042, +0.290] semble-all | won |
+| galaxy, docs | +0.025 [-0.109, +0.164] zvec-grep | tie | +0.029 [-0.106, +0.170] zvec-grep | tie | +0.025 [-0.109, +0.164] zvec-grep | tie |
+| galaxy, nl-code | -0.017 [-0.095, +0.044] zvec-grep | tie | -0.017 [-0.095, +0.044] zvec-grep | tie | -0.017 [-0.095, +0.044] zvec-grep | tie |
+| galaxy, nl-ident | +0.173 [+0.056, +0.308] zvec-grep | won | +0.173 [+0.056, +0.308] zvec-grep | won | +0.173 [+0.056, +0.308] zvec-grep | won |
+| galaxy, symbol | +0.115 [+0.026, +0.226] zvec-grep | won | +0.115 [+0.026, +0.226] zvec-grep | won | +0.115 [+0.026, +0.226] zvec-grep | won |
+| gravitino, config-error | -0.003 [-0.104, +0.098] zvec-grep | tie | +0.001 [-0.101, +0.103] zvec-grep | tie | -0.003 [-0.104, +0.098] zvec-grep | tie |
+| gravitino, cross-lang-misc | +0.052 [+0.016, +0.095] zvec-grep | won | +0.052 [+0.016, +0.095] zvec-grep | won | +0.052 [+0.016, +0.095] zvec-grep | won |
+| gravitino, docs | +0.015 [-0.118, +0.148] semble-all | tie | +0.015 [-0.118, +0.148] semble-all | tie | +0.015 [-0.118, +0.148] semble-all | tie |
+| gravitino, nl-code | -0.000 [-0.032, +0.024] semble-all | tie | -0.000 [-0.032, +0.024] semble-all | tie | -0.000 [-0.032, +0.024] semble-all | tie |
+| gravitino, nl-ident | -0.092 [-0.205, +0.011] zvec-grep | tie | -0.086 [-0.201, +0.018] zvec-grep | tie | -0.092 [-0.205, +0.011] zvec-grep | tie |
+| gravitino, symbol | +0.014 [-0.041, +0.080] zvec-grep | tie | +0.015 [-0.038, +0.081] zvec-grep | tie | +0.014 [-0.041, +0.080] zvec-grep | tie |
+| velox, config-error | -0.038 [-0.125, +0.050] semble-all | tie | -0.038 [-0.125, +0.050] semble-all | tie | -0.038 [-0.125, +0.050] semble-all | tie |
+| velox, cross-lang-misc | +0.035 [-0.047, +0.114] semble-all | tie | +0.037 [-0.046, +0.119] semble-all | tie | +0.035 [-0.047, +0.114] semble-all | tie |
+| velox, docs | -0.160 [-0.287, -0.043] semble-all | lost | -0.160 [-0.287, -0.043] semble-all | lost | -0.160 [-0.287, -0.043] semble-all | lost |
+| velox, nl-code | -0.002 [-0.053, +0.056] semble-all | tie | -0.002 [-0.053, +0.056] semble-all | tie | -0.002 [-0.053, +0.056] semble-all | tie |
+| velox, nl-ident | +0.084 [-0.031, +0.211] zvec-grep | tie | +0.084 [-0.031, +0.211] zvec-grep | tie | +0.084 [-0.031, +0.211] zvec-grep | tie |
+| velox, symbol | +0.025 [-0.020, +0.075] zvec-grep | tie | +0.025 [-0.020, +0.075] zvec-grep | tie | +0.025 [-0.020, +0.075] zvec-grep | tie |
+
+## span NDCG@10, neo-grep minus every other, after
+
+| queries | semble |  | semble-all |  | zvec-grep |  | zvec-grep-short |  |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all four | +0.137 [+0.112, +0.162] semble | won | +0.109 [+0.084, +0.134] semble-all | won | +0.050 [+0.028, +0.071] zvec-grep | won | +0.088 [+0.066, +0.110] zvec-grep-short | won |
+| iggy + galaxy | +0.164 [+0.126, +0.203] semble | won | +0.142 [+0.105, +0.180] semble-all | won | +0.077 [+0.046, +0.110] zvec-grep | won | +0.120 [+0.088, +0.154] zvec-grep-short | won |
+| gravitino + velox | +0.110 [+0.079, +0.141] semble | won | +0.076 [+0.043, +0.109] semble-all | won | +0.022 [-0.007, +0.051] zvec-grep | tie | +0.055 [+0.027, +0.084] zvec-grep-short | won |
+| iggy | +0.142 [+0.091, +0.196] semble | won | +0.115 [+0.068, +0.166] semble-all | won | +0.044 [+0.006, +0.085] zvec-grep | won | +0.083 [+0.044, +0.126] zvec-grep-short | won |
+| galaxy | +0.185 [+0.130, +0.243] semble | won | +0.168 [+0.113, +0.225] semble-all | won | +0.110 [+0.062, +0.160] zvec-grep | won | +0.157 [+0.107, +0.209] zvec-grep-short | won |
+| gravitino | +0.119 [+0.078, +0.163] semble | won | +0.101 [+0.058, +0.146] semble-all | won | +0.017 [-0.020, +0.055] zvec-grep | tie | +0.055 [+0.019, +0.093] zvec-grep-short | won |
+| velox | +0.100 [+0.054, +0.146] semble | won | +0.050 [+0.002, +0.099] semble-all | won | +0.027 [-0.017, +0.071] zvec-grep | tie | +0.055 [+0.012, +0.099] zvec-grep-short | won |
+| all four, config-error | +0.088 [+0.032, +0.146] semble | won | +0.076 [+0.019, +0.135] semble-all | won | +0.066 [+0.008, +0.127] zvec-grep | won | +0.162 [+0.097, +0.229] zvec-grep-short | won |
+| all four, cross-lang-misc | +0.110 [+0.059, +0.165] semble | won | +0.077 [+0.036, +0.122] semble-all | won | +0.106 [+0.059, +0.158] zvec-grep | won | +0.119 [+0.071, +0.172] zvec-grep-short | won |
+| all four, docs | +0.127 [+0.064, +0.195] semble | won | +0.014 [-0.051, +0.082] semble-all | tie | +0.015 [-0.052, +0.083] zvec-grep | tie | +0.044 [-0.020, +0.108] zvec-grep-short | tie |
+| all four, nl-code | +0.007 [-0.012, +0.028] semble | tie | +0.005 [-0.013, +0.025] semble-all | tie | +0.002 [-0.024, +0.027] zvec-grep | tie | +0.006 [-0.019, +0.030] zvec-grep-short | tie |
+| all four, nl-ident | +0.305 [+0.231, +0.381] semble | won | +0.301 [+0.224, +0.379] semble-all | won | +0.053 [-0.008, +0.115] zvec-grep | tie | +0.124 [+0.066, +0.185] zvec-grep-short | won |
+| all four, symbol | +0.182 [+0.120, +0.248] semble | won | +0.178 [+0.115, +0.244] semble-all | won | +0.055 [+0.020, +0.095] zvec-grep | won | +0.071 [+0.035, +0.112] zvec-grep-short | won |
+
+## span NDCG@10, neo-grep minus the best other, with other labels
+
+| queries | of this round only grade 2 | | only labels that the result shows | | and what this judge accepts of the earlier results | |
+| --- | --- | --- | --- | --- | --- | --- |
+| all four | +0.049 [+0.028, +0.071] zvec-grep | won | +0.050 [+0.028, +0.071] zvec-grep | won | +0.050 [+0.028, +0.071] zvec-grep | won |
+| iggy + galaxy | +0.078 [+0.046, +0.110] zvec-grep | won | +0.077 [+0.046, +0.110] zvec-grep | won | +0.077 [+0.046, +0.110] zvec-grep | won |
+| gravitino + velox | +0.021 [-0.008, +0.050] zvec-grep | tie | +0.022 [-0.007, +0.051] zvec-grep | tie | +0.022 [-0.007, +0.051] zvec-grep | tie |
+| iggy | +0.045 [+0.006, +0.086] zvec-grep | won | +0.044 [+0.006, +0.085] zvec-grep | won | +0.044 [+0.006, +0.085] zvec-grep | won |
+| galaxy | +0.110 [+0.062, +0.160] zvec-grep | won | +0.110 [+0.062, +0.160] zvec-grep | won | +0.110 [+0.062, +0.160] zvec-grep | won |
+| gravitino | +0.015 [-0.022, +0.053] zvec-grep | tie | +0.017 [-0.020, +0.055] zvec-grep | tie | +0.017 [-0.020, +0.055] zvec-grep | tie |
+| velox | +0.026 [-0.017, +0.070] zvec-grep | tie | +0.027 [-0.017, +0.071] zvec-grep | tie | +0.027 [-0.017, +0.071] zvec-grep | tie |
+| all four, config-error | +0.065 [+0.007, +0.126] zvec-grep | won | +0.066 [+0.008, +0.127] zvec-grep | won | +0.067 [+0.009, +0.127] zvec-grep | won |
+| all four, cross-lang-misc | +0.077 [+0.035, +0.120] semble-all | won | +0.077 [+0.036, +0.122] semble-all | won | +0.077 [+0.036, +0.122] semble-all | won |
+| all four, docs | +0.014 [-0.051, +0.082] semble-all | tie | +0.014 [-0.051, +0.082] semble-all | tie | +0.014 [-0.051, +0.082] semble-all | tie |
+| all four, nl-code | +0.002 [-0.024, +0.027] zvec-grep | tie | +0.002 [-0.024, +0.027] zvec-grep | tie | +0.002 [-0.024, +0.027] zvec-grep | tie |
+| all four, nl-ident | +0.051 [-0.009, +0.114] zvec-grep | tie | +0.053 [-0.008, +0.115] zvec-grep | tie | +0.053 [-0.008, +0.115] zvec-grep | tie |
+| all four, symbol | +0.055 [+0.020, +0.095] zvec-grep | won | +0.055 [+0.020, +0.095] zvec-grep | won | +0.055 [+0.020, +0.095] zvec-grep | won |
+
+## Comparisons whose outcome or best other tool changes, and the labels that carry them
+
+all four, docs, span: +0.014 [-0.053, +0.082] zvec-grep | tie -> +0.014 [-0.051, +0.082] semble-all | tie; without the doubtful +0.014 [-0.053, +0.082] zvec-grep | tie
+  galaxy-docs-17, difference +0.716 -> +0.760; label grade 2, doubtful; without it: +0.014 [-0.053, +0.082] zvec-grep | tie
+
+iggy, cross-lang-misc, span: +0.047 [+0.000, +0.112] semble-all | tie -> +0.046 [-0.046, +0.154] zvec-grep | tie; without the doubtful +0.047 [+0.000, +0.112] semble-all | tie
+  iggy-cross-20, difference +1.000 -> +0.907; label grade 1, doubtful; without it: +0.047 [+0.000, +0.112] semble-all | tie

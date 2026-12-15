@@ -93,7 +93,7 @@ To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns
 **`gravitino` and `velox` get one run of a frozen recipe**, their queries are not to be read before it.
 **`juju` and `otp` are tuning sets since [037](../037-tune-otp-juju/README.md)**: their queries, labels and failures may be read.
 
-A scope uses `queries-fair.jsonl`, the first labels plus those of the blind pools of 025 and [034](../034-blind-judging/README.md) (`by: pool-025`, `pool-034`; `gravitino` and `velox`: `pool-036`). `queries.jsonl` next to it has the first labels only. The stored runs `neo-grep`
+A scope uses `queries-fair.jsonl`, the first labels plus those of the blind pools of 025 and [034](../034-blind-judging/README.md) (`by: pool-025`, `pool-034`; `gravitino` and `velox`: `pool-036`; all but `juju` and `otp` also `pool-041`). `queries.jsonl` next to it has the first labels only. The stored runs `neo-grep`
 and `neo-grep-020` are of recipes 017 and 020, which [028](../028-recipe-024-port/README.md) replaced; those of recipe 024 are in its `results/`, those of 031 in [031](../031-accuracy-ties/README.md)'s, those of 037 in [037](../037-tune-otp-juju/README.md)'s, those of the present recipe in [040](../040-symbol-repair/README.md)'s. The runs of
 recipe 031 on `gravitino` and `velox` are in 036's `results/`, 037 was not run there.
 
