@@ -54,7 +54,8 @@ src/index.rs:307:1: pub fn find_root(dir: &Path) -> PathBuf {
 ng search -k 2 'where is the index checked for freshness'
 ```
 
-Each result is a line `path:start-end`, then the lines of the chunk with their numbers.
+Each result is a line `path:start-end`, then the lines with their numbers. The first result has up to 40 lines of
+context around the chunk that matched, the second up to 20, the n-th up to 40 / n. A longer chunk is shown whole.
 
 The first query in a repository walks the tree as ripgrep does and starts `ng index` in the background. Later
 queries use the index. To build it yourself, run `ng index` in the repository.

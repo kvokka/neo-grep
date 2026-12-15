@@ -1,6 +1,7 @@
 //! Differential test against the reference in Python, stage by stage. The reference of chunks and definitions is recipe.py
 //! of experiments/017-consolidation (expected values: experiments/019-recipe-port/reference.py), that of a query is
-//! recipe.py of experiments/024-one-recipe (experiments/028-recipe-024-port/reference.py).
+//! recipe.py of experiments/024-one-recipe (experiments/028-recipe-024-port/reference.py), and that of its results is
+//! lab.py of experiments/031-accuracy-ties.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -177,6 +178,18 @@ fn every_stage_of_a_query_matches_the_reference() {
             let same = is_close(ours, expected_stage) || expected_stage.is_null();
             assert!(same, "{}: {stage}\n{ours}\n{expected_stage}", expected["query"]);
         }
+    }
+}
+
+/// The last step, against lab.py of experiments/031-accuracy-ties.
+#[test]
+fn the_results_match_the_prototype() {
+    let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
+    let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
+    for (text, expected) in read_json(&Path::new(FIXTURE).join("reference-031.json")).as_object().unwrap() {
+        let hits = super::rank::search(&index, &Query::new(text), 10).unwrap().into_iter();
+        let hits = hits.map(|hit| json!([index.files[hit.file].path, hit.chunk.start_line, hit.chunk.end_line]));
+        assert_eq!(hits.collect::<Vec<_>>(), *expected.as_array().unwrap(), "{text}");
     }
 }
 
