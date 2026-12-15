@@ -1,0 +1,176 @@
+=== Q1: where is the websocket connection to the server established
+#1 apps/server/src/device/DeviceHubProxy.ts:56-71
+56	DROPPED_REQUEST_HEADERS = new Set([
+
+#2 packages/client-runtime/src/errors/transport.ts:5-20
+5	TRANSPORT_ERROR_PATTERNS = [
+
+#3 docs/internals/05_remote.md:1-5
+heading: Remote architecture
+heading_level: 1
+1	# Remote architecture
+
+#4 apps/server/README.md:1-3
+heading: Server
+heading_level: 1
+1	# Server
+
+#5 apps/mobile/src/native/nativeWebSocket.ios.ts:37-136
+37	class Connection implements Socket.WebSocketLike {
+TIME wall=2.85 rss_kb=652704
+=== Q2: how is a codex provider session started
+#1 docs/user/providers-codex.md:5-14
+heading: Set up Codex
+heading_level: 2
+scope: Codex
+5	## Set up Codex
+
+#2 scripts/scenarios/start-app.ts:31
+31	REAL_PROVIDERS = ["codex", "claudeAgent", "cursor", "muse", "pi", "opencode", "antigravity"]
+
+#3 packages/provider-core/src/server/McpProviderSessions.ts:119-122
+119	readonly recordApprovalRequest: (
+
+#4 apps/server/src/provider/CodexProvider.ts:1095-1133
+1095	makePendingCodexProvider = Effect.fn("CodexProvider.makePendingCodexProvider")(function* (
+
+#5 apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts:187
+187	CODEX_PROVIDER = ProviderDriverKind.make("codex")
+TIME wall=0.87 rss_kb=641960
+=== Q3: ProviderService
+#1 apps/server/src/orchestration-v2/ProviderSwitchService.ts:46-49
+46	class ProviderSwitchServiceV2 extends Context.Service<
+
+#2 apps/server/src/provider/ProviderAuthService.ts:335
+335	layer = Layer.effect(ProviderAuthService, makeProviderAuthService)
+
+#3 apps/web/src/providerModels.ts:69-75
+69	function getProviderSnapshot(
+
+#4 apps/mobile/src/features/settings/SettingsProviderAccountsRouteScreen.tsx:136-140
+136	function canManageProvider(provider: ServerProvider) {
+
+#5 apps/mobile-nitro/src/features/settings/ProvidersScreen.tsx:56-60
+56	function canManageProvider(provider: ServerProvider) {
+TIME wall=0.83 rss_kb=610192
+=== Q4: create a git worktree for a thread
+#1 apps/mobile/src/state/use-selected-thread-git-actions.ts:66-468
+symbol: [function] useSelectedThreadGitActions
+340	        return AsyncResult.isFailure(syncResult) ? AsyncResult.failure(syncResult.cause) : result;
+
+#2 apps/server/src/mcp/toolkits/worktree/tools.ts:28-42
+28	WorktreeHandoffTool = Tool.make("t3_worktree_handoff", {
+
+#3 docs/user/multi-repo-projects.md:40-78
+heading: Custom worktree layout
+heading_level: 3
+scope: Projects with several repositories::Worktree threads
+67	- `create` must be idempotent (if re-run when a folder is missing, check out the existing branch). Failed `create` runs roll back created checkouts.
+
+#4 evals/mcp-tool-use/cases/threads-vs-tasks.ndjson:2
+2	{"id": "tt-another-thread-worktree", "area": "orchestration", "kind": "guard", "pattern": "Another thread and PR must use thread workspace binding", "experienc...
+
+#5 apps/server/src/project/worktreeContainer.ts:24-99
+symbol: [value] makeIsWorktreeContainer
+77	        .exists(path.join(gitDir.value, "index"))
+TIME wall=0.83 rss_kb=625448
+=== Q5: terminal resize handling
+#1 native/libghostty-vt/include/ghostty/vt/terminal.h:3172-3176
+3172	GHOSTTY_API GhosttyResult ghostty_terminal_resize(GhosttyTerminal terminal,
+
+#2 packages/client-runtime/src/state/terminal.ts:417-618
+417	function createTerminalSession(
+
+#3 packages/contracts/src/terminal.ts:635-637
+635	override get message() {
+
+#4 apps/server/src/terminal/NodePtyAdapter.ts:270-272
+270	resize(cols: number, rows: number): void {
+
+#5 apps/web/src/terminal/ghostty/core.ts:492-505
+492	resize(cols: number, rows: number, cellWidth: number, cellHeight: number): void {
+TIME wall=0.84 rss_kb=644164
+=== Q6: parse JSON-RPC messages from the codex app server
+#1 packages/effect-codex-app-server/src/replay.ts:55-57
+55	override get message(): string {
+
+#2 apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts:652-654
+652	override get message() {
+
+#3 apps/server/src/orchestration-v2/testkit/fixtures/thread_fork_native_prior_turn/codex_transcript.ndjson:939
+939	 Connects to the server via WebSocket.\n- `packages/contracts`: Shared effect/Schema schemas and TypeScript contracts for provider events, WebSocket protocol, ...
+
+#4 apps/server/src/provider/codexUsageLimits.ts:155-166
+155	function codexRateLimitsFailureMessage(error: CodexErrors.CodexAppServerError): string {
+
+#5 apps/server/scripts/acp-replay-agent.ts:315-322
+315	(line) => {
+TIME wall=0.80 rss_kb=653040
+=== Q7: keyboard shortcut keybinding configuration
+#1 apps/web/src/components/settings/KeybindingsSettings.tsx:868-946
+symbol: [function] KeybindingKeyControl
+916	...tems-center rounded-md border border-transparent px-1.5 sm:h-7 outline-none transition-colors hover:border-border/70 hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visib...
+
+#2 apps/web/src/components/settings/KeybindingsSettings.logic.ts:105-107
+105	function shortcutToKeybindingInput(shortcut: KeybindingShortcut): string {
+
+#3 apps/web/src/lib/projectScriptKeybindings.ts:44-69
+44	function keybindingValueForCommand(
+
+#4 apps/web/src/keybindings.ts:420-441
+420	function shouldShowThreadJumpHintsForModifiers(
+
+#5 docs/user/keybindings.md:1-7
+heading: Keybindings
+heading_level: 1
+1	# Keybindings
+TIME wall=0.79 rss_kb=623920
+=== Q8: sqlite database migrations
+#1 apps/server/src/persistence/databaseMigrationHead.ts:11-40
+11	function recordedMigrations(
+
+#2 packages/shared/src/databaseMigrationLog.ts:5
+5	DATABASE_MIGRATIONS_STARTED_MESSAGE = "Running database migrations"
+
+#3 apps/server/scripts/t3-sqlite-state.ts:55-57
+55	override get message(): string {
+
+#4 apps/server/src/persistence/Migrations.ts:317-339
+317	assertV2MigrationsCanRun = Effect.fn("assertV2MigrationsCanRun")(function* (
+
+#5 packages/shared/src/databaseMigrationLog.ts:7
+7	DATABASE_MIGRATIONS_FINISHED_MESSAGE = "Migrations ran successfully"
+TIME wall=0.80 rss_kb=650880
+=== Q9: retry with exponential backoff
+#1 apps/server/src/background/KeepAwake.ts:117-121
+117	backoff = Schedule.exponential("5 seconds").pipe(
+
+#2 apps/server/src/cloud/pinnedRuntime.ts:134
+134	DOWNLOAD_RETRY = { times: 3, schedule: Schedule.exponential("2 seconds") } as const
+
+#3 apps/server/src/workflows/workflow.ts:982
+982	END_RETRY: StepRetry = { times: 3, schedule: Schedule.exponential("2 seconds") }
+
+#4 apps/server/src/cloud/ManagedEndpointRuntime.ts:111
+111	RELAY_RESTART_BACKOFF_BASE_MS = 1_000
+
+#5 packages/provider-acp-registry/src/server/driver.ts:81
+81	REGISTRY_REFRESH_FAILURE_BACKOFF_MS = 60 * 1_000
+TIME wall=0.79 rss_kb=659616
+=== Q10: upload image attachments from the chat composer
+#1 apps/web/src/lib/attachmentUploadQueue.ts:641-661
+641	function getUploadedAttachments(input: {
+
+#2 apps/mobile/src/lib/composerImages.ts:97-114
+97	function composerStripAttachments(
+
+#3 apps/server/src/guest/guestAttachments.ts:107-144
+symbol: [function] classifyGuestUploads
+130	        name: safeName(upload.name, "image"),
+
+#4 apps/web/src/components/chat/chatViewSend.ts:426-461
+426	function prepareTurnAttachments(input: {
+
+#5 apps/mobile/src/lib/attachmentUpload.ts:381-451
+381	prepareTurnAttachments = Effect.fn("prepareTurnAttachments")(function* (input: {
+TIME wall=0.79 rss_kb=591628

@@ -1,0 +1,14 @@
+id	label	command	lines	sha256
+rg01	base	rg -F ProviderService	5	8223773a9b8566c5
+rg01	base-j1	rg -j1 -F ProviderService	5	8223773a9b8566c5
+rg04	base	rg import	84247	d444025b881cd527
+rg04	base-j1	rg -j1 import	84247	d444025b881cd527
+rg12	base	rg '\w+Error\('	12196	53337ec9766cb319
+rg12	base-j1	rg -j1 '\w+Error\('	12196	53337ec9766cb319
+rg19	base	rg '\p{Cyrillic}+'	22590	d0a5372f435f08cc
+rg19	base-j1	rg -j1 '\p{Cyrillic}+'	22590	d0a5372f435f08cc
+rg31	base	rg --files	10415	baab02c18fda0bb2
+rg31	base-j1	rg -j1 --files	10415	baab02c18fda0bb2
+sg01	base	ast-grep run -l ts -p 'Effect.runPromiseExit($$$)'	6	02a0cc9fe8d9c34c
+sg03	base	ast-grep run -l tsx -p 'useEffect($FN, [])'	95	4bda17930b27850f
+sg13	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'	4489	a32d1fe543355a4c

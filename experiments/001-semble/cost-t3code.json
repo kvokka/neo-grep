@@ -1,0 +1,50 @@
+{
+ "dir": "/home/ubuntu/proj/work/t3code",
+ "runs": 3,
+ "wall_ms": {
+  "cli_build": 31362.5,
+  "cli_warm": 4399.0,
+  "cli_version": 425.4,
+  "rg": 74.1,
+  "api_build": 56808.0,
+  "api_warm": 5288.0
+ },
+ "max_rss_mb": {
+  "cli_build": 5501.0,
+  "cli_warm": 2023.0,
+  "cli_version": 84.0,
+  "rg": 30.6,
+  "api_build": 5524.9,
+  "api_warm": 2070.5
+ },
+ "api_phases_ms": {
+  "build": {
+   "import_ms": 258.4,
+   "models_ms": 170.7,
+   "build_ms": 55198.9,
+   "chunks": 380022,
+   "files": 30251,
+   "first_query_ms": 22.1,
+   "query_p50_ms": 21.0,
+   "peak_rss_mb": 5524.9
+  },
+  "warm": {
+   "import_ms": 265.7,
+   "models_ms": 189.8,
+   "validate_ms": 1733.3,
+   "load_ms": 1905.9,
+   "first_query_ms": 213.7,
+   "query_p50_ms": 36.4,
+   "peak_rss_mb": 2070.5
+  }
+ },
+ "index_bytes": 1207532892,
+ "index_files": {
+  "savings.jsonl": 1340,
+  "667f421273ce7bf33369ed5aaf75ce2226ad59ca95b2addb15ab82320433e81e/index/chunks.json": 286735415,
+  "667f421273ce7bf33369ed5aaf75ce2226ad59ca95b2addb15ab82320433e81e/index/metadata.json": 3891619,
+  "667f421273ce7bf33369ed5aaf75ce2226ad59ca95b2addb15ab82320433e81e/index/sparse_index/index.npz": 527761842,
+  "667f421273ce7bf33369ed5aaf75ce2226ad59ca95b2addb15ab82320433e81e/index/semantic_index/vectors.npy": 389142656,
+  "667f421273ce7bf33369ed5aaf75ce2226ad59ca95b2addb15ab82320433e81e/index/semantic_index/arguments.json": 20
+ }
+}

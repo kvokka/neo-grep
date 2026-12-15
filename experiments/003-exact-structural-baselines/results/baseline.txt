@@ -1,0 +1,97 @@
+>> rg01 (rare literal)
+>> rg02 (rare literal, dotted)
+>> rg03 (common literal)
+>> rg04 (very common token)
+>> rg05 (very common token)
+>> rg06 (case-insensitive literal)
+>> rg07 (smart case, lowercase)
+>> rg08 (word-boundary identifier)
+>> rg09 (alternation of literals)
+>> rg10 (literal set, -e)
+>> rg11 (alternation, short literals)
+>> rg12 (regex, no required literal prefix)
+>> rg13 (regex, class + suffix literal)
+>> rg14 (regex, anchored)
+>> rg15 (case-insensitive regex)
+>> rg16 (multiline)
+>> rg17 (multiline, newline in class)
+>> rg18 (unicode literal)
+>> rg19 (unicode class)
+>> rg20 (only-matching)
+>> rg21 (files-with-matches)
+>> rg22 (count lines per file)
+>> rg23 (count matches per file)
+>> rg24 (type filter)
+>> rg25 (glob filter)
+>> rg26 (glob filter, directory)
+>> rg27 (context lines)
+>> rg28 (zero matches, literal)
+>> rg29 (zero matches, regex)
+>> rg30 (hidden files (adds .repos, 4x files))
+>> rg31 (file listing only (walker floor))
+>> sg01 (rare call)
+>> sg02 (broad call, all languages)
+>> sg03 (tsx, call with literal arg)
+>> sg04 (very broad, metavariable)
+>> sg05 (broad method call)
+>> sg06 (constructor call in throw)
+>> sg07 (nested metavariables)
+>> sg08 (import statement)
+>> sg09 (arrow function)
+>> sg10 (type assertion)
+>> sg11 (jsx element)
+>> sg12 (repeated metavariable, zero matches)
+>> sg13 (rule: kind only)
+>> sg14 (rule: kind + has(field, regex))
+>> sg15 (rule: kind + has(pattern, stopBy end))
+>> sg16 (rule: kind + inside + has)
+>> sg17 (rule: kind + has(regex) + inside, rare)
+id     matches      base ms     cpu    MiB   base-j1 ms     cpu    MiB
+rg01         5         22.1    84.5   30.2         68.9    68.8   11.1
+rg02         7         22.0    89.6   30.6         70.2    70.0   11.1
+rg03     11739         23.4    90.6   30.4         72.0    71.9   11.1
+rg04     84247         33.0   108.3   49.3         82.4    81.5   11.0
+rg05    105834         23.8    97.9   48.0         79.5    79.3   11.1
+rg06      1153         26.0   102.0   35.6         89.2    88.9   12.0
+rg07         5         45.4   124.9   30.3        108.7    97.6   11.8
+rg08      1145         34.8    95.9   30.3         76.5    75.7   11.1
+rg09      5542         25.8   108.3   30.3         87.2    85.7   12.1
+rg10      7184         26.0   103.3   30.3         88.8    88.5   11.4
+rg11       121         24.4   100.0   41.3        101.2   100.4   11.0
+rg12     12196         76.5   170.6   33.6        111.2   106.4   11.1
+rg13      1350        120.1   213.0   30.3        179.6   179.3   11.1
+rg14     11416         46.0   165.1   15.5        181.6   179.1   11.6
+rg15       174         45.0   134.3   48.9        128.0   127.1   10.8
+rg16         9         27.8   113.0   80.8         90.2    88.3   29.9
+rg17         0         29.5   115.6   84.5         94.5    93.8   30.0
+rg18      1019         30.2    90.1   30.4         74.0    72.5   11.1
+rg19     22590         94.4   363.9   32.1        351.3   349.3   11.5
+rg20      8547         24.8    96.2   30.3         85.9    85.2   11.1
+rg21      1881         54.6   122.4   14.5         89.0    86.9   11.1
+rg22      2205         27.1   106.8   14.0         82.8    81.4   11.0
+rg23      4206         30.3   126.0   14.1         92.5    92.3   11.2
+rg24      8816         24.5    81.4    8.4         57.5    57.4    5.7
+rg25      1144         18.0    34.7    7.2         23.9    23.7    5.6
+rg26       432         17.4    37.7    7.8         29.2    29.0    6.1
+rg27     10122         48.0   161.3   48.3        134.0    95.1   11.1
+rg28         0         26.2    99.6   30.3         74.1    73.7   11.1
+rg29         0         29.0   105.5   30.4         76.6    76.4   12.2
+rg30     55934         62.0   317.0   35.1        245.3   243.9   11.9
+rg31     10415         11.0    28.3   25.2         15.6    15.6    5.4
+sg01         6       1070.4  8049.1  165.6
+sg02        60       2114.3 12926.1  352.7
+sg03        95        332.0  2212.5   40.7
+sg04    106333       1470.4 10146.8  168.9
+sg05     26892       1366.5  9549.1  174.7
+sg06      1479       1341.8  8566.8  169.7
+sg07       886       1522.1  9745.4  160.2
+sg08         9       1249.1  9648.4  169.4
+sg09      3012       1166.5  8720.4  177.0
+sg10       946       1241.5  9449.9  169.7
+sg11       899        286.6  2096.7   40.1
+sg12         0       1271.3  9608.2  166.1
+sg13      4489       1451.8 11738.9  163.2
+sg14       164       1567.7 11755.9  167.0
+sg15      1004       1480.2 11985.0  175.1
+sg16        48        338.8  2827.5   40.9
+sg17         1       1466.4 12531.7  164.4

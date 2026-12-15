@@ -1,0 +1,50 @@
+{
+ "dir": "../_data/semble-bench/zig/lib/std",
+ "runs": 5,
+ "wall_ms": {
+  "cli_build": 2313.1,
+  "cli_warm": 762.8,
+  "cli_version": 344.0,
+  "rg": 13.7,
+  "api_build": 3101.2,
+  "api_warm": 831.8
+ },
+ "max_rss_mb": {
+  "cli_build": 517.0,
+  "cli_warm": 309.4,
+  "cli_version": 85.1,
+  "rg": 25.1,
+  "api_build": 513.5,
+  "api_warm": 281.9
+ },
+ "api_phases_ms": {
+  "build": {
+   "import_ms": 223.3,
+   "models_ms": 137.1,
+   "build_ms": 2539.6,
+   "chunks": 26017,
+   "files": 550,
+   "first_query_ms": 26.2,
+   "query_p50_ms": 10.5,
+   "peak_rss_mb": 513.5
+  },
+  "warm": {
+   "import_ms": 228.7,
+   "models_ms": 133.0,
+   "validate_ms": 9.9,
+   "load_ms": 75.7,
+   "first_query_ms": 191.1,
+   "query_p50_ms": 10.1,
+   "peak_rss_mb": 281.8
+  }
+ },
+ "index_bytes": 76391059,
+ "index_files": {
+  "savings.jsonl": 1339,
+  "9b5c224a4b9849b07bc08591dcf7e29d352437b4db3158305b04eaf754eb4821/index/chunks.json": 18998992,
+  "9b5c224a4b9849b07bc08591dcf7e29d352437b4db3158305b04eaf754eb4821/index/metadata.json": 43800,
+  "9b5c224a4b9849b07bc08591dcf7e29d352437b4db3158305b04eaf754eb4821/index/sparse_index/index.npz": 30705372,
+  "9b5c224a4b9849b07bc08591dcf7e29d352437b4db3158305b04eaf754eb4821/index/semantic_index/vectors.npy": 26641536,
+  "9b5c224a4b9849b07bc08591dcf7e29d352437b4db3158305b04eaf754eb4821/index/semantic_index/arguments.json": 20
+ }
+}

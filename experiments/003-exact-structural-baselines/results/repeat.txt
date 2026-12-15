@@ -1,0 +1,17 @@
+>> rg01 (rare literal)
+>> rg04 (very common token)
+>> rg12 (regex, no required literal prefix)
+>> rg19 (unicode class)
+>> rg31 (file listing only (walker floor))
+>> sg01 (rare call)
+>> sg03 (tsx, call with literal arg)
+>> sg13 (rule: kind only)
+id     matches      base ms     cpu    MiB   base-j1 ms     cpu    MiB
+rg01         5         21.2    79.5   30.6         57.6    57.4   11.1
+rg04     84247         32.1    96.2   48.5         71.0    70.6   11.1
+rg12     12196         23.6    91.2   48.6         64.0    63.9   11.9
+rg19     22590         51.5   349.6   32.4        313.5   313.4   11.0
+rg31     10415         10.5    29.9   25.3         14.9    14.9    5.4
+sg01         6        953.7  8117.2  172.6
+sg03        95        245.3  2007.5   40.1
+sg13      4489       1384.4 11721.9  172.3

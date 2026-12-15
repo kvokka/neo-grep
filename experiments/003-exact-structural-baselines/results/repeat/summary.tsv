@@ -1,0 +1,14 @@
+id	label	lines	sha256	wall_med_ms	wall_min_ms	cpu_med_ms	rss_med_mb	category	command
+rg01	base	5	8223773a9b8566c5	21.2	19.1	79.5	30.6	rare literal	rg -F ProviderService
+rg01	base-j1	5	8223773a9b8566c5	57.6	55.9	57.4	11.1	rare literal	rg -j1 -F ProviderService
+rg04	base	84247	d444025b881cd527	32.1	28.7	96.2	48.5	very common token	rg import
+rg04	base-j1	84247	d444025b881cd527	71.0	68.9	70.6	11.1	very common token	rg -j1 import
+rg12	base	12196	53337ec9766cb319	23.6	21.0	91.2	48.6	regex, no required literal prefix	rg '\w+Error\('
+rg12	base-j1	12196	53337ec9766cb319	64.0	63.1	63.9	11.9	regex, no required literal prefix	rg -j1 '\w+Error\('
+rg19	base	22590	d0a5372f435f08cc	51.5	47.2	349.6	32.4	unicode class	rg '\p{Cyrillic}+'
+rg19	base-j1	22590	d0a5372f435f08cc	313.5	312.0	313.4	11.0	unicode class	rg -j1 '\p{Cyrillic}+'
+rg31	base	10415	baab02c18fda0bb2	10.5	7.2	29.9	25.3	file listing only (walker floor)	rg --files
+rg31	base-j1	10415	baab02c18fda0bb2	14.9	14.7	14.9	5.4	file listing only (walker floor)	rg -j1 --files
+sg01	base	6	02a0cc9fe8d9c34c	953.7	917.3	8117.2	172.6	rare call	ast-grep run -l ts -p 'Effect.runPromiseExit($$$)'
+sg03	base	95	4bda17930b27850f	245.3	229.3	2007.5	40.1	tsx, call with literal arg	ast-grep run -l tsx -p 'useEffect($FN, [])'
+sg13	base	4489	a32d1fe543355a4c	1384.4	1325.2	11721.9	172.3	rule: kind only	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'

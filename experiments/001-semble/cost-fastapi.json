@@ -1,0 +1,50 @@
+{
+ "dir": "../_data/semble-bench/fastapi/fastapi",
+ "runs": 5,
+ "wall_ms": {
+  "cli_build": 711.8,
+  "cli_warm": 616.5,
+  "cli_version": 296.2,
+  "rg": 8.3,
+  "api_build": 702.2,
+  "api_warm": 578.9
+ },
+ "max_rss_mb": {
+  "cli_build": 213.4,
+  "cli_warm": 212.1,
+  "cli_version": 85.3,
+  "rg": 25.3,
+  "api_build": 206.9,
+  "api_warm": 203.1
+ },
+ "api_phases_ms": {
+  "build": {
+   "import_ms": 219.3,
+   "models_ms": 132.6,
+   "build_ms": 252.2,
+   "chunks": 1188,
+   "files": 46,
+   "first_query_ms": 1.4,
+   "query_p50_ms": 0.7,
+   "peak_rss_mb": 206.9
+  },
+  "warm": {
+   "import_ms": 200.8,
+   "models_ms": 131.2,
+   "validate_ms": 2.0,
+   "load_ms": 4.9,
+   "first_query_ms": 159.5,
+   "query_p50_ms": 0.8,
+   "peak_rss_mb": 203.1
+  }
+ },
+ "index_bytes": 3655103,
+ "index_files": {
+  "savings.jsonl": 1337,
+  "12a99226ce3f7149fc15286481aab11c1214ddfe55fecc0d248e339054a34580/index/chunks.json": 836195,
+  "12a99226ce3f7149fc15286481aab11c1214ddfe55fecc0d248e339054a34580/index/metadata.json": 3695,
+  "12a99226ce3f7149fc15286481aab11c1214ddfe55fecc0d248e339054a34580/index/sparse_index/index.npz": 1597216,
+  "12a99226ce3f7149fc15286481aab11c1214ddfe55fecc0d248e339054a34580/index/semantic_index/vectors.npy": 1216640,
+  "12a99226ce3f7149fc15286481aab11c1214ddfe55fecc0d248e339054a34580/index/semantic_index/arguments.json": 20
+ }
+}

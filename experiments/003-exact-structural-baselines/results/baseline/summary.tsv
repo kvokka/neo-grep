@@ -1,0 +1,80 @@
+id	label	lines	sha256	wall_med_ms	wall_min_ms	cpu_med_ms	rss_med_mb	category	command
+rg01	base	5	8223773a9b8566c5	22.1	20.6	84.5	30.2	rare literal	rg -F ProviderService
+rg01	base-j1	5	8223773a9b8566c5	68.9	67.7	68.8	11.1	rare literal	rg -j1 -F ProviderService
+rg02	base	7	94e23b63518a512e	22.0	20.1	89.6	30.6	rare literal, dotted	rg -F Effect.runPromiseExit
+rg02	base-j1	7	94e23b63518a512e	70.2	68.2	70.0	11.1	rare literal, dotted	rg -j1 -F Effect.runPromiseExit
+rg03	base	11739	b19fd2e4ffaea388	23.4	18.9	90.6	30.4	common literal	rg -F Effect.gen
+rg03	base-j1	11739	b19fd2e4ffaea388	72.0	70.8	71.9	11.1	common literal	rg -j1 -F Effect.gen
+rg04	base	84247	d444025b881cd527	33.0	29.3	108.3	49.3	very common token	rg import
+rg04	base-j1	84247	d444025b881cd527	82.4	80.3	81.5	11.0	very common token	rg -j1 import
+rg05	base	105834	82d0660503197ad3	23.8	21.0	97.9	48.0	very common token	rg -F 'yield*'
+rg05	base-j1	105834	82d0660503197ad3	79.5	79.2	79.3	11.1	very common token	rg -j1 -F 'yield*'
+rg06	base	1153	fdf0ca43aefb5a4c	26.0	24.1	102.0	35.6	case-insensitive literal	rg -i websocket
+rg06	base-j1	1153	fdf0ca43aefb5a4c	89.2	85.7	88.9	12.0	case-insensitive literal	rg -j1 -i websocket
+rg07	base	5	8223773a9b8566c5	45.4	40.1	124.9	30.3	smart case, lowercase	rg -S providerservice
+rg07	base-j1	5	8223773a9b8566c5	108.7	92.6	97.6	11.8	smart case, lowercase	rg -j1 -S providerservice
+rg08	base	1145	711e8b610bbb3cc0	34.8	23.6	95.9	30.3	word-boundary identifier	rg -w useEffect
+rg08	base-j1	1145	711e8b610bbb3cc0	76.5	74.6	75.7	11.1	word-boundary identifier	rg -j1 -w useEffect
+rg09	base	5542	be8e386e32bb8147	25.8	20.9	108.3	30.3	alternation of literals	rg 'useState|useEffect|useMemo'
+rg09	base-j1	5542	be8e386e32bb8147	87.2	83.3	85.7	12.1	alternation of literals	rg -j1 'useState|useEffect|useMemo'
+rg10	base	7184	5cd704eeb6269237	26.0	23.7	103.3	30.3	literal set, -e	rg -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rg10	base-j1	7184	5cd704eeb6269237	88.8	86.5	88.5	11.4	literal set, -e	rg -j1 -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rg11	base	121	e9e7e575bc823b67	24.4	22.3	100.0	41.3	alternation, short literals	rg 'TODO|FIXME|HACK|XXX'
+rg11	base-j1	121	e9e7e575bc823b67	101.2	84.1	100.4	11.0	alternation, short literals	rg -j1 'TODO|FIXME|HACK|XXX'
+rg12	base	12196	53337ec9766cb319	76.5	28.9	170.6	33.6	regex, no required literal prefix	rg '\w+Error\('
+rg12	base-j1	12196	53337ec9766cb319	111.2	92.5	106.4	11.1	regex, no required literal prefix	rg -j1 '\w+Error\('
+rg13	base	1350	ad845311bea6ab35	120.1	113.4	213.0	30.3	regex, class + suffix literal	rg '\b[A-Z][a-z]+Service\b'
+rg13	base-j1	1350	ad845311bea6ab35	179.6	171.5	179.3	11.1	regex, class + suffix literal	rg -j1 '\b[A-Z][a-z]+Service\b'
+rg14	base	11416	1d2c9a876e63b5c1	46.0	29.3	165.1	15.5	regex, anchored	rg '^export (async )?function \w+'
+rg14	base-j1	11416	1d2c9a876e63b5c1	181.6	165.2	179.1	11.6	regex, anchored	rg -j1 '^export (async )?function \w+'
+rg15	base	174	db7fe931c95397c3	45.0	41.9	134.3	48.9	case-insensitive regex	rg -i 'error.*timeout'
+rg15	base-j1	174	db7fe931c95397c3	128.0	120.1	127.1	10.8	case-insensitive regex	rg -j1 -i 'error.*timeout'
+rg16	base	9	fdb57a8e757332bd	27.8	24.1	113.0	80.8	multiline	rg -U 'catch \([^)]*\) \{\s*\}'
+rg16	base-j1	9	fdb57a8e757332bd	90.2	86.0	88.3	29.9	multiline	rg -j1 -U 'catch \([^)]*\) \{\s*\}'
+rg17	base	0	e3b0c44298fc1c14	29.5	26.6	115.6	84.5	multiline, newline in class	"rg -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rg17	base-j1	0	e3b0c44298fc1c14	94.5	92.9	93.8	30.0	multiline, newline in class	"rg -j1 -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rg18	base	1019	5e304492782181d4	30.2	22.3	90.1	30.4	unicode literal	rg →
+rg18	base-j1	1019	5e304492782181d4	74.0	70.0	72.5	11.1	unicode literal	rg -j1 →
+rg19	base	22590	d0a5372f435f08cc	94.4	77.0	363.9	32.1	unicode class	rg '\p{Cyrillic}+'
+rg19	base-j1	22590	d0a5372f435f08cc	351.3	345.5	349.3	11.5	unicode class	rg -j1 '\p{Cyrillic}+'
+rg20	base	8547	cc61870757252c8a	24.8	22.6	96.2	30.3	only-matching	"rg -o 'https?://[^\s""<>)]+'"
+rg20	base-j1	8547	cc61870757252c8a	85.9	77.4	85.2	11.1	only-matching	"rg -j1 -o 'https?://[^\s""<>)]+'"
+rg21	base	1881	a462dffc9157c080	54.6	35.9	122.4	14.5	files-with-matches	rg -l Effect.gen
+rg21	base-j1	1881	a462dffc9157c080	89.0	80.5	86.9	11.1	files-with-matches	rg -j1 -l Effect.gen
+rg22	base	2205	d591b8d3062acafd	27.1	23.0	106.8	14.0	count lines per file	rg -c 'yield\*'
+rg22	base-j1	2205	d591b8d3062acafd	82.8	78.7	81.4	11.0	count lines per file	rg -j1 -c 'yield\*'
+rg23	base	4206	eaef02ac6579bb95	30.3	25.6	126.0	14.1	count matches per file	rg --count-matches readonly
+rg23	base-j1	4206	eaef02ac6579bb95	92.5	90.0	92.3	11.2	count matches per file	rg -j1 --count-matches readonly
+rg24	base	8816	f35b2fe38ff300b5	24.5	21.7	81.4	8.4	type filter	rg -t ts Schema.Struct
+rg24	base-j1	8816	f35b2fe38ff300b5	57.5	56.8	57.4	5.7	type filter	rg -j1 -t ts Schema.Struct
+rg25	base	1144	ef9415b11434a921	18.0	14.4	34.7	7.2	glob filter	rg -g '*.tsx' useEffect
+rg25	base-j1	1144	ef9415b11434a921	23.9	23.0	23.7	5.6	glob filter	rg -j1 -g '*.tsx' useEffect
+rg26	base	432	31de5ca99cd599ee	17.4	13.4	37.7	7.8	glob filter, directory	rg -g 'apps/server/**' -F Layer.effect
+rg26	base-j1	432	31de5ca99cd599ee	29.2	27.5	29.0	6.1	glob filter, directory	rg -j1 -g 'apps/server/**' -F Layer.effect
+rg27	base	10122	e4047f931719bdad	48.0	30.6	161.3	48.3	context lines	rg -C2 -F 'throw new Error'
+rg27	base-j1	10122	e4047f931719bdad	134.0	91.1	95.1	11.1	context lines	rg -j1 -C2 -F 'throw new Error'
+rg28	base	0	e3b0c44298fc1c14	26.2	22.9	99.6	30.3	zero matches, literal	rg -F zvec_never_matches_xyzzy
+rg28	base-j1	0	e3b0c44298fc1c14	74.1	71.9	73.7	11.1	zero matches, literal	rg -j1 -F zvec_never_matches_xyzzy
+rg29	base	0	e3b0c44298fc1c14	29.0	24.2	105.5	30.4	zero matches, regex	rg 'qqq\d{5}zzz'
+rg29	base-j1	0	e3b0c44298fc1c14	76.6	70.9	76.4	12.2	zero matches, regex	rg -j1 'qqq\d{5}zzz'
+rg30	base	55934	567beb22caf0a7e3	62.0	53.9	317.0	35.1	hidden files (adds .repos, 4x files)	rg --hidden -F Effect.gen
+rg30	base-j1	55934	567beb22caf0a7e3	245.3	235.3	243.9	11.9	hidden files (adds .repos, 4x files)	rg -j1 --hidden -F Effect.gen
+rg31	base	10415	baab02c18fda0bb2	11.0	10.5	28.3	25.2	file listing only (walker floor)	rg --files
+rg31	base-j1	10415	baab02c18fda0bb2	15.6	15.4	15.6	5.4	file listing only (walker floor)	rg -j1 --files
+sg01	base	6	02a0cc9fe8d9c34c	1070.4	991.9	8049.1	165.6	rare call	ast-grep run -l ts -p 'Effect.runPromiseExit($$$)'
+sg02	base	60	60534c11473625ad	2114.3	1843.6	12926.1	352.7	broad call, all languages	ast-grep run -p 'console.log($$$)'
+sg03	base	95	4bda17930b27850f	332.0	307.0	2212.5	40.7	tsx, call with literal arg	ast-grep run -l tsx -p 'useEffect($FN, [])'
+sg04	base	106333	4edcc1de3387162d	1470.4	1196.5	10146.8	168.9	very broad, metavariable	ast-grep run -l ts -p 'yield* $X'
+sg05	base	26892	e9487d7e8b3a414e	1366.5	1246.6	9549.1	174.7	broad method call	ast-grep run -l ts -p '$X.pipe($$$)'
+sg06	base	1479	bb4db1796079fb5f	1341.8	1244.2	8566.8	169.7	constructor call in throw	ast-grep run -l ts -p 'throw new Error($MSG)'
+sg07	base	886	08f0383631a0fe36	1522.1	1232.1	9745.4	160.2	nested metavariables	ast-grep run -l ts -p 'Effect.fail(new $E($$$))'
+sg08	base	9	1f6747352630503f	1249.1	1212.2	9648.4	169.4	import statement	"ast-grep run -l ts -p 'import { $$$ } from ""effect""'"
+sg09	base	3012	1a2bfe3a87197a80	1166.5	1117.8	8720.4	177.0	arrow function	ast-grep run -l ts -p 'async ($$$) => { $$$ }'
+sg10	base	946	128410ead67e343e	1241.5	1164.8	9449.9	169.7	type assertion	ast-grep run -l ts -p '$X as unknown as $T'
+sg11	base	899	1df4058a771e093d	286.6	282.9	2096.7	40.1	jsx element	ast-grep run -l tsx -p '<Button $$$>$$$</Button>'
+sg12	base	0	e3b0c44298fc1c14	1271.3	1206.8	9608.2	166.1	repeated metavariable, zero matches	ast-grep run -l ts -p '$A === $A'
+sg13	base	4489	a32d1fe543355a4c	1451.8	1348.4	11738.9	163.2	rule: kind only	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'
+sg14	base	164	39e174f8f86609cb	1567.7	1460.7	11755.9	167.0	rule: kind + has(field, regex)	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: ""^[{][[:space:]]*[}]$""}}}'"
+sg15	base	1004	f4370e841deed2d7	1480.2	1351.6	11985.0	175.1	rule: kind + has(pattern, stopBy end)	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: ""await $X"", stopBy: end}}}'"
+sg16	base	48	f9e288aa096e174e	338.8	320.1	2827.5	40.9	rule: kind + inside + has	"ast-grep scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: ""useEffect($$$)"", stopBy: end}, has: {pattern: ""setTimeout($$$)"", stopBy: end}}}'"
+sg17	base	1	d74eb03686c01e58	1466.4	1399.2	12531.7	164.4	rule: kind + has(regex) + inside, rare	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: ""^console[.](log|debug)$""}, inside: {kind: class_declaration, stopBy: end}}}'"

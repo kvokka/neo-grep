@@ -1,0 +1,9 @@
+[project]
+name = "neo-grep-bench"
+version = "0"
+requires-python = ">=3.12"
+# semble is only needed by the `semble` adapter (in-process Python API).
+dependencies = ["semble==0.9.1"]
+
+[tool.uv]
+package = false

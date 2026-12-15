@@ -1,0 +1,15 @@
+{"id": "st-01", "lang": "ts", "pattern": "Effect.fn($NAME)", "path": "apps/server/src", "expected_matches": 3195}
+{"id": "st-02", "lang": "ts", "pattern": "Schema.TaggedError<$T>()($$$ARGS)", "path": "packages/contracts/src", "expected_matches": 184}
+{"id": "st-03", "lang": "ts", "pattern": "yield* Effect.logWarning($$$ARGS)", "path": "apps/server/src", "expected_matches": 158}
+{"id": "st-04", "lang": "ts", "pattern": "Config.Boolean($NAME)", "path": ".", "expected_matches": 27}
+{"id": "st-05", "lang": "ts", "pattern": "new URL($A)", "path": "packages/shared/src", "expected_matches": 62}
+{"id": "st-06", "lang": "ts", "pattern": "JSON.parse($A)", "path": "apps/server/src", "expected_matches": 190}
+{"id": "st-07", "lang": "ts", "pattern": "console.log($$$A)", "path": "scripts", "expected_matches": 10}
+{"id": "st-08", "lang": "ts", "pattern": "$A ?? $B", "path": "packages/client-runtime/src/state", "expected_matches": 745}
+{"id": "st-09", "lang": "ts", "pattern": "export const $NAME = Effect.gen(function* () { $$$BODY })", "path": "apps/server/src", "expected_matches": 91}
+{"id": "st-10", "lang": "ts", "pattern": "Layer.effect($A, $B)", "path": "packages", "expected_matches": 80}
+{"id": "st-11", "lang": "tsx", "pattern": "useEffect($FN, [])", "path": "apps/web/src", "expected_matches": 47}
+{"id": "st-12", "lang": "tsx", "pattern": "<T>$$$CHILDREN</T>", "path": "apps/web/src/components/settings", "expected_matches": 923}
+{"id": "st-13", "lang": "tsx", "pattern": "useState($INIT)", "path": "apps/mobile/src", "expected_matches": 462}
+{"id": "st-14", "lang": "rust", "pattern": "fn $NAME($$$ARGS) -> Result<$T> { $$$BODY }", "path": "native", "expected_matches": 17}
+{"id": "st-15", "lang": "kotlin", "pattern": "override fun $NAME($$$ARGS) = $BODY", "path": "apps/mobile-nitro/Modules", "expected_matches": 35}

@@ -1,0 +1,53 @@
+# bench: score any code-search tool on semble's benchmark
+
+```bash
+cd experiments/bench
+mise x -- uv run bench.py sync              # once: 63 pinned repos -> experiments/_data/semble-bench (1.3 GB)
+mise x -- uv run bench.py run neo-grep      # or: semble, semble-cli, ripgrep
+```
+
+The run prints NDCG@10, recall@10 and MRR@10 per repo, per language, per query category and overall, and writes
+`results/<tool>-<timestamp>.json` (summary, per-repo rows, per-query rows with the top-3 paths). Filters:
+`--repo NAME` and `--language LANG` (repeatable). `uv run bench.py selftest` checks the metric code.
+
+## Data
+
+`data/` is a copy of semble's `benchmarks/annotations/*.json` and `benchmarks/repos.json` (MIT, commit in
+`data/SOURCE_COMMIT`): 1251 queries over 63 repos in 19 languages, categories semantic 703, architecture 344,
+symbol 204. Each query lists `relevant` and `secondary` targets (both count, binary gain). Only 34 of 1496 targets
+carry a line span; the rest are whole files, so this is a file-ranking benchmark. Each repo is indexed at its
+`benchmark_root` (usually the main source dir, median ~0.7 MB).
+
+## Metrics (same as semble's `benchmarks/metrics.py`)
+
+- A hit covers a target if the paths are equal or one is a `/`-suffix of the other, and, when both have line spans,
+  the spans overlap. A target counts once, at the rank of the first hit that covers it.
+- NDCG@10 = DCG of those ranks / ideal DCG with `min(10, n_targets)` ones. recall@10 = found targets / targets.
+  MRR@10 = 1 / rank of the first found target.
+- Overall = mean over repos (semble's headline convention); mean over queries is printed next to it. Per language =
+  mean of repo means; per category = mean over queries.
+
+## Adapters
+
+An adapter is `search(repo_path, query, top_k) -> [{"path", "start_line", "end_line"}, ...]`, ranked, paths relative
+to `repo_path`. `start_line`/`end_line` may be `None` (the hit covers the whole file). Add one to `ADAPTERS` in
+`bench.py`. An exception scores 0 for that query and is recorded in the result file.
+
+| name | what it runs |
+| --- | --- |
+| `semble` | semble 0.9.1 Python API in process, one index per repo, built on the first query |
+| `semble-cli` | `semble search Q PATH -k K --max-snippet-lines 0` per query (process start + index load each time) |
+| `ripgrep` | floor: query words (len > 2, minus stopwords) as `rg -i -F -e w1 -e w2 ...`, files ranked by match count |
+| `neo-grep` | stub: `ng search --json -k K QUERY` in the repo dir, one JSON object per line: `{"path", "start_line", "end_line", "score"}`. `NG_BIN` overrides the command (e.g. `NG_BIN="/path/to/ng"`) |
+
+Latency in the result file (`first_ms`, `p50_ms`) is wall time per adapter call on a shared machine: use it to
+compare tools run back to back, not as an absolute number.
+
+## Reference results on this machine
+
+| tool | NDCG@10 | recall@10 | MRR@10 |
+| --- | ---: | ---: | ---: |
+| semble (API) | 0.8556 | 0.9653 | 0.8374 |
+| ripgrep floor | 0.5926 | 0.8332 | 0.5319 |
+
+Files: `results/semble-full.json`, `results/ripgrep-full.json`.

@@ -1,0 +1,49 @@
+id	tool	category	args
+rg01	rg	rare literal	-F ProviderService
+rg02	rg	rare literal, dotted	-F Effect.runPromiseExit
+rg03	rg	common literal	-F Effect.gen
+rg04	rg	very common token	import
+rg05	rg	very common token	-F 'yield*'
+rg06	rg	case-insensitive literal	-i websocket
+rg07	rg	smart case, lowercase	-S providerservice
+rg08	rg	word-boundary identifier	-w useEffect
+rg09	rg	alternation of literals	'useState|useEffect|useMemo'
+rg10	rg	literal set, -e	-F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rg11	rg	alternation, short literals	'TODO|FIXME|HACK|XXX'
+rg12	rg	regex, no required literal prefix	'\w+Error\('
+rg13	rg	regex, class + suffix literal	'\b[A-Z][a-z]+Service\b'
+rg14	rg	regex, anchored	'^export (async )?function \w+'
+rg15	rg	case-insensitive regex	-i 'error.*timeout'
+rg16	rg	multiline	-U 'catch \([^)]*\) \{\s*\}'
+rg17	rg	multiline, newline in class	-U 'import \{[^}]*\n[^}]*\} from "effect"'
+rg18	rg	unicode literal	→
+rg19	rg	unicode class	'\p{Cyrillic}+'
+rg20	rg	only-matching	-o 'https?://[^\s"<>)]+'
+rg21	rg	files-with-matches	-l Effect.gen
+rg22	rg	count lines per file	-c 'yield\*'
+rg23	rg	count matches per file	--count-matches readonly
+rg24	rg	type filter	-t ts Schema.Struct
+rg25	rg	glob filter	-g '*.tsx' useEffect
+rg26	rg	glob filter, directory	-g 'apps/server/**' -F Layer.effect
+rg27	rg	context lines	-C2 -F 'throw new Error'
+rg28	rg	zero matches, literal	-F zvec_never_matches_xyzzy
+rg29	rg	zero matches, regex	'qqq\d{5}zzz'
+rg30	rg	hidden files (adds .repos, 4x files)	--hidden -F Effect.gen
+rg31	rg	file listing only (walker floor)	--files
+sg01	sg	rare call	run -l ts -p 'Effect.runPromiseExit($$$)'
+sg02	sg	broad call, all languages	run -p 'console.log($$$)'
+sg03	sg	tsx, call with literal arg	run -l tsx -p 'useEffect($FN, [])'
+sg04	sg	very broad, metavariable	run -l ts -p 'yield* $X'
+sg05	sg	broad method call	run -l ts -p '$X.pipe($$$)'
+sg06	sg	constructor call in throw	run -l ts -p 'throw new Error($MSG)'
+sg07	sg	nested metavariables	run -l ts -p 'Effect.fail(new $E($$$))'
+sg08	sg	import statement	run -l ts -p 'import { $$$ } from "effect"'
+sg09	sg	arrow function	run -l ts -p 'async ($$$) => { $$$ }'
+sg10	sg	type assertion	run -l ts -p '$X as unknown as $T'
+sg11	sg	jsx element	run -l tsx -p '<Button $$$>$$$</Button>'
+sg12	sg	repeated metavariable, zero matches	run -l ts -p '$A === $A'
+sg13	sg	rule: kind only	scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'
+sg14	sg	rule: kind + has(field, regex)	scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: "^[{][[:space:]]*[}]$"}}}'
+sg15	sg	rule: kind + has(pattern, stopBy end)	scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: "await $X", stopBy: end}}}'
+sg16	sg	rule: kind + inside + has	scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: "useEffect($$$)", stopBy: end}, has: {pattern: "setTimeout($$$)", stopBy: end}}}'
+sg17	sg	rule: kind + has(regex) + inside, rare	scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: "^console[.](log|debug)$"}, inside: {kind: class_declaration, stopBy: end}}}'

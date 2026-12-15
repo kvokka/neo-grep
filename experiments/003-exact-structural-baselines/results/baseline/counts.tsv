@@ -1,0 +1,80 @@
+id	label	command	lines	sha256
+rg01	base	rg -F ProviderService	5	8223773a9b8566c5
+rg01	base-j1	rg -j1 -F ProviderService	5	8223773a9b8566c5
+rg02	base	rg -F Effect.runPromiseExit	7	94e23b63518a512e
+rg02	base-j1	rg -j1 -F Effect.runPromiseExit	7	94e23b63518a512e
+rg03	base	rg -F Effect.gen	11739	b19fd2e4ffaea388
+rg03	base-j1	rg -j1 -F Effect.gen	11739	b19fd2e4ffaea388
+rg04	base	rg import	84247	d444025b881cd527
+rg04	base-j1	rg -j1 import	84247	d444025b881cd527
+rg05	base	rg -F 'yield*'	105834	82d0660503197ad3
+rg05	base-j1	rg -j1 -F 'yield*'	105834	82d0660503197ad3
+rg06	base	rg -i websocket	1153	fdf0ca43aefb5a4c
+rg06	base-j1	rg -j1 -i websocket	1153	fdf0ca43aefb5a4c
+rg07	base	rg -S providerservice	5	8223773a9b8566c5
+rg07	base-j1	rg -j1 -S providerservice	5	8223773a9b8566c5
+rg08	base	rg -w useEffect	1145	711e8b610bbb3cc0
+rg08	base-j1	rg -j1 -w useEffect	1145	711e8b610bbb3cc0
+rg09	base	rg 'useState|useEffect|useMemo'	5542	be8e386e32bb8147
+rg09	base-j1	rg -j1 'useState|useEffect|useMemo'	5542	be8e386e32bb8147
+rg10	base	rg -F -e useState -e useEffect -e useMemo -e useCallback -e useRef	7184	5cd704eeb6269237
+rg10	base-j1	rg -j1 -F -e useState -e useEffect -e useMemo -e useCallback -e useRef	7184	5cd704eeb6269237
+rg11	base	rg 'TODO|FIXME|HACK|XXX'	121	e9e7e575bc823b67
+rg11	base-j1	rg -j1 'TODO|FIXME|HACK|XXX'	121	e9e7e575bc823b67
+rg12	base	rg '\w+Error\('	12196	53337ec9766cb319
+rg12	base-j1	rg -j1 '\w+Error\('	12196	53337ec9766cb319
+rg13	base	rg '\b[A-Z][a-z]+Service\b'	1350	ad845311bea6ab35
+rg13	base-j1	rg -j1 '\b[A-Z][a-z]+Service\b'	1350	ad845311bea6ab35
+rg14	base	rg '^export (async )?function \w+'	11416	1d2c9a876e63b5c1
+rg14	base-j1	rg -j1 '^export (async )?function \w+'	11416	1d2c9a876e63b5c1
+rg15	base	rg -i 'error.*timeout'	174	db7fe931c95397c3
+rg15	base-j1	rg -j1 -i 'error.*timeout'	174	db7fe931c95397c3
+rg16	base	rg -U 'catch \([^)]*\) \{\s*\}'	9	fdb57a8e757332bd
+rg16	base-j1	rg -j1 -U 'catch \([^)]*\) \{\s*\}'	9	fdb57a8e757332bd
+rg17	base	rg -U 'import \{[^}]*\n[^}]*\} from "effect"'	0	e3b0c44298fc1c14
+rg17	base-j1	rg -j1 -U 'import \{[^}]*\n[^}]*\} from "effect"'	0	e3b0c44298fc1c14
+rg18	base	rg →	1019	5e304492782181d4
+rg18	base-j1	rg -j1 →	1019	5e304492782181d4
+rg19	base	rg '\p{Cyrillic}+'	22590	d0a5372f435f08cc
+rg19	base-j1	rg -j1 '\p{Cyrillic}+'	22590	d0a5372f435f08cc
+rg20	base	rg -o 'https?://[^\s"<>)]+'	8547	cc61870757252c8a
+rg20	base-j1	rg -j1 -o 'https?://[^\s"<>)]+'	8547	cc61870757252c8a
+rg21	base	rg -l Effect.gen	1881	a462dffc9157c080
+rg21	base-j1	rg -j1 -l Effect.gen	1881	a462dffc9157c080
+rg22	base	rg -c 'yield\*'	2205	d591b8d3062acafd
+rg22	base-j1	rg -j1 -c 'yield\*'	2205	d591b8d3062acafd
+rg23	base	rg --count-matches readonly	4206	eaef02ac6579bb95
+rg23	base-j1	rg -j1 --count-matches readonly	4206	eaef02ac6579bb95
+rg24	base	rg -t ts Schema.Struct	8816	f35b2fe38ff300b5
+rg24	base-j1	rg -j1 -t ts Schema.Struct	8816	f35b2fe38ff300b5
+rg25	base	rg -g '*.tsx' useEffect	1144	ef9415b11434a921
+rg25	base-j1	rg -j1 -g '*.tsx' useEffect	1144	ef9415b11434a921
+rg26	base	rg -g 'apps/server/**' -F Layer.effect	432	31de5ca99cd599ee
+rg26	base-j1	rg -j1 -g 'apps/server/**' -F Layer.effect	432	31de5ca99cd599ee
+rg27	base	rg -C2 -F 'throw new Error'	10122	e4047f931719bdad
+rg27	base-j1	rg -j1 -C2 -F 'throw new Error'	10122	e4047f931719bdad
+rg28	base	rg -F zvec_never_matches_xyzzy	0	e3b0c44298fc1c14
+rg28	base-j1	rg -j1 -F zvec_never_matches_xyzzy	0	e3b0c44298fc1c14
+rg29	base	rg 'qqq\d{5}zzz'	0	e3b0c44298fc1c14
+rg29	base-j1	rg -j1 'qqq\d{5}zzz'	0	e3b0c44298fc1c14
+rg30	base	rg --hidden -F Effect.gen	55934	567beb22caf0a7e3
+rg30	base-j1	rg -j1 --hidden -F Effect.gen	55934	567beb22caf0a7e3
+rg31	base	rg --files	10415	baab02c18fda0bb2
+rg31	base-j1	rg -j1 --files	10415	baab02c18fda0bb2
+sg01	base	ast-grep run -l ts -p 'Effect.runPromiseExit($$$)'	6	02a0cc9fe8d9c34c
+sg02	base	ast-grep run -p 'console.log($$$)'	60	60534c11473625ad
+sg03	base	ast-grep run -l tsx -p 'useEffect($FN, [])'	95	4bda17930b27850f
+sg04	base	ast-grep run -l ts -p 'yield* $X'	106333	4edcc1de3387162d
+sg05	base	ast-grep run -l ts -p '$X.pipe($$$)'	26892	e9487d7e8b3a414e
+sg06	base	ast-grep run -l ts -p 'throw new Error($MSG)'	1479	bb4db1796079fb5f
+sg07	base	ast-grep run -l ts -p 'Effect.fail(new $E($$$))'	886	08f0383631a0fe36
+sg08	base	ast-grep run -l ts -p 'import { $$$ } from "effect"'	9	1f6747352630503f
+sg09	base	ast-grep run -l ts -p 'async ($$$) => { $$$ }'	3012	1a2bfe3a87197a80
+sg10	base	ast-grep run -l ts -p '$X as unknown as $T'	946	128410ead67e343e
+sg11	base	ast-grep run -l tsx -p '<Button $$$>$$$</Button>'	899	1df4058a771e093d
+sg12	base	ast-grep run -l ts -p '$A === $A'	0	e3b0c44298fc1c14
+sg13	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'	4489	a32d1fe543355a4c
+sg14	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: "^[{][[:space:]]*[}]$"}}}'	164	39e174f8f86609cb
+sg15	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: "await $X", stopBy: end}}}'	1004	f4370e841deed2d7
+sg16	base	ast-grep scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: "useEffect($$$)", stopBy: end}, has: {pattern: "setTimeout($$$)", stopBy: end}}}'	48	f9e288aa096e174e
+sg17	base	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: "^console[.](log|debug)$"}, inside: {kind: class_declaration, stopBy: end}}}'	1	d74eb03686c01e58

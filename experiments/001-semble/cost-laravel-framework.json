@@ -1,0 +1,50 @@
+{
+ "dir": "../_data/semble-bench/laravel-framework/src/Illuminate",
+ "runs": 5,
+ "wall_ms": {
+  "cli_build": 1639.4,
+  "cli_warm": 697.0,
+  "cli_version": 340.0,
+  "rg": 14.4,
+  "api_build": 1478.5,
+  "api_warm": 740.6
+ },
+ "max_rss_mb": {
+  "cli_build": 323.8,
+  "cli_warm": 246.4,
+  "cli_version": 83.9,
+  "rg": 25.2,
+  "api_build": 317.4,
+  "api_warm": 234.8
+ },
+ "api_phases_ms": {
+  "build": {
+   "import_ms": 225.8,
+   "models_ms": 134.2,
+   "build_ms": 999.4,
+   "chunks": 11681,
+   "files": 1607,
+   "first_query_ms": 5.6,
+   "query_p50_ms": 4.8,
+   "peak_rss_mb": 317.3
+  },
+  "warm": {
+   "import_ms": 229.7,
+   "models_ms": 135.8,
+   "validate_ms": 29.3,
+   "load_ms": 39.5,
+   "first_query_ms": 168.2,
+   "query_p50_ms": 5.9,
+   "peak_rss_mb": 234.6
+  }
+ },
+ "index_bytes": 34294757,
+ "index_files": {
+  "savings.jsonl": 1330,
+  "6888994b9772668d664b4d389e84c29c78f76fd7ca2b135f3828b00ec64f6e4f/index/chunks.json": 8446929,
+  "6888994b9772668d664b4d389e84c29c78f76fd7ca2b135f3828b00ec64f6e4f/index/metadata.json": 153470,
+  "6888994b9772668d664b4d389e84c29c78f76fd7ca2b135f3828b00ec64f6e4f/index/sparse_index/index.npz": 13731536,
+  "6888994b9772668d664b4d389e84c29c78f76fd7ca2b135f3828b00ec64f6e4f/index/semantic_index/vectors.npy": 11961472,
+  "6888994b9772668d664b4d389e84c29c78f76fd7ca2b135f3828b00ec64f6e4f/index/semantic_index/arguments.json": 20
+ }
+}
