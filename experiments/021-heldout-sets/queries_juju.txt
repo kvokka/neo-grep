@@ -1,0 +1,436 @@
+## nl-code
+c | loop run by every member of a fixed set of goroutines: take the next job, execute it, and stop all siblings once one of them fails
+2 core/workerpool/workerpool.go@taskWorker
+c | let a charm's agent learn that the container settings of its host were altered
+2 apiserver/facades/agent/uniter/lxdprofile.go@WatchInstanceData
+1 apiserver/facades/agent/uniter/uniter.go@WatchInstanceData
+c | source rewriting helper: find out if somebody already guarded the wrapped value with an emptiness test higher up in the syntax tree
+2 scripts/errors-patch/return.go@isErrReturnProtected
+c | Google cloud: reject unusable login details up front, for instance when no robot account is named
+2 internal/provider/gce/provider.go@validateCloudSpec
+c | agent side: be told about people who want to open a shell to a host, as a stream of identifiers
+2 api/agent/sshsession/client.go@WatchSSHConnRequest
+2 apiserver/facades/agent/sshsession/facade.go@WatchSSHConnRequest
+2 domain/ssh/service/model/service.go@WatchSSHConnRequest
+c | put the endpoint we just dialled at the head of the known controller list, inserting it when it was missing
+2 api/connection.go@addAddress
+1 api/connection.go@slideAddressToFront
+c | one-way derivation of what gets stored for a login secret, many rounds, wiping the plain text from memory afterwards
+2 internal/auth/password.go@HashPassword
+1 internal/password/password.go@UserPasswordHash
+c | make sure the destination for an agent's output exists with the right unix access bits
+2 core/paths/logfile.go@PrimeLogFile
+2 core/paths/logfile_windows.go@PrimeLogFile
+1 cmd/jujud/agent/logger.go#paths.LogfilePermission ~1
+c | OpenStack: work out which ports are currently open to whom by reading back the neutron group
+2 internal/provider/openstack/firewaller.go@ingressRulesInGroup
+c | guard against an unset or out-of-range enum for where an uploaded or store-provided blob came from
+2 domain/deployment/charm/resource/origin.go@Validate
+1 domain/deployment/charm/resource/origin.go@ParseOrigin
+c | bundle one SQL command and its parameters with a fingerprint, as a single migration step
+2 core/database/schema/schema.go@MakePatch
+1 core/database/schema/schema.go@type Patch struct
+c* | translate the stored int of a unit's helth into the human readable state such as blocked or waiting
+2 domain/status/service/status.go@decodeWorkloadStatusType
+2 domain/application/service/status.go@decodeWorkloadStatusType
+2 domain/relation/service/statusencoding.go@decodeWorkloadStatusType
+1 domain/status/status.go@EncodeWorkloadStatus
+c | machine agent tells the controller its sshd public identities
+2 api/agent/hostkeyreporter/facade.go@ReportKeys
+2 apiserver/facades/agent/hostkeyreporter/facade.go@ReportKeys
+2 internal/worker/hostkeyreporter/worker.go:73-120
+c | a charm author declares additional network endpoints that clash with an integration: refuse it
+2 domain/deployment/charm/extra_bindings.go@validateMetaExtraBindings
+c | accept either a web address or a plain folder for an image or tools mirror and rewrite the latter as a local link
+2 environs/utils/urls.go@GetURL
+c | older clients still expect a person instead of a namespace when they inspect the workspace being moved to another controller; adapt the newer answer
+2 apiserver/facades/controller/migrationmaster/legacy.go@ModelInfo
+1 rpc/params/legacy.go@UserTagFromQualifier
+1 rpc/params/legacy.go@MigrationModelInfoLegacy
+c | diagnostic that only tries whether a daemon can log in to its server, then exits
+2 cmd/jujud/agent/checkconnection.go@NewCheckConnectionCommand
+2 cmd/jujuagentd/agent/checkconnection.go@NewCheckConnectionCommand
+2 cmd/jujud/agent/checkconnection.go@checkConnectionCommand) Run
+2 cmd/jujuagentd/agent/checkconnection.go@checkConnectionCommand) Run
+c | serialise first-boot instructions for a new VM then use a chain of transformations such as compression or base64 on the text
+2 internal/cloudconfig/providerinit/renderers/common.go@RenderYAML
+1 internal/cloudconfig/providerinit/renderers/common.go@applyDecorators
+1 internal/cloudconfig/providerinit/renderers/common.go@ToBase64
+c | while importing a moved workspace, find for each confidential value version which vault on the new side will hold it, asking for every vault a single time
+2 domain/secretbackend/service/import.go@resolveBackendUUIDsByRevision
+1 domain/secretbackend/service/import.go:49-65
+c | how a user asks for a certain number of GPUs: kind, amount and node labels
+2 core/devices/constraints.go@Constraints
+1 core/devices/constraints.go@ParseConstraints
+1 domain/application/charm/types.go:474-494
+1 domain/deployment/charm/meta.go:171-193
+c | refresh an already registered container orchestrator: connect to it so that its facts can be inspected
+2 cmd/juju/caas/update.go@newK8sClusterBroker
+1 cmd/juju/caas/add.go@newK8sClusterBroker
+c | tell the thing that destroys cloud VMs which hosts the operator wanted to survive deletion of their record
+2 apiserver/facades/agent/provisioner/provisioner.go@KeepInstance
+1 domain/machine/state/state.go@ShouldKeepInstance
+1 domain/machine/service/service.go@ShouldKeepInstance
+1 api/agent/provisioner/machine.go@Machine) KeepInstance
+1 internal/provisionertask/provisioner_task.go:811-824
+c | verify that an oracle cloud login is picked up from the ini file in the home folder
+2 internal/provider/oci/provider_integration_test.go@TestDetectCredentials
+c | unit test with bad names for a kind of disk backend: leading digit or hyphen, too long, strange letters
+2 domain/storage/providertype_test.go@TestIsNotValid
+1 domain/storage/storagepool_test.go@TestIsNotValidStoragePoolName
+c | a fake network relay must drop everybody's sockets on demand
+2 internal/testhelpers/tcpproxy_test.go@TestCloseConns
+1 internal/testhelpers/tcpproxy.go@CloseConns
+## nl-ident
+i | client SetState for the uniter: what happens to an error saying the charm stored too much
+2 api/agent/uniter/unitstate.go@SetState
+2 api/agent/uniter/unitstate.go@maybeRestoreQuotaLimitError
+i | KeyManagerAPI DeleteKeys: who may take away somebody's shell access and what if the person is unknown
+2 apiserver/facades/client/keymanager/keymanager.go@DeleteKeys
+1 domain/keymanager/service/service.go@DeleteKeysForUser
+1 apiserver/facades/client/keymanager/keymanager.go@checkCanWrite
+i | why does NewStateBase keep a map next to the database getter
+2 domain/state.go@NewStateBase
+2 domain/state.go@StateBase
+1 domain/state.go@Prepare
+i | how is TaskLogMessage turned into text, and in which timezone
+2 core/operation/message.go@Encode
+1 core/operation/message.go@TaskLogMessage
+i | ParseBasicAuthHeader behaviour for a malformed username and secret pair
+2 internal/http/http.go@ParseBasicAuthHeader
+i | MapBindingsWithSpaceNames: which failures come back if an identifier is unknown or there is nothing to look in
+2 core/network/endpoint_bindings.go@MapBindingsWithSpaceNames
+i | RemoteStateWatcher actionsChanged: what if an id arrives a second time
+2 internal/worker/uniter/remotestate/watcher.go@actionsChanged
+1 internal/worker/uniter/remotestate/snapshot.go:73-79
+i | where does GetCharmAnnotations check its input and is nothing found an error
+2 domain/annotation/service/service.go@GetCharmAnnotations
+1 domain/annotation/state/state.go@GetCharmAnnotations
+i | maybeAgentShutdown: how long until we give up on seeing that somebody asked the process to terminate
+2 internal/worker/uniter/resolver/loop.go@maybeAgentShutdown
+i | how does invoke of a lease claim avoid hanging when the manager goes away
+2 internal/worker/lease/claim.go@claim) invoke
+1 internal/worker/lease/manager.go:49-51
+i | MoveSubnets facade: permission checks and per-item failures when relocating CIDRs
+2 apiserver/facades/client/spaces/move.go@MoveSubnets
+1 domain/network/service/movesubnet.go@MoveSubnetsToSpace
+1 domain/network/state/movesubnets.go@MoveSubnetsToSpace
+i | WaitDebugger: example of building a binary that pauses until delve attaches
+2 internal/dlv/examples/init_debug.go@init
+1 internal/dlv/options.go@WaitDebugger
+1 internal/dlv/doc.go:26-45
+i | when does ValidateStorageClass reject a k8s pool because of a different driver
+2 internal/provider/kubernetes/volume.go@ValidateStorageClass
+i | backup Creator struct: what does it need to produce a tarball for a download
+2 internal/worker/backup/creator.go@Creator
+i | SwitchBlockOn: what if the user's explanation is too lengthy or the guard is on before
+2 domain/blockcommand/service/service.go@SwitchBlockOn
+i | matchingStorageAgent: filter uploaded agent builds by what the caller asked for
+2 apiserver/common/tools.go@matchingStorageAgent
+1 internal/worker/computeprovisioner/provisioner_adapters.go:338-366
+i | validateIngressNetworks and the saas allow list: is a partially covered range good enough
+2 domain/crossmodelrelation/service/relation_network.go@validateIngressNetworks
+1 internal/network/network.go@SubnetInAnyRange
+1 docs/reference/configuration/list-of-model-configuration-keys.md### `saas-ingress-allow`
+i | ReadUserAccessForTarget sql: look up what somebody may do on a model, cloud or offer
+2 domain/access/state/permission.go@ReadUserAccessForTarget
+1 domain/access/service/permission.go@ReadUserAccessForTarget
+i | makeKeyUpdaterAPI: which kind of caller is let in
+2 apiserver/facades/agent/keyupdater/register.go@makeKeyUpdaterAPI
+1 apiserver/facades/agent/keyupdater/authorisedkeys.go@newKeyUpdaterAPI
+i | migrateLocalAccountUsers: strip an obsolete domain part from saved logins on disk
+2 api/jujuclient/accounts.go@migrateLocalAccountUsers
+1 api/jujuclient/accounts.go@ReadAccountsFile
+i* | CloudImageMetadata json feilds: stream, virt type, root storge
+2 rpc/params/image_metadata.go@CloudImageMetadata
+i | handleSecretRotateChanges: what does a zero timestamp stand for
+2 internal/worker/secretrotate/secretrotate.go@handleSecretRotateChanges
+i | TestAdoptResources kubernetes provider: which kinds of objects get their controller label rewritten
+2 internal/provider/kubernetes/resources_test.go@TestAdoptResources
+i | RestrictCAASModelSuite: proof that firewall facades are refused for k8s
+2 apiserver/restrict_caasmodel_test.go@TestNotAllowed
+1 apiserver/restrict_caasmodel.go@caasModelFacadesOnly
+i | TestDetachStorageInstanceNotFound: what code does a client get for an unknown disk
+2 apiserver/facades/client/storage/detach_test.go@TestDetachStorageInstanceNotFound
+## symbol
+s | AgentPresence.RPCObserver
+2 apiserver/observer/agentpresence.go@RPCObserver
+s | ConfigService interface
+2 internal/worker/providertracker/providerservice.go@ConfigService
+s | TransformationFunc
+2 domain/modelimport/transformer/registry.go@TransformationFunc
+s | ServerSession
+2 internal/worker/uniter/runner/debug/server.go@ServerSession
+s | storagePoolNameAndType
+2 domain/storage/state/storagepooltypes.go@storagePoolNameAndType
+s | ManagerConfig
+2 internal/container/interface.go@ManagerConfig
+2 internal/worker/lease/config.go@ManagerConfig
+s | volumeFilePath
+2 internal/storage/provider/loop.go@volumeFilePath
+s | resource Content struct
+2 core/resource/content.go@Content
+s | strictLimitedReader
+2 domain/agentbinary/service/cache.go@strictLimitedReader
+s | FormatBPS
+2 core/output/progress/quantity.go@FormatBPS
+s | writeModelDDL
+2 generate/ddlgen/main.go@writeModelDDL
+s | GetStorageInstanceUUIDsByIDs
+2 domain/storage/state/instance.go@GetStorageInstanceUUIDsByIDs
+2 domain/storage/service/instance.go@GetStorageInstanceUUIDsByIDs
+s | ActivateModelArgs
+2 internal/migration/activate.go@ActivateModelArgs
+2 rpc/params/migration.go@ActivateModelArgs
+s | deployTemplate
+2 apiserver/facades/client/application/deployrepository.go@deployTemplate
+s* | AllowedContainrProvider
+2 internal/storage/provider/common.go@AllowedContainerProvider
+s | isHTTPEndpoint
+2 internal/worker/trace/client.go@isHTTPEndpoint
+2 agent/format-2.0.go@isHTTPEndpoint
+s | modelInfoCompat
+2 api/client/modelmanager/legacy.go@modelInfoCompat
+2 api/controller/migrationmaster/legacy.go@modelInfoCompat
+s | OfferImportAccess
+2 domain/access/types.go@OfferImportAccess
+s | ExternalUserImport
+2 domain/access/internal/types.go@ExternalUserImport
+2 domain/access/service/import.go@ExternalUserImport
+s | Pinger interface
+2 agent/errors/errors.go@Pinger
+2 core/pinger/pinger.go@Pinger
+1 apiserver/facades/client/pinger/facade.go@Pinger
+s | VsphereRenderer.Render
+2 internal/provider/vsphere/userdata.go@Render
+s | FileTransporter
+2 internal/cloudconfig/sshinit/filetransport.go@FileTransporter
+2 internal/cloudconfig/cloudinit/interface.go@FileTransporter
+s | NewCA
+2 internal/testing/certs.go@NewCA
+2 internal/pki/authority.go@NewCA
+s | TestMachineGetsAgentAuthenticatorController
+2 apiserver/stateauthenticator/authenticator_test.go@TestMachineGetsAgentAuthenticatorController
+s | TestWriteDeferredLoggingOverride_ClearsOnEmpty
+2 internal/controllerruntimeconfig/snapconfig_test.go@TestWriteDeferredLoggingOverride_ClearsOnEmpty
+## docs
+d | can I spread units over several data centres to survive a site failure, and is that different for a single host chosen by hand
+2 docs/reference/zone.md:8-18
+1 docs/reference/constraint.md#### `zones`
+d | how does an operator publish the release of the workload it manages so that admins see it
+2 docs/reference/hook-command/list-of-hook-commands/application-version-set.md### Details
+2 internal/worker/uniter/runner/jujuc/application-version-set.go@Info
+d | in what order do Go packages have to be listed at the top of a source file according to the house rules
+2 STYLE.md#### Imports
+d | pass vault credentials to juju without leaving them in a file
+2 docs/howto/manage-secret-backends.md### Configure a secret backend
+2 docs/reference/juju-cli/list-of-juju-cli-commands/add-secret-backend.md#Use `--config -` to read
+1 docs/howto/manage-secret-backends.md### Add a secret backend
+d | reassign a block of IP addresses to a different segment from the terminal
+2 docs/howto/manage-subnets.md### Move a subnet to another space
+2 docs/reference/juju-cli/list-of-juju-cli-commands/move-to-space.md## `juju move-to-space`
+1 cmd/juju/space/move.go:43-56
+d | instructions for AI assistants: may a deletion task enqueue further deletion tasks
+2 domain/removal/AGENTS.md:1-11
+d | what do you call an operator that has no software of its own, with a sample
+2 docs/reference/charm.md#### Workloadless charm
+d | which places for confidential data exist right after setup, with nothing registered by me
+2 docs/reference/secret-backend.md### Built-in secret backends
+1 docs/reference/secret-backend.md### Active secret backend and model defaults
+d | Azure: avoid keeping login secrets on the controller by giving it an identity through a constraint at bootstrap
+2 docs/reference/cloud/list-of-supported-clouds/microsoft-azure.md#### Authenticate with service principal secret and managed identity
+d | hook tool that lists the identifiers of integrations for an endpoint, are broken ones included
+2 docs/reference/hook-command/list-of-hook-commands/relation-ids.md### Details
+2 internal/worker/uniter/runner/jujuc/relation-ids.go@Info
+d* | ship log lines to our central rsyslog box w/ TLS client certs
+2 docs/howto/manage-logs.md#### Forward logs to an external logsink
+d | why do I need a patched build of the test runner, and what must be installed on my laptop for the new end to end tests
+2 tests/spread/README.md### Prerequisites
+2 tests/spread/README.md#### Building the patched `spread`
+1 .github/workflows/spread.yml:38-46
+d | options of the command that runs a script as a unit from inside the machine, skipping the hook environment
+2 docs/reference/resource-compute/list-of-commands-available-on-a-compute-resource-provisioned-by-juju/juju-exec.md#### Options
+2 cmd/internal/run/run.go@SetFlags
+1 docs/reference/resource-compute/list-of-commands-available-on-a-compute-resource-provisioned-by-juju/juju-exec.md### Details
+d | Oracle cloud: what network pieces appear in my compartment once the first server is up, and how are they tagged
+2 docs/reference/cloud/list-of-supported-clouds/oracle-oci.md#### Resources created at bootstrap
+1 docs/reference/cloud/list-of-supported-clouds/oracle-oci.md:92-124
+d | how does a terminal login travel from my laptop through the controller to the target, is there one encrypted hop or two
+2 docs/reference/ssh-server.md### SSH server connections
+d | security advisory about database peers trusting each other without verification, fixed in which version
+2 docs/releasenotes/juju_4.0.x/juju_4.0.5.md#### CVE: Certificates
+d | what identifier does a confidential value get when it is created, can it be shortened
+2 docs/reference/secret.md#### Secret URI
+d | a command hangs or status shows red: general approach to find the cause
+2 docs/howto/manage-your-juju-deployment/troubleshoot-your-juju-deployment.md#Troubleshoot your Juju deployment
+d | rules for changing database table definitions once a release candidate is out
+2 domain/schema/AGENTS.md### Schema Evolution
+d* | pkg doc coments: which arrow and dash charcters are allowed
+2 docs/agents/AGENTS.doc-dot-go-rules.md### Writing Guidelines
+d | see the state of an application consumed from somebody else's model
+2 docs/howto/manage-saas-applications.md### Inspect a SAAS application
+1 docs/reference/juju-cli/list-of-juju-cli-commands/status.md## `juju status`
+d | meaning of dying versus dead for a machine or unit
+2 core/life/doc.go:4-23
+2 core/life/life.go:11-24
+2 AGENTS.core-domain-rules.md:22-41
+d | why must a new VM be placed in the same zone as a disk that is being reattached
+2 domain/provisioner/state/model/state.go:587-600
+d | which quirks of the old Go serialisation package are kept between client and server
+2 rpc/jsoncodec/codec.go:24-37
+2 rpc/jsoncodec/codec.go:38-44
+d | when do I add, edit or drop an entry in the list of payload formats for moving models between controllers
+2 domain/export/version.go:15-49
+1 .github/check-export-version-sync.sh:1-40
+## config-error
+e | application "postgres" deployment type "daemon" is not supported for fetching scale
+2 internal/provider/kubernetes/application/scale.go#is not supported for fetching scale ~2
+1 internal/provider/kubernetes/application/scale.go:44-46
+1 internal/provider/kubernetes/application/scale.go:92-94
+e | parsing LXD server certificate as PEM
+2 internal/provider/lxd/credentials.go#parsing LXD server certificate as PEM ~1
+1 internal/provider/lxd/credentials.go@validateServerCertificate
+e | minor version number not valid, lxd server
+2 internal/provider/lxd/server.go#"minor version number  %v" ~1
+1 internal/provider/lxd/server.go:429-429
+e | ERROR negative MaxAllocs not valid
+2 internal/worker/unitless/executor.go#negative MaxAllocs not valid ~1
+2 internal/worker/unitless/worker.go:75-75
+e | cannot use agent built for "ubuntu@24.04" using a machine running "CentOS"
+2 environs/bootstrap/tools.go:50-50
+1 environs/bootstrap/tools.go:45-45
+e | unexpected writer installed as buffered log writer
+2 internal/worker/logsender/bufferedlogwriter.go#unexpected writer installed as buffered log writer ~1
+e* | cannot udpate agent binaries infomation
+2 internal/worker/toolsversionchecker/worker.go#cannot update agent binaries information ~1
+e | could not extract destination port
+2 internal/network/iptables/iptables.go#could not extract destination port ~1
+e | 415 request Content-Type must be application/json
+2 internal/worker/controlsocket/middleware.go#request Content-Type must be application/json ~1
+e | using default template since old templates do not contain arch
+2 internal/provider/vsphere/vm_template.go#using default template since old ~1
+e | failed to fetch agent config files during backup
+2 core/backups/files.go#failed to fetch agent config files ~1
+e | scale must be a positive integer
+2 cmd/juju/application/scaleapplication.go#scale must be a positive integer ~1
+1 cmd/juju/application/scaleapplication.go:75-90
+e | MAAS credentials require a value for OAuth token
+2 internal/provider/maas/credentials.go#MAAS credentials require a value for OAuth token ~1
+e | switch that prints timestamps for Greenwich when listing hosts
+2 cmd/juju/machine/base.go#f.BoolVar(&c.isoTime ~1
+1 docs/reference/juju-cli/list-of-juju-cli-commands/machines.md#`--utc`
+1 docs/reference/juju-cli/list-of-juju-cli-commands/show-machine.md#`--utc`
+e | hook tool flag to see which relation names each open socket number belongs to
+2 internal/worker/uniter/runner/jujuc/opened-ports.go#f.BoolVar(&c.showEndpoints ~1
+1 internal/worker/uniter/runner/jujuc/opened-ports.go@Info
+1 docs/reference/hook-command/list-of-hook-commands/opened-ports.md:1-40
+e | reveal my stored login secret when printing controller details
+2 cmd/juju/controller/showcontroller.go#f.BoolVar(&c.showPasswords ~1
+1 docs/reference/juju-cli/list-of-juju-cli-commands/show-controller.md#`--show-password`
+e | forget a host but leave its VM up at the provider, which option
+2 cmd/juju/machine/remove.go#f.BoolVar(&c.KeepInstance ~1
+1 docs/reference/juju-cli/list-of-juju-cli-commands/remove-machine.md#| `--keep-instance`
+1 cmd/juju/machine/remove.go:48-56
+e | setting for how many rotated per-workspace outputs are retained
+2 controller/config.go:155-157
+1 controller/config.go:357-359
+1 controller/config.go:861-864
+1 docs/reference/configuration/list-of-controller-configuration-keys.md### `model-logfile-max-backups`
+1 docs/howto/manage-logs.md:331-334
+e | restrict which source addresses an integration between controllers goes out from
+2 cmd/juju/application/integrate.go#f.StringVar(&c.viaValue ~1
+1 docs/reference/juju-cli/list-of-juju-cli-commands/integrate.md#| `--via`
+1 docs/reference/juju-cli/list-of-juju-cli-commands/integrate.md:130-137
+1 docs/reference/configuration/list-of-model-configuration-keys.md### `egress-subnets`
+e | constraint tag syntax to keep replicas away from each other on kubernetes nodes
+2 internal/provider/kubernetes/application/constraints.go#antiPodPrefix  = ~1
+2 internal/provider/kubernetes/application/constraints.go:70-110
+e | drop an external vault entry although data is kept there
+2 cmd/juju/secretbackends/remove.go#f.BoolVar(&c.Force ~1
+2 cmd/juju/secretbackends/remove.go:28-53
+1 docs/reference/juju-cli/list-of-juju-cli-commands/remove-secret-backend.md#| `--force`
+e | what is the docker registry login object for operator pods called
+2 internal/provider/kubernetes/constants/constants.go#CAASImageRepoSecretName is ~2
+1 internal/provider/kubernetes/application/application.go#CAASImageRepoSecretName ~1
+e | print the hidden value of a user credential entry, in json or yaml only
+2 cmd/juju/secrets/show.go#f.BoolVar(&c.revealSecrets ~1
+1 cmd/juju/secrets/show.go:31-48
+1 docs/reference/juju-cli/list-of-juju-cli-commands/show-secret.md#| `--reveal`
+e | option that picks premium ssd or plain hdd for managed disks on azure
+2 internal/provider/azure/storage.go#accountTypeAttr           = ~1
+2 internal/provider/azure/storage.go:85-98
+1 docs/reference/cloud/list-of-supported-clouds/microsoft-azure.md:292-301
+e* | env vars that tell the jujud run cmd the agent sock adress
+2 cmd/jujud/run.go@getSocket
+2 cmd/jujuagentd/run.go@getSocket
+2 cmd/jujuc/main.go@getSocket
+## cross-lang-misc
+x | shell test that an ARM machine type is refused for an amd64 model on google cloud
+2 tests/suites/cloud_gce/instance_type_arch.sh#run_instance_type_arch() {
+x | integration test: give my own ssh public key when creating the first controller and see it listed later
+2 tests/suites/authorized_keys/bootstrap.sh:1-33
+x | bash wrapper that picks which small kubernetes flavour on the laptop runs the cluster client
+2 tests/lib/k8s.sh:1-33
+2 tests/includes/k8s.sh#kubectl() {
+x | CI matrix that compiles the project for intel linux, arm linux and macOS
+2 .github/workflows/build.yml#build: ~40
+x | poll a monitoring stack's page from inside the cluster until it answers as wanted, five tries
+2 tests/suites/coslite/cl.sh:39-58
+1 tests/suites/coslite/cl.sh:24-36
+x | lint script in python that insists godoc text lives in a single dedicated place
+2 tests/suites/static_analysis/doc_go.py#def check_package(package):
+1 tests/suites/static_analysis/doc_go.sh:1-18
+x | container image for measuring replicated sqlite performance
+2 scripts/dqlite-bench/Dockerfile:1-11
+1 scripts/dqlite-bench/docker-compose.yaml:1-10
+x | where outdated addresses of the handbook get sent on in the sphinx setup
+2 docs/conf.py#redirects = {
+2 docs/redirects.txt:1-20
+x | bash test: tear down the side that shares an application while somebody still uses it, the app must not come back
+2 tests/suites/cmr/cmr_integrity.sh#run_cmr_destroy_offering_model() {
+x | package the freshly built agent as a tgz and serve it locally as if it were the official download site
+2 tests/suites/bootstrap/streams.sh#run_simplestream_metadata() {
+2 tests/suites/bootstrap/streams.sh#add_bootstrap_tools() {
+1 tests/suites/upgrade/streams.sh:39-90
+x | pretend to be the google cli with local files to exercise choosing another region when quota is short
+2 tests/suites/static_analysis/gce_fallback.sh:1-33
+1 tests/suites/static_analysis/gce_fallback.sh:35-160
+1 tests/includes/gce.sh:174-214
+x | make target that renders the rpc description as a web page
+2 scripts/schemadocs/Makefile:1-8
+1 scripts/schemadocs/schemadocs.go@main
+x* | small sh lancher that prints prometheus numbers from inside the pod
+2 caas/controller-wrappers/juju-controller-metrics:1-6
+2 snaps/jujud/local/wrappers/juju-metrics:1-2
+x | python script downloading the company writing style rules for the prose linter
+2 docs/.sphinx/get_vale_conf.py:1-53
+x | shell test granting five people the right to consume and counting them in json and yaml output
+2 tests/suites/cmr/offer_permissions.sh#run_offer_permissions() {
+x | bash scenario: typo in the argument name of a one-off charm job is refused
+2 tests/suites/actions/run_actions.sh#run_actions_params() {
+x | relational schema that stores the progress of moving the server to a newer release
+2 domain/schema/controller/sql/0012-upgrade-info.sql:1-48
+1 core/upgrade/upgrade.go:12-40
+x | log the test environment into google with the key from juju's own saved credentials
+2 tests/includes/gcloudcli.sh#setup_gcloudcli_credential() {
+2 tests/lib/gcloudcli.sh:1-33
+x | build recipe of the sidecar charm that exercises persistent volumes
+2 testcharms/charms/dummy-storage-k8s/charmcraft.yaml:1-50
+x* | k8s test: adopt an exsiting PV into a model after the aplication is gone
+2 tests/suites/storage_k8s/import.sh#test_import_filesystem() {
+x | shell function that forbids one query tool in favour of another
+2 tests/includes/jq.sh:1-4
+2 tests/lib/jq.sh:1-4
+x | entry script of a charm that skips an event when no handler is present, so it is not repeated forever
+2 tests/spread/deploy/charms/trust-checker/dispatch:1-10
+2 tests/suites/deploy/charms/trust-checker/dispatch:1-10
+2 testcharms/charms/ubuntu-plus/dispatch:1-10
+x | go text template for the struct that remembers which tables were missing in a dump
+2 generate/recovery/types.tmpl:1-15
+1 domain/recovery/model_gen.go:9-15
+1 domain/recovery/controller_gen.go:9-15
+x* | e2e test secrets across two ctrlrs in the same microk8s, must not use the loopback addr
+2 tests/suites/secrets_k8s/cmr.sh#run_secrets_cmr_cross_controller() {
+x | which suites verify moving a workspace from the previous major release, chosen per cloud type
+2 tests/suites/migration/task.sh#test_migration() {
+1 tests/suites/migration/migration.sh#test_migration_36() {

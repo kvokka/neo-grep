@@ -1,0 +1,408 @@
+## nl-code
+c | stairs or escalator in turn by turn guidance: does the person climb or descend between two floors
+2 street/src/main/java/org/opentripplanner/street/path/step/VerticalTransportationResolver.java@resolveInclined
+1 street/src/main/java/org/opentripplanner/street/path/step/VerticalTransportationResolver.java:20-55
+c | translate how a bus relates to its next halt from the protobuf feed into our own vocabulary
+2 application/src/main/java/org/opentripplanner/updater/vehicle_position/RealtimeVehiclePatternMatcher.java@stopStatusToModel
+1 application/src/main/java/org/opentripplanner/apis/gtfs/datafetchers/StopRelationshipImpl.java@StopRelationshipImpl
+c | one mutable store of route lines for everybody who changes them, readers get a frozen view after a commit
+2 application/src/main/java/org/opentripplanner/service/shape/internal/ShapeRepositoryLifecycle.java@ShapeRepositoryLifecycle
+1 core/model/src/main/java/org/opentripplanner/core/model/transaction/RepositoryLifecycle.java@RepositoryLifecycle
+c | precomputed numbers behind the surface that says how fast a cyclist rides on a given gradient
+2 street/src/main/java/org/opentripplanner/street/model/elevation/BicycleSlopeSpeedFunction.java@COEFF
+1 street/src/main/java/org/opentripplanner/street/model/elevation/BicycleSlopeSpeedFunction.java@coefficient
+c | prepare the library that dumps the finished network to a binary file so that loading and dumping agree
+2 application/src/main/java/org/opentripplanner/routing/graph/kryosupport/KryoBuilder.java@create
+1 application/src/main/java/org/opentripplanner/routing/graph/SerializedGraphObject.java:215-235
+c | let API callers look up departures of one particular calendar day by key, or search them by line and operator
+2 application/src/main/java/org/opentripplanner/apis/transmodel/model/timetable/DatedServiceJourneyQuery.java@DatedServiceJourneyQuery
+1 application/src/main/resources/org/opentripplanner/apis/transmodel/schema.graphql#  datedServiceJourneys(
+c | which physical bus or tram is planned for a given departure, and which one turned up
+2 application/src/main/java/org/opentripplanner/transit/service/DefaultTransitService.java@findVehicleAssignmentOnServiceDate
+2 application/src/main/java/org/opentripplanner/transit/model/timetable/VehicleAssignmentOnServiceDate.java@VehicleAssignmentOnServiceDate
+1 application/src/main/java/org/opentripplanner/transit/service/TransitService.java@findVehicleAssignmentOnServiceDate
+1 application/src/main/java/org/opentripplanner/apis/transmodel/model/timetable/DatedServiceJourneyVehicleAssignmentType.java@DatedServiceJourneyVehicleAssignmentType
+c | combine several conditions so that an item is accepted only if all of them agree
+2 application/src/main/java/org/opentripplanner/transit/model/filter/expr/AndMatcher.java@AndMatcher
+2 application/src/main/java/org/opentripplanner/transit/model/network/grouppriority/Matchers.java@AndMatcher
+c | turn a hit of the full text engine back into a main place and its alternative places
+2 application/src/ext/java/org/opentripplanner/ext/geocoder/LuceneIndex.java@toStopCluster
+c | how safe and permitted are highways on foot or by cycle in the Scandinavian country with fjords
+2 application/src/main/java/org/opentripplanner/osm/tagmapping/NorwayMapper.java@buildWayPropertySet
+2 doc/user/osm/Norway.md#### Way properties
+c | are the longest parts of one travel suggestion included in those of another one, for removing near duplicates
+2 application/src/main/java/org/opentripplanner/routing/algorithm/filterchain/framework/groupids/GroupByDistance.java@contains
+2 application/src/main/java/org/opentripplanner/routing/algorithm/filterchain/framework/groupids/GroupByDistance.java@GroupByDistance
+1 application/src/main/java/org/opentripplanner/model/plan/Leg.java@isPartiallySameLeg
+c | kinds of data that may be packed in the opaque paging text handed out to clients
+2 application/src/main/java/org/opentripplanner/framework/token/TokenType.java@TokenType
+c | graphql argument to keep or drop departures on a board by line, operator or mode
+2 application/src/main/java/org/opentripplanner/apis/transmodel/model/stop/EstimatedCallFilterInputType.java@EstimatedCallFilterInputType
+2 application/src/main/resources/org/opentripplanner/apis/transmodel/schema.graphql#input EstimatedCallFilterInput
+1 application/src/main/java/org/opentripplanner/apis/transmodel/model/stop/EstimatedCallSelectInputType.java@EstimatedCallSelectInputType
+c* | cfg for firing fake reqs after boot until the JVM is fast
+2 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/WarmupConfig.java@WarmupConfig
+1 application/src/main/java/org/opentripplanner/warmup/package.md:1-5
+1 doc/user/RouterConfiguration.md#<h3 id="warmup">warmup</h3> ~20
+c | avoid or forbid garages based on their labels, settings file
+2 application/src/main/java/org/opentripplanner/standalone/config/routerequest/VehicleParkingConfig.java@VehicleParkingConfig
+1 doc/user/RouteRequest.md#<h3 id="rd_car_parking_unpreferredVehicleParkingTagCost"> ~8
+1 street/src/main/java/org/opentripplanner/street/api/request/ParkingRequest.java@ParkingRequest
+c | API input with three weights for cycling: how much to care about danger, hills and length
+2 application/src/main/java/org/opentripplanner/apis/transmodel/model/plan/TriangleFactorsInputType.java@TriangleFactorsInputType
+2 application/src/main/resources/org/opentripplanner/apis/transmodel/schema.graphql#input TriangleFactors {
+c | expose which revision of each of the three json setup files is deployed
+2 application/src/main/java/org/opentripplanner/api/model/serverinfo/ApiConfigInfo.java@ApiConfigInfo
+1 application/src/main/java/org/opentripplanner/model/projectinfo/OtpProjectInfo.java:20-40
+1 application/src/main/resources/org/opentripplanner/apis/transmodel/schema.graphql:1300-1312
+c | the German/Swiss open journey planning standard: convert a traveller's own means of transport, refusing lorries and motorbikes
+2 application/src/ext/java/org/opentripplanner/ext/ojp/mapping/PersonalModeMapper.java@toStreetMode
+1 application/src/ext/java/org/opentripplanner/ext/ojp/mapping/PersonalModeMapper.java@mapToOjp
+c | add time and cost for getting back on the saddle after pushing the bicycle
+2 street/src/main/java/org/opentripplanner/street/model/edge/BikeWalkableEdge.java@switchToBiking
+1 street/src/main/java/org/opentripplanner/street/model/edge/BikeWalkableEdge.java@switchToWalkingBike
+c | how far does the whole journey go, ignoring parts whose length is not known
+2 application/src/main/java/org/opentripplanner/model/plan/Itinerary.java@distanceMeters
+c | remember the fewest changes needed to get to each place so far
+2 raptor/router/src/main/java/org/opentripplanner/raptor/rangeraptor/standard/besttimes/SimpleBestNumberOfTransfers.java@arriveAtStop
+2 raptor/router/src/main/java/org/opentripplanner/raptor/rangeraptor/standard/besttimes/SimpleBestNumberOfTransfers.java@SimpleBestNumberOfTransfers
+1 raptor/router/src/main/java/org/opentripplanner/raptor/rangeraptor/standard/internalapi/BestNumberOfTransfers.java@BestNumberOfTransfers
+c | debug map overlay that draws areas in which a flexible bus picks up anywhere, from shapes prepared once
+2 application/src/main/java/org/opentripplanner/inspector/vector/stop/GroupStopLayerBuilder.java@GroupStopLayerBuilder
+1 application/src/ext/java/org/opentripplanner/ext/vectortiles/layers/areastops/AreaStopsLayerBuilder.java@AreaStopsLayerBuilder
+c | a trip with a bike or car gets no wheelchair friendliness rating, verify
+2 application/src/ext-test/java/org/opentripplanner/ext/accessibilityscore/DecorateWithAccessibilityScoreTest.java@noScoreForNonWalking
+1 application/src/ext/java/org/opentripplanner/ext/accessibilityscore/DecorateWithAccessibilityScore.java:30-118
+c | test helper with a tiny text language for where passengers may get on or off
+2 raptor/router/src/test/java/org/opentripplanner/raptor/_data/transit/BoardAlightRestrictions.java@BoardAlightRestrictions restrictions(
+1 raptor/router/src/test/java/org/opentripplanner/raptor/_data/transit/BoardAlightRestrictions.java@BoardAlightRestrictions
+c* | unit tst: comma seperated file reading must ignore blank rows and whitespace around cells
+2 application/src/test/java/org/opentripplanner/framework/csv/CsvRecordReaderTest.java@trimSpacesAndSkipEmptyLines
+## nl-ident
+i | FaresConfiguration fromConfig: why is the untyped tree handed over instead of the wrapper
+2 application/src/ext/java/org/opentripplanner/ext/fares/FaresConfiguration.java@public static JsonNode fromConfig
+1 application/src/main/java/org/opentripplanner/standalone/config/BuildConfig.java:685-689
+i | debugOutputImpl: in which unit does the GTFS API report the duration of each phase of a search
+2 application/src/main/java/org/opentripplanner/apis/gtfs/datafetchers/debugOutputImpl.java@debugOutputImpl
+1 application/src/main/java/org/opentripplanner/routing/framework/DebugTimingAggregator.java:335-365
+i | PatternRideView: what may outside code learn about somebody sitting in a bus during the search
+2 raptor/router/src/main/java/org/opentripplanner/raptor/api/view/PatternRideView.java@PatternRideView
+i | mapSelectRequest: which criteria of a filter are understood
+2 application/src/main/java/org/opentripplanner/apis/transmodel/mapping/SelectRequestMapper.java@mapSelectRequest
+1 application/src/main/java/org/opentripplanner/apis/transmodel/mapping/TripTimeOnDateFilterMapper.java@mapSelectRequest
+i | BikePreferencesInputType: which cycling knobs can a Transmodel client turn
+2 application/src/main/java/org/opentripplanner/apis/transmodel/model/plan/BikePreferencesInputType.java@BikePreferencesInputType
+2 application/src/main/resources/org/opentripplanner/apis/transmodel/schema.graphql#input BikePreferencesInput {
+i | BusinessAreaEnforcement: what happens when somebody on a shared scooter crosses the border of the company's territory
+2 street/src/main/java/org/opentripplanner/service/vehiclerental/street/geofencing/BusinessAreaEnforcement.java@BusinessAreaEnforcement
+1 street/src/main/java/org/opentripplanner/service/vehiclerental/street/geofencing/package.md:1-60
+i | UnifiedGridCoverage: how are several height rasters merged and corrected
+2 application/src/main/java/org/opentripplanner/graph_builder/module/ned/UnifiedGridCoverage.java@protected UnifiedGridCoverage(
+1 application/src/main/java/org/opentripplanner/graph_builder/module/ned/UnifiedGridCoverage.java:18-37
+1 application/src/main/java/org/opentripplanner/graph_builder/module/ned/NEDGridCoverageFactoryImpl.java:55-78
+i | RaptorRequest isDynamicSearch: when are departure, arrival and window guessed
+2 raptor/router/src/main/java/org/opentripplanner/raptor/api/request/RaptorRequest.java@isDynamicSearch
+i | listStopsForDebugging: trace back the way to a place, oldest first
+2 raptor/router/src/main/java/org/opentripplanner/raptor/rangeraptor/debug/DebugHandlerPatternRideAdapter.java@listStopsForDebugging
+i | TransitFeedConfig mapTransitFeeds: choose between GTFS and NeTEx for each entry of the setup
+2 application/src/main/java/org/opentripplanner/standalone/config/buildconfig/TransitFeedConfig.java@TransitFeedConfig
+i | DefaultTransitRealTimeUpdateContext: avoid making useless copies when a job does not ask for them
+2 application/src/main/java/org/opentripplanner/updater/DefaultTransitRealTimeUpdateContext.java@DefaultTransitRealTimeUpdateContext
+i | DefaultVertexArrival: which operation is slow and why
+2 street/src/main/java/org/opentripplanner/street/path/DefaultVertexArrival.java@DefaultVertexArrival
+1 street/src/main/java/org/opentripplanner/street/api/path/VertexArrival.java@VertexArrival
+i | Operator versus Agency: which one is absent when importing GTFS
+2 application/src/main/java/org/opentripplanner/transit/model/organization/Operator.java@Operator
+1 application/src/main/java/org/opentripplanner/transit/model/organization/Agency.java@Agency
+i | GraphUpdaterManager listUnprimedUpdaters: which live feeds keep the server from being healthy
+2 application/src/main/java/org/opentripplanner/updater/GraphUpdaterManager.java@listUnprimedUpdaters
+1 application/src/main/java/org/opentripplanner/updater/GraphUpdaterStatus.java@listUnprimedUpdaters
+1 application/src/ext/java/org/opentripplanner/ext/actuator/ActuatorAPI.java:60-90
+i | OtpNumberFormat: how are costs printed, with centi-seconds or not
+2 core/utils/src/main/java/org/opentripplanner/utils/lang/OtpNumberFormat.java@OtpNumberFormat
+i | TurnRestrictionUnknown: report about a bad tag in the map data
+2 application/src/main/java/org/opentripplanner/graph_builder/issues/TurnRestrictionUnknown.java@TurnRestrictionUnknown
+1 application/src/main/java/org/opentripplanner/graph_builder/module/osm/storage/OsmDatabase.java:620-640
+i | OffsetDateTimeRangeUtil mapRange: what does the caller see if the order is reversed
+2 application/src/main/java/org/opentripplanner/apis/gtfs/support/time/OffsetDateTimeRangeUtil.java@mapRange
+i | RoundTracker constructor: off by one between the amount and the last allowed value
+2 raptor/router/src/main/java/org/opentripplanner/raptor/rangeraptor/transit/RoundTracker.java@public RoundTracker(
+1 raptor/router/src/main/java/org/opentripplanner/raptor/rangeraptor/transit/RoundTracker.java@RoundTracker
+i | ValidityHelper isValidNow: NeTEx object whose period is open on both sides
+2 application/src/main/java/org/opentripplanner/netex/mapping/support/ValidityHelper.java@isValidNow
+i* | GbfsStationInformationMapper v2: how r docks and virtual parking areas converted to our rental objekts
+2 application/src/main/java/org/opentripplanner/gbfs/v2/GbfsStationInformationMapper.java@GbfsStationInformationMapper
+1 application/src/main/java/org/opentripplanner/gbfs/v3/GbfsStationInformationMapper.java@GbfsStationInformationMapper
+i | InvalidRoutingInputException: what does a web browser receive
+2 application/src/main/java/org/opentripplanner/routing/error/InvalidRoutingInputException.java@InvalidRoutingInputException
+i | ExternalEdgeLeg: why does it exist at all and until when
+2 street/src/main/java/org/opentripplanner/street/api/path/ExternalEdgeLeg.java@ExternalEdgeLeg
+1 street/src/main/java/org/opentripplanner/street/model/edge/ExternalLegEdge.java@ExternalLegEdge
+i | ViaLocationMapperTest: visit a place without getting off
+2 application/src/test/java/org/opentripplanner/apis/gtfs/mapping/routerequest/ViaLocationMapperTest.java@mapToPassThrough
+1 application/src/test/java/org/opentripplanner/apis/transmodel/mapping/TripViaLocationMapperTest.java@tetMapToPassThrough
+i | raptorlegacy PathUtils: print a route through the network with letters instead of numbers
+2 application/src/test/java/org/opentripplanner/raptorlegacy/_data/api/PathUtils.java@PathUtils
+1 raptor/router/src/test/java/org/opentripplanner/raptor/_data/api/PathUtils.java@PathUtils
+i | RelaxTest: smallest and biggest allowed factor
+2 application/src/test/java/org/opentripplanner/routing/api/request/preference/RelaxTest.java@RelaxTest
+1 application/src/main/java/org/opentripplanner/routing/api/request/preference/Relax.java@Relax
+## symbol
+s | FlexTripEdge
+2 application/src/ext/java/org/opentripplanner/ext/flex/edgetype/FlexTripEdge.java@FlexTripEdge
+s | GenericEdgeUpdater
+2 application/src/ext/java/org/opentripplanner/ext/dataoverlay/GenericEdgeUpdater.java@GenericEdgeUpdater
+s | TemporaryVertex
+2 street/src/main/java/org/opentripplanner/street/model/vertex/TemporaryVertex.java@TemporaryVertex
+s | FeedPartitionedMap
+2 application/src/main/java/org/opentripplanner/service/shape/internal/FeedPartitionedMap.java@FeedPartitionedMap
+s | StoptimesInPatternImpl
+2 application/src/main/java/org/opentripplanner/apis/gtfs/datafetchers/StoptimesInPatternImpl.java@StoptimesInPatternImpl
+s | getFromTripTimesArguments
+2 application/src/main/java/org/opentripplanner/apis/gtfs/datafetchers/TripOnServiceDateImpl.java@getFromTripTimesArguments
+s | LayerParams record
+2 application/src/main/java/org/opentripplanner/apis/vectortiles/model/LayerParams.java@LayerParams
+s | TemporaryPartialStreetEdgeBuilder
+2 street/src/main/java/org/opentripplanner/street/model/edge/TemporaryPartialStreetEdgeBuilder.java@TemporaryPartialStreetEdgeBuilder
+s | InteractiveLauncherModule
+2 application/src/ext/java/org/opentripplanner/ext/interactivelauncher/configuration/InteractiveLauncherModule.java@InteractiveLauncherModule
+s | AvailabilityDataSourceFactory
+2 application/src/main/java/org/opentripplanner/updater/vehicle_parking/AvailabilityDataSourceFactory.java@AvailabilityDataSourceFactory
+s* | SphericalDistanceLibary
+2 street/src/main/java/org/opentripplanner/street/geometry/SphericalDistanceLibrary.java@SphericalDistanceLibrary
+s | NoThruTrafficEdgeRenderer.renderEdge
+2 application/src/ext/java/org/opentripplanner/ext/debugrastertiles/NoThruTrafficEdgeRenderer.java@renderEdge
+s | UnsupportedItineraryReferenceException
+2 application/src/main/java/org/opentripplanner/routing/refetch/UnsupportedItineraryReferenceException.java@UnsupportedItineraryReferenceException
+s | class TransferGenerator
+2 application/src/main/java/org/opentripplanner/routing/algorithm/transferoptimization/services/TransferGenerator.java@TransferGenerator
+s | TimetableDataImportModule
+2 application/src/main/java/org/opentripplanner/transit/configure/TimetableDataImportModule.java@TimetableDataImportModule
+s | WarmupModule
+2 application/src/main/java/org/opentripplanner/warmup/configure/WarmupModule.java@WarmupModule
+s | ProgressTracker.steps
+2 core/utils/src/main/java/org/opentripplanner/utils/logging/ProgressTracker.java@steps
+s | findInclinedEdgeLevelInfo
+2 street/src/main/java/org/opentripplanner/street/service/streetdetails/StreetDetailsService.java@findInclinedEdgeLevelInfo
+s | GbfsStationStatusMapper.toBoolean
+2 application/src/main/java/org/opentripplanner/gbfs/v2/GbfsStationStatusMapper.java@toBoolean
+2 application/src/main/java/org/opentripplanner/gbfs/v3/GbfsStationStatusMapper.java@toBoolean
+s | HppcKryoSupport
+2 application/src/main/java/org/opentripplanner/routing/graph/kryosupport/hppc/HppcKryoSupport.java@HppcKryoSupport
+s | CarPickupState enum
+2 street/src/main/java/org/opentripplanner/street/search/state/CarPickupState.java@CarPickupState
+s | RealTimeTripStateType
+2 application/src/main/java/org/opentripplanner/apis/transmodel/model/timetable/RealTimeTripStateType.java@RealTimeTripStateType
+s | BoxTest
+2 core/utils/src/test/java/org/opentripplanner/utils/lang/BoxTest.java@BoxTest
+s | IntContainerAssert
+2 core/test-fixtures/src/main/java/org/opentripplanner/core/testfixtures/hppc/HppcAsserts.java@IntContainerAssert
+s | HierarchicalMapTest
+2 application/src/test/java/org/opentripplanner/netex/index/hierarchy/HierarchicalMapTest.java@HierarchicalMapTest
+## docs
+d | where do I put individual preferences for scooter companies so that import and live usage share them
+2 doc/user/GBFS-Config.md### Shared network configuration
+2 doc/templates/GBFS-Config.md### Shared network configuration
+d | which scooter companies have their no-ride areas baked in beforehand, and why do the others cost little
+2 doc/user/sandbox/VehicleRentalGeofencing.md#### Selecting the networks
+1 doc/user/GBFS-Config.md### Shared network configuration
+1 application/src/ext/java/org/opentripplanner/ext/vehiclerentalgeofencing/internal/graphbuilder/VehicleRentalGeofencingGraphBuilder.java:20-60
+d | full list of options for changing between vehicles on foot, by bike or car in the build file
+2 doc/templates/TransferConfiguration.md### Configuration reference
+2 doc/user/TransferConfiguration.md:409-470
+d | shared car rides: deep link for reserving a seat, which coordinates get filled in
+2 doc/user/sandbox/Carpooling.md#### Booking
+2 doc/templates/sandbox/Carpooling.md#### Booking
+d | live arrival estimates by polling a SIRI server over POST
+2 doc/templates/SIRI-Config.md### SIRI-ET Request/Response via HTTPS
+2 doc/user/SIRI-Config.md### SIRI-ET Request/Response via HTTPS
+d | difference between stop position, stop index and GTFS sequence number
+2 doc/dev/Dictionary.md### Stop references
+1 doc/user/sandbox/EmpiricalDelay.md:36-50
+d | known gaps when guaranteed connections between two rides are taken into account
+2 application/src/main/java/org/opentripplanner/routing/algorithm/transferoptimization/package.md### Not Supported (jet)
+d | may I use the project's emblem, where is the vector file
+2 doc/user/Visual-Identity.md:1-44
+d* | who runs this planer for real passengers, e.g. in the nordics
+2 doc/user/Deployments.md### Official Production
+d | meaning of the letter and digits at the start of router unit names
+2 raptor/router/src/test/java/org/opentripplanner/raptor/moduletests/package-info.md:1-28
+d | since 2.10 bike journeys score differently, what happened to normalising danger weights
+2 doc/templates/OsmMapper.md#### Way properties
+2 doc/user/osm/OsmTag.md:15-40
+2 doc/user/osm/Norway.md#### Way properties
+2 doc/user/osm/Finland.md#### Way properties
+2 doc/user/osm/UK.md#### Way properties
+2 doc/user/osm/Germany.md#### Way properties
+1 doc/user/RouteRequest.md:515-535
+d | how does a slow query keep a consistent picture while live delays keep arriving
+2 application/src/main/java/org/opentripplanner/updater/package.md#### Multiple Coexisting Read-only Snapshots
+1 ARCHITECTURE.md:100-109
+d | download a ready made jar or compile it myself, what do I need installed
+2 doc/user/Getting-OTP.md### Pre-built JARs
+2 doc/user/Getting-OTP.md### Building from Source
+1 doc/user/Basic-Tutorial.md:7-30
+1 doc/user/Developers-Guide.md:5-20
+d | where do the Dutch tender's acceptance checks in the code base come from
+2 application/src/test/java/org/opentripplanner/mmri/package-info.md:1-19
+1 doc/user/History.md#MMRI
+d | how long may a patch be talked over in the weekly call, and who has to be there
+2 doc/dev/decisionrecords/DevelopmentProcessConventions.md#### Decision and Consequences
+d | are java records fine for domain objects or only for throwaway keys
+2 doc/dev/decisionrecords/RecordsPOJOsBuilders.md#### Records
+2 DEVELOPMENT_DECISION_RECORDS.md:98-106
+d | same platform listed by two agencies: merge them
+2 doc/user/sandbox/StopConsolidation.md### Feature explanation
+2 doc/templates/StopConsolidation.md### Feature explanation
+d | skip automatic source formatting in a local maven run
+2 CLAUDE.md### Code Formatting & Quality
+1 CLAUDE.md:15-29
+2 doc/dev/decisionrecords/Codestyle.md:101-117
+1 doc/dev/decisionrecords/Codestyle.md:1-26
+d | until when are fake requests fired after boot
+2 application/src/main/java/org/opentripplanner/warmup/package.md### Lifecycle
+d | scientific papers about speeding up schedule search by precomputing where to change
+2 doc/user/Bibliography.md#### Contraction and Transfer Patterns
+d | drawing a concept model in UML: how much technical detail belongs in it
+2 doc/dev/decisionrecords/AnalysesAndDesign.md:33-49
+1 doc/dev/decisionrecords/AnalysesAndDesign.md:47-49
+d | fare for a delayed second bus after the two hour window of the Seattle smart card
+2 application/src/ext/java/org/opentripplanner/ext/fares/service/gtfs/v1/custom/OrcaFareService.java:495-504
+1 doc/user/sandbox/Fares.md:1-60
+1 application/src/ext-test/java/org/opentripplanner/ext/fares/service/gtfs/v1/custom/OrcaFareServiceTest.java@calculateFareThatExceedsTwoHourFreeTransferWindow
+d | thin out a shape on a globe, taking care of shrinking meridian spacing
+2 street/src/main/java/org/opentripplanner/street/geometry/DouglasPeuckerAlgorithm.java:9-36
+2 street/src/main/java/org/opentripplanner/street/geometry/DouglasPeuckerAlgorithm.java@DouglasPeuckerAlgorithm
+d | split a shop's schedule when a later entry says it is shut around noon
+2 application/src/main/java/org/opentripplanner/osm/OsmOpeningHoursParser.java:398-412
+d* | why is there a slimmed down trip patern for the raptor serch, perf reasons
+2 application/src/main/java/org/opentripplanner/transit/model/network/RoutingTripPattern.java:10-19
+## config-error
+e | A read-only FeedPartitionedMap can not be modified
+2 application/src/main/java/org/opentripplanner/service/shape/internal/FeedPartitionedMap.java#A read-only FeedPartitionedMap can not be modified ~1
+e | RuntimeException: trip goes backwards for some reason
+2 application/src/main/java/org/opentripplanner/graph_builder/module/ValidateAndInterpolateStopTimesForEachTrip.java#trip goes backwards for some reason ~1
+e* | Could not set max limit for StretMode
+2 application/src/main/java/org/opentripplanner/routing/algorithm/raptoradapter/router/street/DirectStreetRouter.java#Could not set max limit for StreetMode ~1
+e | IllegalArgumentException Duplicate feed id: 'HSL'
+2 application/src/main/java/org/opentripplanner/gtfs/graphbuilder/GtfsModule.java#Duplicate feed id: '%s' ~1
+e | The patch is already built
+2 raptor/data/src/main/java/org/opentripplanner/raptor/data/transfers/regular/RaptorTransferStorePatch.java#The patch is already built ~1
+e | Do not open DataSource twice
+2 application/src/main/java/org/opentripplanner/datastore/OtpDataStore.java#Do not open DataSource twice ~1
+e | Not a valid gtfs code: 7
+2 application/src/main/java/org/opentripplanner/gtfs/mapping/PickDropMapper.java#Not a valid gtfs code ~1
+e | WARN Failed to map GTFS-RT alert with id 4711
+2 application/src/main/java/org/opentripplanner/updater/alert/gtfs/AlertsUpdateHandler.java#Failed to map GTFS-RT alert with id ~1
+e | Do not pass in collections to this method
+2 application/src/main/java/org/opentripplanner/netex/loader/parser/NetexParser.java:54-54
+2 application/src/main/java/org/opentripplanner/netex/loader/parser/NetexParser.java:69-69
+e | Stop not near any other stops; no transfers are possible
+2 application/src/main/java/org/opentripplanner/transfer/dataimport/StopNotLinkedForTransfers.java#private static final String FMT ~1
+1 application/src/main/java/org/opentripplanner/transfer/dataimport/StopNotLinkedForTransfers.java@StopNotLinkedForTransfers
+e | first and last must be positive integers
+2 application/src/main/java/org/opentripplanner/apis/transmodel/model/timetable/DatedServiceJourneyType.java:186-186
+2 application/src/main/java/org/opentripplanner/apis/transmodel/model/timetable/ServiceJourneyType.java:217-217
+e | A transfer profile needs an id
+2 transit/transfer/src/main/java/org/opentripplanner/transit/transfer/regular/api/parameters/TransferProfile.java#A transfer profile needs an id ~1
+e | Cannot instantiate SIRI-FM data source
+2 application/src/main/java/org/opentripplanner/updater/vehicle_parking/VehicleParkingDataSourceFactory.java#Cannot instantiate SIRI-FM data source ~1
+2 application/src/main/java/org/opentripplanner/updater/vehicle_parking/AvailabilityDataSourceFactory.java:14-18
+e | how much may planned and announced clock values differ when guessing which journey a SIRI message is about
+2 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/updaters/SiriFuzzyTripMatchingConfig.java:69-75
+1 doc/user/sandbox/siri/SiriMqttUpdater.md:142-155
+1 doc/user/sandbox/siri/SiriGooglePubSubUpdater.md:128-141
+1 doc/user/sandbox/siri/SiriAzureUpdater.md:157-170
+e | make people avoid rolling stairs while changing vehicles, json setup
+2 application/src/main/java/org/opentripplanner/standalone/config/buildconfig/TransferRequestConfig.java@mapEscalator
+1 application/src/main/java/org/opentripplanner/standalone/config/routerequest/RouteRequestConfig.java@mapEscalatorPreferences
+e | ignore the shortest change duration given by the agency in the feed
+2 application/src/main/java/org/opentripplanner/standalone/config/buildconfig/GtfsConfig.java#.of("discardMinTransferTimes") ~8
+1 doc/user/BuildConfiguration.md:858-866
+1 doc/user/BuildConfiguration.md:1133-1141
+e | height data is in feet or centimetres instead of metres, which setting
+2 application/src/main/java/org/opentripplanner/standalone/config/buildconfig/DemConfig.java#.of("elevationUnitMultiplier") ~8
+2 doc/user/BuildConfiguration.md#### Elevation unit conversion
+2 doc/templates/BuildConfiguration.md#### Elevation unit conversion
+e | how fast somebody pushes a bike on foot, setting for precomputed changes
+2 application/src/main/java/org/opentripplanner/standalone/config/buildconfig/TransferProfilesConfigMapper.java:565-571
+e | Azure service bus: from when on should old arrival messages be replayed
+2 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/updaters/azure/SiriAzureETUpdaterConfig.java:33-37
+1 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/updaters/azure/SiriAzureSXUpdaterConfig.java:29-36
+1 doc/user/sandbox/siri/SiriAzureUpdater.md:30-40
+e | bus location feed has wrong journey ids, accept approximate ones
+2 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/updaters/VehiclePositionsUpdaterConfig.java:32-37
+1 doc/user/GTFS-RT-Config.md:274-274
+e | always offer additional rides without any change although slower
+2 application/src/main/java/org/opentripplanner/standalone/config/routerequest/DirectTransitRequestConfig.java:10-40
+1 doc/user/RouteRequest.md#<h3 id="rd_directTransitSearch"> ~14
+e | show disruption messages to the public some seconds ahead of time
+2 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/updaters/GtfsRealtimeAlertsUpdaterConfig.java:17-21
+1 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/updaters/SiriSXUpdaterConfig.java:40-48
+1 doc/user/GTFS-RT-Config.md:28-28
+e* | pubsub siri et updater: timout for the first snapshot download at startup
+2 application/src/main/java/org/opentripplanner/standalone/config/routerconfig/updaters/SiriETGooglePubsubUpdaterConfig.java:67-74
+1 doc/user/sandbox/siri/SiriGooglePubSubUpdater.md:73-84
+e | how far may riders go on foot after being dropped off by an on-demand bus
+2 application/src/main/java/org/opentripplanner/standalone/config/sandbox/FlexConfig.java:87-94
+1 doc/user/sandbox/Flex.md:92-102
+e | reuse height calculations from an earlier import instead of doing them anew, which steps can be kept
+2 application/src/main/java/org/opentripplanner/standalone/config/buildconfig/GraphBuildCacheConfig.java:85-100
+2 application/src/main/java/org/opentripplanner/graph_builder/module/cache/CacheTask.java@CacheTask
+## cross-lang-misc
+x | pipeline that checks the browser test page whenever its folder is touched
+2 .github/workflows/debug-client.yml:1-39
+x | maven module that generates java classes from Google's live transit feed definition
+2 gtfs-realtime-protobuf/pom.xml:1-56
+x | earlier and later results switch of the browser test tool
+2 client/src/components/ItineraryList/ItineraryPaginationControl.tsx:1-53
+x* | html page for trying out requests, w/ a switch btw the two dialects
+2 application/src/client/graphiql4/index.html:161-217
+x | code generator plugin that writes every allowed input of the main search with its default to json, leaving out outdated ones
+2 client/src/util/generate-arguments.cjs#const generateTripArgsJsonPlugin
+x | stylesheet rule that marks the winning number when two suggestions are put next to each other
+2 client/src/style.css#.compare-summary-table .compare-value-best {
+1 client/src/components/ItineraryList/compareUtils.ts:21-29
+x | react component that downloads the list of inputs once and shares it with everything below
+2 client/src/components/SearchInput/TripSchemaProvider.tsx#export function TripSchemaProvider
+1 client/src/components/SearchInput/useTripArgs.ts:1-80
+x | hook in the web page that fires the main search and remembers spinner and failure
+2 client/src/hooks/useTripQuery.ts#export const useTripQuery
+x | CI step that raises the page file limit on windows
+2 .github/workflows/cibuild.yml:83-99
+x | shell helper for git bisect: compile, start the server, send one request and look for a text in the answer
+2 script/run-and-test-otp:1-106
+x | typescript: pick which of two figures wins, cheaper, less changing
+2 client/src/components/ItineraryList/compareUtils.ts:18-36
+x | small python try-out that increments the number of the binary file format version
+2 script/test.py:1-19
+2 script/custom-release.py#def bump_release_ser_ver_id
+x | compute where a coloured bar begins and how broad it is from the departure and arrival clock
+2 client/src/components/ItineraryList/useHeaderContentStyleCalculations.ts#export function useHeaderContentStyleCalculations
+1 client/src/components/ItineraryList/useHeaderLegContentStyleCalculations.ts:1-34
+x | anchor that opens a ready made request about one boarding place in the api explorer
+2 client/src/components/ItineraryList/ItineraryGraphiQLQuayLink.tsx#export function ItineraryGraphiQLQuayLink
+1 client/src/static/query/quayQuery.tsx:1-15
+x | Hungarian words for crossing, nameless road, start and end
+2 core/model/src/main/resources/internals_hu.properties:1-5
+x | commits that git annotate should leave out because they only changed layout
+2 .git-blame-ignore-revs:1-48
+x | json list of sample requests offered in the OJP playground
+2 application/src/ext/resources/org/opentripplanner/ext/ojp/resource/explorer/api_templates.json:1-111
+x | little window with a table of attributes after clicking an object on the map
+2 client/src/components/MapView/GeometryPropertyPopup.tsx#export function GeometryPropertyPopup
+1 client/src/components/MapView/FeatureSelectPopup.tsx:1-50
+x | robot that shuts tickets nobody touched for three months
+2 .github/workflows/close_stale_pr_and_issues.yml:1-24
+x | python that produces every pair of Oslo places as benchmark input for shared e-scooters
+2 test/performance/norway/generate_scooter_rental_cases.py:1-77
+x | icon telling the passenger to remain on board because the bus continues as another line
+2 client/src/components/ItineraryList/InterchangeInfo.tsx#export function InterchangeInfo
+x | tick mark for step-free journeys in the search bar
+2 client/src/components/SearchBar/WheelchairAccessibleCheckBox.tsx#export default function WheelchairAccessibleCheckBox
+x* | tsx that renders one row per part of the jurney: times, mode, distnce, line name
+2 client/src/components/ItineraryList/ItineraryLegDetails.tsx#export function ItineraryLegDetails
+x | python tool that converts plain #123 in the release notes to markdown links
+2 doc/user/github_issue_linker.py:1-86
+x | paint the delayed clock value in a warning colour and strike out the planned one
+2 client/src/components/ItineraryList/LegTime.tsx#export function LegTime

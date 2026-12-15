@@ -1,0 +1,15 @@
+{"id": "juju-st-01", "lang": "go", "pattern": "errors.Annotatef($ERR, $$$ARGS)", "path": "cmd", "expected_matches": 201}
+{"id": "juju-st-02", "lang": "go", "pattern": "if $ERR != nil { return $ERR }", "path": "internal/provider", "expected_matches": 33}
+{"id": "juju-st-03", "lang": "go", "pattern": "defer $F()", "path": "internal/worker", "expected_matches": 2298}
+{"id": "juju-st-04", "lang": "go", "pattern": "defer func() { $$$BODY }()", "path": ".", "expected_matches": 718}
+{"id": "juju-st-05", "lang": "go", "pattern": "go func() { $$$BODY }()", "path": ".", "expected_matches": 359}
+{"id": "juju-st-06", "lang": "go", "pattern": "make(chan $T)", "path": ".", "expected_matches": 1493}
+{"id": "juju-st-07", "lang": "go", "pattern": "make(map[$K]$V)", "path": "domain", "expected_matches": 357}
+{"id": "juju-st-08", "lang": "go", "pattern": "for $K, $V := range $M { $$$BODY }", "path": "api", "expected_matches": 317}
+{"id": "juju-st-09", "lang": "go", "pattern": "c.Assert($X, tc.ErrorIsNil)", "path": "core", "expected_matches": 469}
+{"id": "juju-st-10", "lang": "go", "pattern": "switch $X := $Y.(type) { $$$CASES }", "path": ".", "expected_matches": 188}
+{"id": "juju-st-11", "lang": "go", "pattern": "$X = append($X, $Y...)", "path": "apiserver", "expected_matches": 4}
+{"id": "juju-st-12", "lang": "go", "pattern": "func ($R $T) Validate() error { $$$BODY }", "path": "domain", "expected_matches": 51}
+{"id": "juju-st-13", "lang": "go", "pattern": "type $N interface { $$$M }", "path": "core", "expected_matches": 121}
+{"id": "juju-st-14", "lang": "python", "pattern": "def $NAME($$$ARGS): $$$BODY", "path": ".", "expected_matches": 100}
+{"id": "juju-st-15", "lang": "bash", "pattern": "juju deploy $$$ARGS", "path": "tests/suites", "expected_matches": 234}

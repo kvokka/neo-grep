@@ -1,9 +1,12 @@
-"""Score a code-search tool on the t3code query set (experiments/005-t3code-evalset) at file and at span level.
+"""Score a code-search tool on the t3code query set (experiments/005-t3code-evalset) or on one of the held-out sets
+(experiments/021-heldout-sets) at file and at span level.
 
 Usage (from experiments/bench):
     uv run t3.py sync                          # once: clone of t3code without .repos/ -> experiments/_data/t3code-fair
     uv run t3.py run neo-grep                  # fair scope (no vendored .repos/); see ADAPTERS for the other tools
     uv run t3.py run semble --scope default    # the checkout as it is, with .repos/
+    uv run t3.py sync --scope juju             # held-out repository -> experiments/_data/heldout; also: otp
+    uv run t3.py run neo-grep --scope juju     # score on a held-out set; also: otp
     uv run t3.py table results/t3-*.json       # markdown tables from result files
     uv run t3.py selftest
 
@@ -24,12 +27,24 @@ from pathlib import Path
 
 import bench
 
+sys.path.insert(0, str(bench.HERE.parent / "021-heldout-sets"))
+from repos import HELDOUT, REPOS  # noqa: E402
+
 EXP = bench.HERE.parent
 QUERIES = EXP / "005-t3code-evalset" / "queries.jsonl"
 COMMIT = "1b86da638c65818b59a5c166a7cd374294b442cd"
 SOURCE = Path(os.environ.get("T3CODE", Path.home() / "proj/work/t3code"))
 FAIR = EXP / "_data" / "t3code-fair"
 ZG_TREE = EXP / "_data" / "t3code-zg"  # zvec-grep writes its index into the tree, so it has its own clone
+
+
+def scope_of(name):
+    """(checkout, pinned commit, query file) of a scope."""
+    if name in REPOS:
+        return HELDOUT / REPOS[name]["dir"], REPOS[name]["commit"], EXP / "021-heldout-sets" / name / "queries.jsonl"
+    return (FAIR if name == "fair" else SOURCE), COMMIT, QUERIES
+
+
 K = 10
 LINE_BUDGET = 100
 METRICS = ("ndcg10", "r5", "r10", "mrr10", "s1")
@@ -48,9 +63,10 @@ def _zvec(preview):
     subprocess.run([exe, "--server", "on"], env=env, check=True, capture_output=True)
     head = re.compile(r"#\d+ (.+?):(\d+)(?:-(\d+))?$")
 
-    def search(_repo, query, top_k):
+    def search(repo, query, top_k):
+        tree = repo.with_name(repo.name + "-zg") if repo.parent == HELDOUT else ZG_TREE
         cmd = [exe, "--limit", str(top_k), "--preview", "short", "--color", "never", "--refresh", "off", "--", query]
-        p = subprocess.run(cmd, cwd=ZG_TREE, env=env, capture_output=True, text=True, timeout=120)
+        p = subprocess.run(cmd, cwd=tree, env=env, capture_output=True, text=True, timeout=120)
         if p.returncode:
             raise RuntimeError(p.stderr[:300])
         hits = []
@@ -152,8 +168,8 @@ def summarize(rows):
     return {"overall": agg(rows), **{c: agg([r for r in rows if r["class"] == c]) for c in classes}}
 
 
-def load_queries():
-    return [json.loads(line) for line in QUERIES.read_text().splitlines()]
+def load_queries(path=QUERIES):
+    return [json.loads(line) for line in path.read_text().splitlines()]
 
 
 def evaluate(search, root, queries=None):
@@ -175,7 +191,15 @@ def evaluate(search, root, queries=None):
 # ---------------------------------------------------------------- commands
 
 
-def cmd_sync(_args):
+def cmd_sync(args):
+    if args.scope in REPOS:
+        root, commit, _ = scope_of(args.scope)
+        if not root.exists():
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "fetch", "-q", "--depth", "1", REPOS[args.scope]["url"], commit], check=True)
+        subprocess.run(["git", "-C", str(root), "checkout", "-q", "--detach", commit], check=True)
+        print(root)
+        return
     if not FAIR.exists():
         subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", str(SOURCE), str(FAIR)], check=True)
         subprocess.run(["git", "-C", str(FAIR), "sparse-checkout", "set", "--no-cone", "/*", "!/.repos/"], check=True)
@@ -186,15 +210,15 @@ def cmd_sync(_args):
 def cmd_run(args):
     # A fresh cache dir: semble neither reuses a stale index (build time is measured) nor writes to ~/.cache/semble.
     os.environ.setdefault("SEMBLE_CACHE_LOCATION", str(EXP / "_cache" / "semble-t3"))
-    root = FAIR if args.scope == "fair" else SOURCE
+    root, commit, queries = scope_of(args.scope)
     head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    if head != COMMIT:
-        sys.exit(f"{root} is not at {COMMIT[:10]} (run `uv run t3.py sync`)")
+    if head != commit:
+        sys.exit(f"{root} is not at {commit[:10]} (run `uv run t3.py sync`)")
     search = ADAPTERS[args.tool]()
     started = time.perf_counter()
     search(root, "warm up the index", K)  # the first call builds the index or loads it
     first_s = time.perf_counter() - started
-    rows, summary = evaluate(search, root)
+    rows, summary = evaluate(search, root, load_queries(queries))
     rss = getattr(search, "rss_mb", None)
     usage = {w: resource.getrusage(w).ru_maxrss / 1024 for w in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)}
     lat = sorted(r["ms"] for r in rows)
@@ -256,10 +280,11 @@ def cmd_selftest(_args):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("sync")
+    s = sub.add_parser("sync")
+    s.add_argument("--scope", choices=("fair", *REPOS), default="fair")
     r = sub.add_parser("run")
     r.add_argument("tool", choices=sorted(ADAPTERS))
-    r.add_argument("--scope", choices=("fair", "default"), default="fair")
+    r.add_argument("--scope", choices=("fair", "default", *REPOS), default="fair")
     r.add_argument("--out")
     t = sub.add_parser("table")
     t.add_argument("files", nargs="+")

@@ -71,3 +71,18 @@ whole entity) and `zvec-grep-short` (a hit is the lines the CLI prints). The zve
 `_data/t3code-zg` and leave its daemon running: stop it with `zg --server off`. `--scope default` runs on the real checkout, with the
 vendored `.repos/`. semble needs 2.6 GB (fair) or 5 GB (default): prefix it with `flock ../_cache/heavy.lock`.
 To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns the per-query rows and the summary.
+
+### Held-out sets (`--scope juju`, `--scope otp`)
+
+150 queries each on juju/juju (Go) and OpenTripPlanner (Java): [021-heldout-sets](../021-heldout-sets/README.md). Same metrics, tools and result format.
+They are for the final claim: do not tune on them.
+
+```bash
+mise x -- uv run t3.py sync --scope juju                                # pinned checkout in _data/heldout/
+NG_BIN=/path/to/ng mise x -- uv run t3.py run neo-grep --scope juju     # writes results/t3-neo-grep-juju.json
+mise x -- uv run t3.py table results/t3-*-juju.json
+mise x -- uv run python ../021-heldout-sets/rescore.py                  # after a label change: scores the stored hits again
+```
+
+zvec-grep writes its index into the tree, so it searches a clone next to the checkout:
+`git clone --no-hardlinks juju juju-zg && cd juju-zg && zg --index .` in `_data/heldout/` (with the variables of `_data/zgenv.sh`).

@@ -236,3 +236,17 @@ Rules:
 - Decision: port experiments/017-consolidation/README.md step by step against golden.json: BM25F, ranker and Shimmer first, the file vector last.
   Weak: symbol (.929 vs .956) and architecture queries of semble's set, Go, Rust, PHP, Java there; 18 of 40 nl-code queries find no target file.
 - Details: experiments/017-consolidation/README.md
+
+## 021-heldout-sets — BASELINE
+- Question: how do semble, zvec-grep and ripgrep score on repositories and queries that no recipe has seen?
+- Result: 2 x 150 queries (25 per class of 005) on juju/juju @ 918aa82b58 (Go) and OpenTripPlanner @ 226ee89e64 (Java), 611 spans, targets drawn
+  uniformly by file, 124 of 224 natural-language queries share no word with the target, 20 with typos; 30 ripgrep and 15 ast-grep checks each.
+  NDCG@10 file / span, juju, otp: semble .371 / .308, .438 / .355; semble all content .408 / .340, .492 / .391; zvec-grep entities .455 / .385,
+  .471 / .451; zvec-grep printed lines .455 / .348, .471 / .381 (39 lines in the top 5 against 80-90 of semble); ripgrep OR-of-words .104, .115 at
+  file level. semble all and zvec-grep printed tie over 300 queries (span -.001 [-.039, +.035]). Jev as second annotator: precision .43 on 60
+  positives at .7 or more, .81 at .9 or more (32 results), $0.39 for 7,486 judgments; only the 78 results confirmed by hand were added, +.002 to
+  +.013 for the tools. neo-grep was not run.
+- Decision: use both sets once for the final claim (`uv run t3.py run neo-grep --scope juju` and `otp`), report the split by word overlap, and never
+  tune on them. Do not add labels on Jev's word alone. Known: labels were pooled without neo-grep (against it), one LLM annotator, `nl-code` is
+  near the floor for every tool, differences under .03 (both sets) or .05 (one set) are noise.
+- Details: experiments/021-heldout-sets/README.md

@@ -1,0 +1,15 @@
+{"id": "otp-st-01", "lang": "java", "pattern": "Objects.requireNonNull($A)", "path": "raptor", "expected_matches": 31}
+{"id": "otp-st-02", "lang": "java", "pattern": "throw new IllegalArgumentException($$$A)", "path": ".", "expected_matches": 325}
+{"id": "otp-st-03", "lang": "java", "pattern": "throw new IllegalStateException($MSG)", "path": "application/src/main", "expected_matches": 51}
+{"id": "otp-st-04", "lang": "java", "pattern": "$X == null ? $A : $B", "path": ".", "expected_matches": 307}
+{"id": "otp-st-05", "lang": "java", "pattern": "LOG.warn($$$ARGS)", "path": "application/src/main", "expected_matches": 94}
+{"id": "otp-st-06", "lang": "java", "pattern": "List.of()", "path": "application/src/main", "expected_matches": 210}
+{"id": "otp-st-07", "lang": "java", "pattern": "assertEquals($A, $B)", "path": "core", "expected_matches": 779}
+{"id": "otp-st-08", "lang": "java", "pattern": "new ArrayList<>()", "path": "street", "expected_matches": 31}
+{"id": "otp-st-09", "lang": "java", "pattern": "for ($T $V : $C) { $$$BODY }", "path": "raptor/router/src/main", "expected_matches": 66}
+{"id": "otp-st-10", "lang": "java", "pattern": "if ($X instanceof $T $V) { $$$B }", "path": ".", "expected_matches": 251}
+{"id": "otp-st-11", "lang": "java", "pattern": "$S.stream().map($F).toList()", "path": "application/src/main", "expected_matches": 114}
+{"id": "otp-st-12", "lang": "java", "pattern": "try ($$$R) { $$$B }", "path": "application/src/main", "expected_matches": 35}
+{"id": "otp-st-13", "lang": "tsx", "pattern": "useState($INIT)", "path": "client/src", "expected_matches": 8}
+{"id": "otp-st-14", "lang": "ts", "pattern": "export function $N($$$A) { $$$B }", "path": "client/src", "expected_matches": 10}
+{"id": "otp-st-15", "lang": "python", "pattern": "print($A)", "path": "script", "expected_matches": 16}
