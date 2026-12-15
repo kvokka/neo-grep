@@ -1,0 +1,69 @@
+{
+  "retry": {
+    "attempts": 5,
+    "delays": [
+      1,
+      2,
+      4,
+      8,
+      16
+    ]
+  },
+  "queues": {
+    "mail": {
+      "size": 64,
+      "timeout": "30s",
+      "owner": "team-mail",
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    "report": {
+      "size": 64,
+      "timeout": "30s",
+      "owner": "team-report",
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    "billing": {
+      "size": 64,
+      "timeout": "30s",
+      "owner": "team-billing",
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    "audit": {
+      "size": 64,
+      "timeout": "30s",
+      "owner": "team-audit",
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    "search": {
+      "size": 64,
+      "timeout": "30s",
+      "owner": "team-search",
+      "tags": [
+        "a",
+        "b"
+      ]
+    },
+    "export": {
+      "size": 64,
+      "timeout": "30s",
+      "owner": "team-export",
+      "tags": [
+        "a",
+        "b"
+      ]
+    }
+  },
+  "debug": false
+}

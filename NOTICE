@@ -1,6 +1,6 @@
 ng bundles third-party models and grammars into its binary and ports rules from another project. All of them are under
-the MIT License (text at the end), except tree-sitter-elixir and tree-sitter-hcl, which are under the Apache License,
-Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+the MIT License (text at the end), except where it says otherwise, and except tree-sitter-elixir and tree-sitter-hcl,
+which are under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 
 Models, converted to flat tables by build.rs. Copyright (c) The Minish Lab.
 - minishlab/shimmer, revision 5340bba846fb05cd1f1b8f027f2659f5fdbf2f06
@@ -8,8 +8,12 @@ Models, converted to flat tables by build.rs. Copyright (c) The Minish Lab.
 - minishlab/blink-code-16M-int8, revision fab6ed20c9564d7c2b285cabcb977b21544bcd2c
   https://huggingface.co/minishlab/blink-code-16M-int8
 
-src/search ports the chunking, scoring and ranking rules of semble 0.9.1 (https://github.com/MinishLab/semble).
-Copyright (c) 2026 Thomas van Dongen.
+src/search takes its names of languages, and the way it scores text with Shimmer, from semble 0.9.1
+(https://github.com/MinishLab/semble). Copyright (c) 2026 Thomas van Dongen.
+
+src/search/stem.rs implements the English stemmer of Snowball 3.2 (https://snowballstem.org), which is under the BSD
+3-Clause License (text at the end).
+Copyright (c) 2001, Dr Martin Porter; Copyright (c) 2004-2025, Richard Boulton, Olly Betts and others.
 
 `ng ast` runs the crates of ast-grep 0.51.3 (https://github.com/ast-grep/ast-grep).
 Copyright (c) 2022 Herrington Darkholme.
@@ -64,3 +68,23 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+BSD 3-Clause License
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+   disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the Snowball project nor the names of its contributors may be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

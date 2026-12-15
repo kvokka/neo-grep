@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use common::{Fixture, age};
 
-const QUERIES: [&str; 12] = [
+const QUERIES: [&str; 14] = [
     "SessionStore",
     "how are sessions loaded and saved",
     "http client retry with backoff",
@@ -21,6 +21,8 @@ const QUERIES: [&str; 12] = [
     "Überweisung prüfen",
     "class",
     "zzzz qqqq",
+    "wellcome mial",
+    "SesionStore",
 ];
 
 struct Run {
@@ -42,19 +44,20 @@ impl Run {
 
 fn search(f: &Fixture, cwd: &str, args: &[&str], env: &[(&str, &str)]) -> Run {
     let mut command = f.command(env!("CARGO_BIN_EXE_ng"), cwd);
-    let out = command.envs(env.iter().copied()).args(["search", "-k", "10"]).args(args).output().unwrap();
+    let out = command.envs(env.iter().copied()).args(["search"]).args(args).output().unwrap();
     let text = |bytes| String::from_utf8(bytes).unwrap();
     Run { stdout: text(out.stdout), stderr: text(out.stderr), code: out.status.code() }
 }
 
-/// Compares the index with the in-memory pipeline for every query, from the root and for a directory. Returns whether
-/// the text index gave all file lists.
+/// Compares the index with the in-memory pipeline for every query: from the root, for a directory, and with all hidden
+/// directories. Returns whether the text index gave all file lists.
 #[track_caller]
 fn check(f: &Fixture, what: &str) -> bool {
     let mut listed = true;
-    for (cwd, dir) in [("", "."), ("", "src"), ("src", ".")] {
+    for (cwd, dir, scope) in [("", ".", "-k10"), ("src", ".", "-k10"), ("", ".", "--hidden")] {
         for (i, query) in QUERIES.into_iter().enumerate() {
-            let format = if i % 3 == 0 { &[query, dir][..] } else { &["--json", query, dir] };
+            let format = [if i % 3 == 0 { "-k9" } else { "--json" }, scope, query, dir];
+            let format = &format[..];
             let stored = search(f, cwd, format, &[]);
             let memory = search(f, cwd, format, &[("NG_NO_INDEX", "1")]);
             assert!(stored.is_from_index(), "{what}: {format:?} in {cwd:?} did not use the index: {}", stored.stderr);
@@ -69,8 +72,10 @@ fn check(f: &Fixture, what: &str) -> bool {
 
 /// Builds the text index and the semantic indexes of the searches that `check` makes. Returns what the builds printed.
 fn build(f: &Fixture) -> String {
+    // The first one asks for the index.
+    search(f, "", &["--hidden", "x"], &[]);
     let mut log = String::new();
-    for (cwd, dir) in [("", "."), ("", "src"), ("src", ".")] {
+    for (cwd, dir) in [("", "."), ("src", ".")] {
         let out = f.command(env!("CARGO_BIN_EXE_ng"), cwd).args(["index", dir]).output().unwrap();
         assert!(out.status.success());
         log.push_str(&String::from_utf8(out.stderr).unwrap());
@@ -94,16 +99,18 @@ fn fixture(name: &str) -> Fixture {
     let f = Fixture::new(name);
     f.write(".git/HEAD", "ref: refs/heads/main\n")
         .write(".git/config", "")
-        .write(".gitignore", "*.lua\nsecret/\n!*.foo\n")
-        .write(".sembleignore", "private.py\n")
-        // ripgrep's rules, which `ng search` does not have: it enters a directory that the text index leaves out.
-        .write(".ignore", "/gen/\nonly_rg.py\n")
+        .write(".gitignore", "*.lua\nsecret/\n")
+        .write(".ignore", "private.py\n")
         .write("gen/table.py", functions("generated_table", 3))
-        .write("only_rg.py", "def who_sends_the_welcome_mail():\n    return 'mailer'\n")
         .write("private.py", "class SessionStoreSecret:\n    pass\n")
+        .write("Cargo.lock", "name = \"SessionStore\"\n")
+        .write("binary.dat", b"SessionStore\0\n")
+        .write(".env.example", "SESSION_STORE=redis\n")
+        .write(".github/workflows/mail.yml", "# who sends the welcome mail\nname: mail\n")
+        .write(".github/.cache/old.yml", "name: welcome mail\n")
         .write("secret/key.py", "class SessionStore:\n    secret = 1\n")
         .write("notes.md", "SessionStore notes\n")
-        .write("data.foo", "SessionStore in a file that a rule asks for\n")
+        .write("mixed.txt", b"one\rtwo\r\n\xff session\n\nstore\n")
         .write("empty.py", "")
         .write("crlf.py", "class Windows:\r\n    def lines(self):\r\n        return 'session'\r\n")
         .write("latin.py", b"# \xdcberweisung pr\xfcfen\nclass Transfer:\n    pass\n")
@@ -150,22 +157,22 @@ fn the_index_gives_the_same_results_as_memory() {
         .write(".tools/deep/added.py", "class SessionStoreAdded: pass\n")
         .write(".fresh/tool.py", "def the_tool_that_is_hidden(): pass\n")
         .write("gen/more.py", "def generated_numbers(): pass\n")
-        .write("new.foo", "SessionStore asked for\n")
-        .write("new.md", "SessionStore not asked for\n");
+        .write(".vscode/new/session.json", "{\"session\": \"store\"}\n")
+        .write("new.md", "# SessionStore\n\nHow sessions are saved.\n");
     assert!(check(&f, "files added"));
     fs::rename(at("src/web"), at("src/net")).unwrap();
     fs::rename(at("src/a.py"), at("src/z.py")).unwrap();
     fs::rename(at(".tools/deep/kept.py"), at(".tools/kept.py")).unwrap();
     fs::rename(at("gen/table.py"), at("gen/fields.py")).unwrap();
     assert!(check(&f, "files renamed"));
-    f.write("only_rg.py", "x".repeat(1_000_001));
+    f.write("notes.md", "x".repeat(1_000_001));
     check(&f, "a file became too large");
 
     // These change the rules.
-    f.write(".sembleignore", "invoice.rs\n");
-    assert!(!check(&f, "another .sembleignore"));
-    fs::remove_file(at(".sembleignore")).unwrap();
-    check(&f, "no .sembleignore");
+    f.write(".ignore", "invoice.rs\n");
+    assert!(!check(&f, "another .ignore"));
+    fs::remove_file(at(".ignore")).unwrap();
+    check(&f, "no .ignore");
     f.write("src/.gitignore", "http_client.ts\n");
     check(&f, "another .gitignore");
 
@@ -242,32 +249,6 @@ fn damage_never_changes_a_result() {
         let run = search(&f, "", &["--json", query], &[]);
         assert!(run.is_from_index() && !run.stderr.contains("not used"), "{}", run.stderr);
         assert_eq!(&run.stdout, expected);
-    }
-}
-
-/// With more chunks than get an exact dense score by default.
-#[test]
-fn exact_mode_scores_every_chunk() {
-    let f = Fixture::new("sem-exact");
-    let words = ["session", "invoice", "retry", "parser", "socket", "cache", "token", "mail", "index", "queue", "disk"];
-    let word = |n: usize| words[n % words.len()];
-    for file in 0..30 {
-        let function = |i: usize| {
-            let (a, b, c) = (word(file + i), word(i * 7 + file / 3), word(i / 5 + file * 3));
-            let body = format!("    {a}_{b} = load_{c}({a}, {b}, {i})\n").repeat(12);
-            format!("def {a}_{b}_{i}({c}):\n    \"\"\"Writes the {c} of the {a} to the {b}.\"\"\"\n{body}\n")
-        };
-        f.write(
-            &format!("src/{}/{}_{file}.py", word(file), word(file * 5)),
-            (0..45).map(function).collect::<Vec<_>>().concat(),
-        );
-    }
-    f.index();
-    for query in ["how is the mail queue written to disk", "session cache", "load_token"] {
-        let stored = search(&f, "", &["--json", query], &[("NG_EXACT", "1")]);
-        let memory = search(&f, "", &["--json", query], &[("NG_NO_INDEX", "1")]);
-        assert!(stored.is_from_index());
-        assert_eq!(stored.stdout, memory.stdout);
     }
 }
 

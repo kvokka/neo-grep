@@ -1,360 +1,206 @@
-//! Which files are searched, by semble's rules: an allow-list of extensions, `.gitignore` and `.sembleignore`, a fixed
-//! list of ignored directories, no symlinks. Hidden files are not special.
+//! Which files are searched: the ones of `ng grep`, hidden ones too, and what is in the hidden directories where
+//! projects keep their settings. No lock files and other output of tools.
 //!
 //! The list comes from a walk, or from the tables of the text index with what has changed since: the rules are the same.
 
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 
-use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use crate::index::{self, Delta, FLAG_HIDDEN, FLAG_IGNORED, Index, Stamp, find};
+use crate::scope::{base_walker, trace};
 
-use super::chunk;
-use crate::index::{self, Delta, FLAG_HIDDEN, Index, Stamp, find};
-
-const IGNORED_DIRS: &str = ".git/\n.hg/\n.svn/\n__pycache__/\nnode_modules/\n.venv/\nvenv/\n.tox/\n.mypy_cache/\n\
-    .pytest_cache/\n.ruff_cache/\n.cache/\n.semble/\n.next/\ndist/\nbuild/\n.eggs/";
-const SEMBLE_IGNORE: &str = ".sembleignore";
-const IGNORE_FILES: [&str; 2] = [".gitignore", SEMBLE_IGNORE];
+/// Searched without `--hidden`. A vendored tree like `.repos/` can be larger than the project.
+const HIDDEN_DIRS: [&str; 8] =
+    [".github", ".gitlab", ".circleci", ".vscode", ".devcontainer", ".husky", ".cargo", ".config"];
+/// Never searched.
+const VERSION_CONTROL: [&str; 4] = [".git", ".hg", ".svn", ".jj"];
+const NOISE: [&str; 9] =
+    ["pnpm-lock.yaml", "package-lock.json", ".lock", ".svg", ".ndjson", ".snap", ".map", ".min.js", ".min.css"];
 
 /// A file to search.
 #[derive(Debug)]
 pub struct Found {
-    /// Relative to the searched directory.
-    pub path: PathBuf,
+    /// Relative to the searched directory, with `/`.
+    pub path: String,
     pub stamp: Stamp,
-    /// Its number in the semantic index, if the list came from there.
-    pub record: Option<usize>,
 }
 
 /// The rules for the files below `root`, an absolute path without symlinks.
 pub struct Rules {
     pub root: PathBuf,
-    /// Directories above the root whose ignore files count: the ones up to the current directory.
-    pub above: Vec<PathBuf>,
-    /// What applies to everything below the root. Compiled on first use: an unchanged tree needs none of it.
-    outer: OnceLock<Vec<Gitignore>>,
+    /// The repository that holds it. Global ignore rules are relative to that.
+    pub repo: PathBuf,
+    /// Whether all hidden directories are searched.
+    pub hidden: bool,
+}
+
+/// Whether the search enters directories of this name.
+fn enters(name: &str, hidden: bool) -> bool {
+    !name.starts_with('.') || if hidden { !VERSION_CONTROL.contains(&name) } else { HIDDEN_DIRS.contains(&name) }
 }
 
 impl Rules {
-    pub fn new(root: &Path, cwd: &Path) -> Self {
-        let has_rules = |dir: &&Path| IGNORE_FILES.iter().any(|name| dir.join(name).exists());
-        let between = root.ancestors().skip(1).take_while(|dir| dir.starts_with(cwd));
-        let mut above: Vec<PathBuf> = between.filter(has_rules).map(Path::to_path_buf).collect();
-        above.reverse();
-        Self { root: root.to_path_buf(), above, outer: OnceLock::new() }
+    pub fn new(root: &Path, hidden: bool) -> Self {
+        Self { root: root.to_path_buf(), repo: index::find_root(root), hidden }
     }
 
-    fn outer(&self) -> &Vec<Gitignore> {
-        self.outer.get_or_init(|| {
-            let mut rules = vec![ignore_rules(&self.root, IGNORED_DIRS)];
-            rules.extend(git_exclude(&self.root));
-            rules.extend(self.above.iter().map(|dir| dir_rules(dir, &IGNORE_FILES)));
-            rules
-        })
+    fn enters(&self, dir: &str) -> bool {
+        dir.split('/').all(|name| enters(name, self.hidden))
     }
 
-    /// The rules for what is in `dir`, relative to the root, or `None` when `dir` is ignored.
-    fn inside(&self, dir: &Path) -> Option<Vec<Gitignore>> {
-        let mut rules = self.outer().clone();
-        let mut at = self.root.clone();
-        rules.push(dir_rules(&at, &IGNORE_FILES));
-        for name in dir {
-            at.push(name);
-            if verdict(&rules, &at, true).is_ignore() {
-                return None;
-            }
-            rules.push(dir_rules(&at, &IGNORE_FILES));
-        }
-        Some(rules)
+    /// Whether to search the file at `path`, relative to the root, that no ignore rule skips.
+    fn selects(&self, path: &str) -> bool {
+        self.enters(dir_of(path)) && !is_noise(name_of(path))
     }
 
-    /// The ones of `paths`, sorted and relative to the root, that the rules select.
-    pub fn select<'a>(&self, paths: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
-        let mut last: Option<(&Path, Option<Vec<Gitignore>>)> = None;
-        let mut selected = Vec::new();
-        for path in paths {
-            let dir = Path::new(path).parent().unwrap_or(Path::new(""));
-            let (_, rules) = match last.take() {
-                Some(last) if last.0 == dir => last,
-                _ => (dir, self.inside(dir)),
-            };
-            if rules.as_ref().is_some_and(|rules| selects(rules, &self.root.join(path))) {
-                selected.push(path);
-            }
-            last = Some((dir, rules));
-        }
-        selected
-    }
-
-    /// Whether the walk enters `dir`, relative to the root.
-    pub fn enters(&self, dir: &str) -> bool {
-        self.inside(Path::new(dir)).is_some()
-    }
-
-    /// Every file below the root, in name order.
+    /// Every file below the root, in the order of their paths.
     pub fn walk(&self) -> std::io::Result<Vec<Found>> {
-        let mut found = Vec::new();
-        self.walk_dir(&self.root, &mut self.outer().clone(), &mut found)?;
+        std::fs::read_dir(&self.root)?;
+        let mut found = self.walk_from(std::slice::from_ref(&self.root));
+        found.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         Ok(found)
     }
 
-    /// Every file that the walk finds in `dirs`, which are relative to the root.
-    pub fn walk_below<'a>(&self, dirs: impl Iterator<Item = &'a str>) -> Vec<Found> {
-        let mut found = Vec::new();
-        for dir in dirs {
-            let path = self.root.join(dir);
-            if path.symlink_metadata().is_ok_and(|meta| meta.is_dir())
-                && let Some(mut outer) = self.inside(Path::new(dir).parent().unwrap_or(Path::new("")))
-                && !verdict(&outer, &path, true).is_ignore()
-            {
-                let _ = self.walk_dir(&path, &mut outer, &mut found);
-            }
+    fn walk_from(&self, starts: &[PathBuf]) -> Vec<Found> {
+        if starts.is_empty() {
+            return Vec::new();
         }
-        found
-    }
-
-    fn walk_dir(&self, dir: &Path, rules: &mut Vec<Gitignore>, found: &mut Vec<Found>) -> std::io::Result<()> {
-        let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
-        entries.sort_unstable_by_key(fs::DirEntry::file_name);
-        let outer = rules.len();
-        let names: Vec<&str> =
-            IGNORE_FILES.into_iter().filter(|name| entries.iter().any(|entry| entry.file_name() == *name)).collect();
-        if !names.is_empty() {
-            rules.push(dir_rules(dir, &names));
-        }
-        for entry in entries {
-            let Ok(kind) = entry.file_type() else { continue };
-            let path = entry.path();
-            if kind.is_dir() && !verdict(rules, &path, true).is_ignore() {
-                // A directory we cannot list, or that is gone by now, has nothing to search.
-                let _ = self.walk_dir(&path, rules, found);
-            } else if kind.is_file()
-                && selects(rules, &path)
-                && let Ok(stamp) = Stamp::new(entry.metadata())
-                && let Ok(path) = path.strip_prefix(&self.root)
-            {
-                found.push(Found { path: path.to_path_buf(), stamp, record: None });
-            }
-        }
-        rules.truncate(outer);
-        Ok(())
-    }
-}
-
-/// The innermost rule that says anything decides.
-fn verdict<'a>(rules: &'a [Gitignore], path: &Path, is_dir: bool) -> ignore::Match<&'a ignore::gitignore::Glob> {
-    let verdict = rules.iter().rev().map(|rules| rules.matched(path, is_dir)).find(|rule| !rule.is_none());
-    verdict.unwrap_or(ignore::Match::None)
-}
-
-fn selects(rules: &[Gitignore], path: &Path) -> bool {
-    let rule = verdict(rules, path, false);
-    // `!*.foo` asks for files whose extension is not on the list.
-    let asked_for =
-        || rule.inner().is_some_and(|glob| Path::new(glob.original().trim_end_matches('/')).extension().is_some());
-    !rule.is_ignore() && (chunk::is_code(path) || asked_for())
-}
-
-/// The number of a file in the tables of the text index: the table, and the place in it.
-pub type Place = (usize, u32);
-
-/// The text index of the repository that holds the searched directory, as a source of file lists.
-pub struct Tables {
-    /// The files of visible and of hidden directories.
-    parts: [Index; 2],
-    /// The searched directory, relative to the repository, with a slash at the end unless it is empty.
-    base: String,
-}
-
-impl Tables {
-    /// `None` when there is no index, or when it does not know everything that decides the list.
-    pub fn open(rules: &Rules) -> std::io::Result<Option<Self>> {
-        let repo = index::find_root(&rules.root);
-        let path = index::index_path(&repo);
-        let Some(base) = rules.root.strip_prefix(&repo).ok().and_then(Path::to_str) else { return Ok(None) };
-        if rules.above.iter().any(|dir| !dir.starts_with(&repo) && dir.join(SEMBLE_IGNORE).exists()) {
-            return Ok(None);
-        }
-        let (visible, hidden) = std::thread::scope(|scope| {
-            let hidden = scope.spawn(|| Index::open_hidden(&repo, &path));
-            (Index::open(&repo, &path), hidden.join().expect("the reader panicked"))
+        let hidden = self.hidden;
+        let mut walker = base_walker(starts, true, true);
+        walker.current_dir(&self.repo).filter_entry(move |entry| {
+            let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
+            !is_dir || entry.depth() == 0 || entry.file_name().to_str().is_none_or(|name| enters(name, hidden))
         });
-        let (Some(visible), Some(hidden)) = (visible?, hidden?) else { return Ok(None) };
-        let parts = [visible, hidden];
-        if !parts.iter().any(|part| find(&part.dirs, base).is_some()) {
-            return Ok(None);
+        // What cannot be read, or is gone by now, has nothing to search.
+        let files = walker.build().flatten().filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()));
+        let found = files.filter_map(|entry| {
+            // shortcut: a path that is not UTF-8 is not searched, store paths as bytes when a user has one.
+            let path = entry.path().strip_prefix(&self.root).ok()?.to_str()?.to_owned();
+            self.selects(&path).then_some(())?;
+            Some(Found { path, stamp: Stamp::lstat(entry.path()).ok()? })
+        });
+        found.collect()
+    }
+
+    /// The files that `walk` would find, from the text index. `None` when there is none, or when the ignore rules may
+    /// have changed since: then a new one helps.
+    pub fn list(&self) -> Option<Vec<Found>> {
+        // A damaged index is the business of the rebuild that follows.
+        let open = |open: fn(&Path, &Path) -> std::io::Result<Option<Index>>| {
+            open(&self.repo, &index::index_path(&self.repo)).unwrap_or_default()
+        };
+        let base = self.root.strip_prefix(&self.repo).ok()?.to_str()?;
+        let mut parts = vec![open(Index::open)?];
+        // The table of the hidden directories also has every vendored tree, so without need it costs more than a look
+        // at the few directories that are searched.
+        if self.hidden || find(&parts[0].dirs, base).is_none() {
+            parts.push(open(Index::open_hidden)?);
         }
-        Ok(Some(Self { parts, base: if base.is_empty() { String::new() } else { format!("{base}/") } }))
-    }
-
-    /// When the two tables were made. A list of places is valid for these tables only.
-    pub fn built(&self) -> [u64; 2] {
-        self.parts.each_ref().map(|part| part.built)
-    }
-
-    pub fn place(&self, path: &str) -> Option<Place> {
-        let path = format!("{}{path}", self.base);
-        self.parts.iter().enumerate().find_map(|(part, index)| Some((part, index.files.position(&path)?)))
-    }
-
-    /// The directories that the text index leaves out and the search does not, relative to the searched directory.
-    pub fn entered(&self, rules: &Rules) -> Vec<String> {
-        let pruned = self.parts.iter().flat_map(|part| part.pruned.iter()).filter(|dir| dir.flags & FLAG_HIDDEN == 0);
-        let below = pruned.filter_map(|dir| dir.path.strip_prefix(&self.base));
-        below.filter(|dir| rules.enters(dir)).map(str::to_owned).collect()
-    }
-
-    /// What has changed on disk since the tables were made. `None` when the rules may have changed.
-    pub fn changes(&self) -> Option<[Delta; 2]> {
-        // One after the other: each uses all cores, and every thread costs 2 MB of memory.
-        let [visible, hidden] = &self.parts;
-        Some([visible.delta()?, hidden.delta()?])
-    }
-
-    /// The files to search now, in name order. `known` are the files that the rules selected when these tables were
-    /// made, and `entered` what is now in the directories that `entered` gave then. `None` when the rules may have changed since.
-    pub fn list(
-        &self,
-        rules: &Rules,
-        mut deltas: [Delta; 2],
-        known: impl Iterator<Item = Option<(String, Place)>>,
-        entered: Vec<Found>,
-    ) -> Option<Vec<Found>> {
-        let is_rules = |path: &str| path.rsplit('/').next() == Some(SEMBLE_IGNORE);
-        if self.parts.iter().zip(&deltas).any(|(part, delta)| {
-            delta.gone.iter().any(|id| is_rules(part.files.path(*id)))
-                || delta.changed.keys().any(|id| is_rules(part.files.path(*id)))
-                || delta.added.iter().any(|(path, _)| is_rules(path))
-        }) {
-            return None;
+        if parts.iter().all(|part| find(&part.dirs, base).is_none()) {
+            trace("walk: the directory is ignored");
+            return self.walk().ok();
         }
-        let mut found: Vec<Found> = Vec::with_capacity(known.size_hint().0);
-        for (record, known) in known.enumerate() {
-            let Some((path, (part, id))) = known else { continue };
-            if !deltas[part].gone.contains(&id) {
-                let then = || self.parts[part].files.get(id).map_or_else(Stamp::default, |file| file.stamp);
-                let stamp = deltas[part].changed.remove(&id).unwrap_or_else(then);
-                found.push(Found { path: path.into(), stamp, record: Some(record) });
+        let base = if base.is_empty() { String::new() } else { format!("{base}/") };
+        trace("open the text index");
+
+        let mut found = Vec::with_capacity(parts[0].files.len() as usize);
+        let (mut hidden_dirs, mut known_dirs) = (Vec::new(), None);
+        for (i, part) in parts.into_iter().enumerate() {
+            let Delta { changed, gone, added, pruned } = part.delta()?;
+            for (id, file) in (0..).zip(part.files.iter()).filter(|(_, file)| file.flags & FLAG_IGNORED == 0) {
+                if file.path.starts_with(&base) && !gone.contains(&id) && !is_noise(name_of(file.path)) {
+                    let path = file.path[base.len()..].to_owned();
+                    found.push(Found { path, stamp: changed.get(&id).copied().unwrap_or(file.stamp) });
+                }
+            }
+            for (path, _) in added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
+                if let Some(path) = path.strip_prefix(&base).filter(|path| !is_noise(name_of(path))) {
+                    let stamp = Stamp::lstat(&self.root.join(path)).ok()?;
+                    found.push(Found { path: path.to_owned(), stamp });
+                }
+            }
+            let pruned = pruned.into_iter().chain(part.pruned.iter().map(|dir| (dir.path.to_owned(), dir.flags)));
+            hidden_dirs.extend(pruned.filter(|(_, flags)| flags & FLAG_HIDDEN != 0).map(|(dir, _)| dir));
+            if i > 0 {
+                known_dirs = Some(part.dirs);
             }
         }
-
-        // What the rules have not judged yet: new files, and changed files that were not selected or not there.
-        let before = found.len();
-        let changed = self
-            .parts
-            .iter()
-            .zip(&deltas)
-            .flat_map(|(part, delta)| delta.changed.keys().map(|id| part.files.path(*id)).collect::<Vec<_>>());
-        let added = deltas.iter().flat_map(|delta| &delta.added).map(|(path, _)| path.as_str());
-        let mut new: Vec<&str> = changed.chain(added).filter_map(|path| path.strip_prefix(&self.base)).collect();
-        new.sort_unstable();
-        for path in rules.select(new.into_iter()) {
-            let stamp = Stamp::lstat(&rules.root.join(path)).unwrap_or_default();
-            found.push(Found { path: path.into(), stamp, record: None });
-        }
-        let pruned = self.parts.iter().zip(&deltas).flat_map(|(part, delta)| {
-            let is_known = |path: &str, flags| match flags & FLAG_HIDDEN {
-                0 => find(&part.pruned, path).is_some(),
-                _ => find(&self.parts[1].dirs, path).is_some(),
-            };
-            delta.pruned.iter().filter(move |(path, flags)| !is_known(path, *flags)).map(|(path, _)| path.as_str())
+        found.retain(|file| self.enters(dir_of(&file.path)));
+        hidden_dirs.retain(|dir| {
+            known_dirs.as_ref().is_none_or(|dirs| find(dirs, dir).is_none())
+                && dir.strip_prefix(&base).is_some_and(|dir| self.enters(dir))
         });
-        let pruned = pruned.filter_map(|path| path.strip_prefix(&self.base));
-        found.extend(rules.walk_below(pruned));
-        found.extend(entered);
-        if found.len() > before {
-            found.sort_by(|a, b| a.path.cmp(&b.path));
-            found.dedup_by(|a, b| a.path == b.path);
-        }
+        found.extend(self.walk_from(&hidden_dirs.iter().map(|dir| self.repo.join(dir)).collect::<Vec<_>>()));
+        found.sort_by(|a, b| a.path.cmp(&b.path));
+        found.dedup_by(|a, b| a.path == b.path);
         Some(found)
     }
 }
 
-fn dir_rules(dir: &Path, names: &[&str]) -> Gitignore {
-    let texts = names.iter().filter_map(|name| fs::read(dir.join(name)).ok());
-    let lines: Vec<String> = texts.map(|text| String::from_utf8_lossy(&text).into_owned()).collect();
-    ignore_rules(dir, &lines.join("\n"))
+fn dir_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
 }
 
-fn ignore_rules(dir: &Path, lines: &str) -> Gitignore {
-    let mut builder = GitignoreBuilder::new(dir);
-    for line in lines.lines() {
-        // As git does, skip a pattern that is not a valid glob.
-        let _ = builder.add_line(None, line);
-    }
-    builder.build().unwrap_or_else(|_| Gitignore::empty())
+fn name_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
-/// `.git/info/exclude`; in a worktree `.git` is a file that points to the git directory.
-fn git_exclude(root: &Path) -> Option<Gitignore> {
-    let mut git = root.join(".git");
-    if let Ok(link) = fs::read_to_string(&git) {
-        git = root.join(link.trim().trim_start_matches("gitdir:").trim());
-        if let Ok(common) = fs::read_to_string(git.join("commondir")) {
-            git = git.join(common.trim());
-        }
-    }
-    let lines = fs::read(git.join("info/exclude")).ok()?;
-    Some(ignore_rules(root, &String::from_utf8_lossy(&lines)))
+/// Whether a file of this name is the output of a tool, or of no interest like the link `.git` of a worktree.
+fn is_noise(name: &str) -> bool {
+    VERSION_CONTROL.contains(&name) || NOISE.iter().any(|end| name.ends_with(end))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     #[test]
-    fn ignore_rules_of_every_level_apply() {
-        let root = std::env::temp_dir().join(format!("ng-walk-test-{}", std::process::id()));
+    fn the_scope_is_that_of_ripgrep_with_some_hidden_files() {
+        let root = std::env::temp_dir().join(format!("ng-scope-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        for (path, text) in [
-            (".gitignore", "gen/\n*.lua\n!dist/\n!*.foo\n/top.py\n"),
-            (".git/info/exclude", "local.py\n"),
+        let files = [
+            (".gitignore", "gen/\n*.lua\n"),
             (".git/hooks/a.py", ""),
-            (".hidden/a.py", ""),
+            (".cargo/config.toml", ""),
+            (".github/.hidden/a.yml", ""),
+            (".github/workflows/ci.yml", ""),
+            (".repos/vendored/.github/a.yml", ""),
+            (".repos/vendored/a.py", ""),
+            ("Cargo.lock", ""),
+            ("a.min.js", ""),
             ("a.py", ""),
-            ("a.md", ""),
-            ("data.foo", ""),
             ("build/a.py", ""),
-            ("dist/a.py", ""),
             ("gen/a.py", ""),
-            ("local.py", ""),
+            ("sub/.config/a.toml", ""),
+            ("sub/.env.example", ""),
             ("sub/.gitignore", "!keep.lua\n"),
-            ("sub/.sembleignore", "secret.py\n"),
+            ("sub/.ignore", "secret.py\n"),
             ("sub/drop.lua", ""),
             ("sub/keep.lua", ""),
             ("sub/secret.py", ""),
-            ("sub/top.py", ""),
-            ("top.py", ""),
-        ] {
+        ];
+        for (path, text) in files {
             fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
             fs::write(root.join(path), text).unwrap();
         }
         std::os::unix::fs::symlink(root.join("a.py"), root.join("link.py")).unwrap();
         let root = root.canonicalize().unwrap();
-        let rules = Rules::new(&root, &root);
-        let found = rules.walk().unwrap();
-        let found: Vec<_> = found.iter().map(|file| file.path.to_str().unwrap()).collect();
-        let expected = [".hidden/a.py", "a.py", "data.foo", "dist/a.py", "sub/keep.lua", "sub/top.py"];
-        assert_eq!(found, expected);
-        // The other way to the same answer: one path at a time.
-        let all = [
-            ".git/hooks/a.py",
-            ".hidden/a.py",
-            "a.md",
-            "a.py",
-            "build/a.py",
-            "data.foo",
-            "dist/a.py",
-            "gen/a.py",
-            "local.py",
-            "sub/drop.lua",
-            "sub/keep.lua",
-            "sub/secret.py",
-            "sub/top.py",
-            "top.py",
-        ];
-        assert_eq!(rules.select(all.into_iter()), expected);
+        let walk = |dir: &str, hidden| {
+            let found = Rules::new(&root.join(dir), hidden).walk().unwrap();
+            found.into_iter().map(|file| file.path).collect::<Vec<_>>()
+        };
+        let shown = [".cargo/config.toml", ".github/workflows/ci.yml", ".gitignore", "a.py", "build/a.py"];
+        let sub = [".config/a.toml", ".env.example", ".gitignore", ".ignore", "keep.lua"];
+        let below = sub.map(|path| format!("sub/{path}"));
+        let shown: Vec<_> = shown.into_iter().chain(below.iter().map(String::as_str)).collect();
+        assert_eq!(walk("", false), shown);
+        assert_eq!(walk("sub", false), sub);
+        let more = [".github/.hidden/a.yml", ".repos/vendored/.github/a.yml", ".repos/vendored/a.py"];
+        let mut all = [&shown[..], &more].concat();
+        all.sort_unstable();
+        assert_eq!(walk("", true), all);
+        assert_eq!(walk(".repos/vendored", false), [".github/a.yml", "a.py"]);
         fs::remove_dir_all(root).unwrap();
     }
 }

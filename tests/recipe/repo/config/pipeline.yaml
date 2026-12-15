@@ -1,0 +1,56 @@
+# The nightly pipeline
+name: nightly
+on:
+  schedule:
+    - cron: "0 3 * * *"
+jobs:
+  build:
+    runs-on: linux
+    # build needs the cache
+    steps:
+      - name: checkout
+        run: git fetch --depth 1 origin build
+      - name: build
+        run: |
+          make build
+          ./upload --bucket artifacts --path out/build
+  test:
+    runs-on: linux
+    # test needs the cache
+    steps:
+      - name: checkout
+        run: git fetch --depth 1 origin test
+      - name: test
+        run: |
+          make test
+          ./upload --bucket artifacts --path out/test
+  lint:
+    runs-on: linux
+    # lint needs the cache
+    steps:
+      - name: checkout
+        run: git fetch --depth 1 origin lint
+      - name: lint
+        run: |
+          make lint
+          ./upload --bucket artifacts --path out/lint
+  package:
+    runs-on: linux
+    # package needs the cache
+    steps:
+      - name: checkout
+        run: git fetch --depth 1 origin package
+      - name: package
+        run: |
+          make package
+          ./upload --bucket artifacts --path out/package
+  publish:
+    runs-on: linux
+    # publish needs the cache
+    steps:
+      - name: checkout
+        run: git fetch --depth 1 origin publish
+      - name: publish
+        run: |
+          make publish
+          ./upload --bucket artifacts --path out/publish

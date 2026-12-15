@@ -1,75 +1,194 @@
-//! Differential test against semble itself, stage by stage, on the small repo in tests/search.
-//! experiments/011-rust-semble-port/dump_semble.py writes the expected values.
+//! Differential test against recipe.py, the reference of experiments/017-consolidation, stage by stage.
+//! experiments/019-recipe-port/reference.py writes the expected values.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
 use serde_json::{Value, json};
+use tree_sitter::Parser;
 
+use super::chunk::{self, Lines};
 use super::index::Index;
-use super::model::Tokens;
-use super::query::{self, Query};
+use super::lang;
+use super::rank::{Query, Search, search};
+use super::stem::stem;
+use super::syntax::{Kinds, Syntax};
 use super::walk::Rules;
+use super::words::{exact_term, stems, terms};
 
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/search");
-/// Rounding differs: numpy adds and raises to powers in another order and width.
-const ROUNDING: f64 = 1e-5;
-
-fn in_memory(root: &Path) -> Index {
-    Index::in_memory(&Rules::new(root, root)).unwrap()
-}
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/recipe");
 
 fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-/// Checks the scores of both retrievers, and the final scores that our fusion gives to semble's own candidates: equal
-/// chunks have equal scores, and their order is an accident of numpy's sort that we do not reproduce.
-fn check_rankings(index: &Index, expected: &Value) {
-    let hits = |list: &Value| -> Vec<(u32, f64)> {
-        let chunk = |hit: &Value| u32::try_from(hit[0].as_u64().unwrap()).unwrap();
-        list.as_array().unwrap().iter().map(|hit| (chunk(hit), hit[1].as_f64().unwrap())).collect()
-    };
-    let same_scores = |ours: &[(u32, f64)], expected: &[(u32, f64)], tolerance: f64| {
-        ours.len() == expected.len() && ours.iter().zip(expected).all(|(a, b)| (a.1 - b.1).abs() <= tolerance)
-    };
-    for q in expected["queries"].as_array().unwrap() {
-        let text = q["query"].as_str().unwrap();
-        let query = Query::new(text);
-        for (stage, ours) in
-            [("sparse", query::sparse(index, &query, 50)), ("dense", query::dense(index, &query, 50).unwrap())]
-        {
-            let ours: Vec<_> = ours.into_iter().map(|(chunk, score)| (chunk, f64::from(score))).collect();
-            let expected = hits(&q[stage]);
-            assert!(same_scores(&ours, &expected, ROUNDING), "{text}: {stage}\n{ours:?}\n{expected:?}");
+/// The chunks and the definitions of a file in the form of the reference.
+fn file(path: &str, text: &str) -> (Vec<Value>, Vec<Value>) {
+    let extension = lang::extension(path);
+    let mut parser = Parser::new();
+    let tree = lang::grammar(&extension).and_then(|language| {
+        parser.set_language(&language).unwrap();
+        parser.parse(text, None)
+    });
+    let chunks = chunk::chunks(&Lines::new(text), lang::name(&extension), tree.as_ref());
+    let chunks = chunks.into_iter().map(|c| json!([c.first + 1, c.last + 1, c.header])).collect();
+    let mut definitions = tree.map_or_default(|tree| Syntax::of(&tree, text, &mut Kinds::default()).definitions);
+    definitions.sort_by(|a, b| (&a.name, a.line).cmp(&(&b.name, b.line)));
+    (chunks, definitions.into_iter().map(|d| json!([d.name, d.line])).collect())
+}
+
+/// Calls `differs` with the path, the stage and both values for every file that is not as in the reference.
+fn compare_files(reference: &Value, root: &Path, mut differs: impl FnMut(&str, &str, &[Value], &[Value])) {
+    for (path, expected) in reference["files"].as_object().unwrap() {
+        let text =
+            String::from_utf8_lossy(&fs::read(root.join(path)).unwrap()).replace("\r\n", "\n").replace('\r', "\n");
+        let (chunks, definitions) = file(path, &text);
+        for (stage, ours) in [("chunks", chunks), ("definitions", definitions)] {
+            let expected = expected[stage].as_array().unwrap();
+            if ours != *expected {
+                differs(path, stage, &ours, expected);
+            }
         }
-        let candidates = |stage: &str| hits(&q[stage]).into_iter().map(|(chunk, _)| (chunk, 0.0)).collect::<Vec<_>>();
-        let (fused, expected) =
-            (query::fuse(index, text, &candidates("dense"), &candidates("sparse"), 10), hits(&q["final"]));
-        assert!(same_scores(&fused, &expected, 1e-12), "{text}: final\n{fused:?}\n{expected:?}");
-        // The fixture has no such ties.
-        let ours = query::search(index, &query, 10).unwrap();
-        assert!(same_scores(&ours, &expected, 1e-12), "{text}: search\n{ours:?}\n{expected:?}");
     }
 }
 
 #[test]
-fn every_stage_matches_semble_on_the_fixture() {
-    let index = in_memory(&Path::new(FIXTURE).join("repo").canonicalize().unwrap());
-    let expected = read_json(&Path::new(FIXTURE).join("semble.json"));
-    let chunks: Vec<Value> = (0..index.len)
-        .map(|chunk| (index.path(chunk), index.chunk(chunk)))
-        .map(|(path, c)| json!([path, c.start_line, c.end_line, c.end - c.start]))
-        .collect();
-    assert_eq!(json!(chunks), expected["chunks"]);
-    check_rankings(&index, &expected);
+fn chunks_and_definitions_match_the_reference() {
+    let reference = read_json(&Path::new(FIXTURE).join("reference.json"));
+    let mut different = Vec::new();
+    compare_files(&reference, &Path::new(FIXTURE).join("repo"), |path, stage, ours, expected| {
+        let pairs = ours.iter().zip(expected).find(|(a, b)| a != b);
+        different.push(format!("{path}: {stage}: {pairs:?}, {} and {}", ours.len(), expected.len()));
+    });
+    assert!(different.is_empty(), "{different:#?}");
 }
 
 #[test]
-fn tokens_match_the_reference_tokenizer() {
-    for case in read_json(&Path::new(FIXTURE).join("tokenizer.json")).as_array().unwrap() {
-        let tokens = Tokens::of(case["text"].as_str().unwrap());
-        assert_eq!(json!(tokens.dense), case["dense"], "{}", case["text"]);
-        assert_eq!(json!(tokens.sparse), case["sparse"], "{}", case["text"]);
+fn terms_match_the_reference() {
+    let golden = |name: &str| read_json(&Path::new("experiments").join(name).join("golden.json"))["terms"].take();
+    let list = |values: &Value| values.as_array().unwrap().clone();
+    for (word, expected) in golden("017-consolidation").as_object().unwrap() {
+        let expected = [list(&expected["any field"]), list(&expected["name and stem fields"])].concat();
+        let stems = stems(word);
+        let exact = exact_term(&stems);
+        assert_eq!(json!([terms(stems), vec![exact]].concat()), json!(expected), "{word}");
+    }
+    for (word, expected) in golden("008-lexical").as_object().unwrap() {
+        // With the kind of every term before it.
+        let expected: Vec<_> = list(expected).iter().map(|pair| pair[1].clone()).collect();
+        let stems = stems(word);
+        let exact = exact_term(&stems);
+        assert_eq!(json!([terms(stems), vec![exact]].concat()), json!(expected), "{word}");
+    }
+}
+
+/// After `reference.py bench`: `cargo test --release -- --ignored --nocapture benchmark_trees`.
+#[test]
+#[ignore = "needs the benchmark repositories"]
+fn benchmark_trees() {
+    let dir = Path::new("experiments/_cache/019");
+    let stems = fs::read_to_string(dir.join("stems.txt")).unwrap();
+    let wrong: Vec<_> = stems.lines().filter(|line| line.split_once(' ').is_none_or(|(a, b)| stem(a) != b)).collect();
+    println!("stems: {} of {} differ: {:?}", wrong.len(), stems.lines().count(), &wrong[..wrong.len().min(20)]);
+
+    // Per extension and stage: files, different files, rows of the reference, rows that we have too.
+    let mut table: BTreeMap<(String, String), [usize; 3]> = BTreeMap::new();
+    for entry in fs::read_dir(dir.join("reference")).unwrap() {
+        let reference = read_json(&entry.unwrap().path());
+        for (path, expected) in reference["files"].as_object().unwrap() {
+            let count = expected["chunks"].as_array().unwrap().len();
+            let row = table.entry(("chunks".into(), lang::extension(path))).or_default();
+            (row[0], row[2]) = (row[0] + 1, row[2] + count);
+        }
+        let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
+        let found: BTreeSet<_> = Rules::new(&root, false).walk().unwrap().into_iter().map(|file| file.path).collect();
+        let files: BTreeSet<_> = reference["files"].as_object().unwrap().keys().cloned().collect();
+        files.difference(&found).for_each(|path| println!("SCOPE not searched {} {path}", root.display()));
+        for path in found.difference(&files) {
+            let data = fs::read(root.join(path)).unwrap();
+            if data.len() <= 1_000_000 && !data.contains(&0) && !data.trim_ascii().is_empty() {
+                println!("SCOPE not in the reference {} {path}", root.display());
+            }
+        }
+        compare_files(&reference, &root, |path, stage, ours, expected| {
+            let row = table.entry((stage.into(), lang::extension(path))).or_default();
+            row[1] += 1;
+            let pair = ours.iter().zip(expected).find(|(a, b)| a != b);
+            println!(
+                "{stage} {} {}: {} {} {pair:?}",
+                lang::extension(path),
+                root.join(path).display(),
+                ours.len(),
+                expected.len()
+            );
+        });
+    }
+    for ((stage, extension), [files, different, chunks]) in table.iter().filter(|(_, row)| row[1] > 0) {
+        println!("TABLE {stage} .{extension}: {different} of {files} files differ, {chunks} chunks");
+    }
+}
+
+/// Every stage of a query in the form of the reference.
+fn stages(index: &Index, text: &str) -> Value {
+    let query = Query::new(text);
+    let candidates = Search::new(index, &query).candidates().unwrap();
+    let path = |file: usize| index.files[file].path.as_str();
+    let best = candidates.pool.iter().take(10).map(|&((file, chunk), score)| {
+        let chunk = &index.outline(file as usize).unwrap().chunks[chunk as usize];
+        json!([path(file as usize), chunk.start_line, chunk.end_line, score])
+    });
+    let best: Vec<Value> = best.collect();
+    let features = candidates.files.iter().zip(&candidates.features).map(|(&file, f)| {
+        (path(file).to_owned(), json!([f.bm, f.dens, f.shimmer, f.file_vec, f.def_name, f.lang, f.is_test]))
+    });
+    let features: serde_json::Map<_, _> = features.collect();
+    let hits = search(index, &query, 10).unwrap().into_iter();
+    let hits: Vec<_> = hits.map(|h| json!([path(h.file), h.chunk.start_line, h.chunk.end_line, h.score])).collect();
+    json!({"query": text, "terms": candidates.terms, "bm25f": best, "files": features, "hits": hits})
+}
+
+/// Whether two values are the same but for the last digits of numbers.
+fn is_close(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => (a.as_f64().unwrap() - b.as_f64().unwrap()).abs() < 1e-4,
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_close(a, b)),
+        (Value::Object(a), Value::Object(b)) => {
+            a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| is_close(a, b)))
+        }
+        _ => a == b,
+    }
+}
+
+#[test]
+fn every_stage_of_a_query_matches_the_reference() {
+    let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
+    let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
+    let reference = read_json(&Path::new(FIXTURE).join("reference.json"));
+    for expected in reference["queries"].as_array().unwrap() {
+        let ours = stages(&index, expected["query"].as_str().unwrap());
+        for stage in ["terms", "bm25f", "files"] {
+            let (ours, expected) = (&ours[stage], &expected[stage]);
+            assert!(is_close(ours, expected), "{}: {stage}\n{ours}\n{expected}", ours["query"]);
+        }
+    }
+}
+
+/// Writes the stages of all benchmark queries for compare.py: `cargo test --release -- --ignored benchmark_queries`.
+#[test]
+#[ignore = "needs the benchmark repositories"]
+fn benchmark_queries() {
+    let dir = Path::new("experiments/_cache/019");
+    for (scope, hidden) in [("ours", false), ("ours-hidden", true)] {
+        fs::create_dir_all(dir.join(scope)).unwrap();
+        for entry in fs::read_dir(dir.join("reference")).unwrap() {
+            let path = entry.unwrap().path();
+            let reference = read_json(&path);
+            let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
+            let index = Index::in_memory(&Rules::new(&root, hidden)).unwrap();
+            let queries = reference["queries"].as_array().unwrap().iter();
+            let queries: Vec<_> = queries.map(|query| stages(&index, query["query"].as_str().unwrap())).collect();
+            fs::write(dir.join(scope).join(path.file_name().unwrap()), json!(queries).to_string()).unwrap();
+        }
     }
 }

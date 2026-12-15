@@ -860,9 +860,6 @@ impl Reader<'_> {
     pub fn u32(&mut self) -> io::Result<u32> {
         self.take().map(u32::from_le_bytes)
     }
-    pub fn table(&mut self, n: u64) -> io::Result<Vec<Entry>> {
-        (0..n).map(|_| self.entry()).collect()
-    }
     pub fn entry(&mut self) -> io::Result<Entry> {
         let (dev, ino, ctime, mtime, size) = (self.u64()?, self.u64()?, self.u64()?, self.u64()?, self.u64()?);
         let ([kind, flags], len) = (self.take()?, self.u32()? as usize);
