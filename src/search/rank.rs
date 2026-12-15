@@ -487,6 +487,7 @@ impl<'a> Search<'a> {
                 Ok((outline, name, score, said))
             }))
         };
+        // A text takes about as long as 4 KB of outline.
         let weight = |(file, near): &(usize, Vec<usize>)| {
             near.len() as u64 * 4096 + u64::from(self.index.files[*file].encoded.outline.len)
         };
@@ -804,6 +805,24 @@ mod tests {
             ["StateManager", "getUser", "_x", "my_foo"]
         );
         assert_eq!(Query::new("auth::Session").wanted(), ["Session"]);
+    }
+
+    #[test]
+    fn a_part_of_a_name_begins_where_the_words_are_cut() {
+        let names =
+            ["getHTTPResponse2", "retry_delay", "HTTPServer", "utf8Decode", "x2y", "MAX_SIZE", "__init__", "a1b22"];
+        for name in names {
+            for part in parts(name) {
+                for len in 1..=part.len() {
+                    let start = &part[..len];
+                    assert!(can_begin_part(name, start), "{name} {start}");
+                    assert!(first_letters(name) & first_letters(start) != 0, "{name} {start}");
+                }
+            }
+        }
+        for (name, start) in [("connection", "on"), ("retryDelay", "etry"), ("build2013", "13"), ("retry", "retries")] {
+            assert!(!can_begin_part(name, start), "{name} {start}");
+        }
     }
 
     #[test]
