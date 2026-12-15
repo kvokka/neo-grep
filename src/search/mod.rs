@@ -4,6 +4,9 @@ mod chunk;
 mod index;
 mod model;
 #[cfg(test)]
+#[allow(dead_code)]
+mod next;
+#[cfg(test)]
 mod parity;
 mod query;
 mod rank;

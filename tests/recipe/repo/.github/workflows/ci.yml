@@ -1,0 +1,6 @@
+name: ci
+on: [push]
+jobs:
+  check:
+    steps:
+      - run: make check
