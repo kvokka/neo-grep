@@ -301,3 +301,15 @@ Rules:
 - Decision: constants and weights are in src/search/recipe.rs; a refit changes numbers there. Bugs of a reference show in a port: `chunk_indent` opens some blocks one
   row at a time. clap: `allow_hyphen_values` on a positional breaks `-k9`. Next: consider `.agents/` for the default scope, Go / Rust / PHP / Java on semble's set.
 - Details: experiments/019-recipe-port/README.md
+## 022-recipe-020-port — 017 STAYS THE DEFAULT, 020 behind `NG_RECIPE=020`
+- Question: does 020, which beats semble on semble's benchmark, also hold on two repositories that no recipe has seen (021: juju, otp), and what does it cost in Rust?
+- Result: the port is the reference (semble's benchmark .8874 against .8877, t3code on the same files to .0001, golden.json exact). One run on juju + otp, 300 queries, 020 minus 017:
+  file -.013 [-.023, -.004], span -.012 [-.022, -.003]. It loses on symbols (-.044 file) and config-error (-.033), the short queries where its gate is open. Both conditions of the rule
+  fail: otp span .432 is below zvec-grep's .451, and span over all is more than .01 below 017. On semble's benchmark 020 is +.032 [+.014, +.050] against semble, 017 -.008 [-.030, +.014].
+- Default (017) on the held-out sets, file / span: .525 / .459, against zvec-grep .463 / .418 (whole entities), semble all content .450 / .365, semble .404 / .332. Not ahead: otp span against
+  zvec-grep's whole entities (.444 / .451, at 65 against 399 returned lines).
+- Cost on t3code, main -> now with 017 / 020: warm query 8.3 -> 8.5 / 8.7 ms, RSS 32.4 -> 33.3 / 34.9 MB, index 52.0 -> 52.2 MB, build the same. `path_vec` is .1 to .2 ms and 1 MB, 4.6 MB on short queries.
+- Also: default scope with `.agents`, `.claude`, `.cursor` (t3code file +.007); line numbers in the text output; `ng index --hidden`.
+- Lesson: the gate of 020 told the two benchmarks apart, as 020 suspected. A prior for central files costs short queries on large repositories. A value that needs all files belongs in one sum per query, not per term.
+- Open: juju and otp are used up for 017 and 020. 39 results without a label look right (unlabeled.md).
+- Details: experiments/022-recipe-020-port/README.md

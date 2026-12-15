@@ -116,7 +116,8 @@ impl Recipe {
         if name == "020" { &R020 } else { &R017 }
     }
 
-    /// `NG_RECIPE` picks one until experiments/022-recipe-020-port decides.
+    /// 017, unless `NG_RECIPE=020`. 017 is better on large repositories and on questions about places in the code, 020 on
+    /// semble's benchmark, where the central file of a small project is the answer (experiments/022-recipe-020-port).
     pub fn chosen() -> &'static Self {
         Self::named(&std::env::var("NG_RECIPE").unwrap_or_default())
     }

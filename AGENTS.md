@@ -25,7 +25,7 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | `src/index.rs` | On-disk index: file table for a stat-only freshness check (also for `ng search`), trigram postings |
 | `src/litquery.rs` | Regex to a literal condition that every matching file meets |
 | `src/scope.rs` | Which files a query covers: the index when it can answer, a walk otherwise |
-| `src/search/` | `ng search`, the recipe of experiments/017. `recipe.rs` has every weight and constant, `walk.rs` the scope, `segment.rs` the format of terms and files, `store.rs` the index on disk |
+| `src/search/` | `ng search`, the recipe of experiments/017, with that of 020 next to it. `recipe.rs` has every weight and constant, `walk.rs` the scope, `segment.rs` the format of terms and files, `store.rs` the index on disk |
 | `experiments/JOURNAL.md` | One entry per tried method. Read it before any experiment |
 | `experiments/NNN-topic/` | Details, scripts and numbers of one experiment |
 | `experiments/bench/` | Retrieval-quality harness: semble's public benchmark and the t3code query set |
@@ -50,4 +50,5 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | `NG_AUTO_INDEX=0` | Do not start a background index build |
 | `NG_NO_PREFILTER` | `ng ast` parses every file of the language, as ast-grep does |
 | `NG_NO_SPLIT` | Search every file whole, on one thread per file |
+| `NG_RECIPE=020` | `ng search` ranks with recipe 020: better on semble's benchmark, worse on large repositories (experiments/022) |
 | `NG_TRACE` | Print stage timings to stderr |
