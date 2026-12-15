@@ -89,3 +89,45 @@ Rules:
   rules, and keeps a full rg-speed scan path for common tokens and literal-free regexes. Check identity with
   `NG_RG=ng NG_SG="ng ast" ./run.sh` (`same` column).
 - Details: experiments/003-exact-structural-baselines/README.md
+
+## 010-t3code-eval — BASELINE
+- Question: how accurate are semble, zvec-grep and ripgrep on the t3code query set at file and at span level, and why do they miss?
+- Result (no `.repos/`, NDCG@10 file / span, lines in the top 5): semble default .527 / .438 / 78; semble
+  `--content all` .647 / .549 / 74; zvec-grep whole entities .642 / .569 / 804, the lines it prints .642 / .535 / 36;
+  ripgrep OR-of-words .088 at file level. `symbol` and `nl-ident` are near the ceiling (file .89-.99), `nl-code` is at .15 span NDCG for
+  both. Misses of 240: semble all 62 (30 right file but wrong lines, 13 outranked, 12 vocabulary gap, 4 not indexed),
+  zvec-grep 69 (19 vocabulary, 16 outranked, 15 wrong lines, 15 not indexed: hidden files).
+- Decision: target span NDCG@10 > 0.57 at ≤ 75 returned lines in the top 5, and report `r100L` (span recall in the
+  first 100 returned lines). Index markdown, yaml, json and hidden tracked files by default. Score with
+  `uv run t3.py run neo-grep`.
+- Details: experiments/010-t3code-eval/README.md, experiments/bench/README.md
+
+## 009-dense — REJECTED (chunk vectors in the default index); PARKED (static MaxSim)
+- Question: is semble's dense branch worth its cost, is there a better small static model or quantisation, does MaxSim over static token vectors pay, how much can any reranker still gain?
+- Result (NDCG@10 dev / test / all 63; intervals are 95%): hybrid .8661 / .8365 / .8557, sparse-only .8539 / .8423 / .8498: dense adds
+  +.006 [-.007, +.019], all of it on queries with under 75% word overlap (+.055 on the 44 lowest); on t3code it adds -.004 file / -.008 span and
+  loses on `nl-code`. No static model beats blink-code-16M-int8 (potion-code-v2 +.002, all general-English models -.010 to -.019). Sign bits + int8
+  top 512 lose nothing: 380k chunks in 1.4 ms vs 4.4 ms, 1 thread. MaxSim as third RRF list +.005 [-.004, +.016], of which +.004 is plain IDF on exact tokens.
+  MaxSim on the sparse top 200 with no chunk vectors: .8628 / .8416 / .8554, equal to the hybrid; on t3code +.018 [+.009, +.028] file, +.011
+  [+.005, +.017] span over sparse-only, for 0.57 ms per query, 110 B per chunk, 16 MB table. Ceiling: oracle top 32 .964 (fused) / .992 (after the stack), but
+  Jev as judge gains at most +.018 on 150 dev queries; TinyBERT-L2, ettin-17m, LateOn-edge take 178-1207 ms per query and hurt if used alone.
+- Decision: no chunk vectors by default. Add IDF on exact tokens to the lexical branch first, then re-test static MaxSim (sparse top 200, RRF weight 0.2) on
+  top of 008. No transformer reranker. Expect about +.02 at most from any reranker on this set; differences under .01 are noise here.
+- Details: experiments/009-dense/README.md
+
+## 007-ranking — RESEARCH
+- Question: how much of the ordering headroom can cheap features recover over semble's hand-set rerank, and does it hold on held-out data?
+- Result: a 14-feature linear score over files (then best chunk per file) on semble's own candidates and models. NDCG@10
+  dev 0.866 -> 0.901 (held-out folds), test 0.836 -> 0.886 (+0.050, 95% interval +0.022 to +0.082), all 63 repos
+  0.856 -> 0.898, first result relevant 74.6% -> 81.2%. t3code queries from 005 (197 with indexed targets, unseen by both
+  tools): 0.507 -> 0.543 (+0.036, +0.010 to +0.063). Survives everywhere: full definition index for exact names, blink
+  vectors per file and per path. Benchmark only: "name words the query does not explain" (the largest gain there, nothing
+  on t3code). No gain: re-tuned semble constants (+0.003 on test), import hop, ordered names, boosted trees (below
+  linear), more than about 14 features. No evidence: test/docs intent gates, position in file (labels cannot judge
+  them). Retrieval is not the limit on the benchmark: recall of the 50 + 50 pool is 0.988. On t3code the wrong chunk in
+  the right file costs 0.15 NDCG, and paraphrase-only queries stay near 0.11 for both tools. Estimated cost 10 to 80 us
+  per query, not measured in Rust.
+- Decision: port this recipe instead of semble's boosts (weights in 007-ranking/model.json). It needs 2 file vectors, a
+  definition-name table with word postings, and word-to-chunk postings. Do not spend more time on file-level rerank
+  features. Next: choice of chunk inside a file, and paraphrase queries, both judged on span labels.
+- Details: experiments/007-ranking/README.md

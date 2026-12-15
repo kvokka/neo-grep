@@ -51,3 +51,23 @@ compare tools run back to back, not as an absolute number.
 | ripgrep floor | 0.5926 | 0.8332 | 0.5319 |
 
 Files: `results/semble-full.json`, `results/ripgrep-full.json`.
+
+## t3code query set (`t3.py`)
+
+240 labeled queries with line spans and grades on one large repository
+([005-t3code-evalset](../005-t3code-evalset/README.md)). Metric definitions, baselines and failure analysis:
+[010-t3code-eval](../010-t3code-eval/README.md).
+
+```bash
+cd experiments/bench
+mise x -- uv run t3.py sync                          # once: clone of t3code without .repos/ (T3CODE overrides the source)
+NG_BIN=/path/to/ng mise x -- uv run t3.py run neo-grep   # prints the tables, writes results/t3-neo-grep-fair.json
+mise x -- uv run t3.py table results/t3-*.json       # compare result files side by side
+mise x -- uv run t3.py selftest
+```
+
+Tools: those of `bench.py` plus `semble-all` (code, docs and config), `ripgrep-hidden`, `zvec-grep` (a hit is the
+whole entity) and `zvec-grep-short` (a hit is the lines the CLI prints). The zvec-grep adapters need the index in
+`_data/t3code-zg` and leave its daemon running: stop it with `zg --server off`. `--scope default` runs on the real checkout, with the
+vendored `.repos/`. semble needs 2.6 GB (fair) or 5 GB (default): prefix it with `flock ../_cache/heavy.lock`.
+To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns the per-query rows and the summary.

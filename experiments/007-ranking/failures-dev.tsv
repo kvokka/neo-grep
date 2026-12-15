@@ -1,0 +1,189 @@
+n	class	repo	category	query	targets @rank	first results
+1	N	aiohttp	semantic	WebSocket client implementation	aiohttp/client_ws.py @2; aiohttp/_websocket/reader_py.py @-	client.py; client_ws.py; http_websocket.py
+2	D	aiohttp	semantic	request and response object internals	aiohttp/client_reqrep.py @8	web_response.py; web_protocol.py; web_log.py
+3	S	aiohttp	semantic	server-side middleware execution	aiohttp/web_middlewares.py @3; aiohttp/web_app.py @4	client_middleware_digest_auth.py; client_middlewares.py; web_middlewares.py
+4	U	aiohttp	symbol	ClientResponse	aiohttp/client_reqrep.py @4	client.py; client_exceptions.py; client_middlewares.py
+5	N	axios	architecture	how HTTP requests are dispatched through the configured adapter	lib/core/dispatchRequest.js @2; lib/adapters/adapters.js @3	adapters/http.js; core/dispatchRequest.js; adapters/adapters.js
+6	N	axios	semantic	HTTP response settling and status code validation	lib/core/settle.js @3	adapters/http.js; helpers/HttpStatusCode.js; core/settle.js
+7	N	axios	architecture	axios default configuration and request/response transformers	lib/defaults/index.js @-	core/Axios.js; axios.js; core/AxiosError.js
+8	D	axios	architecture	how request and response data is transformed in the pipeline	lib/core/dispatchRequest.js @2; lib/defaults/index.js @6	core/transformData.js; core/dispatchRequest.js; adapters/http.js
+9	N	axum	architecture	how extractors implement FromRequest and FromRequestParts	axum/src/extract/mod.rs @3	middleware/from_extractor.rs; middleware/from_fn.rs; extract/mod.rs
+10	N	axum	architecture	how IntoResponse converts handler return values to HTTP responses	axum/src/response/mod.rs @2	handler/mod.rs; response/mod.rs; middleware/map_response.rs
+11	S	axum	architecture	how axum nests routers and merges router trees	axum/src/routing/mod.rs @3	routing/path_router.rs; extract/state.rs; routing/mod.rs
+12	N	axum	semantic	Form extractor for parsing URL-encoded request bodies	axum/src/form.rs @2	extract/raw_form.rs; form.rs; middleware/from_extractor.rs
+13	D	axum	semantic	BoxedIntoRoute and type-erased route storage	axum/src/routing/route.rs @3	boxed.rs; routing/method_routing.rs; routing/route.rs
+14	D	axum	semantic	how axum maps Tower middleware layers onto the router	axum/src/middleware/mod.rs @7	middleware/map_request.rs; middleware/map_response.rs; middleware/from_fn.rs
+15	D	axum	symbol	FromRequest	axum/src/extract/mod.rs @4	middleware/from_extractor.rs; middleware/map_request.rs; middleware/from_fn.rs
+16	R	bash-it	architecture	function to enable a bash-it component like plugin or alias	lib/helpers.bash @2	aliases/available/bash-it.aliases.bash; lib/helpers.bash; plugins/available/alias-completion.plugin.bash
+17	N	bash-it	semantic	color definitions and terminal color support	lib/colors.bash @9	themes/nwinkler_random_colors/nwinkler_random_colors.theme.bash; plugins/available/colors.plugin.bash; themes/demula/demula.theme.bash
+18	N	bash-it	semantic	how tab completion scripts are sourced and activated	lib/completion.bash @-; plugins/available/alias-completion.plugin.bash @-	completion/available/hub.completion.bash; completion/available/rvm.completion.bash; completion/available/invoke.completion.bash
+19	D	bash-it	semantic	preexec and precmd hook implementation	lib/preexec.bash @2; lib/command_duration.bash @7	vendor/github.com/rcaloras/bash-preexec/bash-preexec.sh; lib/preexec.bash; plugins/available/xterm.plugin.bash
+20	D	bash-it	symbol	ssh agent plugin for managing ssh keys	plugins/available/ssh.plugin.bash @2	plugins/available/sshagent.plugin.bash; plugins/available/ssh.plugin.bash; plugins/available/proxy.plugin.bash
+21	D	bash-it	symbol	node version manager nvm integration	plugins/available/node.plugin.bash @10	plugins/available/nvm.plugin.bash; completion/available/nvm.completion.bash; themes/base.theme.bash
+22	N	bash-it	semantic	bash-it utility functions for string manipulation	lib/utilities.bash @2	lib/helpers.bash; lib/utilities.bash; plugins/available/url.plugin.bash
+23	N	bash-it	symbol	hub github cli aliases and helpers	plugins/available/hub.plugin.bash @6	lib/helpers.bash; completion/available/github-cli.completion.bash; aliases/available/git.aliases.bash
+24	L	chi	architecture	HTTP router and middleware composition	mux.go @5; chain.go @6	middleware/route_headers.go; middleware/page_route.go; middleware/supress_notfound.go
+25	L	chi	architecture	route grouping with sub-routers	mux.go @2	middleware/route_headers.go; mux.go; context.go
+26	D	chi	symbol	Router	mux.go @2	chi.go; mux.go; context.go
+27	N	circe	semantic	Codec combining Encoder and Decoder for bidirectional conversion	modules/core/shared/src/main/scala/io/circe/Codec.scala @2	io/circe/Encoder.scala; io/circe/Codec.scala; io/circe/disjunctionCodecs.scala
+28	N	circe	architecture	how circe parses a JSON string into a Json value	modules/core/shared/src/main/scala/io/circe/Parser.scala @7	io/circe/Json.scala; io/circe/JsonNumber.scala; io/circe/JsonObject.scala
+29	S	circe	semantic	down field and array index cursor operations	modules/core/shared/src/main/scala/io/circe/HCursor.scala @4	io/circe/ACursor.scala; io/circe/cursor/ArrayCursor.scala; io/circe/CursorOp.scala
+30	D	commons-lang	semantic	immutable pair container for two related values	src/main/java/org/apache/commons/lang3/tuple/Pair.java @2	tuple/ImmutablePair.java; tuple/Pair.java; tuple/ImmutableTriple.java
+31	N	commons-lang	semantic	class utility methods for reflection and package navigation	src/main/java/org/apache/commons/lang3/ClassUtils.java @2	reflect/MethodUtils.java; ClassUtils.java; reflect/InheritanceUtils.java
+32	L	dapper	architecture	how Dapper Query maps SQL results to typed objects	Dapper/SqlMapper.cs @2	SqlMapper.DapperRow.Descriptor.cs; SqlMapper.cs; SqlMapper.ITypeMap.cs
+33	L	dapper	semantic	Execute and ExecuteScalar for running SQL commands	Dapper/SqlMapper.cs @2	SqlMapper.Async.cs; SqlMapper.cs; CommandDefinition.cs
+34	L	dapper	architecture	how Dapper maps columns to object properties by name	Dapper/SqlMapper.cs @6	CustomPropertyTypeMap.cs; SqlMapper.DapperRow.cs; SqlMapper.DapperRow.Descriptor.cs
+35	L	dapper	architecture	how Dapper caches parameter and deserializer IL	Dapper/SqlMapper.cs @3	SqlMapper.TypeDeserializerCache.cs; SqlMapper.CacheInfo.cs; SqlMapper.cs
+36	L	dapper	semantic	TypeHandler and custom type mapping	Dapper/SqlMapper.cs @6	SqlMapper.TypeHandler.cs; CustomPropertyTypeMap.cs; UdtTypeHandler.cs
+37	L	dapper	semantic	transaction support in Dapper queries	Dapper/SqlMapper.cs @2	SqlMapper.DapperRow.Descriptor.cs; SqlMapper.cs; SqlMapper.DapperTable.cs
+38	L	dapper	semantic	wrapping IDbConnection extension methods	Dapper/SqlMapper.cs @2	SqlMapper.Async.cs; SqlMapper.cs; WrappedReader.cs
+39	U	ecto	semantic	has_many belongs_to and many-to-many association definitions	lib/ecto/schema.ex @2	association.ex; schema.ex; repo/preloader.ex
+40	L	ecto	semantic	preload for loading associations eagerly	lib/ecto/query.ex @5	repo/preloader.ex; association.ex; query/builder/preload.ex
+41	S	ecto	semantic	Ecto.Queryable protocol for query composition	lib/ecto/queryable.ex @2	repo/queryable.ex; queryable.ex; query.ex
+42	N	express	semantic	utility functions for content type detection and MIME handling	lib/utils.js @3	response.js; request.js; utils.js
+43	C	express	architecture	how res.redirect builds the Location header and status code	lib/response.js:812-873 @6	response.js; request.js; application.js
+44	C	express	architecture	how app.render resolves views and calls the template engine	lib/application.js:522-596 @6; lib/view.js @2	application.js; view.js; response.js
+45	C	express	semantic	app.set and settings storage	lib/application.js:351-397 @6	application.js; response.js; express.js
+46	N	fastapi	semantic	request validation and error handling	fastapi/exceptions.py @3; fastapi/exception_handlers.py @6	routing.py; applications.py; exceptions.py
+47	N	fastapi	semantic	OpenAPI schema generation	fastapi/openapi/utils.py @5; fastapi/openapi/models.py @-	applications.py; routing.py; param_functions.py
+48	G	fastapi	semantic	running work after returning an HTTP response without blocking	fastapi/background.py @4	routing.py; concurrency.py; applications.py
+49	U	fastapi	architecture	how is response validation and serialization applied before sending	fastapi/routing.py @2; fastapi/encoders.py @-	applications.py; routing.py; responses.py
+50	U	fastapi	architecture	how does FastAPI run sync route functions without blocking	fastapi/concurrency.py @-; fastapi/routing.py @3	applications.py; param_functions.py; routing.py
+51	U	fastapi	architecture	how are path parameters extracted and type-converted	fastapi/routing.py @5; fastapi/dependencies/utils.py @3	param_functions.py; openapi/utils.py; dependencies/utils.py
+52	D	flask	architecture	how are routes registered	src/flask/sansio/scaffold.py @2; src/flask/sansio/app.py @3	sansio/blueprints.py; sansio/scaffold.py; sansio/app.py
+53	U	flask	semantic	g	src/flask/globals.py @5; src/flask/ctx.py @2	helpers.py; ctx.py; app.py
+54	U	fmtlib	architecture	dynamic_format_arg_store for building argument lists at runtime	include/fmt/args.h @2	base.h; args.h; format.h
+55	U	fmtlib	semantic	format_error and error handling for invalid format strings	include/fmt/base.h @6	format.h; format-inl.h; chrono.h
+56	D	fmtlib	semantic	fmt::arg named arguments for use in format strings	include/fmt/args.h @3	base.h; format.h; args.h
+57	U	fmtlib	symbol	basic_format_args	include/fmt/base.h @2	args.h; base.h
+58	L	gin	semantic	multipart form and file upload handling	context.go @2	binding/multipart_form_mapping.go; context.go; binding/form.go
+59	N	gin	semantic	utility helpers for path detection and content-type formatting	utils.go @4	render/text.go; tree.go; path.go
+60	S	guzzle	semantic	exception hierarchy for HTTP and transfer errors	src/Exception/RequestException.php @2; src/Exception/GuzzleException.php @10	Exception/TransferException.php; Exception/RequestException.php; Exception/ConnectException.php
+61	N	http4s	semantic	Media type and content type handling	core/shared/src/main/scala/org/http4s/MediaType.scala @2	org/http4s/headers/Content-Type.scala; org/http4s/MediaType.scala; org/http4s/headers/X-Content-Type-Options.scala
+62	N	http4s	semantic	Entity body representation and streaming	core/shared/src/main/scala/org/http4s/Entity.scala @3	org/http4s/EntityEncoder.scala; org/http4s/Message.scala; org/http4s/Entity.scala
+63	N	jackson-databind	semantic	mutable JSON object node with named field operations	src/main/java/tools/jackson/databind/node/ObjectNode.java @2; src/main/java/tools/jackson/databind/node/JsonNodeFactory.java @6	JsonNode.java; node/ObjectNode.java; node/BaseJsonNode.java
+64	S	jackson-databind	architecture	polymorphic type resolution	src/main/java/tools/jackson/databind/jsontype/impl/StdTypeResolverBuilder.java @3; src/main/java/tools/jackson/databind/jsontype/impl/TypeDeserializerBase.java @-	jsontype/BasicPolymorphicTypeValidator.java; jsontype/PolymorphicTypeValidator.java; jsontype/impl/StdTypeResolverBuilder.java
+65	N	jackson-databind	semantic	reading and deserializing JSON into Java objects with type control	src/main/java/tools/jackson/databind/ObjectReader.java @-	jsontype/TypeDeserializer.java; DeserializationContext.java; ObjectMapper.java
+66	N	jackson-databind	semantic	writing and serializing Java objects to JSON with configuration	src/main/java/tools/jackson/databind/ObjectWriter.java @2	ObjectMapper.java; ObjectWriter.java; node/ObjectNode.java
+67	S	jackson-databind	semantic	bean serialization of Java object fields to JSON	src/main/java/tools/jackson/databind/ser/BeanSerializer.java @2	ser/BeanPropertyWriter.java; ser/BeanSerializer.java; ser/VirtualBeanPropertyWriter.java
+68	N	jackson-databind	architecture	deserialization context and error accumulation during parsing	src/main/java/tools/jackson/databind/DeserializationContext.java @2	deser/DeserializationContextExt.java; DeserializationContext.java; ObjectMapper.java
+69	N	jackson-databind	semantic	deserialization feature flags and configuration options	src/main/java/tools/jackson/databind/DeserializationFeature.java @4	DeserializationConfig.java; DeserializationContext.java; ObjectReader.java
+70	L	jackson-databind	architecture	how the mapper resolves a deserializer for a given Java type	src/main/java/tools/jackson/databind/ObjectMapper.java @-; src/main/java/tools/jackson/databind/deser/BeanDeserializerFactory.java @-	deser/Deserializers.java; deser/DeserializerCache.java; deser/jdk/MapDeserializer.java
+71	N	kotlinx-coroutines	architecture	how launch and async coroutine builders start coroutines	kotlinx-coroutines-core/common/src/Builders.common.kt @3	CoroutineStart.kt; CoroutineScope.kt; Builders.common.kt
+72	N	kotlinx-coroutines	semantic	Job interface and coroutine lifecycle management	kotlinx-coroutines-core/common/src/Job.kt @2	CoroutineScope.kt; Job.kt; AbstractCoroutine.kt
+73	N	kotlinx-coroutines	semantic	Flow interface and cold stream definition	kotlinx-coroutines-core/common/src/flow/Flow.kt @2	flow/Builders.kt; flow/Flow.kt; flow/SharedFlow.kt
+74	N	kotlinx-coroutines	semantic	Channel for sending and receiving values between coroutines	kotlinx-coroutines-core/common/src/channels/Channel.kt @2	channels/Produce.kt; channels/Channel.kt; channels/Channels.common.kt
+75	D	kotlinx-coroutines	semantic	Mutex and Semaphore for coroutine synchronization	kotlinx-coroutines-core/common/src/sync/Mutex.kt @5	sync/Semaphore.kt; CoroutineStart.kt; CoroutineScope.kt
+76	U	kotlinx-coroutines	semantic	withContext for switching coroutine dispatcher context	kotlinx-coroutines-core/common/src/Builders.common.kt @4	CoroutineDispatcher.kt; CoroutineContext.common.kt; internal/NamedDispatcher.kt
+77	G	ktor	semantic	how HTTP status codes are checked and exceptions raised on failure	ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/HttpCallValidator.kt @9	io/ktor/client/plugins/HttpRequestRetry.kt; io/ktor/client/plugins/DefaultResponseValidation.kt; io/ktor/client/call/HttpClientCall.kt
+78	S	ktor	semantic	how server-sent events are received and parsed from a streaming response	ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/sse/SSE.kt @3; ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/sse/DefaultClientSSESession.kt @-	io/ktor/client/plugins/sse/builders.kt; io/ktor/client/plugins/observer/ResponseObserver.kt; io/ktor/client/plugins/sse/SSE.kt
+79	N	lazy.nvim	architecture	how plugin installations and updates are managed with tasks	lua/lazy/manage/init.lua @2; lua/lazy/manage/runner.lua @6	manage/task/git.lua; manage/init.lua; manage/checker.lua
+80	N	lazy.nvim	semantic	how lazy.nvim checks for plugin updates from git	lua/lazy/manage/checker.lua @-; lua/lazy/manage/git.lua @-	community/_generated.lua; manage/task/git.lua; core/config.lua
+81	N	lazy.nvim	architecture	spawning and aborting async subprocess commands with uv	lua/lazy/manage/process.lua @2	async.lua; manage/process.lua; manage/task/git.lua
+82	N	lazy.nvim	semantic	reloading changed plugin files by detecting lua module changes	lua/lazy/manage/reloader.lua @2	core/loader.lua; manage/reloader.lua; core/config.lua
+83	N	lazy.nvim	semantic	reading and writing lazy plugin state to disk between sessions	lua/lazy/state.lua @4	core/plugin.lua; pkg/lazy.lua; view/render.lua
+84	N	lazy.nvim	semantic	how text sections are rendered in the lazy view	lua/lazy/view/sections.lua @3	view/render.lua; view/init.lua; view/sections.lua
+85	N	lazy.nvim	semantic	how git diff output is shown for plugin updates	lua/lazy/view/diff.lua @2	manage/task/git.lua; view/diff.lua; view/init.lua
+86	N	lazy.nvim	semantic	how lazy util functions provide error handling and module loading	lua/lazy/core/util.lua @4	pkg/lazy.lua; init.lua; core/loader.lua
+87	S	libuv	semantic	file system operations like read write open stat	src/unix/fs.c @4	win/fs.c; win/pipe.c; win/tty.c
+88	S	libuv	semantic	TCP stream connect and accept implementation	src/unix/tcp.c @2; src/unix/stream.c @3	win/tcp.c; unix/tcp.c; unix/stream.c
+89	S	libuv	semantic	UDP socket send and receive	src/unix/udp.c @2	win/udp.c; unix/udp.c; win/internal.h
+90	S	libuv	semantic	pipe IPC between processes	src/unix/pipe.c @3; src/unix/stream.c @6	win/pipe.c; win/process.c; unix/pipe.c
+91	D	libuv	semantic	file system event watching with inotify or kqueue	src/unix/fsevents.c @-; src/fs-poll.c @-	unix/kqueue.c; unix/linux.c; unix/async.c
+92	D	libuv	semantic	idle and prepare handle callbacks before blocking	src/unix/core.c @-	win/pipe.c; win/process.c; win/loop-watcher.c
+93	S	libuv	architecture	shared library dlopen and dlsym wrapper	src/unix/dl.c @2	win/dl.c; unix/dl.c; unix/darwin-proctitle.c
+94	S	libuv	semantic	network interface address enumeration	src/unix/bsd-ifaddrs.c @8; src/unix/linux.c @3	unix/os390.c; win/util.c; unix/linux.c
+95	D	libuv	semantic	libuv handle reference counting and close	src/uv-common.c @-; src/unix/core.c @4	win/handle.c; win/handle-inl.h; win/pipe.c
+96	S	libuv	semantic	tty terminal raw mode and window size	src/unix/tty.c @2	win/tty.c; unix/tty.c; win/fs.c
+97	L	messagepack-csharp	architecture	how objects are serialized to MessagePack binary format	src/MessagePack/MessagePackSerializer.cs @-; src/MessagePack/MessagePackWriter.cs @5	MessagePackSerializer.Json.cs; MessagePackSerializationException.cs; MessagePackPrimitives.Writers.cs
+98	L	messagepack-csharp	architecture	how binary data is deserialized back into typed C# objects	src/MessagePack/MessagePackSerializer.cs @6; src/MessagePack/MessagePackReader.cs @-	MessagePackSerializer.NonGeneric.cs; Resolvers/TypelessObjectResolver.cs; Formatters/TypelessFormatter.cs
+99	S	messagepack-csharp	architecture	how custom formatters are registered and resolved for types	src/MessagePack/IFormatterResolver.cs @3; src/MessagePack/Resolvers/CompositeResolver.cs @5	Formatters/DynamicObjectTypeFallbackFormatter.cs; Resolvers/StaticCompositeResolver.cs; IFormatterResolver.cs
+100	S	messagepack-csharp	semantic	how collections and arrays are serialized	src/MessagePack/Formatters/CollectionFormatter.cs @2	Formatters/MultiDimensionalArrayFormatter.cs; Formatters/CollectionFormatter.cs; Formatters/PrimitiveFormatter.cs
+101	L	messagepack-csharp	semantic	how LZ4 compression is applied to MessagePack payloads	src/MessagePack/MessagePackSerializer.cs @2	MessagePackCompression.cs; MessagePackSerializer.cs; LZ4/LZ4Codec.Unsafe.cs
+102	N	messagepack-csharp	semantic	how the MessagePack binary format codes map to types	src/MessagePack/MessagePackCode.cs @4	MessagePackWriter.cs; MessagePackPrimitives.Readers.cs; MessagePackPrimitives.Writers.cs
+103	N	mini.nvim	semantic	how mini.jump implements single-character jump navigation	lua/mini/jump.lua @2	jump2d.lua; jump.lua; init.lua
+104	N	monolog	semantic	syslog handler for system-level logging	src/Monolog/Handler/SyslogHandler.php @2	Handler/SyslogUdpHandler.php; Handler/SyslogHandler.php; Handler/AbstractSyslogHandler.php
+105	L	monolog	architecture	how log records propagate through the handler bubble chain	src/Monolog/Logger.php @6; src/Monolog/Handler/AbstractHandler.php @8	Handler/GroupHandler.php; Handler/HandlerInterface.php; Handler/FingersCrossedHandler.php
+106	D	monolog	architecture	how formatters transform log records into output strings	src/Monolog/Formatter/LineFormatter.php @9; src/Monolog/Formatter/NormalizerFormatter.php @-	Formatter/JsonFormatter.php; Formatter/HtmlFormatter.php; Formatter/FormatterInterface.php
+107	N	nlohmann-json	semantic	JSON serialization to string output	include/nlohmann/detail/output/serializer.hpp @2	json.hpp; detail/output/serializer.hpp; detail/output/binary_writer.hpp
+108	N	nlohmann-json	architecture	ADL-based to_json and from_json conversion hooks for custom types	include/nlohmann/adl_serializer.hpp @2	detail/conversions/from_json.hpp; adl_serializer.hpp; json.hpp
+109	N	nlohmann-json	semantic	exception types for parse and type errors	include/nlohmann/detail/exceptions.hpp @4	detail/input/parser.hpp; detail/input/binary_reader.hpp; detail/meta/type_traits.hpp
+110	N	nlohmann-json	architecture	how to_json serializes a custom C++ type to JSON	include/nlohmann/detail/conversions/to_json.hpp @3; include/nlohmann/adl_serializer.hpp @4	json.hpp; detail/meta/type_traits.hpp; detail/conversions/to_json.hpp
+111	N	nlohmann-json	semantic	value type enum for JSON null, boolean, number, string, array, object	include/nlohmann/detail/value_t.hpp @2	json.hpp; detail/value_t.hpp; detail/meta/type_traits.hpp
+112	U	nlohmann-json	symbol	basic_json	include/nlohmann/json.hpp @2	detail/meta/is_sax.hpp; json.hpp
+113	S	pandoc	semantic	how pandoc converts a document to LaTeX	Writers/LaTeX.hs @2	Readers/LaTeX.hs; Writers/LaTeX.hs; Writers/LaTeX/Caption.hs
+114	D	pandoc	architecture	how the PandocMonad typeclass abstracts IO for readers and writers	Class.hs @2	Class/PandocMonad.hs; Class.hs; Writers/XWiki.hs
+115	D	pandoc	semantic	how pandoc handles YAML metadata blocks in documents	Readers/Markdown.hs @3	Readers/Metadata.hs; Readers/Org/Blocks.hs; Readers/Markdown.hs
+116	S	pandoc	semantic	how pandoc reads a DocBook XML document	Readers/DocBook.hs @2	Writers/DocBook.hs; Readers/DocBook.hs; Readers/AsciiDoc.hs
+117	N	pandoc	architecture	how pandoc handles citations and bibliography processing	Citeproc.hs @2	Readers/BibTeX.hs; Citeproc.hs; Writers/LaTeX/Citation.hs
+118	N	pandoc	semantic	how pandoc options control output format and extensions	Options.hs @-	Error.hs; Format.hs; Scripting.hs
+119	G	pandoc	semantic	how pandoc parses table structures in documents	Parsing/GridTable.hs @9	Readers/Mdoc.hs; Readers/LaTeX.hs; Readers/Textile.hs
+120	N	pandoc	semantic	how pandoc fetches and embeds media into self-contained output	SelfContained.hs @9	Class/PandocMonad.hs; Writers/MediaWiki.hs; Readers/MediaWiki.hs
+121	S	pandoc	semantic	how pandoc reads RST reStructuredText documents	Readers/RST.hs @2	Writers/RST.hs; Readers/RST.hs; Readers/Textile.hs
+122	N	pandoc	architecture	how pandoc handles Lua filter scripting	Scripting.hs @2	Filter.hs; Scripting.hs; Error.hs
+123	N	pandoc	architecture	how pandoc parses generic parsing utilities for readers	Parsing/General.hs @-	Readers/Mdoc.hs; Readers/Org/Parsing.hs; Readers/Textile.hs
+124	N	pandoc	architecture	how pandoc generates PDF output via LaTeX or other backends	PDF.hs @3	Readers/LaTeX.hs; Writers/LaTeX.hs; PDF.hs
+125	N	pandoc	semantic	how pandoc templates are processed and rendered	Templates.hs @-	Error.hs; Writers/TEI.hs; Writers/OPML.hs
+126	S	phoenix	semantic	WebSocket and long-poll socket transport	lib/phoenix/socket.ex @3	phoenix/transports/websocket.ex; phoenix/socket/transport.ex; phoenix/socket.ex
+127	D	phoenix	architecture	named URL generation from route helpers	lib/phoenix/router.ex @2	phoenix/router/helpers.ex; phoenix/router.ex; phoenix/verified_routes.ex
+128	N	phoenix	semantic	naming conventions for controllers and view modules	lib/phoenix/naming.ex @2	phoenix/controller.ex; phoenix/naming.ex; mix/phoenix.ex
+129	N	rack	semantic	ETag caching and conditional response headers	lib/rack/etag.rb @2	response.rb; etag.rb; conditional_get.rb
+130	N	rack	semantic	utility methods for parameter parsing and URL encoding	lib/rack/utils.rb @3	query_parser.rb; multipart/parser.rb; utils.rb
+131	S	rack	semantic	splitting multipart/form-data bodies into individual fields	lib/rack/multipart.rb @2	multipart/parser.rb; multipart.rb; multipart/uploaded_file.rb
+132	U	redis	semantic	how Redis implements the SET command with options like NX, EX, PX	src/t_string.c @2	module.c; t_string.c; t_hash.c
+133	S	redis	semantic	how SETRANGE modifies a substring within a string value	src/t_string.c @4	t_set.c; sds.c; config.c
+134	N	redis	semantic	how slave keys with expiry are tracked in replication	src/expire.c @2	replication.c; expire.c; cluster_legacy.c
+135	S	redis	architecture	how Redis cluster handles slot assignment and routing	src/cluster.c @9	redis-cli.c; cluster_asm.c; cluster_slot_stats.c
+136	N	requests	semantic	utility functions for encoding and headers	src/requests/utils.py @2	models.py; utils.py; sessions.py
+137	G	sinatra	architecture	application startup and command line entrypoint	lib/sinatra/main.rb @2	sinatra/base.rb; sinatra/main.rb; sinatra/middleware/logger.rb
+138	N	sinatra	semantic	show_exceptions middleware for development error pages	lib/sinatra/show_exceptions.rb @2	sinatra/base.rb; sinatra/show_exceptions.rb; sinatra/middleware/logger.rb
+139	L	starlette	architecture	how request state persists arbitrary data across middleware	starlette/requests.py @7	middleware/base.py; applications.py; middleware/errors.py
+140	S	tokio	architecture	how spawned tasks are scheduled onto threads	tokio/src/runtime/scheduler/multi_thread/worker.rs @3; tokio/src/task/spawn.rs @-	runtime/mod.rs; runtime/scheduler/current_thread/mod.rs; runtime/scheduler/multi_thread/worker.rs
+141	R	vapor	architecture	how Application configures and boots a Vapor server	Sources/Vapor/Application.swift @4	HTTP/Server/Application+HTTP+Server.swift; Server/Application+Servers.swift; HTTP/Server/HTTPServer.swift
+142	N	vapor	semantic	Response type and HTTP response construction in Vapor	Sources/Vapor/Response/Response.swift @5	HTTP/Headers/HTTPMediaType.swift; HTTP/Headers/HTTPHeaders+Name.swift; HTTP/Headers/HTTPHeaders+ResponseCompression.swift
+143	N	vapor	semantic	Content protocol for encoding and decoding request and response bodies	Sources/Vapor/Content/Content.swift @-	Concurrency/ResponseCodable+Concurrency.swift; Request/Request.swift; Client/ClientResponse.swift
+144	N	vapor	semantic	Middleware protocol and how middleware wraps request handling	Sources/Vapor/Middleware/Middleware.swift @2	Routing/RoutesBuilder+Middleware.swift; Middleware/Middleware.swift; Concurrency/AsyncMiddleware.swift
+145	N	vapor	architecture	how Vapor Application stores and retrieves services via Storage	Sources/Vapor/Utilities/Storage.swift @5	Services/Service.swift; Responder/Application+Responder.swift; Server/Application+Servers.swift
+146	S	vapor	semantic	WebSocket upgrade and handler registration in Vapor	Sources/Vapor/Routing/RoutesBuilder+WebSocket.swift @3	HTTP/Server/HTTPServerUpgradeHandler.swift; Concurrency/WebSocket+Concurrency.swift; Routing/RoutesBuilder+WebSocket.swift
+147	S	vapor	semantic	Sessions and session driver for server-side session storage	Sources/Vapor/Sessions/Session.swift @9; Sources/Vapor/Sessions/SessionsMiddleware.swift @2	Concurrency/AsyncSessionDriver.swift; Sessions/SessionsMiddleware.swift; Sessions/MemorySessions.swift
+148	S	vapor	semantic	Validations and Validatable for request body validation	Sources/Vapor/Validation/Validations.swift @2	Validation/Validatable.swift; Validation/Validations.swift; Validation/Validators/Valid.swift
+149	L	vitest	architecture	how vitest discovers and runs test files	packages/vitest/src/node/core.ts @10	node/test-run.ts; node/pools/workers/typecheckWorker.ts; node/pools/rpc.ts
+150	N	vitest	architecture	test runner worker pool scheduling and execution	packages/vitest/src/node/pools/pool.ts @2	node/pools/poolRunner.ts; node/pools/pool.ts; runtime/workers/init.ts
+151	G	vitest	architecture	how vitest statically collects describe it and test block locations for test discovery	packages/vitest/src/node/ast-collect.ts @7	node/test-run.ts; node/cli/cli-config.ts; node/pools/workers/typecheckWorker.ts
+152	S	vitest	semantic	expect assertion API and matchers	packages/vitest/src/integrations/chai/index.ts @2	integrations/snapshot/chai.ts; integrations/chai/index.ts; integrations/chai/poll.ts
+153	N	vitest	semantic	vi mock and spy utilities for mocking modules and functions	packages/vitest/src/integrations/vi.ts @3	runtime/moduleRunner/bareModuleMocker.ts; runtime/moduleRunner/moduleMocker.ts; integrations/vi.ts
+154	S	vitest	semantic	coverage provider and instrumentation integration	packages/vitest/src/node/coverage.ts @3	integrations/coverage.ts; node/types/coverage.ts; node/coverage.ts
+155	S	vitest	semantic	vitest configuration options and defineConfig	packages/vitest/src/node/types/config.ts @10	public/config.ts; node/plugins/publicConfig.ts; node/config/resolveConfig.ts
+156	N	vitest	semantic	test reporter interface for listening to test events and results	packages/vitest/src/node/types/reporter.ts @3; packages/vitest/src/node/reporters/index.ts @-	node/reporters/reported-tasks.ts; node/reporters/dot.ts; node/types/reporter.ts
+157	N	vitest	semantic	task state and task result tracking	packages/vitest/src/utils/tasks.ts @3	node/reporters/reported-tasks.ts; node/state.ts; utils/tasks.ts
+158	N	vitest	semantic	project-level configuration and workspace projects	packages/vitest/src/node/project.ts @2	node/projects/resolveProjects.ts; node/project.ts; node/core.ts
+159	U	vitest	symbol	Vitest	packages/vitest/src/node/core.ts @-	node/project.ts; node/plugins/index.ts; node/plugins/vitestResolver.ts
+160	U	vitest	symbol	VitestProject	packages/vitest/src/node/project.ts @2	node/projects/resolveProjects.ts; node/project.ts; node/plugins/workspace.ts
+161	U	xmonad	semantic	how xmonad handles window focus and workspace switching	Operations.hs @2	Config.hs; Operations.hs; StackSet.hs
+162	N	xmonad	architecture	how xmonad applies layout algorithms to arrange windows on screen	Layout.hs @3	Core.hs; Config.hs; Layout.hs
+163	U	xmonad	semantic	how xmonad uses withDisplay to get the X11 Display handle	Core.hs @2	Main.hs; Core.hs; Operations.hs
+164	U	xmonad	architecture	how xmonad manages multiple screens with multiple workspaces	StackSet.hs @3	Config.hs; Core.hs; StackSet.hs
+165	U	xmonad	semantic	how xmonad moves a window to a different workspace	Operations.hs @3	Config.hs; Core.hs; Operations.hs
+166	U	xmonad	semantic	how xmonad sets window border and title properties	Operations.hs @2	Config.hs; Operations.hs; Core.hs
+167	U	xmonad	architecture	how xmonad handles floating windows separately from tiled ones	Operations.hs @2; StackSet.hs @7	Config.hs; Operations.hs; Core.hs
+168	U	xmonad	semantic	how xmonad's runX executes an X action with its config and state	Core.hs @2	Config.hs; Core.hs; Main.hs
+169	U	xmonad	architecture	how xmonad initializes the display and root window at startup	Main.hs @4	Config.hs; Operations.hs; Core.hs
+170	U	xmonad	semantic	how xmonad's windows function atomically applies StackSet transformations	Operations.hs @5	StackSet.hs; Core.hs; Main.hs
+171	U	zig	semantic	how ArrayList manages a growable array with an allocator	lib/std/array_list.zig @2	std.zig; array_list.zig; crypto/codecs/asn1/der/ArrayListReverse.zig
+172	T	zig	architecture	how the JSON scanner tokenizes a JSON byte stream	lib/std/json/Scanner.zig @2	json/scanner_test.zig; json/Scanner.zig; json.zig
+173	T	zig	semantic	how std.testing.expect and expectEqual assert conditions in tests	lib/std/testing.zig @-	json/scanner_test.zig; fs/path.zig; math.zig
+174	U	zig	semantic	how std.fs.cwd opens the current working directory	lib/std/fs.zig @2	Build/Cache/Directory.zig; fs.zig; process/Child.zig
+175	N	zls	architecture	how zls analyzes Zig source code to resolve types and declarations	analysis.zig @2	features/diagnostics.zig; analysis.zig; features/code_actions.zig
+176	N	zls	semantic	how zls generates diagnostic errors and warnings	features/diagnostics.zig @2	DiagnosticsCollection.zig; features/diagnostics.zig; Server.zig
+177	N	zls	architecture	how zls traverses the Zig AST to resolve symbol scopes	ast.zig @9	DocumentScope.zig; analysis.zig; features/document_symbol.zig
+178	N	zls	semantic	how zls configuration is loaded and validated	configuration.zig @3	tools/config_gen.zig; main.zig; configuration.zig
+179	S	zod	architecture	how ZodType base class parses and validates input values	packages/zod/src/v4/core/schemas.ts @2	v3/types.ts; v4/core/schemas.ts; v4/classic/parse.ts
+180	S	zod	semantic	ZodError structure and issue formatting	packages/zod/src/v4/core/errors.ts @3	v3/ZodError.ts; v4/classic/errors.ts; v4/core/errors.ts
+181	S	zod	semantic	union and discriminated union schema types	packages/zod/src/v4/core/schemas.ts @8; packages/zod/src/v4/classic/schemas.ts @2	v3/types.ts; v4/classic/schemas.ts; v4/mini/schemas.ts
+182	S	zod	semantic	optional and nullable type wrappers	packages/zod/src/v4/core/schemas.ts @3; packages/zod/src/v4/classic/schemas.ts @2	v3/types.ts; v4/classic/schemas.ts; v4/core/schemas.ts
+183	S	zod	architecture	how .refine and .superRefine add custom validation to a schema via the public API	packages/zod/src/v4/core/api.ts @3; packages/zod/src/v4/core/checks.ts @-	v4/mini/schemas.ts; v4/classic/schemas.ts; v4/core/api.ts
+184	S	zod	semantic	classic Zod v4 array and tuple schema types	packages/zod/src/v4/classic/schemas.ts @2	v4/classic/from-json-schema.ts; v4/classic/schemas.ts; v4/core/api.ts
+185	D	zod	semantic	v3 compatibility error types and ZodError	packages/zod/src/v3/errors.ts @8	v3/ZodError.ts; v4/classic/errors.ts; v4/core/errors.ts
+186	S	zod	semantic	z.record and z.map schema builders for key-value types	packages/zod/src/v4/core/schemas.ts @6; packages/zod/src/v4/classic/schemas.ts @7	v4/classic/from-json-schema.ts; v4/core/api.ts; v3/types.ts
+187	S	zod	semantic	enum schema types for literal value sets	packages/zod/src/v4/core/schemas.ts @6; packages/zod/src/v4/classic/schemas.ts @5	v4/classic/from-json-schema.ts; v4/core/json-schema-processors.ts; v3/types.ts
+188	S	zod	symbol	ZodError	packages/zod/src/v4/core/errors.ts @3	v3/ZodError.ts; v4/classic/errors.ts; v4/core/errors.ts

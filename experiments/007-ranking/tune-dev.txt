@@ -1,0 +1,19 @@
+semble formula on dev: 0.8663
+  no rerank at all           0.7303  -0.1361
+  - coherence                0.8488  -0.0175
+  - definition               0.8417  -0.0246
+  - stem                     0.8290  -0.0373
+  - path penalties           0.8588  -0.0075
+  + definition index         0.8691  +0.0028
+  + pool 128                 0.8700  +0.0037
+  - saturation               0.8407  -0.0256
+  one chunk per file first   0.8663  -0.0000
+  sparse only                0.8539  -0.0124
+  dense only                 0.8398  -0.0265
+fold {'rrf_k': 40, 'pool': 128, 'definition': 2, 'decay': 0.01} held-out 0.8484 vs 0.8540
+fold {'pool': 128, 'alpha_nl': 0.4, 'definition': 2, 'decay': 0.5} held-out 0.8717 vs 0.8641
+fold {'rrf_k': 40, 'pool': 128, 'definition': 2} held-out 0.8421 vs 0.8321
+fold {'rrf_k': 20, 'pool': 128, 'coherence': 0.7, 'definition': 2, 'stem': 1.5, 'test': 0.1} held-out 0.9142 vs 0.8953
+fold {'rrf_k': 20, 'pool': 80, 'alpha_sym': 0, 'coherence': 0.5, 'definition': 2, 'test': 0.1, 'decay': 0.01} held-out 0.8762 vs 0.8876
+5-fold held-out on dev: 0.8700, diff +0.0037 [-0.0064, +0.0145]
+tuned on all dev: 0.8721 {'rrf_k': 40, 'pool': 128, 'alpha_sym': 0.3, 'alpha_nl': 0.5, 'coherence': 0.3, 'definition': 2, 'def_stem': 1.5, 'embedded': 0.5, 'stem': 1.0, 'test': 0.3, 'reexport': 0.5, 'compat': 0.3, 'examples': 0.3, 'dts': 0.7, 'decay': 0.01}

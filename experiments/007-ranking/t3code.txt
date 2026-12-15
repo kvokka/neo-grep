@@ -1,0 +1,39 @@
+all              n=197  semble ndcg=0.5067 top1=0.457 | ours ndcg=0.5427 top1=0.543 | diff=+0.0360 [+0.0104, +0.0628]
+nl-code          n=40   semble ndcg=0.1305 top1=0.050 | ours ndcg=0.1083 top1=0.050 | diff=-0.0222 [-0.0805, +0.0323]
+config-error     n=40   semble ndcg=0.2902 top1=0.250 | ours ndcg=0.3374 top1=0.375 | diff=+0.0472 [+0.0015, +0.0947]
+nl-ident         n=40   semble ndcg=0.8163 top1=0.800 | ours ndcg=0.8717 top1=0.925 | diff=+0.0555 [+0.0077, +0.1190]
+symbol           n=40   semble ndcg=0.8388 top1=0.775 | ours ndcg=0.8890 top1=0.875 | diff=+0.0502 [+0.0103, +0.0971]
+cross-lang-misc  n=29   semble ndcg=0.5020 top1=0.414 | ours ndcg=0.5229 top1=0.517 | diff=+0.0209 [-0.0687, +0.1119]
+docs             n=8    semble ndcg=0.2783 top1=0.375 | ours ndcg=0.4360 top1=0.375 | diff=+0.1577 [+0.0000, +0.3943]
+
+scored by file
+all              n=197  semble ndcg=0.6542 top1=0.518 | ours ndcg=0.6907 top1=0.609 | diff=+0.0365 [+0.0026, +0.0704]
+nl-code          n=40   semble ndcg=0.2534 top1=0.100 | ours ndcg=0.2163 top1=0.075 | diff=-0.0371 [-0.1309, +0.0588]
+config-error     n=40   semble ndcg=0.5436 top1=0.350 | ours ndcg=0.6562 top1=0.550 | diff=+0.1126 [+0.0434, +0.1836]
+nl-ident         n=40   semble ndcg=0.9539 top1=0.875 | ours ndcg=0.9888 top1=0.975 | diff=+0.0349 [+0.0052, +0.0738]
+symbol           n=40   semble ndcg=0.8907 top1=0.775 | ours ndcg=0.9583 top1=0.925 | diff=+0.0676 [+0.0181, +0.1262]
+cross-lang-misc  n=29   semble ndcg=0.6391 top1=0.483 | ours ndcg=0.6215 top1=0.517 | diff=-0.0176 [-0.1438, +0.0967]
+docs             n=8    semble ndcg=0.5845 top1=0.500 | ours ndcg=0.6577 top1=0.500 | diff=+0.0732 [+0.0000, +0.1770]
+
+target files reached by the pools (top n of each leg)
+all              @50=0.925  @128=0.951  @500=0.977  @2000=0.985
+nl-code          @50=0.762  @128=0.825  @500=0.900  @2000=0.925
+config-error     @50=0.879  @128=0.942  @500=0.988  @2000=1.000
+nl-ident         @50=1.000  @128=1.000  @500=1.000  @2000=1.000
+symbol           @50=1.000  @128=1.000  @500=1.000  @2000=1.000
+cross-lang-misc  @50=0.983  @128=0.991  @500=1.000  @2000=1.000
+docs             @50=1.000  @128=1.000  @500=1.000  @2000=1.000
+
+variants, weights trained on the benchmark's dev split
+semble                       0.5067
+recipe                       0.5427
+recipe - depth               0.5363
+recipe - extra_parts         0.5450
+recipe - d_best              0.5355
+recipe - de_path             0.5345
+recipe - de_file             0.5327
+recipe - de_path de_file     0.5187
+recipe - cov_chunk           0.5292
+recipe - ex_func ex_type     0.5231
+recipe + neigh               0.5452
+all features                 0.5305

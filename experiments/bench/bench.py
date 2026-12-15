@@ -35,15 +35,16 @@ K = 10
 # ---------------------------------------------------------------- adapters
 
 
-def _semble_api():
+def _semble_api(content=("code",)):
     from semble import SembleIndex  # imported lazily: only this adapter needs semble
+    from semble.types import ContentType
 
     indexes: dict[Path, SembleIndex] = {}
 
     def search(repo_path, query, top_k):
         if repo_path not in indexes:
             indexes.clear()  # one repo at a time keeps memory flat
-            indexes[repo_path] = SembleIndex.from_path(repo_path)
+            indexes[repo_path] = SembleIndex.from_path(repo_path, [ContentType(c) for c in content])
         hits = indexes[repo_path].search(query, top_k=top_k)
         return [{"path": h.chunk.file_path, "start_line": h.chunk.start_line, "end_line": h.chunk.end_line} for h in hits]
 
@@ -67,14 +68,14 @@ _STOP = frozenset(
 )
 
 
-def _ripgrep():
+def _ripgrep(flags=()):
     exe = os.environ.get("RG_BIN", "rg")
 
     def search(repo_path, query, top_k):
         words = {w for w in re.findall(r"[A-Za-z0-9_]+", query) if len(w) > 2 and w.lower() not in _STOP}
         if not words:
             return []
-        cmd = [exe, "--count-matches", "--ignore-case", "--fixed-strings", "--no-messages"]
+        cmd = [exe, "--count-matches", "--ignore-case", "--fixed-strings", "--no-messages", *flags]
         for w in sorted(words):
             cmd += ["-e", w]
         counts = []

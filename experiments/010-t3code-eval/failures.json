@@ -1,0 +1,1989 @@
+{
+ "zvec-grep": {
+  "causes": {
+   "nl-code": {
+    "outranked": 7,
+    "vocabulary": 19,
+    "wrong-part": 3,
+    "diluted": 2
+   },
+   "config-error": {
+    "diluted": 1,
+    "wrong-part": 4,
+    "not-indexed": 2,
+    "outranked": 1
+   },
+   "docs": {
+    "not-indexed": 4,
+    "wrong-part": 3
+   },
+   "cross-lang-misc": {
+    "not-indexed": 9,
+    "wrong-part": 3,
+    "outranked": 8,
+    "diluted": 1
+   },
+   "nl-ident": {
+    "wrong-part": 1
+   },
+   "symbol": {
+    "wrong-part": 1
+   }
+  },
+  "examples": {
+   "outranked": [
+    {
+     "id": "nlc-001",
+     "query": "which waiting follow-up turns get sent first when sub-agent completion notices and user messages are both pending",
+     "overlap": 0.21,
+     "rank": 34,
+     "want": "apps/server/src/orchestration-v2/QueuedRunOrder.ts:13-51",
+     "got": "docs/user/activity-log.md:24-32"
+    },
+    {
+     "id": "nlc-008",
+     "query": "substitute ${NAME:-fallback} placeholders in configured tool launch commands, dropping entries whose value is missing",
+     "overlap": 0.38,
+     "rank": 36,
+     "want": "apps/server/src/mcp/mcpEnvironmentReferences.ts:36-90",
+     "got": "packages/provider-opencode/src/server/v2/OpenCode2Service.ts:42-118"
+    },
+    {
+     "id": "nlc-012",
+     "query": "do not keep retrying a stop request for a turn that has already ended",
+     "overlap": 0.43,
+     "rank": 40,
+     "want": "apps/server/src/orchestration-v2/EffectWorker.ts:56-66",
+     "got": "apps/server/src/workflows/workflowAgent.ts:195-484"
+    },
+    {
+     "id": "nlc-013",
+     "query": "instant APFS-style duplicate of a directory tree on macOS that shares disk blocks until either side is edited",
+     "overlap": 0.0,
+     "rank": 32,
+     "want": "apps/server/src/vcs/CheckoutCloner.ts:27-29",
+     "got": "apps/server/src/vcs/worktreeCheckoutCache.ts:102-854"
+    },
+    {
+     "id": "xl-006",
+     "query": "iPad hardware keyboard shortcuts: cmd+N new task, cmd+K palette, cmd+1..9 jump to thread",
+     "overlap": 0.64,
+     "rank": 19,
+     "want": "apps/mobile/modules/t3-native-controls/ios/T3KeyboardCommandsModule.swift:36-73",
+     "got": "apps/mobile-nitro/src/features/keyboard/HardwareKeyboardCommandProvider.tsx:44-172"
+    },
+    {
+     "id": "xl-008",
+     "query": "binary screen snapshot passed from native code to kotlin for the android terminal: magic header, then colors and text per cell",
+     "overlap": 0.44,
+     "rank": 37,
+     "want": "apps/mobile/modules/t3-terminal/android/src/main/java/expo/modules/t3terminal/TerminalFrame.kt:29-80",
+     "got": "apps/mobile/modules/t3-terminal/README.md:1-17"
+    },
+    {
+     "id": "xl-018",
+     "query": "rust: compress the window screenshot at a fast zlib level and retry at a higher one only when it exceeds the size cap",
+     "overlap": 0.14,
+     "rank": 13,
+     "want": "native/hyprland-snap-shot/src/capture.rs:158-171",
+     "got": "docs/user/portable-handoffs.md:14-20"
+    },
+    {
+     "id": "xl-028",
+     "query": "GNOME shell extension manifest for window snapshots: uuid and supported shell versions",
+     "overlap": 0.78,
+     "rank": 14,
+     "want": "apps/desktop/gnome-extension/metadata.json:1-8",
+     "got": "apps/desktop/src/snapShot/GnomeCaptureSetup.ts:87-243"
+    },
+    {
+     "id": "nlc-036",
+     "query": "pick the one useful error line out of a crashed node child's output, skipping the source snippet and stack frames",
+     "overlap": 0.2,
+     "rank": 35,
+     "want": "packages/effect-codex-app-server/src/_internal/stdio.ts:71-103",
+     "got": "apps/server/src/device/DeviceHubOperations.ts:86-93"
+    },
+    {
+     "id": "nlc-037",
+     "query": "collapse CI results that repeat across reruns, keeping the newest one per workflow and job name",
+     "overlap": 0.33,
+     "rank": 37,
+     "want": "packages/source-control-core/src/server/pullRequestChecks.ts:66-104",
+     "got": "packages/source-control-tanstack-source/src/server/TanStackSourcePullRequestProvider.ts:70-968"
+    },
+    {
+     "id": "nlc-038",
+     "query": "remove variables injected by the portable linux app bundle before spawning child commands, so they resolve against the user's system",
+     "overlap": 0.06,
+     "rank": 54,
+     "want": "packages/shared/src/appImageRuntimeEnv.ts:36-62",
+     "got": "apps/desktop/src/wsl/DesktopWslEnvironment.ts:458-487"
+    },
+    {
+     "id": "cfg-026",
+     "query": "websocket path for streaming microphone audio to the server",
+     "overlap": 0.33,
+     "rank": 17,
+     "want": "packages/contracts/src/speech.ts:402-402",
+     "got": "apps/web/src/components/settings/MicrophoneTest.tsx:36-281"
+    },
+    {
+     "id": "xl-034",
+     "query": "iOS permission prompt texts for camera, microphone and local network",
+     "overlap": 0.5,
+     "rank": 26,
+     "want": "apps/mobile-nitro/ios/ReactNitro/Info.plist:29-36",
+     "got": "packages/shared/src/mcpApp.ts:80-80"
+    },
+    {
+     "id": "xl-036",
+     "query": "KWin QML overlay that animates the captured window flying into the app",
+     "overlap": 0.75,
+     "rank": 93,
+     "want": "native/kde-snap-shot/src/feedback.qml:8-198",
+     "got": "apps/web/src/lib/windowControlsOverlay.ts:33-36"
+    },
+    {
+     "id": "xl-037",
+     "query": "android: is offline on-device speech recognition available, with a deadline because the service may never answer",
+     "overlap": 0.75,
+     "rank": 18,
+     "want": "apps/mobile-nitro/Modules/T3Voice/android/src/main/java/com/margelo/nitro/app/t3voice/HybridT3Voice.kt:285-295",
+     "got": "apps/mobile/src/native/voiceTranscription.android.ts:27-41"
+    },
+    {
+     "id": "xl-038",
+     "query": "nitrogen module config for the voice native module (c++ namespace, android lib name)",
+     "overlap": 0.78,
+     "rank": 40,
+     "want": "apps/mobile-nitro/Modules/T3Voice/nitro.json:1-12",
+     "got": "apps/mobile-nitro/src/nitro-modules.d.ts:3-3"
+    }
+   ],
+   "vocabulary": [
+    {
+     "id": "nlc-002",
+     "query": "at boot, drop leftover per-repository preferences that belong to removed projects",
+     "overlap": 0.11,
+     "rank": null,
+     "want": "apps/server/src/provider/ProjectSettingsOverrideSweep.ts:16-45",
+     "got": "docs/user/multi-repo-projects.md:11-24"
+    },
+    {
+     "id": "nlc-003",
+     "query": "hide cookies, bearer values and passwords from an incoming HTTP hook before it is shown to the agent or logged",
+     "overlap": 0.17,
+     "rank": null,
+     "want": "apps/server/src/scheduledTasks/webhookTemplate.ts:21-28",
+     "got": "apps/server/schema/expo.graphql:5110-5163"
+    },
+    {
+     "id": "nlc-004",
+     "query": "priority order between threads the user is looking at, main threads and subagents when flushing event writes, and how long before a waiting one is bumped",
+     "overlap": 0.12,
+     "rank": null,
+     "want": "apps/server/src/orchestration-v2/ProviderCommitBatch.ts:262-273",
+     "got": "docs/user/thread-sidebar.md:48-63"
+    },
+    {
+     "id": "nlc-005",
+     "query": "frozen copy of the link parser that old schema upgrade steps use to turn a code-review page address into host, repo and number",
+     "overlap": 0.24,
+     "rank": null,
+     "want": "apps/server/src/persistence/Migrations/legacyThreadPullRequestKey.ts:39-72",
+     "got": "apps/server/src/triage/triagePrompt.ts:5-167"
+    },
+    {
+     "id": "nlc-006",
+     "query": "pick which download of Google's agent command-line tool fits the current OS and CPU, including alpine-style linux",
+     "overlap": 0.21,
+     "rank": null,
+     "want": "apps/server/src/provider/antigravityCliRelease.ts:21-27",
+     "got": "evals/mcp-tool-use/README.md:87-133"
+    },
+    {
+     "id": "nlc-007",
+     "query": "when importing tool servers from another agent's config file, keep ${VAR} placeholders but make the user retype literal credentials",
+     "overlap": 0.12,
+     "rank": null,
+     "want": "apps/server/src/mcp/AgentMcpServers.ts:46-54",
+     "got": "docs/user/tools.md:19-81"
+    },
+    {
+     "id": "nlc-009",
+     "query": "before shrinking the local database file, make sure its folder and the scratch directory both have room for the copy",
+     "overlap": 0.29,
+     "rank": null,
+     "want": "apps/server/src/persistence/DatabaseMaintenance.ts:425-454",
+     "got": "apps/server/src/vcs/worktreeCheckoutCache.ts:102-854"
+    },
+    {
+     "id": "nlc-014",
+     "query": "work out when a rate-limited Google agent can be retried from Go-style durations like 1h2m3s in its error output",
+     "overlap": 0.07,
+     "rank": null,
+     "want": "apps/server/src/provider/acp/AntigravityTurnOutcome.ts:149-161",
+     "got": "skills/t3-workflows/SKILL.md:155-188"
+    },
+    {
+     "id": "nlc-015",
+     "query": "load the third-party ticket system integrations only on first use, and retry the module load later when it fails",
+     "overlap": 0.08,
+     "rank": null,
+     "want": "apps/server/src/issue/IssueTrackerRegistry.ts:46-69",
+     "got": "apps/web/src/lib/chunkReloadGuard.ts:25-29"
+    },
+    {
+     "id": "nlc-016",
+     "query": "web client helper: is the keyboard focus in a text field, looking inside web components' shadow DOM",
+     "overlap": 0.25,
+     "rank": null,
+     "want": "apps/web/src/lib/editableFocus.ts:12-16",
+     "got": "apps/desktop/src/preview/GuestInput.ts:45-46"
+    },
+    {
+     "id": "nlc-018",
+     "query": "warn when the UI bundle is newer than the backend it talks to, comparing prerelease channel versions in full",
+     "overlap": 0.27,
+     "rank": null,
+     "want": "apps/web/src/versionSkew.ts:49-83",
+     "got": "docs/operations/03_release.md:5-11"
+    },
+    {
+     "id": "nlc-021",
+     "query": "how much of the model's answer is quoted when the user replies to it",
+     "overlap": 0.0,
+     "rank": null,
+     "want": "apps/web/src/lib/assistantTextSelection.ts:179-189",
+     "got": "docs/user/composer.md:110-150"
+    },
+    {
+     "id": "nlc-022",
+     "query": "screen reader message when the left navigation panel is toggled, so repeated toggles are spoken every time",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "apps/web/src/lib/accessibilityAnnouncements.ts:9-40",
+     "got": "apps/server/src/provider/documentTextWorker.ts:1022-1045"
+    },
+    {
+     "id": "nlc-023",
+     "query": "keep notifications raised before the UI has mounted and replay them once a provider subscribes",
+     "overlap": 0.1,
+     "rank": null,
+     "want": "apps/web/src/components/ui/toast.tsx:85-106",
+     "got": "packages/client-runtime/src/providerSkills.ts:302-395"
+    },
+    {
+     "id": "nlc-024",
+     "query": "don't let a freshly arrived approval prompt grab the input while the person is still typing; wait until they pause",
+     "overlap": 0.06,
+     "rank": null,
+     "want": "apps/web/src/components/chat/composerTypingGuard.ts:17-58",
+     "got": "apps/server/src/workflows/WorkflowEngine.ts:129-1641"
+    },
+    {
+     "id": "nlc-025",
+     "query": "signal-strength style icon that shows how much permission a linked machine was granted",
+     "overlap": 0.0,
+     "rank": null,
+     "want": "apps/web/src/components/settings/EnvironmentsMapDetails.tsx:79-103",
+     "got": "apps/web/src/components/settings/LinkMachineSelect.tsx:38-53"
+    },
+    {
+     "id": "nlc-032",
+     "query": "keep the previous agent list object when a refresh only changed the last-checked timestamp, to avoid re-renders",
+     "overlap": 0.15,
+     "rank": null,
+     "want": "apps/web/src/state/serverProviders.logic.ts:28-43",
+     "got": "packages/client-runtime/src/state/review.ts:76-259"
+    },
+    {
+     "id": "nlc-033",
+     "query": "has the sidebar data for every enabled machine arrived at least once, still waiting through the first couple of reconnect tries",
+     "overlap": 0.07,
+     "rank": null,
+     "want": "apps/web/src/state/shell.ts:70-91",
+     "got": "packages/client-runtime/src/state/steadyShells.ts:268-446"
+    },
+    {
+     "id": "nlc-035",
+     "query": "defer creating the native audio recording object until the user first taps the mic, because creating it slows app start",
+     "overlap": 0.2,
+     "rank": null,
+     "want": "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts:40-137",
+     "got": "evals/mcp-tool-use/agent-device-help.txt:189-189"
+    }
+   ],
+   "wrong-part": [
+    {
+     "id": "nlc-011",
+     "query": "strip user:password and access tokens out of git remote addresses before clone progress is shown to clients",
+     "overlap": 0.29,
+     "rank": null,
+     "want": "apps/server/src/sourceControl/SourceControlRepositoryService.ts:127-141",
+     "got": "docs/internals/04_environment-auth.md:8-42"
+    },
+    {
+     "id": "nlc-029",
+     "query": "when saving a prompt for later, which pasted images are kept under the size budget and which are dropped by name",
+     "overlap": 0.45,
+     "rank": null,
+     "want": "apps/web/src/promptStashStore.ts:56-74",
+     "got": "apps/mobile/src/features/connection/connectDeviceApproval.ts:49-96"
+    },
+    {
+     "id": "cfg-012",
+     "query": "where does app.t3.codes route users to the nightly build based on a cookie",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/web/vercel.ts:55-59",
+     "got": "apps/server/src/cloud/publicConfig.ts:124-129"
+    },
+    {
+     "id": "cfg-013",
+     "query": "which URL paths does the vite dev server forward to the backend, and which of them upgrade to websockets",
+     "overlap": 0.3,
+     "rank": null,
+     "want": "apps/web/vite.config.ts:507-518",
+     "got": "scripts/dev-runner.ts:312-432"
+    },
+    {
+     "id": "xl-003",
+     "query": "bash script that downloads the pinned zig toolchain to build the terminal emulator for the browser",
+     "overlap": 0.4,
+     "rank": null,
+     "want": "apps/web/scripts/build-libghostty-wasm.sh:29-66",
+     "got": "apps/mobile/modules/t3-terminal/README.md:30-40"
+    },
+    {
+     "id": "cfg-014",
+     "query": "web route /new that starts a thread from a shared link's prompt query parameter",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "apps/web/src/routes/_chat.new.tsx:10-30",
+     "got": "packages/shared/src/promptLinks.ts:237-259"
+    },
+    {
+     "id": "xl-009",
+     "query": "android qr scaner camera preview stays blank untill a forced layout pass",
+     "overlap": 0.3,
+     "rank": null,
+     "want": "apps/mobile-nitro/Modules/T3UIKit/android/src/main/java/com/margelo/nitro/app/t3uikit/HybridQrScannerView.kt:90-93",
+     "got": "apps/mobile-nitro/Modules/T3UIKit/src/QrScannerView.nitro.ts:12-16"
+    },
+    {
+     "id": "doc-023",
+     "query": "use two Google accounts with antigravity; difference between disabling and signing out",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "docs/user/providers-antigravity.md:48-56",
+     "got": "apps/server/src/provider/AntigravityProvider.ts:57-57"
+    },
+    {
+     "id": "doc-026",
+     "query": "difference between subagents the provider spawns itself and ones started through delegation; can I chat with them",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "docs/user/subagents.md:5-12",
+     "got": "docs/user/subagents.md:1-3"
+    },
+    {
+     "id": "xl-017",
+     "query": "C helper that reads the Chrome cookie encryption password from the GNOME keyring through libsecret",
+     "overlap": 0.3,
+     "rank": null,
+     "want": "native/browser-secret/main.c:17-60",
+     "got": "docs/operations/00_development.md:84-97"
+    },
+    {
+     "id": "cfg-019",
+     "query": "which environment variables does the desktop app pass into the WSL server through WSLENV",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "apps/desktop/src/backend/DesktopBackendConfiguration.ts:93-124",
+     "got": "apps/desktop/src/backend/DesktopBackendConfiguration.ts:600-782"
+    },
+    {
+     "id": "nlc-039",
+     "query": "95% confidence interval for the change in medians between two perf runs, reproducible across reruns",
+     "overlap": 0.09,
+     "rank": null,
+     "want": "scripts/metrics/core/report.ts:42-56",
+     "got": "scripts/metrics/server/report.ts:462-504"
+    },
+    {
+     "id": "doc-037",
+     "query": "why does the WSL backend health probe exit with code 3",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "apps/desktop/src/wsl/DesktopWslEnvironment.ts:465-474",
+     "got": "apps/desktop/src/wsl/DesktopWslEnvironment.ts:160-174"
+    },
+    {
+     "id": "nli-040",
+     "query": "RpcSessionFactory make: how the client websocket rpc session is built",
+     "overlap": 0.88,
+     "rank": null,
+     "want": "packages/client-runtime/src/rpc/session.ts:308-922",
+     "got": "packages/client-runtime/src/rpc/session.ts:197-204"
+    },
+    {
+     "id": "sym-040",
+     "query": "PREVIEW_ZOOM_LEVELS",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "packages/contracts/src/preview.ts:127-129",
+     "got": "packages/contracts/src/preview.ts:131-131"
+    }
+   ],
+   "diluted": [
+    {
+     "id": "cfg-010",
+     "query": "command line option that stops the server from opening a browser tab on start",
+     "overlap": 0.44,
+     "rank": null,
+     "want": "apps/server/src/cli/config.ts:58-61",
+     "got": "apps/server/src/cli/server.ts:83-97"
+    },
+    {
+     "id": "nlc-028",
+     "query": "tests for opening a file link the agent abbreviated to a trailing part of its path",
+     "overlap": 0.4,
+     "rank": null,
+     "want": "apps/web/src/workspaceBasenameLookup.test.ts:24-47",
+     "got": "packages/shared/src/fileLinks.ts:153-180"
+    },
+    {
+     "id": "nlc-030",
+     "query": "encode the key of a model choice so a provider id containing colons still decodes into the right parts",
+     "overlap": 0.36,
+     "rank": null,
+     "want": "apps/web/src/components/chat/modelPickerKeys.ts:7-9",
+     "got": "native/libghostty-vt/include/ghostty/vt/key/encoder.h:295-295"
+    },
+    {
+     "id": "xl-031",
+     "query": "linear graphql mutations to add and remove an emoji reaction",
+     "overlap": 0.57,
+     "rank": null,
+     "want": "packages/issue-tracker-linear/src/server/LinearApi.graphql:280-284",
+     "got": "packages/source-control-github/src/server/pullRequestMutations.graphql.ts:117-120"
+    }
+   ],
+   "not-indexed": [
+    {
+     "id": "doc-001",
+     "query": "how do I update the forked markdown renderer tarball that the web app vendors",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "apps/web/deps/README.md:1-15",
+     "got": "apps/mobile-nitro/Modules/T3Markdown/scripts/vendor.sh:1-34"
+    },
+    {
+     "id": "xl-001",
+     "query": "android app links verification file with the signing certificate fingerprints",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/web/public/.well-known/assetlinks.json:1-32",
+     "got": "docs/operations/02_connect-setup.md:66-79"
+    },
+    {
+     "id": "doc-002",
+     "query": "recording a launch video on iPhone: the on-screen keyboard keeps popping up while typing, what to do",
+     "overlap": 0.64,
+     "rank": null,
+     "want": ".agents/skills/launch-video/SKILL.md:185-204",
+     "got": "evals/mcp-tool-use/agent-device-help.txt:232-241"
+    },
+    {
+     "id": "doc-004",
+     "query": "what must be scrubbed before quoting a user's logs in a GitHub issue during triage",
+     "overlap": 0.42,
+     "rank": null,
+     "want": ".github/triage/PLAYBOOK.md:152-156",
+     "got": "apps/server/src/triage/triagePrompt.ts:5-167"
+    },
+    {
+     "id": "doc-005",
+     "query": "UI review rule: when is adding new global CSS acceptable instead of utility classes on the component",
+     "overlap": 0.64,
+     "rank": null,
+     "want": ".macroscope/check-run-agents/ui-consistency.md:33-39",
+     "got": "docs/internals/10_web-ui.md:15-25"
+    },
+    {
+     "id": "xl-010",
+     "query": "github action that closes issues waiting for reporter details after a week",
+     "overlap": 0.67,
+     "rank": null,
+     "want": ".github/workflows/stale-needs-more-info.yml:1-31",
+     "got": "apps/server/src/triage/triagePrompt.ts:5-167"
+    },
+    {
+     "id": "xl-011",
+     "query": "workflow posting a PR comment after CI: why it checks out only the default branch and never runs fork code",
+     "overlap": 0.62,
+     "rank": null,
+     "want": ".github/workflows/thread-transfer-report.yml:24-30",
+     "got": "evals/mcp-tool-use/cases/pr-tools-vs-cli.ndjson:9-9"
+    },
+    {
+     "id": "cfg-015",
+     "query": "install fails: pnpm-workspace patches a dependency that ships as a fork tarball",
+     "overlap": 0.89,
+     "rank": null,
+     "want": ".pnpmfile.cjs:9-23",
+     "got": "scripts/build-cli-archive.ts:135-229"
+    },
+    {
+     "id": "xl-012",
+     "query": "pnpm hook that also installs linux x64 glibc binaries on windows because WSL shares node_modules",
+     "overlap": 0.86,
+     "rank": null,
+     "want": ".pnpmfile.cjs:27-47",
+     "got": "docs/user/install.md:68-70"
+    },
+    {
+     "id": "xl-013",
+     "query": "bug report issue form: which fields does it ask for",
+     "overlap": 0.67,
+     "rank": null,
+     "want": ".github/ISSUE_TEMPLATE/bug_report.yml:1-119",
+     "got": "CONTRIBUTING.md:60-78"
+    },
+    {
+     "id": "xl-024",
+     "query": "python script that safely unpacks an untrusted preview zip from a pull request, rejecting traversal, special files and case-folded duplicates",
+     "overlap": 0.38,
+     "rank": null,
+     "want": ".github/scripts/stage-preview-bundle.py:21-69",
+     "got": "packages/shared/src/t3McpToolPresentationCopy.ts:7-126"
+    },
+    {
+     "id": "cfg-017",
+     "query": "ValueError: Unsafe preview path",
+     "overlap": 1.0,
+     "rank": null,
+     "want": ".github/scripts/stage-preview-bundle.py:44-44",
+     "got": "packages/client-runtime/src/preview/serverBrowserStream.ts:12-12"
+    },
+    {
+     "id": "xl-025",
+     "query": "CI composite action that probes ubuntu package mirrors and fails over to the ones that answer",
+     "overlap": 0.6,
+     "rank": null,
+     "want": ".github/actions/setup-apt-mirrors/action.yml:1-38",
+     "got": "evals/mcp-tool-use/README.md:299-303"
+    },
+    {
+     "id": "xl-033",
+     "query": "remote task cache endpoint config file",
+     "overlap": 0.5,
+     "rank": null,
+     "want": ".task-cache.json:1-3",
+     "got": "infra/task-cache/src/remoteCache.ts:6-30"
+    },
+    {
+     "id": "xl-039",
+     "query": "why must mobile production builds run on linux CI and never from a mac laptop",
+     "overlap": 1.0,
+     "rank": null,
+     "want": ".github/workflows/mobile-eas-production.yml:3-21",
+     "got": "apps/mobile/README.md:23-141"
+    }
+   ]
+  }
+ },
+ "semble": {
+  "causes": {
+   "nl-code": {
+    "outranked": 9,
+    "vocabulary": 11,
+    "wrong-part": 6,
+    "diluted": 1
+   },
+   "config-error": {
+    "wrong-part": 12,
+    "diluted": 1,
+    "vocabulary": 1,
+    "outranked": 1
+   },
+   "docs": {
+    "not-indexed": 32,
+    "diluted": 2,
+    "wrong-part": 3
+   },
+   "cross-lang-misc": {
+    "not-indexed": 11,
+    "outranked": 2,
+    "wrong-part": 2,
+    "diluted": 1
+   },
+   "symbol": {
+    "wrong-part": 3
+   },
+   "nl-ident": {
+    "wrong-part": 3
+   }
+  },
+  "examples": {
+   "outranked": [
+    {
+     "id": "nlc-001",
+     "query": "which waiting follow-up turns get sent first when sub-agent completion notices and user messages are both pending",
+     "overlap": 0.21,
+     "rank": 79,
+     "want": "apps/server/src/orchestration-v2/QueuedRunOrder.ts:13-51",
+     "got": "packages/shared/src/agentAwareness.ts:187-202"
+    },
+    {
+     "id": "nlc-004",
+     "query": "priority order between threads the user is looking at, main threads and subagents when flushing event writes, and how long before a waiting one is bumped",
+     "overlap": 0.12,
+     "rank": 33,
+     "want": "apps/server/src/orchestration-v2/ProviderCommitBatch.ts:262-273",
+     "got": "apps/server/src/peer/handoff/ThreadHandoff.ts:116-127"
+    },
+    {
+     "id": "nlc-008",
+     "query": "substitute ${NAME:-fallback} placeholders in configured tool launch commands, dropping entries whose value is missing",
+     "overlap": 0.38,
+     "rank": 15,
+     "want": "apps/server/src/mcp/mcpEnvironmentReferences.ts:36-90",
+     "got": "apps/desktop/src/shell/DesktopShellEnvironment.ts:422-437"
+    },
+    {
+     "id": "nlc-018",
+     "query": "warn when the UI bundle is newer than the backend it talks to, comparing prerelease channel versions in full",
+     "overlap": 0.27,
+     "rank": 18,
+     "want": "apps/web/src/versionSkew.ts:49-83",
+     "got": "scripts/resolve-nightly-release.ts:88-105"
+    },
+    {
+     "id": "nlc-020",
+     "query": "should cmd+z revert the last archive or delete even while a text input has focus",
+     "overlap": 0.0,
+     "rank": 55,
+     "want": "apps/web/src/hooks/showThreadUndoNotice.ts:223-225",
+     "got": "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_revert/input.ts:1-16"
+    },
+    {
+     "id": "nlc-021",
+     "query": "how much of the model's answer is quoted when the user replies to it",
+     "overlap": 0.0,
+     "rank": 41,
+     "want": "apps/web/src/lib/assistantTextSelection.ts:179-189",
+     "got": "apps/server/src/provider/userInputAttachments.ts:52-69"
+    },
+    {
+     "id": "nlc-029",
+     "query": "when saving a prompt for later, which pasted images are kept under the size budget and which are dropped by name",
+     "overlap": 0.45,
+     "rank": 32,
+     "want": "apps/web/src/promptStashStore.ts:56-74",
+     "got": "scripts/scenarios/distinct-same-size-pasted-images-both-attach.e2e.ts:13-27"
+    },
+    {
+     "id": "nlc-030",
+     "query": "encode the key of a model choice so a provider id containing colons still decodes into the right parts",
+     "overlap": 0.36,
+     "rank": 15,
+     "want": "apps/web/src/components/chat/modelPickerKeys.ts:7-9",
+     "got": "packages/provider-opencode/src/server/adapter.ts:2761-2781"
+    },
+    {
+     "id": "xl-006",
+     "query": "iPad hardware keyboard shortcuts: cmd+N new task, cmd+K palette, cmd+1..9 jump to thread",
+     "overlap": 0.64,
+     "rank": 13,
+     "want": "apps/mobile/modules/t3-native-controls/ios/T3KeyboardCommandsModule.swift:36-73",
+     "got": "apps/mobile-nitro/src/features/keyboard/HardwareKeyboardCommandProvider.tsx:39-44"
+    },
+    {
+     "id": "nlc-035",
+     "query": "defer creating the native audio recording object until the user first taps the mic, because creating it slows app start",
+     "overlap": 0.2,
+     "rank": 36,
+     "want": "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts:40-137",
+     "got": "apps/mobile/src/features/voice-input/VoiceInputProvider.tsx:80-93"
+    },
+    {
+     "id": "xl-008",
+     "query": "binary screen snapshot passed from native code to kotlin for the android terminal: magic header, then colors and text per cell",
+     "overlap": 0.44,
+     "rank": 19,
+     "want": "apps/mobile/modules/t3-terminal/android/src/main/java/expo/modules/t3terminal/TerminalFrame.kt:29-80",
+     "got": "apps/mobile/src/features/review/nativeReviewDiffAdapter.ts:219-228"
+    },
+    {
+     "id": "cfg-025",
+     "query": "where is the /.well-known/t3/environment descriptor endpoint declared and served",
+     "overlap": 0.71,
+     "rank": 17,
+     "want": "packages/contracts/src/environmentHttp.ts:607-609",
+     "got": "packages/client-runtime/src/authorization/service.ts:708-724"
+    }
+   ],
+   "vocabulary": [
+    {
+     "id": "nlc-002",
+     "query": "at boot, drop leftover per-repository preferences that belong to removed projects",
+     "overlap": 0.11,
+     "rank": null,
+     "want": "apps/server/src/provider/ProjectSettingsOverrideSweep.ts:16-45",
+     "got": "apps/server/src/storageCleanup.ts:2136-2147"
+    },
+    {
+     "id": "nlc-003",
+     "query": "hide cookies, bearer values and passwords from an incoming HTTP hook before it is shown to the agent or logged",
+     "overlap": 0.17,
+     "rank": null,
+     "want": "apps/server/src/scheduledTasks/webhookTemplate.ts:21-28",
+     "got": "infra/relay/src/http/Api.ts:233-245"
+    },
+    {
+     "id": "cfg-009",
+     "query": "which environment variable passes extra headers to the OpenTelemetry exporter",
+     "overlap": 0.11,
+     "rank": null,
+     "want": "apps/server/src/cli/config.ts:129-132",
+     "got": "apps/web/src/components/settings/TelemetryExportSettings.tsx:100-115"
+    },
+    {
+     "id": "nlc-014",
+     "query": "work out when a rate-limited Google agent can be retried from Go-style durations like 1h2m3s in its error output",
+     "overlap": 0.07,
+     "rank": null,
+     "want": "apps/server/src/provider/acp/AntigravityTurnOutcome.ts:149-161",
+     "got": "packages/client-runtime/src/rpc/client.ts:143-157"
+    },
+    {
+     "id": "nlc-015",
+     "query": "load the third-party ticket system integrations only on first use, and retry the module load later when it fails",
+     "overlap": 0.08,
+     "rank": null,
+     "want": "apps/server/src/issue/IssueTrackerRegistry.ts:46-69",
+     "got": "apps/desktop/src/window/DesktopWindow.ts:1032-1057"
+    },
+    {
+     "id": "nlc-022",
+     "query": "screen reader message when the left navigation panel is toggled, so repeated toggles are spoken every time",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "apps/web/src/lib/accessibilityAnnouncements.ts:9-40",
+     "got": "scripts/scenarios/appearance-contrast-strengthens-pressed-toggle.e2e.ts:16-30"
+    },
+    {
+     "id": "nlc-023",
+     "query": "keep notifications raised before the UI has mounted and replay them once a provider subscribes",
+     "overlap": 0.1,
+     "rank": null,
+     "want": "apps/web/src/components/ui/toast.tsx:85-106",
+     "got": "apps/server/src/provider/ProviderInstanceRegistryHydration.ts:86-96"
+    },
+    {
+     "id": "nlc-024",
+     "query": "don't let a freshly arrived approval prompt grab the input while the person is still typing; wait until they pause",
+     "overlap": 0.06,
+     "rank": null,
+     "want": "apps/web/src/components/chat/composerTypingGuard.ts:17-58",
+     "got": "apps/mobile/src/features/connection/connectDeviceApproval.ts:44-51"
+    },
+    {
+     "id": "nlc-025",
+     "query": "signal-strength style icon that shows how much permission a linked machine was granted",
+     "overlap": 0.0,
+     "rank": null,
+     "want": "apps/web/src/components/settings/EnvironmentsMapDetails.tsx:79-103",
+     "got": "apps/web/src/components/settings/LinkSeveralEnvironments.tsx:300-312"
+    },
+    {
+     "id": "nlc-032",
+     "query": "keep the previous agent list object when a refresh only changed the last-checked timestamp, to avoid re-renders",
+     "overlap": 0.15,
+     "rank": null,
+     "want": "apps/web/src/state/serverProviders.logic.ts:28-43",
+     "got": "apps/web/src/hooks/useLiveRefresh.ts:141-158"
+    },
+    {
+     "id": "nlc-033",
+     "query": "has the sidebar data for every enabled machine arrived at least once, still waiting through the first couple of reconnect tries",
+     "overlap": 0.07,
+     "rank": null,
+     "want": "apps/web/src/state/shell.ts:70-91",
+     "got": "apps/web/src/components/sidebar/updateEverything.logic.ts:165-184"
+    },
+    {
+     "id": "nlc-036",
+     "query": "pick the one useful error line out of a crashed node child's output, skipping the source snippet and stack frames",
+     "overlap": 0.2,
+     "rank": null,
+     "want": "packages/effect-codex-app-server/src/_internal/stdio.ts:71-103",
+     "got": "infra/relay/src/mobileTelemetry/sourceMap.ts:256-272"
+    }
+   ],
+   "wrong-part": [
+    {
+     "id": "cfg-003",
+     "query": "env flag to turn off batching of provider commits",
+     "overlap": 0.43,
+     "rank": null,
+     "want": "apps/server/src/orchestration-v2/ProviderCommitBatch.ts:25-28",
+     "got": "apps/server/src/orchestration-v2/EventSink.ts:1180-1198"
+    },
+    {
+     "id": "nlc-005",
+     "query": "frozen copy of the link parser that old schema upgrade steps use to turn a code-review page address into host, repo and number",
+     "overlap": 0.24,
+     "rank": null,
+     "want": "apps/server/src/persistence/Migrations/legacyThreadPullRequestKey.ts:39-72",
+     "got": "apps/server/src/persistence/Migrations/legacyThreadPullRequestKey.ts:1-13"
+    },
+    {
+     "id": "nlc-007",
+     "query": "when importing tool servers from another agent's config file, keep ${VAR} placeholders but make the user retype literal credentials",
+     "overlap": 0.12,
+     "rank": null,
+     "want": "apps/server/src/mcp/AgentMcpServers.ts:46-54",
+     "got": "packages/source-control-github/src/server/GitHubCredentials.ts:18-35"
+    },
+    {
+     "id": "cfg-007",
+     "query": "option to pick another HTTPS port when publishing the backend on the tailnet",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/server/src/cli/config.ts:86-90",
+     "got": "packages/tailscale/src/tailscale.ts:159-173"
+    },
+    {
+     "id": "cfg-010",
+     "query": "command line option that stops the server from opening a browser tab on start",
+     "overlap": 0.44,
+     "rank": null,
+     "want": "apps/server/src/cli/config.ts:58-61",
+     "got": "apps/server/src/preview/ServerBrowser.ts:2102-2114"
+    },
+    {
+     "id": "nlc-026",
+     "query": "when one view inside the open command menu replaces another, stop keystrokes from reaching the chat input behind it",
+     "overlap": 0.21,
+     "rank": null,
+     "want": "apps/web/src/components/CommandPaletteContent.tsx:13-19",
+     "got": "apps/web/src/components/chat/useChatShortcuts.ts:171-185"
+    },
+    {
+     "id": "nlc-028",
+     "query": "tests for opening a file link the agent abbreviated to a trailing part of its path",
+     "overlap": 0.4,
+     "rank": null,
+     "want": "apps/web/src/workspaceBasenameLookup.test.ts:24-47",
+     "got": "apps/mobile-nitro/src/features/thread/messageLinks.ts:109-127"
+    },
+    {
+     "id": "nlc-031",
+     "query": "hide the agent's own command for wiping the session from the slash menu because our built-in one replaces it",
+     "overlap": 0.31,
+     "rank": null,
+     "want": "apps/web/src/components/chat/useComposerMenuItems.ts:334-338",
+     "got": "packages/provider-acp/src/server/adapter.ts:469-483"
+    },
+    {
+     "id": "cfg-013",
+     "query": "which URL paths does the vite dev server forward to the backend, and which of them upgrade to websockets",
+     "overlap": 0.3,
+     "rank": null,
+     "want": "apps/web/vite.config.ts:507-518",
+     "got": "scripts/dev-runner.ts:364-375"
+    },
+    {
+     "id": "cfg-014",
+     "query": "web route /new that starts a thread from a shared link's prompt query parameter",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "apps/web/src/routes/_chat.new.tsx:10-30",
+     "got": "apps/mobile/src/features/prompt-links/newTaskPromptLink.ts:53-75"
+    },
+    {
+     "id": "xl-009",
+     "query": "android qr scaner camera preview stays blank untill a forced layout pass",
+     "overlap": 0.3,
+     "rank": null,
+     "want": "apps/mobile-nitro/Modules/T3UIKit/android/src/main/java/com/margelo/nitro/app/t3uikit/HybridQrScannerView.kt:90-93",
+     "got": "apps/mobile-nitro/Modules/T3UIKit/android/src/main/java/com/margelo/nitro/app/t3uikit/HybridQrScannerView.kt:192-210"
+    },
+    {
+     "id": "sym-024",
+     "query": "CURSOR_ACCOUNT_TTL_MS constant",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "packages/provider-cursor/src/server/accountCache.ts:7-7",
+     "got": "packages/provider-cursor/src/server/CursorUsageAccounts.ts:16-37"
+    },
+    {
+     "id": "sym-033",
+     "query": "GH_PROCESS_CONCURRENCY",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "packages/source-control-github/src/server/GitHubCredentials.ts:32-32",
+     "got": "apps/server/src/vcs/VcsProcess.ts:239-253"
+    },
+    {
+     "id": "doc-035",
+     "query": "how the Arch Linux package is published and how to validate a release locally",
+     "overlap": 0.86,
+     "rank": null,
+     "want": "packaging/aur/README.md:7-20",
+     "got": "packages/shared/src/cliRelease.ts:1-13"
+    },
+    {
+     "id": "cfg-016",
+     "query": "Window capture requires a native Hyprland session",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "native/hyprland-snap-shot/src/ipc.rs:94-115",
+     "got": "native/hyprland-snap-shot/src/capture.rs:1-17"
+    },
+    {
+     "id": "cfg-019",
+     "query": "which environment variables does the desktop app pass into the WSL server through WSLENV",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "apps/desktop/src/backend/DesktopBackendConfiguration.ts:93-124",
+     "got": "apps/desktop/src/wsl/DesktopWslServerTree.ts:97-106"
+    },
+    {
+     "id": "nli-011",
+     "query": "what does countedAllocations count toward a user's managed tunnel limit",
+     "overlap": 0.89,
+     "rank": null,
+     "want": "infra/relay/src/environments/ManagedTunnelLimits.ts:73-99",
+     "got": "infra/relay/src/environments/ManagedTunnelLimits.ts:35-49"
+    },
+    {
+     "id": "nli-017",
+     "query": "how does withRecordIdTable expand the ids table when decoding snapshots",
+     "overlap": 0.86,
+     "rank": null,
+     "want": "packages/contracts/src/orchestrationV2IdTable.ts:95-125",
+     "got": "packages/contracts/src/orchestrationV2IdTable.ts:55-73"
+    },
+    {
+     "id": "nlc-039",
+     "query": "95% confidence interval for the change in medians between two perf runs, reproducible across reruns",
+     "overlap": 0.09,
+     "rank": null,
+     "want": "scripts/metrics/core/report.ts:42-56",
+     "got": "scripts/metrics/core/report.ts:41-41"
+    },
+    {
+     "id": "cfg-022",
+     "query": "lint error telling me to remove useMemo because the compiler already caches the file",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "oxlint-plugin-t3code/rules/no-manual-memo.ts:78-78",
+     "got": "oxlint-plugin-t3code/rules/no-manual-memo.ts:35-59"
+    },
+    {
+     "id": "cfg-026",
+     "query": "websocket path for streaming microphone audio to the server",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "packages/contracts/src/speech.ts:402-402",
+     "got": "apps/server/src/speech/stream.ts:20-30"
+    },
+    {
+     "id": "doc-036",
+     "query": "what does the fast pre-push check run, and what flags does it take",
+     "overlap": 0.43,
+     "rank": null,
+     "want": "scripts/check-changed.ts:2-22",
+     "got": "evals/mcp-tool-use/run.ts:3515-3523"
+    },
+    {
+     "id": "doc-037",
+     "query": "why does the WSL backend health probe exit with code 3",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "apps/desktop/src/wsl/DesktopWslEnvironment.ts:465-474",
+     "got": "apps/desktop/src/wsl/DesktopWslEnvironment.ts:160-174"
+    },
+    {
+     "id": "nli-040",
+     "query": "RpcSessionFactory make: how the client websocket rpc session is built",
+     "overlap": 0.88,
+     "rank": null,
+     "want": "packages/client-runtime/src/rpc/session.ts:308-922",
+     "got": "packages/client-runtime/src/rpc/session.ts:197-216"
+    },
+    {
+     "id": "cfg-030",
+     "query": "env variable that switches the phone app's OTA runtime version between app version and native fingerprint",
+     "overlap": 0.55,
+     "rank": null,
+     "want": "apps/mobile/app.config.ts:15-17",
+     "got": "apps/mobile-nitro/scripts/native-fingerprint.ts:1-15"
+    },
+    {
+     "id": "cfg-034",
+     "query": "env variable telling the pi extension whether browser tools are available",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "packages/provider-pi/src/server/mcpExtensionSource.ts:10-10",
+     "got": "packages/provider-pi/src/server/mcpExtensionSource.ts:369-485"
+    },
+    {
+     "id": "cfg-039",
+     "query": "project file setting that checks out only part of the repository in new worktrees",
+     "overlap": 0.8,
+     "rank": null,
+     "want": "packages/contracts/src/t3ProjectFile.ts:135-143",
+     "got": "packages/contracts/src/t3ProjectFile.ts:115-118"
+    },
+    {
+     "id": "xl-034",
+     "query": "iOS permission prompt texts for camera, microphone and local network",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "apps/mobile-nitro/ios/ReactNitro/Info.plist:29-36",
+     "got": "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx:344-361"
+    },
+    {
+     "id": "sym-040",
+     "query": "PREVIEW_ZOOM_LEVELS",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "packages/contracts/src/preview.ts:127-129",
+     "got": "apps/web/src/components/preview/PreviewView.tsx:393-413"
+    }
+   ],
+   "diluted": [
+    {
+     "id": "cfg-006",
+     "query": "which environment variable moves sqlite's scratch files elsewhere, and where is it read",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/server/src/persistence/DatabaseMaintenance.ts:394-413",
+     "got": "apps/web/src/hooks/useScratchProject.ts:40-54"
+    },
+    {
+     "id": "nlc-012",
+     "query": "do not keep retrying a stop request for a turn that has already ended",
+     "overlap": 0.43,
+     "rank": null,
+     "want": "apps/server/src/orchestration-v2/EffectWorker.ts:56-66",
+     "got": "apps/server/src/workflows/workflowAgent.ts:431-449"
+    },
+    {
+     "id": "doc-009",
+     "query": "rebuild the android terminal native library with 16 KB page size support",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "apps/mobile/modules/t3-terminal/README.md:30-40",
+     "got": "scripts/mobile-native-client.ts:845-859"
+    },
+    {
+     "id": "doc-025",
+     "query": "how does the app decide a laptop counts as a machine that is often offline",
+     "overlap": 0.71,
+     "rank": null,
+     "want": "docs/user/remote-access.md:61-63",
+     "got": "packages/client-runtime/src/state/workspace.ts:69-79"
+    },
+    {
+     "id": "xl-031",
+     "query": "linear graphql mutations to add and remove an emoji reaction",
+     "overlap": 0.57,
+     "rank": null,
+     "want": "packages/issue-tracker-linear/src/server/LinearApi.graphql:280-284",
+     "got": "packages/issue-tracker-linear/src/server/LinearApi.graphql.ts:89-97"
+    }
+   ],
+   "not-indexed": [
+    {
+     "id": "doc-001",
+     "query": "how do I update the forked markdown renderer tarball that the web app vendors",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "apps/web/deps/README.md:1-15",
+     "got": "apps/mobile-nitro/Modules/T3Markdown/scripts/vendor.sh:1-11"
+    },
+    {
+     "id": "xl-001",
+     "query": "android app links verification file with the signing certificate fingerprints",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/web/public/.well-known/assetlinks.json:1-32",
+     "got": "apps/server/schema/expo.graphql:6366-6399"
+    },
+    {
+     "id": "doc-002",
+     "query": "recording a launch video on iPhone: the on-screen keyboard keeps popping up while typing, what to do",
+     "overlap": 0.64,
+     "rank": null,
+     "want": ".agents/skills/launch-video/SKILL.md:185-204",
+     "got": "scripts/scenarios/holding-stash-delete-keeps-other-prompts.e2e.ts:27-43"
+    },
+    {
+     "id": "doc-003",
+     "query": "when seeding test data, which sqlite file does the server really read and why do edits to the old one change nothing",
+     "overlap": 0.54,
+     "rank": null,
+     "want": ".agents/skills/test-t3-app/references/sqlite-fixtures.md:5-11",
+     "got": "packages/source-control-azure-devops/src/server/azureDevOpsDiff.ts:157-180"
+    },
+    {
+     "id": "doc-004",
+     "query": "what must be scrubbed before quoting a user's logs in a GitHub issue during triage",
+     "overlap": 0.42,
+     "rank": null,
+     "want": ".github/triage/PLAYBOOK.md:152-156",
+     "got": "apps/server/src/triage/triagePrompt.ts:150-166"
+    },
+    {
+     "id": "doc-005",
+     "query": "UI review rule: when is adding new global CSS acceptable instead of utility classes on the component",
+     "overlap": 0.64,
+     "rank": null,
+     "want": ".macroscope/check-run-agents/ui-consistency.md:33-39",
+     "got": "apps/web/src/themeCss.ts:26-44"
+    },
+    {
+     "id": "doc-006",
+     "query": "one-line install command for the t3 CLI on mac, linux and windows powershell",
+     "overlap": 0.78,
+     "rank": null,
+     "want": "README.md:54-68",
+     "got": "apps/server/src/cli/install.ts:214-228"
+    },
+    {
+     "id": "doc-007",
+     "query": "is the wildcard Access-Control-Allow-Origin header on the environment API a security bug",
+     "overlap": 0.9,
+     "rank": null,
+     "want": "SECURITY.md:92-93",
+     "got": "apps/server/src/http.ts:487-497"
+    },
+    {
+     "id": "doc-008",
+     "query": "how to make an EAS preview build of the phone app and which environment variables it needs",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "apps/mobile/README.md:143-177",
+     "got": "apps/server/schema/expo.graphql:5073-5087"
+    },
+    {
+     "id": "doc-010",
+     "query": "provider integration guidelines: may we fake a permission mode by auto-approving requests when the agent lacks it",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "docs/internals/03_providers.md:42-63",
+     "got": "packages/provider-fx/src/server/acpSupport.ts:120-137"
+    },
+    {
+     "id": "doc-011",
+     "query": "can a scoped session read files outside the project folder, and do signed file links survive revocation",
+     "overlap": 0.77,
+     "rank": null,
+     "want": "docs/internals/04_environment-auth.md:151-164",
+     "got": "apps/server/src/auth/EnvironmentAuth.ts:93-107"
+    },
+    {
+     "id": "doc-012",
+     "query": "how does a server update roll the database back if the new version's migrations fail",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "docs/internals/07_server-updates.md:17-28",
+     "got": "apps/server/src/serviceLauncher.ts:1253-1272"
+    },
+    {
+     "id": "doc-013",
+     "query": "conventions for repo scripts: how to parse command line arguments and guard the entry point",
+     "overlap": 0.6,
+     "rank": null,
+     "want": "docs/internals/17_scripts.md:5-21",
+     "got": "apps/server/src/preview/PortScanner.ts:1311-1323"
+    },
+    {
+     "id": "doc-014",
+     "query": "in the dev container where does the data directory point and why is node_modules empty on the host",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "docs/operations/01_devcontainer.md:10-12",
+     "got": "apps/web/vite.config.ts:30-40"
+    },
+    {
+     "id": "doc-015",
+     "query": "set up android push notifications for the relay with firebase",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "docs/operations/02_connect-setup.md:57-64",
+     "got": "apps/mobile-nitro/src/features/notifications/pushRegistration.ts:163-180"
+    },
+    {
+     "id": "doc-016",
+     "query": "why must the node engine version in the root package.json stay exact for releases",
+     "overlap": 0.9,
+     "rank": null,
+     "want": "docs/operations/03_release.md:16-16",
+     "got": "scripts/update-release-package-versions.ts:159-177"
+    },
+    {
+     "id": "doc-017",
+     "query": "do I need my own subscription or API key, and does my code pass through T3 servers",
+     "overlap": 0.78,
+     "rank": null,
+     "want": "docs/user/README.md:24-31",
+     "got": "apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts:1814-1825"
+    },
+    {
+     "id": "doc-018",
+     "query": "how do I stash a draft prompt and bring it back later in the web app",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "docs/user/composer.md:103-108",
+     "got": "scripts/scenarios/holding-stash-shortcut-keeps-prompt-saved.e2e.ts:5-26"
+    },
+    {
+     "id": "doc-019",
+     "query": "steps an agent follows to rebase my custom frontend fork onto the version of the app I have installed",
+     "overlap": 0.91,
+     "rank": null,
+     "want": "docs/user/custom-frontends.md:50-68",
+     "got": "apps/server/scripts/record-codex-app-server-replay-fixture.ts:1333-1345"
+    },
+    {
+     "id": "doc-020",
+     "query": "codex readiness check times out on a slow machine, how do I raise the probe deadline",
+     "overlap": 0.7,
+     "rank": null,
+     "want": "docs/user/install.md:100-119",
+     "got": "apps/server/src/provider/CodexProvider.ts:701-713"
+    },
+    {
+     "id": "doc-021",
+     "query": "keyboard shortcut to cycle focus between sidebar, conversation and composer, and why it differs in a browser",
+     "overlap": 0.8,
+     "rank": null,
+     "want": "docs/user/keyboard-focus.md:5-9",
+     "got": "apps/web/src/components/chat/useChatShortcuts.ts:13-26"
+    },
+    {
+     "id": "doc-022",
+     "query": "drive threads from a shell script on the server without OAuth, and what exit code --wait returns",
+     "overlap": 0.64,
+     "rank": null,
+     "want": "docs/user/outside-agents.md:43-55",
+     "got": "packages/provider-cursor/src/server/adapter.ts:1058-1071"
+    },
+    {
+     "id": "doc-023",
+     "query": "use two Google accounts with antigravity; difference between disabling and signing out",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "docs/user/providers-antigravity.md:48-56",
+     "got": "apps/server/src/provider/AntigravityAuth.ts:176-185"
+    },
+    {
+     "id": "doc-024",
+     "query": "after the rename from Cursor, which provider id and API key variable does Grok Build still use",
+     "overlap": 0.64,
+     "rank": null,
+     "want": "docs/user/providers-grok.md:13-17",
+     "got": "packages/provider-cursor/src/server/auth.ts:27-43"
+    },
+    {
+     "id": "doc-026",
+     "query": "difference between subagents the provider spawns itself and ones started through delegation; can I chat with them",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "docs/user/subagents.md:5-12",
+     "got": "packages/provider-acp/src/server/adapter.ts:5717-5734"
+    },
+    {
+     "id": "doc-027",
+     "query": "can a cheap local text model write review guides, or does that need a coding agent",
+     "overlap": 0.55,
+     "rank": null,
+     "want": "docs/user/text-generation.md:17-20",
+     "got": "apps/web/src/components/settings/SourceControlWritingSettings.tsx:341-353"
+    },
+    {
+     "id": "doc-028",
+     "query": "snooze a thread until I wake it myself, and change the preset durations",
+     "overlap": 0.75,
+     "rank": null,
+     "want": "docs/user/thread-sidebar.md:89-91",
+     "got": "packages/client-runtime/src/state/threadSettled.ts:378-398"
+    },
+    {
+     "id": "doc-029",
+     "query": "app won't start: run issue triage from a terminal and pick a specific agent",
+     "overlap": 0.8,
+     "rank": null,
+     "want": "docs/user/triage.md:9-20",
+     "got": "apps/server/src/triage/triagePrompt.ts:5-30"
+    },
+    {
+     "id": "doc-030",
+     "query": "free the memory used by the downloaded speech-to-text model without deleting it",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "docs/user/voice-input.md:13-18",
+     "got": "apps/server/src/speech/SpeechService.ts:309-322"
+    },
+    {
+     "id": "doc-031",
+     "query": "how much history is kept when importing past conversations from other agents on first run",
+     "overlap": 0.4,
+     "rank": null,
+     "want": "docs/user/welcome-page.md:40-46",
+     "got": "apps/server/src/project/AgentSessionImporter.ts:87-101"
+    },
+    {
+     "id": "doc-032",
+     "query": "how much should I run the model evals before a PR merges",
+     "overlap": 0.71,
+     "rank": null,
+     "want": "evals/README.md:48-50",
+     "got": ".github/scripts/pr-limits.cjs:190-203"
+    },
+    {
+     "id": "doc-034",
+     "query": "run the workflow authoring eval on a variant of the skill and compare against a baseline run",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "evals/workflow-authoring/README.md:12-29",
+     "got": "evals/workflow-authoring/run.ts:150-156"
+    },
+    {
+     "id": "xl-010",
+     "query": "github action that closes issues waiting for reporter details after a week",
+     "overlap": 0.67,
+     "rank": null,
+     "want": ".github/workflows/stale-needs-more-info.yml:1-31",
+     "got": "packages/source-control-github/src/server/gitHubIssueJson.ts:63-83"
+    },
+    {
+     "id": "xl-011",
+     "query": "workflow posting a PR comment after CI: why it checks out only the default branch and never runs fork code",
+     "overlap": 0.62,
+     "rank": null,
+     "want": ".github/workflows/thread-transfer-report.yml:24-30",
+     "got": "apps/server/src/workflows/workflow.ts:773-786"
+    },
+    {
+     "id": "xl-013",
+     "query": "bug report issue form: which fields does it ask for",
+     "overlap": 0.67,
+     "rank": null,
+     "want": ".github/ISSUE_TEMPLATE/bug_report.yml:1-119",
+     "got": "packages/source-control-github/src/server/issues.graphql.ts:704-720"
+    },
+    {
+     "id": "xl-020",
+     "query": "release build profile of the rust resource monitor crate (lto, abort on panic, strip)",
+     "overlap": 0.73,
+     "rank": null,
+     "want": "native/resource-monitor/Cargo.toml:20-24",
+     "got": "scripts/build-desktop-artifact.ts:2391-2420"
+    },
+    {
+     "id": "xl-025",
+     "query": "CI composite action that probes ubuntu package mirrors and fails over to the ones that answer",
+     "overlap": 0.6,
+     "rank": null,
+     "want": ".github/actions/setup-apt-mirrors/action.yml:1-38",
+     "got": "scripts/build-cli-archive.ts:300-313"
+    },
+    {
+     "id": "xl-028",
+     "query": "GNOME shell extension manifest for window snapshots: uuid and supported shell versions",
+     "overlap": 0.78,
+     "rank": null,
+     "want": "apps/desktop/gnome-extension/metadata.json:1-8",
+     "got": "apps/desktop/src/snapShot/GnomeCaptureSetup.ts:168-179"
+    },
+    {
+     "id": "doc-040",
+     "query": "how do I regenerate translation catalogs after wrapping new UI strings, including the nitro app",
+     "overlap": 0.8,
+     "rank": null,
+     "want": "docs/internals/14_i18n.md:50-58",
+     "got": "apps/mobile-nitro/ios/ReactNitro/AppDelegate.swift:1-20"
+    },
+    {
+     "id": "xl-032",
+     "query": "pnpm workspace yaml: which dependencies are allowed to run install scripts",
+     "overlap": 0.75,
+     "rank": null,
+     "want": "pnpm-workspace.yaml:13-30",
+     "got": "scripts/build-desktop-artifact.ts:3205-3220"
+    },
+    {
+     "id": "xl-033",
+     "query": "remote task cache endpoint config file",
+     "overlap": 0.5,
+     "rank": null,
+     "want": ".task-cache.json:1-3",
+     "got": "vite.config.ts:110-128"
+    },
+    {
+     "id": "xl-038",
+     "query": "nitrogen module config for the voice native module (c++ namespace, android lib name)",
+     "overlap": 0.78,
+     "rank": null,
+     "want": "apps/mobile-nitro/Modules/T3Voice/nitro.json:1-12",
+     "got": "apps/mobile/src/native/voiceTranscription.android.ts:35-55"
+    },
+    {
+     "id": "xl-039",
+     "query": "why must mobile production builds run on linux CI and never from a mac laptop",
+     "overlap": 1.0,
+     "rank": null,
+     "want": ".github/workflows/mobile-eas-production.yml:3-21",
+     "got": "scripts/mobile-native-client.ts:342-354"
+    }
+   ]
+  }
+ },
+ "semble-all": {
+  "causes": {
+   "nl-code": {
+    "outranked": 9,
+    "vocabulary": 12,
+    "wrong-part": 5,
+    "diluted": 1
+   },
+   "config-error": {
+    "wrong-part": 11,
+    "diluted": 1,
+    "outranked": 2
+   },
+   "cross-lang-misc": {
+    "not-indexed": 4,
+    "outranked": 2,
+    "wrong-part": 3,
+    "diluted": 1
+   },
+   "symbol": {
+    "wrong-part": 3
+   },
+   "docs": {
+    "wrong-part": 5
+   },
+   "nl-ident": {
+    "wrong-part": 3
+   }
+  },
+  "examples": {
+   "outranked": [
+    {
+     "id": "nlc-001",
+     "query": "which waiting follow-up turns get sent first when sub-agent completion notices and user messages are both pending",
+     "overlap": 0.21,
+     "rank": 84,
+     "want": "apps/server/src/orchestration-v2/QueuedRunOrder.ts:13-51",
+     "got": "packages/shared/src/agentAwareness.ts:187-202"
+    },
+    {
+     "id": "nlc-004",
+     "query": "priority order between threads the user is looking at, main threads and subagents when flushing event writes, and how long before a waiting one is bumped",
+     "overlap": 0.12,
+     "rank": 40,
+     "want": "apps/server/src/orchestration-v2/ProviderCommitBatch.ts:262-273",
+     "got": "apps/server/src/peer/handoff/ThreadHandoff.ts:116-127"
+    },
+    {
+     "id": "nlc-008",
+     "query": "substitute ${NAME:-fallback} placeholders in configured tool launch commands, dropping entries whose value is missing",
+     "overlap": 0.38,
+     "rank": 18,
+     "want": "apps/server/src/mcp/mcpEnvironmentReferences.ts:36-90",
+     "got": "apps/desktop/src/shell/DesktopShellEnvironment.ts:422-437"
+    },
+    {
+     "id": "cfg-008",
+     "query": "T3CODE_DEV_AUTH_TOKEN must contain at least 32 characters",
+     "overlap": 1.0,
+     "rank": 6,
+     "want": "apps/server/src/cli/config.ts:180-198",
+     "got": "docs/operations/00_development.md:43-44"
+    },
+    {
+     "id": "nlc-018",
+     "query": "warn when the UI bundle is newer than the backend it talks to, comparing prerelease channel versions in full",
+     "overlap": 0.27,
+     "rank": 16,
+     "want": "apps/web/src/versionSkew.ts:49-83",
+     "got": ".github/workflows/release.yml:1049-1060"
+    },
+    {
+     "id": "nlc-020",
+     "query": "should cmd+z revert the last archive or delete even while a text input has focus",
+     "overlap": 0.0,
+     "rank": 58,
+     "want": "apps/web/src/hooks/showThreadUndoNotice.ts:223-225",
+     "got": "apps/server/src/orchestration-v2/testkit/fixtures/opencode2_revert/input.ts:1-16"
+    },
+    {
+     "id": "nlc-021",
+     "query": "how much of the model's answer is quoted when the user replies to it",
+     "overlap": 0.0,
+     "rank": 62,
+     "want": "apps/web/src/lib/assistantTextSelection.ts:179-189",
+     "got": "packages/shared/src/markdownChunks.ts:1055-1067"
+    },
+    {
+     "id": "nlc-029",
+     "query": "when saving a prompt for later, which pasted images are kept under the size budget and which are dropped by name",
+     "overlap": 0.45,
+     "rank": 33,
+     "want": "apps/web/src/promptStashStore.ts:56-74",
+     "got": "scripts/scenarios/distinct-same-size-pasted-images-both-attach.e2e.ts:13-27"
+    },
+    {
+     "id": "nlc-030",
+     "query": "encode the key of a model choice so a provider id containing colons still decodes into the right parts",
+     "overlap": 0.36,
+     "rank": 16,
+     "want": "apps/web/src/components/chat/modelPickerKeys.ts:7-9",
+     "got": "packages/provider-opencode/src/server/adapter.ts:2761-2781"
+    },
+    {
+     "id": "xl-006",
+     "query": "iPad hardware keyboard shortcuts: cmd+N new task, cmd+K palette, cmd+1..9 jump to thread",
+     "overlap": 0.64,
+     "rank": 17,
+     "want": "apps/mobile/modules/t3-native-controls/ios/T3KeyboardCommandsModule.swift:36-73",
+     "got": "apps/mobile-nitro/src/features/keyboard/HardwareKeyboardCommandProvider.tsx:39-44"
+    },
+    {
+     "id": "nlc-035",
+     "query": "defer creating the native audio recording object until the user first taps the mic, because creating it slows app start",
+     "overlap": 0.2,
+     "rank": 40,
+     "want": "apps/mobile/src/features/voice-input/lazyVoiceRecorder.ts:40-137",
+     "got": "apps/mobile/src/features/voice-input/VoiceInputProvider.tsx:80-93"
+    },
+    {
+     "id": "xl-008",
+     "query": "binary screen snapshot passed from native code to kotlin for the android terminal: magic header, then colors and text per cell",
+     "overlap": 0.44,
+     "rank": 41,
+     "want": "apps/mobile/modules/t3-terminal/android/src/main/java/expo/modules/t3terminal/TerminalFrame.kt:29-80",
+     "got": "apps/mobile-nitro/Modules/T3Terminal/src/T3TerminalView.nitro.ts:1-13"
+    },
+    {
+     "id": "cfg-025",
+     "query": "where is the /.well-known/t3/environment descriptor endpoint declared and served",
+     "overlap": 0.71,
+     "rank": 17,
+     "want": "packages/contracts/src/environmentHttp.ts:607-609",
+     "got": "packages/client-runtime/src/authorization/service.ts:708-724"
+    }
+   ],
+   "vocabulary": [
+    {
+     "id": "nlc-002",
+     "query": "at boot, drop leftover per-repository preferences that belong to removed projects",
+     "overlap": 0.11,
+     "rank": null,
+     "want": "apps/server/src/provider/ProjectSettingsOverrideSweep.ts:16-45",
+     "got": "apps/server/src/storageCleanup.ts:2136-2147"
+    },
+    {
+     "id": "nlc-003",
+     "query": "hide cookies, bearer values and passwords from an incoming HTTP hook before it is shown to the agent or logged",
+     "overlap": 0.17,
+     "rank": null,
+     "want": "apps/server/src/scheduledTasks/webhookTemplate.ts:21-28",
+     "got": "docs/user/activity-log.md:19-22"
+    },
+    {
+     "id": "nlc-014",
+     "query": "work out when a rate-limited Google agent can be retried from Go-style durations like 1h2m3s in its error output",
+     "overlap": 0.07,
+     "rank": null,
+     "want": "apps/server/src/provider/acp/AntigravityTurnOutcome.ts:149-161",
+     "got": "evals/mcp-tool-use/README.md:22-26"
+    },
+    {
+     "id": "nlc-015",
+     "query": "load the third-party ticket system integrations only on first use, and retry the module load later when it fails",
+     "overlap": 0.08,
+     "rank": null,
+     "want": "apps/server/src/issue/IssueTrackerRegistry.ts:46-69",
+     "got": "apps/desktop/src/window/DesktopWindow.ts:1032-1057"
+    },
+    {
+     "id": "nlc-022",
+     "query": "screen reader message when the left navigation panel is toggled, so repeated toggles are spoken every time",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "apps/web/src/lib/accessibilityAnnouncements.ts:9-40",
+     "got": "scripts/scenarios/appearance-contrast-strengthens-pressed-toggle.e2e.ts:16-30"
+    },
+    {
+     "id": "nlc-023",
+     "query": "keep notifications raised before the UI has mounted and replay them once a provider subscribes",
+     "overlap": 0.1,
+     "rank": null,
+     "want": "apps/web/src/components/ui/toast.tsx:85-106",
+     "got": "apps/server/src/provider/ProviderInstanceRegistryHydration.ts:86-96"
+    },
+    {
+     "id": "nlc-024",
+     "query": "don't let a freshly arrived approval prompt grab the input while the person is still typing; wait until they pause",
+     "overlap": 0.06,
+     "rank": null,
+     "want": "apps/web/src/components/chat/composerTypingGuard.ts:17-58",
+     "got": "apps/mobile/src/features/connection/connectDeviceApproval.ts:44-51"
+    },
+    {
+     "id": "nlc-025",
+     "query": "signal-strength style icon that shows how much permission a linked machine was granted",
+     "overlap": 0.0,
+     "rank": null,
+     "want": "apps/web/src/components/settings/EnvironmentsMapDetails.tsx:79-103",
+     "got": "apps/web/src/components/settings/LinkSeveralEnvironments.tsx:300-312"
+    },
+    {
+     "id": "nlc-031",
+     "query": "hide the agent's own command for wiping the session from the slash menu because our built-in one replaces it",
+     "overlap": 0.31,
+     "rank": null,
+     "want": "apps/web/src/components/chat/useComposerMenuItems.ts:334-338",
+     "got": "packages/provider-acp/src/server/adapter.ts:469-483"
+    },
+    {
+     "id": "nlc-032",
+     "query": "keep the previous agent list object when a refresh only changed the last-checked timestamp, to avoid re-renders",
+     "overlap": 0.15,
+     "rank": null,
+     "want": "apps/web/src/state/serverProviders.logic.ts:28-43",
+     "got": "apps/web/src/hooks/useLiveRefresh.ts:141-158"
+    },
+    {
+     "id": "nlc-033",
+     "query": "has the sidebar data for every enabled machine arrived at least once, still waiting through the first couple of reconnect tries",
+     "overlap": 0.07,
+     "rank": null,
+     "want": "apps/web/src/state/shell.ts:70-91",
+     "got": "apps/web/src/components/sidebar/updateEverything.logic.ts:165-184"
+    },
+    {
+     "id": "nlc-036",
+     "query": "pick the one useful error line out of a crashed node child's output, skipping the source snippet and stack frames",
+     "overlap": 0.2,
+     "rank": null,
+     "want": "packages/effect-codex-app-server/src/_internal/stdio.ts:71-103",
+     "got": "infra/relay/src/mobileTelemetry/sourceMap.ts:256-272"
+    }
+   ],
+   "wrong-part": [
+    {
+     "id": "cfg-003",
+     "query": "env flag to turn off batching of provider commits",
+     "overlap": 0.43,
+     "rank": null,
+     "want": "apps/server/src/orchestration-v2/ProviderCommitBatch.ts:25-28",
+     "got": "apps/server/src/orchestration-v2/EventSink.ts:1180-1198"
+    },
+    {
+     "id": "nlc-005",
+     "query": "frozen copy of the link parser that old schema upgrade steps use to turn a code-review page address into host, repo and number",
+     "overlap": 0.24,
+     "rank": null,
+     "want": "apps/server/src/persistence/Migrations/legacyThreadPullRequestKey.ts:39-72",
+     "got": "docs/user/multi-repo-projects.md:26-30"
+    },
+    {
+     "id": "nlc-007",
+     "query": "when importing tool servers from another agent's config file, keep ${VAR} placeholders but make the user retype literal credentials",
+     "overlap": 0.12,
+     "rank": null,
+     "want": "apps/server/src/mcp/AgentMcpServers.ts:46-54",
+     "got": "docs/user/tools.md:10-17"
+    },
+    {
+     "id": "cfg-007",
+     "query": "option to pick another HTTPS port when publishing the backend on the tailnet",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/server/src/cli/config.ts:86-90",
+     "got": "packages/tailscale/src/tailscale.ts:159-173"
+    },
+    {
+     "id": "cfg-009",
+     "query": "which environment variable passes extra headers to the OpenTelemetry exporter",
+     "overlap": 0.11,
+     "rank": null,
+     "want": "apps/server/src/cli/config.ts:129-132",
+     "got": "apps/web/src/components/settings/TelemetryExportSettings.tsx:100-115"
+    },
+    {
+     "id": "cfg-010",
+     "query": "command line option that stops the server from opening a browser tab on start",
+     "overlap": 0.44,
+     "rank": null,
+     "want": "apps/server/src/cli/config.ts:58-61",
+     "got": "apps/server/src/preview/ServerBrowser.ts:2102-2114"
+    },
+    {
+     "id": "nlc-026",
+     "query": "when one view inside the open command menu replaces another, stop keystrokes from reaching the chat input behind it",
+     "overlap": 0.21,
+     "rank": null,
+     "want": "apps/web/src/components/CommandPaletteContent.tsx:13-19",
+     "got": "apps/web/src/components/chat/useChatShortcuts.ts:171-185"
+    },
+    {
+     "id": "nlc-028",
+     "query": "tests for opening a file link the agent abbreviated to a trailing part of its path",
+     "overlap": 0.4,
+     "rank": null,
+     "want": "apps/web/src/workspaceBasenameLookup.test.ts:24-47",
+     "got": "apps/mobile-nitro/src/features/thread/messageLinks.ts:109-127"
+    },
+    {
+     "id": "cfg-014",
+     "query": "web route /new that starts a thread from a shared link's prompt query parameter",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "apps/web/src/routes/_chat.new.tsx:10-30",
+     "got": "apps/mobile/src/features/prompt-links/newTaskPromptLink.ts:53-75"
+    },
+    {
+     "id": "xl-009",
+     "query": "android qr scaner camera preview stays blank untill a forced layout pass",
+     "overlap": 0.3,
+     "rank": null,
+     "want": "apps/mobile-nitro/Modules/T3UIKit/android/src/main/java/com/margelo/nitro/app/t3uikit/HybridQrScannerView.kt:90-93",
+     "got": "apps/mobile-nitro/Modules/T3UIKit/android/src/main/java/com/margelo/nitro/app/t3uikit/HybridQrScannerView.kt:192-210"
+    },
+    {
+     "id": "sym-024",
+     "query": "CURSOR_ACCOUNT_TTL_MS constant",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "packages/provider-cursor/src/server/accountCache.ts:7-7",
+     "got": "packages/provider-cursor/src/server/CursorUsageAccounts.ts:16-37"
+    },
+    {
+     "id": "sym-033",
+     "query": "GH_PROCESS_CONCURRENCY",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "packages/source-control-github/src/server/GitHubCredentials.ts:32-32",
+     "got": "apps/server/src/vcs/VcsProcess.ts:239-253"
+    },
+    {
+     "id": "doc-002",
+     "query": "recording a launch video on iPhone: the on-screen keyboard keeps popping up while typing, what to do",
+     "overlap": 0.64,
+     "rank": null,
+     "want": ".agents/skills/launch-video/SKILL.md:185-204",
+     "got": ".agents/skills/launch-video/SKILL.md:1-12"
+    },
+    {
+     "id": "doc-023",
+     "query": "use two Google accounts with antigravity; difference between disabling and signing out",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "docs/user/providers-antigravity.md:48-56",
+     "got": "docs/user/providers-antigravity.md:1-9"
+    },
+    {
+     "id": "doc-029",
+     "query": "app won't start: run issue triage from a terminal and pick a specific agent",
+     "overlap": 0.8,
+     "rank": null,
+     "want": "docs/user/triage.md:9-20",
+     "got": "apps/server/src/triage/triagePrompt.ts:5-30"
+    },
+    {
+     "id": "cfg-016",
+     "query": "Window capture requires a native Hyprland session",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "native/hyprland-snap-shot/src/ipc.rs:94-115",
+     "got": "apps/desktop/src/snapShot/DesktopSnapShot.ts:276-291"
+    },
+    {
+     "id": "cfg-019",
+     "query": "which environment variables does the desktop app pass into the WSL server through WSLENV",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "apps/desktop/src/backend/DesktopBackendConfiguration.ts:93-124",
+     "got": "apps/desktop/src/wsl/DesktopWslServerTree.ts:97-106"
+    },
+    {
+     "id": "nli-011",
+     "query": "what does countedAllocations count toward a user's managed tunnel limit",
+     "overlap": 0.89,
+     "rank": null,
+     "want": "infra/relay/src/environments/ManagedTunnelLimits.ts:73-99",
+     "got": "infra/relay/src/environments/ManagedTunnelLimits.ts:35-49"
+    },
+    {
+     "id": "nli-017",
+     "query": "how does withRecordIdTable expand the ids table when decoding snapshots",
+     "overlap": 0.86,
+     "rank": null,
+     "want": "packages/contracts/src/orchestrationV2IdTable.ts:95-125",
+     "got": "packages/contracts/src/orchestrationV2IdTable.ts:55-73"
+    },
+    {
+     "id": "nlc-039",
+     "query": "95% confidence interval for the change in medians between two perf runs, reproducible across reruns",
+     "overlap": 0.09,
+     "rank": null,
+     "want": "scripts/metrics/core/report.ts:42-56",
+     "got": "scripts/metrics/core/report.ts:41-41"
+    },
+    {
+     "id": "cfg-022",
+     "query": "lint error telling me to remove useMemo because the compiler already caches the file",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "oxlint-plugin-t3code/rules/no-manual-memo.ts:78-78",
+     "got": "oxlint-plugin-t3code/rules/no-manual-memo.ts:35-59"
+    },
+    {
+     "id": "cfg-026",
+     "query": "websocket path for streaming microphone audio to the server",
+     "overlap": 0.33,
+     "rank": null,
+     "want": "packages/contracts/src/speech.ts:402-402",
+     "got": "apps/server/src/speech/stream.ts:20-30"
+    },
+    {
+     "id": "doc-036",
+     "query": "what does the fast pre-push check run, and what flags does it take",
+     "overlap": 0.43,
+     "rank": null,
+     "want": "scripts/check-changed.ts:2-22",
+     "got": "apps/server/src/cli/workflow.ts:153-162"
+    },
+    {
+     "id": "doc-037",
+     "query": "why does the WSL backend health probe exit with code 3",
+     "overlap": 0.67,
+     "rank": null,
+     "want": "apps/desktop/src/wsl/DesktopWslEnvironment.ts:465-474",
+     "got": "apps/desktop/src/wsl/DesktopWslEnvironment.ts:160-174"
+    },
+    {
+     "id": "nli-040",
+     "query": "RpcSessionFactory make: how the client websocket rpc session is built",
+     "overlap": 0.88,
+     "rank": null,
+     "want": "packages/client-runtime/src/rpc/session.ts:308-922",
+     "got": "packages/client-runtime/src/rpc/session.ts:197-216"
+    },
+    {
+     "id": "cfg-034",
+     "query": "env variable telling the pi extension whether browser tools are available",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "packages/provider-pi/src/server/mcpExtensionSource.ts:10-10",
+     "got": "packages/provider-pi/src/server/mcpExtensionSource.ts:369-485"
+    },
+    {
+     "id": "cfg-039",
+     "query": "project file setting that checks out only part of the repository in new worktrees",
+     "overlap": 0.8,
+     "rank": null,
+     "want": "packages/contracts/src/t3ProjectFile.ts:135-143",
+     "got": "packages/contracts/src/t3ProjectFile.ts:115-118"
+    },
+    {
+     "id": "xl-032",
+     "query": "pnpm workspace yaml: which dependencies are allowed to run install scripts",
+     "overlap": 0.75,
+     "rank": null,
+     "want": "pnpm-workspace.yaml:13-30",
+     "got": "pnpm-workspace.yaml:1-12"
+    },
+    {
+     "id": "xl-034",
+     "query": "iOS permission prompt texts for camera, microphone and local network",
+     "overlap": 0.5,
+     "rank": null,
+     "want": "apps/mobile-nitro/ios/ReactNitro/Info.plist:29-36",
+     "got": "apps/mobile/src/features/settings/SettingsVoiceRouteScreen.tsx:344-361"
+    },
+    {
+     "id": "sym-040",
+     "query": "PREVIEW_ZOOM_LEVELS",
+     "overlap": 1.0,
+     "rank": null,
+     "want": "packages/contracts/src/preview.ts:127-129",
+     "got": "apps/web/src/components/preview/PreviewView.tsx:393-413"
+    }
+   ],
+   "diluted": [
+    {
+     "id": "cfg-006",
+     "query": "which environment variable moves sqlite's scratch files elsewhere, and where is it read",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/server/src/persistence/DatabaseMaintenance.ts:394-413",
+     "got": "apps/web/src/hooks/useScratchProject.ts:40-54"
+    },
+    {
+     "id": "nlc-012",
+     "query": "do not keep retrying a stop request for a turn that has already ended",
+     "overlap": 0.43,
+     "rank": null,
+     "want": "apps/server/src/orchestration-v2/EffectWorker.ts:56-66",
+     "got": "apps/server/src/workflows/workflowAgent.ts:431-449"
+    },
+    {
+     "id": "xl-031",
+     "query": "linear graphql mutations to add and remove an emoji reaction",
+     "overlap": 0.57,
+     "rank": null,
+     "want": "packages/issue-tracker-linear/src/server/LinearApi.graphql:280-284",
+     "got": "packages/issue-tracker-linear/src/server/LinearApi.graphql.ts:89-97"
+    }
+   ],
+   "not-indexed": [
+    {
+     "id": "xl-001",
+     "query": "android app links verification file with the signing certificate fingerprints",
+     "overlap": 0.38,
+     "rank": null,
+     "want": "apps/web/public/.well-known/assetlinks.json:1-32",
+     "got": "apps/server/schema/expo.graphql:6366-6399"
+    },
+    {
+     "id": "xl-028",
+     "query": "GNOME shell extension manifest for window snapshots: uuid and supported shell versions",
+     "overlap": 0.78,
+     "rank": null,
+     "want": "apps/desktop/gnome-extension/metadata.json:1-8",
+     "got": "apps/desktop/src/snapShot/GnomeCaptureSetup.ts:168-179"
+    },
+    {
+     "id": "xl-033",
+     "query": "remote task cache endpoint config file",
+     "overlap": 0.5,
+     "rank": null,
+     "want": ".task-cache.json:1-3",
+     "got": "infra/task-cache/README.md:7-7"
+    },
+    {
+     "id": "xl-038",
+     "query": "nitrogen module config for the voice native module (c++ namespace, android lib name)",
+     "overlap": 0.78,
+     "rank": null,
+     "want": "apps/mobile-nitro/Modules/T3Voice/nitro.json:1-12",
+     "got": "apps/mobile/src/native/voiceTranscription.android.ts:35-55"
+    }
+   ]
+  }
+ }
+}

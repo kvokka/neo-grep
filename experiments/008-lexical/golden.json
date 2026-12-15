@@ -1,0 +1,429 @@
+{
+ "recipe": {
+  "gen": "bm25f",
+  "stem": "porter",
+  "kinds": "pjwx",
+  "k1": 1.2,
+  "b": {
+   "code": 0.75,
+   "name": 0.3,
+   "comment": 0.3,
+   "stem": 1.0,
+   "dirs": 0.0
+  },
+  "idf": 0.75,
+  "w": {
+   "code": 1.0,
+   "name": 3.0,
+   "comment": 1.5,
+   "stem": 2.0,
+   "dirs": 1.0
+  },
+  "q_cpart": 1.0,
+  "q_join": 1.0,
+  "q_whole": 1.0,
+  "q_exact": 0.05,
+  "stop": true,
+  "q_adj": 0.25,
+  "prior": 0.0,
+  "prior_model": "shimmer",
+  "oov": 1.2,
+  "cap": 99.0,
+  "idf_on": "chunk",
+  "exp": 0.0,
+  "exp_model": "shimmer",
+  "exp_k": 15,
+  "exp_tau": 0.4,
+  "fallback": "",
+  "tri_min": 0.5,
+  "fb_top": 3,
+  "fb_w": 1.0,
+  "avg": {
+   "code": 54,
+   "name": 3,
+   "comment": 23,
+   "stem": 1.6,
+   "dirs": 1
+  },
+  "quant": true,
+  "path_w": 1.0,
+  "path_k1": 4.0,
+  "file_w": 0.5,
+  "file_b": 0.0,
+  "file_k1": 2.0
+ },
+ "terms": {
+  "getHTTPResponse": [
+   [
+    "p",
+    "get"
+   ],
+   [
+    "p",
+    "http"
+   ],
+   [
+    "p",
+    "respons"
+   ],
+   [
+    "j",
+    "gethttp"
+   ],
+   [
+    "j",
+    "httprespons"
+   ],
+   [
+    "w",
+    "gethttprespons"
+   ],
+   [
+    "x",
+    "=gethttprespons"
+   ]
+  ],
+  "retry_delay": [
+   [
+    "p",
+    "retri"
+   ],
+   [
+    "p",
+    "delay"
+   ],
+   [
+    "j",
+    "retridelay"
+   ],
+   [
+    "x",
+    "=retridelay"
+   ]
+  ],
+  "RetryDelays": [
+   [
+    "p",
+    "retri"
+   ],
+   [
+    "p",
+    "delay"
+   ],
+   [
+    "j",
+    "retridelay"
+   ],
+   [
+    "x",
+    "=retridelay"
+   ]
+  ],
+  "utf8": [
+   [
+    "p",
+    "utf"
+   ],
+   [
+    "p",
+    "8"
+   ],
+   [
+    "j",
+    "utf8"
+   ],
+   [
+    "x",
+    "=utf8"
+   ]
+  ],
+  "HTTP2Server": [
+   [
+    "p",
+    "http"
+   ],
+   [
+    "p",
+    "2"
+   ],
+   [
+    "p",
+    "server"
+   ],
+   [
+    "j",
+    "http2"
+   ],
+   [
+    "j",
+    "2server"
+   ],
+   [
+    "w",
+    "http2server"
+   ],
+   [
+    "x",
+    "=http2server"
+   ]
+  ],
+  "__init__": [
+   [
+    "p",
+    "init"
+   ],
+   [
+    "x",
+    "=init"
+   ]
+  ],
+  "websockets": [
+   [
+    "p",
+    "websocket"
+   ],
+   [
+    "x",
+    "=websocket"
+   ]
+  ],
+  "parseJSON": [
+   [
+    "p",
+    "pars"
+   ],
+   [
+    "p",
+    "json"
+   ],
+   [
+    "j",
+    "parsjson"
+   ],
+   [
+    "x",
+    "=parsjson"
+   ]
+  ],
+  "x": [
+   [
+    "p",
+    "x"
+   ],
+   [
+    "x",
+    "=x"
+   ]
+  ]
+ },
+ "flask": {
+  "query_terms": {
+   "url_for": {
+    "url": 1.0,
+    "for": 1.0,
+    "urlfor": 1.0,
+    "=urlfor": 0.05
+   },
+   "how does the blueprint register routes": {
+    "blueprint": 1.0,
+    "=blueprint": 0.05,
+    "regist": 1.0,
+    "=regist": 0.05,
+    "rout": 1.0,
+    "=rout": 0.05,
+    "howdoe": 0.25,
+    "doethe": 0.25,
+    "theblueprint": 0.25,
+    "blueprintregist": 0.25,
+    "registrout": 0.25
+   },
+   "session cookie signing": {
+    "session": 1.0,
+    "=session": 0.05,
+    "cooki": 1.0,
+    "=cooki": 0.05,
+    "sign": 1.0,
+    "=sign": 0.05,
+    "sessioncooki": 0.25,
+    "cookisign": 0.25
+   },
+   "Blueprint": {
+    "blueprint": 1.0,
+    "=blueprint": 0.05
+   },
+   "streaming response with context": {
+    "stream": 1.0,
+    "=stream": 0.05,
+    "respons": 1.0,
+    "=respons": 0.05,
+    "context": 1.0,
+    "=context": 0.05,
+    "streamrespons": 0.25,
+    "responswith": 0.25,
+    "withcontext": 0.25
+   }
+  },
+  "top5": {
+   "url_for": [
+    [
+     "app.py",
+     1102,
+     1113,
+     11.7133
+    ],
+    [
+     "helpers.py",
+     192,
+     209,
+     11.5293
+    ],
+    [
+     "app.py",
+     1175,
+     1178,
+     10.3102
+    ],
+    [
+     "sansio/app.py",
+     981,
+     994,
+     10.1044
+    ],
+    [
+     "sansio/app.py",
+     958,
+     976,
+     9.2425
+    ]
+   ],
+   "how does the blueprint register routes": [
+    [
+     "sansio/blueprints.py",
+     120,
+     170,
+     13.2451
+    ],
+    [
+     "sansio/blueprints.py",
+     255,
+     271,
+     12.8575
+    ],
+    [
+     "sansio/blueprints.py",
+     274,
+     301,
+     12.3707
+    ],
+    [
+     "sansio/blueprints.py",
+     49,
+     70,
+     12.2524
+    ],
+    [
+     "sansio/blueprints.py",
+     479,
+     495,
+     12.1511
+    ]
+   ],
+   "session cookie signing": [
+    [
+     "sessions.py",
+     285,
+     301,
+     20.565
+    ],
+    [
+     "sessions.py",
+     202,
+     213,
+     19.6503
+    ],
+    [
+     "sessions.py",
+     187,
+     200,
+     19.6195
+    ],
+    [
+     "sessions.py",
+     162,
+     173,
+     19.1843
+    ],
+    [
+     "sessions.py",
+     215,
+     221,
+     19.0806
+    ]
+   ],
+   "Blueprint": [
+    [
+     "blueprints.py",
+     1,
+     18,
+     8.3666
+    ],
+    [
+     "sansio/blueprints.py",
+     110,
+     120,
+     8.0282
+    ],
+    [
+     "sansio/blueprints.py",
+     255,
+     271,
+     7.9277
+    ],
+    [
+     "sansio/blueprints.py",
+     49,
+     70,
+     7.7481
+    ],
+    [
+     "sansio/blueprints.py",
+     35,
+     48,
+     7.6857
+    ]
+   ],
+   "streaming response with context": [
+    [
+     "helpers.py",
+     66,
+     115,
+     15.4514
+    ],
+    [
+     "helpers.py",
+     51,
+     66,
+     12.9606
+    ],
+    [
+     "templating.py",
+     163,
+     178,
+     12.3881
+    ],
+    [
+     "templating.py",
+     200,
+     212,
+     11.3794
+    ],
+    [
+     "templating.py",
+     181,
+     197,
+     11.1587
+    ]
+   ]
+  }
+ }
+}

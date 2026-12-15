@@ -1,0 +1,13 @@
+best of 4 runs (200 queries each), shared machine: load average: 22.55, 25.96, 29.80; load average: 24.10, 26.17, 29.83; load average: 24.10, 26.14, 29.80; load average: 24.60, 26.18, 29.78
+int8 scan top-50, 26017 chunks, 1 threads            p50      294 us   p95      917 us
+binary scan top-512 + int8, 26017 chunks, 1 threads  p50      122 us   p95      137 us
+int8 scan top-50, 26017 chunks, 9 threads            p50      301 us   p95     3112 us
+binary scan top-512 + int8, 26017 chunks, 9 threads  p50      128 us   p95      152 us
+int8 scan top-50, 380022 chunks, 1 threads           p50     4446 us   p95    11797 us
+binary scan top-512 + int8, 380022 chunks, 1 threads p50     1405 us   p95     2693 us
+int8 scan top-50, 380022 chunks, 9 threads           p50     6991 us   p95    12029 us
+binary scan top-512 + int8, 380022 chunks, 9 threads p50     3999 us   p95    10018 us
+static MaxSim, K=32, 1 thread                        p50      120 us   p95      155 us
+static MaxSim, K=64, 1 thread                        p50      223 us   p95      286 us
+static MaxSim, K=128, 1 thread                       p50      394 us   p95      964 us
+static MaxSim, K=200, 1 thread                       p50      568 us   p95      820 us
