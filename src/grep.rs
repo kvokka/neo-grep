@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use grep_matcher::{LineTerminator, Matcher};
@@ -502,7 +502,11 @@ impl<'a> Worker<'a> {
             self.take_output();
         }
         if self.content.len() as u64 > 2 * LONG_LINE {
-            *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner) = std::mem::take(&mut self.content);
+            let content = std::mem::take(&mut self.content);
+            let mut lines = LongLines::lock();
+            if lines.buffers.len() < MAX_LONG_LINES {
+                lines.buffers.push(content);
+            }
         }
     }
 
@@ -802,24 +806,50 @@ struct LongLine;
 
 /// A line with more bytes than this is a long one.
 const LONG_LINE: u64 = 512 << 10;
-/// The buffer for the next one. Freed and made again it would grow the heap of every thread that had one.
-static LONG_LINE_BUFFER: Mutex<Vec<u8>> = Mutex::new(Vec::new());
-static LONG_LINE_HELD: Mutex<bool> = Mutex::new(false);
+/// So many threads hold one.
+const MAX_LONG_LINES: usize = 2;
+/// A literal is found in a megabyte in less time. A slow regex takes longer, and then another buffer costs less.
+const LONG_LINE_WAIT: Duration = Duration::from_millis(2);
+static LONG_LINES: Mutex<LongLines> = Mutex::new(LongLines { held: 0, done: 0, buffers: Vec::new() });
+static LONG_LINE_DONE: Condvar = Condvar::new();
+
+struct LongLines {
+    held: usize,
+    /// How many have been held and are not any more.
+    done: usize,
+    /// For the next ones. Freed and made again they would grow the heap of every thread that had one.
+    buffers: Vec<Vec<u8>>,
+}
+
+impl LongLines {
+    fn lock() -> MutexGuard<'static, Self> {
+        LONG_LINES.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 impl LongLine {
-    /// `None` when another thread has it: waiting for it costs more time than a second buffer costs memory.
+    /// `None` when the other threads keep theirs for long.
     fn take() -> Option<Self> {
-        let mut held = LONG_LINE_HELD.lock().unwrap_or_else(PoisonError::into_inner);
-        (!*held).then(|| {
-            *held = true;
-            Self
-        })
+        let mut lines = LongLines::lock();
+        while lines.held == MAX_LONG_LINES {
+            let before = lines.done;
+            let wait = LONG_LINE_DONE.wait_timeout_while(lines, LONG_LINE_WAIT, |lines| lines.done == before);
+            let (now, timeout) = wait.unwrap_or_else(PoisonError::into_inner);
+            if timeout.timed_out() {
+                return None;
+            }
+            lines = now;
+        }
+        lines.held += 1;
+        Some(Self)
     }
 }
 
 impl Drop for LongLine {
     fn drop(&mut self) {
-        *LONG_LINE_HELD.lock().unwrap_or_else(PoisonError::into_inner) = false;
+        let mut lines = LongLines::lock();
+        (lines.held, lines.done) = (lines.held - 1, lines.done + 1);
+        LONG_LINE_DONE.notify_all();
     }
 }
 
@@ -856,7 +886,7 @@ fn read_piece(
         if !is_long && to - from > LONG_LINE {
             is_long = true;
             long = LongLine::take();
-            let mut big = std::mem::take(&mut *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner));
+            let mut big = LongLines::lock().buffers.pop().unwrap_or_default();
             big.resize(big.len().max(len), 0);
             big[..len].copy_from_slice(&buffer[..len]);
             *buffer = big;
