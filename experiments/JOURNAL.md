@@ -410,3 +410,14 @@ Rules:
 - Not found in 336 comparisons with a fresh `ng search`: stale results after edits, renames, changed ignore rules, rebuilt or damaged indexes, alternating directories. No flag injection through pattern, path, glob, type or lang.
 - Lesson: a filter in front of an exact comparison needs its exception before the filter, not after it.
 - Details: experiments/033-astra-review-mcp/README.md
+## 032-resident-speed — ADOPTED (`ng mcp` beats a resident semble on galaxy too; `ng search` as a process ties it there)
+- Question: where do the 4.5 ms of an `ng mcp` search and the 9.5 ms of an `ng search` process go, and can both fall below a resident semble 0.9.1?
+- Result, median of 150 calls, t3code / juju / galaxy, the binary of 030 in the same blocks: `ng mcp` 5.0 / 4.3 / 4.3 -> 2.8 / 2.3 / 2.3 ms, semble 18.6 / 13.7 / 5.0. galaxy -2.6 ms [-3.5, -2.1], 30 of 30 queries. `ng search` 8.7 / 8.0 / 7.1 -> 7.0 / 6.1 / 5.1 ms:
+  ahead of semble on t3code and juju, a tie on galaxy (+0.2 ms [-0.7, +0.8]). CPU per call and memory are about the same. 540 queries, 0 different; golden queries of 028 19 of 19.
+- What did it: the server remembers how the disk differed from the text index and builds no list of files when that is the same; outline, names and texts of a candidate are one job of one parallel pass; a name is stemmed only if it can still win.
+- Calls of child processes run on threads, four at once: a search behind a 0.7 s `ast` is answered after 3.8 ms, before 711. The last three directories are kept: two in turns cost 2.3 ms, before 6.1.
+- Rejected: more threads for `stat` or for the candidates, a second thread for the lists of the query in the server, varints without a branch, a fixed set of threads for child processes (2 MB each while idle), settings of glibc's heap.
+- Lesson: a thread costs about as much as each stage of the ranking. Splitting one stage gained nothing (030); one pass that does three stages per file more than halved them.
+- Lesson: look at what a call waits for after every step. The ranking and the freshness check took turns at that.
+- Lesson: scripts in `/tmp` are shared by all agents of the machine: one was overwritten during a run, and another agent's script ran instead. Keep them in the directory of the experiment.
+- Details: experiments/032-resident-speed/README.md
