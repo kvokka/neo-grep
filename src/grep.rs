@@ -421,8 +421,9 @@ struct Worker<'a> {
     /// Whether anything matched, in any thread.
     found: &'a AtomicBool,
     searcher: Searcher,
-    /// For the pieces of a file: a piece can start with the bytes of a byte order mark, which is then plain content.
-    piece_searcher: Searcher,
+    /// For the pieces of a file: a piece can start with the bytes of a byte order mark, which is then plain content. Made
+    /// when there is one, for its buffer of 64 KiB.
+    piece_searcher: Option<Searcher>,
     /// The lines of a piece. Keeps its size: to clear it again for every piece costs as much as a read.
     content: Vec<u8>,
     /// While there is a long line in `content`.
@@ -455,7 +456,7 @@ impl<'a> Worker<'a> {
             needles: None,
             found,
             searcher: build_searcher(args, true),
-            piece_searcher: build_searcher(args, false),
+            piece_searcher: None,
             content: Vec::new(),
             long: None,
             writer,
@@ -498,7 +499,8 @@ impl<'a> Worker<'a> {
                 summary: self.args.summary(),
                 start: lines.start,
             };
-            self.piece_searcher.search_slice(&self.matcher, &self.content[lines.clone()], &mut sink)?;
+            let searcher = self.piece_searcher.get_or_insert_with(|| build_searcher(self.args, false));
+            searcher.search_slice(&self.matcher, &self.content[lines.clone()], &mut sink)?;
             if self.args.has_line_numbers() {
                 let (before, from) = if piece.count > 0 { piece.last } else { (0, lines.start) };
                 let rest = memchr::memchr_iter(b'\n', &self.content[from..lines.end]).count();
