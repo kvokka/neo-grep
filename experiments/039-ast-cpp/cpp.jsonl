@@ -13,3 +13,8 @@
 {"id": "cpp-13", "lang": "cpp", "pattern": "$A = $A + $B", "path": "velox/functions"}
 {"id": "cpp-14", "lang": "c", "pattern": "#define $NAME $VALUE", "path": "."}
 {"id": "cpp-15", "lang": "c", "pattern": "static_cast($X)", "path": "velox/common"}
+{"id": "cpp-16", "lang": "cpp", "pattern": "auto $F = [&]($$$P) { $$$B };", "path": "velox"}
+{"id": "cpp-17", "lang": "cpp", "pattern": "try { $$$B } catch (const $E& $N) { $$$C }", "path": "."}
+{"id": "cpp-18", "lang": "cpp", "pattern": "$X->as<$T>()", "path": "velox/functions"}
+{"id": "cpp-19", "lang": "c", "pattern": "#ifndef $G", "path": "velox/common"}
+{"id": "cpp-20", "lang": "c", "pattern": "return $X->$F;", "path": "."}
