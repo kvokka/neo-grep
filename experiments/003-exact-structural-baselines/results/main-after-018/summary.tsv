@@ -1,0 +1,63 @@
+id	label	lines	sha256	wall_med_ms	wall_min_ms	cpu_med_ms	rss_med_mb	category	command
+rg01	base	5	e1a3f3af0e72d81e	43.0	32.8	94.1	30.4	rare literal	rg -n -F ProviderService
+rg01	cand	5	e1a3f3af0e72d81e	29.5	25.0	31.2	25.7	rare literal	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -F ProviderService
+rg02	base	7	2eeb29843f739ff8	39.9	32.0	86.6	30.2	rare literal, dotted	rg -n -F Effect.runPromiseExit
+rg02	cand	7	2eeb29843f739ff8	21.3	14.9	20.2	24.3	rare literal, dotted	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -F Effect.runPromiseExit
+rg03	base	11739	069a7e6bd715b0b0	45.7	40.2	88.4	30.5	common literal	rg -n -F Effect.gen
+rg03	cand	11739	069a7e6bd715b0b0	35.5	30.0	39.2	26.4	common literal	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -F Effect.gen
+rg04	base	84247	e0c383ee7ec0fc78	48.0	42.0	105.6	49.3	very common token	rg -n import
+rg04	cand	84247	e0c383ee7ec0fc78	93.5	77.9	82.3	42.4	very common token	/home/ubuntu/proj/work/neo-grep/target/release/ng grep import
+rg05	base	105834	8b09a6dd42bba9bb	46.2	40.0	103.0	48.5	very common token	rg -n -F 'yield*'
+rg05	cand	105834	8b09a6dd42bba9bb	85.2	53.0	54.3	43.0	very common token	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -F 'yield*'
+rg06	base	1153	2cb9c8c8520e4e3c	52.3	36.7	101.1	35.5	case-insensitive literal	rg -n -i websocket
+rg06	cand	1153	2cb9c8c8520e4e3c	31.5	22.4	31.9	32.8	case-insensitive literal	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -i websocket
+rg07	base	5	e1a3f3af0e72d81e	47.5	40.0	100.6	30.3	smart case, lowercase	rg -n -S providerservice
+rg07	cand	5	e1a3f3af0e72d81e	29.0	26.0	41.7	25.6	smart case, lowercase	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -S providerservice
+rg08	base	1145	ce2e1240fec47ffd	39.8	36.7	87.2	30.5	word-boundary identifier	rg -n -w useEffect
+rg08	cand	1145	ce2e1240fec47ffd	26.0	23.3	25.9	27.3	word-boundary identifier	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -w useEffect
+rg09	base	5542	3d190cd5eea6c4fa	46.0	37.0	105.0	30.4	alternation of literals	rg -n 'useState|useEffect|useMemo'
+rg09	cand	5542	3d190cd5eea6c4fa	43.7	31.0	65.2	26.0	alternation of literals	/home/ubuntu/proj/work/neo-grep/target/release/ng grep 'useState|useEffect|useMemo'
+rg10	base	7184	462ff71274b76edf	44.0	36.3	99.6	30.6	literal set, -e	rg -n -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rg10	cand	7184	462ff71274b76edf	42.5	38.0	69.5	26.5	literal set, -e	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rg11	base	121	600d796d52e98d86	43.8	39.1	94.9	41.4	alternation, short literals	rg -n 'TODO|FIXME|HACK|XXX'
+rg11	cand	121	600d796d52e98d86	30.2	24.0	30.0	33.8	alternation, short literals	/home/ubuntu/proj/work/neo-grep/target/release/ng grep 'TODO|FIXME|HACK|XXX'
+rg12	base	12196	947ba1922ee8a2f2	49.0	44.7	99.6	48.8	regex, no required literal prefix	rg -n '\w+Error\('
+rg12	cand	12196	947ba1922ee8a2f2	44.5	36.4	53.7	41.4	regex, no required literal prefix	/home/ubuntu/proj/work/neo-grep/target/release/ng grep '\w+Error\('
+rg13	base	1350	119ddf654c431688	220.0	205.0	226.5	46.1	regex, class + suffix literal	rg -n '\b[A-Z][a-z]+Service\b'
+rg13	cand	1350	119ddf654c431688	133.2	108.3	177.8	43.2	regex, class + suffix literal	/home/ubuntu/proj/work/neo-grep/target/release/ng grep '\b[A-Z][a-z]+Service\b'
+rg14	base	11416	afbff151efbe30ae	66.8	51.0	122.1	31.1	regex, anchored	rg -n '^export (async )?function \w+'
+rg14	cand	11416	afbff151efbe30ae	38.6	35.1	55.1	26.7	regex, anchored	/home/ubuntu/proj/work/neo-grep/target/release/ng grep '^export (async )?function \w+'
+rg15	base	174	d7e23048ec529c13	82.8	50.0	135.8	49.2	case-insensitive regex	rg -n -i 'error.*timeout'
+rg15	cand	174	d7e23048ec529c13	72.2	67.2	75.0	38.7	case-insensitive regex	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -i 'error.*timeout'
+rg16	base	9	c0414e2d3ee24c42	52.9	44.4	102.3	78.4	multiline	rg -n -U 'catch \([^)]*\) \{\s*\}'
+rg16	cand	9	c0414e2d3ee24c42	37.1	32.3	42.3	54.4	multiline	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -U 'catch \([^)]*\) \{\s*\}'
+rg17	base	0	e3b0c44298fc1c14	58.0	46.5	109.8	81.1	multiline, newline in class	"rg -n -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rg17	cand	0	e3b0c44298fc1c14	48.9	36.6	55.1	47.6	multiline, newline in class	"/home/ubuntu/proj/work/neo-grep/target/release/ng grep -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rg18	base	1019	4148df5070c5f210	42.3	30.0	84.8	30.4	unicode literal	rg -n →
+rg18	cand	1019	4148df5070c5f210	20.5	12.0	19.1	20.6	unicode literal	/home/ubuntu/proj/work/neo-grep/target/release/ng grep →
+rg19	base	22590	391d4b21775ccbcc	127.8	118.1	359.6	32.1	unicode class	rg -n '\p{Cyrillic}+'
+rg19	cand	22590	391d4b21775ccbcc	174.7	152.0	356.0	27.9	unicode class	/home/ubuntu/proj/work/neo-grep/target/release/ng grep '\p{Cyrillic}+'
+rg20	base	8547	cef823ceddbff273	53.9	40.5	89.9	30.4	only-matching	"rg -n -o 'https?://[^\s""<>)]+'"
+rg20	cand	8547	cef823ceddbff273	35.3	27.8	40.2	27.5	only-matching	"/home/ubuntu/proj/work/neo-grep/target/release/ng grep -o 'https?://[^\s""<>)]+'"
+rg21	base	1881	a462dffc9157c080	52.9	39.0	89.2	30.5	files-with-matches	rg -n -l Effect.gen
+rg21	cand	1881	a462dffc9157c080	39.2	35.7	45.9	26.1	files-with-matches	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -l Effect.gen
+rg22	base	2205	d591b8d3062acafd	58.5	45.9	99.9	30.5	count lines per file	rg -n -c 'yield\*'
+rg22	cand	2205	d591b8d3062acafd	38.3	30.3	46.6	26.6	count lines per file	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -c 'yield\*'
+rg23	base	4206	eaef02ac6579bb95	64.5	41.3	114.6	30.4	count matches per file	rg -n --count-matches readonly
+rg23	cand	4206	eaef02ac6579bb95	49.2	36.3	71.5	28.3	count matches per file	/home/ubuntu/proj/work/neo-grep/target/release/ng grep --count-matches readonly
+rg24	base	8816	bdf152f8edad08d6	32.2	27.0	76.1	25.3	type filter	rg -n -t ts Schema.Struct
+rg24	cand	8816	bdf152f8edad08d6	23.7	17.1	26.1	21.9	type filter	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -t ts Schema.Struct
+rg25	base	1144	508a77721fe728d2	19.0	14.6	25.7	25.2	glob filter	rg -n -g '*.tsx' useEffect
+rg25	cand	1144	508a77721fe728d2	11.9	10.6	8.2	15.0	glob filter	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -g '*.tsx' useEffect
+rg26	base	432	dcca60c9e74e02d6	27.6	20.0	29.5	24.9	glob filter, directory	rg -n -g 'apps/server/**' -F Layer.effect
+rg26	cand	432	dcca60c9e74e02d6	16.5	12.0	11.0	16.3	glob filter, directory	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -g 'apps/server/**' -F Layer.effect
+rg27	base	10122	83d4142a42c72d2c	51.1	36.7	96.0	48.3	context lines	rg -n -C2 -F 'throw new Error'
+rg27	cand	10122	83d4142a42c72d2c	27.1	21.0	28.2	44.5	context lines	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -C2 -F 'throw new Error'
+rg28	base	0	e3b0c44298fc1c14	33.0	24.6	88.0	30.2	zero matches, literal	rg -n -F zvec_never_matches_xyzzy
+rg28	cand	0	e3b0c44298fc1c14	11.1	7.0	9.3	13.8	zero matches, literal	/home/ubuntu/proj/work/neo-grep/target/release/ng grep -F zvec_never_matches_xyzzy
+rg29	base	0	e3b0c44298fc1c14	39.3	32.0	91.9	30.6	zero matches, regex	rg -n 'qqq\d{5}zzz'
+rg29	cand	0	e3b0c44298fc1c14	15.7	12.0	12.6	13.5	zero matches, regex	/home/ubuntu/proj/work/neo-grep/target/release/ng grep 'qqq\d{5}zzz'
+rg30	base	55934	8444bb1e157f04ab	105.0	84.6	318.3	35.6	hidden files (adds .repos, 4x files)	rg -n --hidden -F Effect.gen
+rg30	cand	55934	8444bb1e157f04ab	120.2	103.0	308.1	32.1	hidden files (adds .repos, 4x files)	/home/ubuntu/proj/work/neo-grep/target/release/ng grep --hidden -F Effect.gen
+rg31	base	10415	baab02c18fda0bb2	23.5	17.0	24.8	25.4	file listing only (walker floor)	rg -n --files
+rg31	cand	10415	baab02c18fda0bb2	6.0	4.2	2.7	9.1	file listing only (walker floor)	/home/ubuntu/proj/work/neo-grep/target/release/ng grep --files

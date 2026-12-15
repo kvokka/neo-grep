@@ -283,3 +283,8 @@ Rules:
 - Details: experiments/020-semble-gap/README.md
 - 020-semble-gap, the 16 MB table: again not confirmed held out (with it +.006 [-.009, +.022] semble, -.008 [-.024, +.005] t3code file; +.026 on the semble tuning half).
   Without it 020 still beats semble default held out, +.034 [+.002, +.071].
+## 003 rerun on main after 015, 013 and 018 (results/main-quiet) — BASELINE
+- Question: where do `ng grep` and `ng ast` stand against ripgrep 16 and ast-grep 0.51 on t3code, in wall time, on a machine that is nearly quiet (load 5 to 13 on 9 cores)?
+- Result: output identical on all 31 `rg` and 17 `sg` queries. `ng grep`: CPU and peak RSS below ripgrep on 31 of 31; wall time below on 28 (0.23x to 0.91x; rare literal 9.9 against 22.0 ms, no match 12.9 against 35.4 ms), equal within noise on 3 (rg04 `import` 35.8±3.8 against 33.3±3.0 ms in a 25-run repeat, rg23 `--count-matches`, rg30 `--hidden`): when nearly every file matches, or the index is not used, the work is the same. More threads do not help (-j6, -j9, -j12 are slower or equal). `ng ast`: wall and CPU below ast-grep on 17 of 17 (0.02x to 0.80x; rare call 17.5 ms against 1059 ms); peak RSS below or equal on 15, 2% above on sg05 and sg07.
+- Decision: the exact and structural paths are done for speed and memory on this corpus. Open: `--hidden` from the index; the fixed 5 ms before the first file is searched (index open 0.6, pick 0.4, stat 3.0, candidates 0.3) runs before the search instead of beside it.
+- Details: experiments/003-exact-structural-baselines/results/main-quiet/summary.tsv, experiments/018-exact-path-cost/README.md
