@@ -8,8 +8,8 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::ops::Range;
 
-use super::encode::{file_name_stems, file_name_term, path_names};
-use super::index::{File, Index, text};
+use super::encode::{Encoded, file_name_stems, file_name_term, path_names};
+use super::index::{Index, text};
 use super::lang;
 use super::recipe::{
     DENSITY_K1, FILE_K1, FILE_LENGTH, Features, GAP, K1, LINES_SCALE, PATH_K1, PATH_WEIGHT, POOL, Recipe, TEXT_POOL,
@@ -181,6 +181,11 @@ pub struct Search<'a> {
     query: &'a Query,
     recipe: &'static Recipe,
     live: Vec<Live>,
+    /// Of the files that can be found: their number, and what they have together.
+    files: f64,
+    chunks: f64,
+    words: f64,
+    depth: f64,
 }
 
 /// The candidates of a query, and what is known about them.
@@ -224,7 +229,14 @@ impl<'a> Search<'a> {
                 next = first + count;
             }
         }
-        Self { index, query, recipe, live }
+        let (mut files, mut chunks, mut words, mut all_depth) = (0.0, 0.0, 0.0, 0.0);
+        for file in index.files.iter().filter(|file| file.encoded.count > 0) {
+            files += 1.0;
+            chunks += f64::from(file.encoded.count);
+            words += f64::from(file.encoded.words);
+            all_depth += depth(&file.path);
+        }
+        Self { index, query, recipe, live, files, chunks, words, depth: all_depth }
     }
 
     /// What every segment has for the term.
@@ -251,11 +263,6 @@ impl<'a> Search<'a> {
             definers += segment.definers(term)?;
         }
         Ok(definers - self.index.gone.get(term).copied().unwrap_or_default().min(definers))
-    }
-
-    /// The files that can be found.
-    fn searched(&self) -> impl Iterator<Item = &File> {
-        self.index.files.iter().filter(|file| file.encoded.count > 0)
     }
 
     fn is_known(&self, term: &str) -> io::Result<bool> {
@@ -294,9 +301,8 @@ impl<'a> Search<'a> {
 
     /// How rare a term is among the chunks.
     fn rarity(&self, term: &str) -> io::Result<f64> {
-        let chunks: u32 = self.index.files.iter().map(|file| file.encoded.count).sum();
         let (in_text, in_path) = self.chunks_with(term)?;
-        Ok(rarity(f64::from(chunks), (in_text + in_path) as f64))
+        Ok(rarity(self.chunks, (in_text + in_path) as f64))
     }
 
     /// The terms of the query and their weights: the root of the count, times how rare the term is.
@@ -325,30 +331,27 @@ impl<'a> Search<'a> {
         let terms = self.terms(&corrections)?;
         trace("find the terms");
         let (scores, in_paths) = self.bm25f(&terms)?;
-        let score_of = |file: usize, chunk: u32| {
-            let at = &self.index.files[file];
-            scores[at.segment][(at.encoded.first + chunk) as usize] + in_paths[file]
+        let scores_of = |file: usize| {
+            let Encoded { first, count, .. } = self.index.files[file].encoded;
+            let in_text = &scores[self.index.files[file].segment][first as usize..(first + count) as usize];
+            let in_path = in_paths[file];
+            in_text.iter().map(move |score| score + in_path)
         };
-        let chunks = |file: usize| (0..self.index.files[file].encoded.count).map(move |chunk| (file, chunk));
-        let all = (0..self.index.files.len()).flat_map(chunks);
+        let all = 0..self.index.files.len();
+        let chunks = |file: usize| (0..).zip(scores_of(file)).map(move |(chunk, score)| ((file as u32, chunk), score));
+        let pool = best(all.clone().flat_map(chunks).filter(|(_, score)| *score > 0.0), POOL);
         // The best chunk of every file. Without these one long file could take all places in the pool.
-        let mut tops = vec![0.0; self.index.files.len()];
-        let all = all.map(|(file, chunk)| {
-            let score = score_of(file, chunk);
-            tops[file] = f32::max(tops[file], score);
-            ((file as u32, chunk), score)
-        });
-        let pool = best(all.filter(|(_, score)| *score > 0.0), POOL);
-        let tops = tops.into_iter().enumerate().map(|(file, score)| ((file as u32, 0), score));
-        let tops = best(tops.filter(|(_, score)| *score > 0.0), self.recipe.files);
+        let top = |file: usize| {
+            ((file as u32, 0), scores_of(file).fold(0.0, |top, score| if score > top { score } else { top }))
+        };
+        let tops = best(all.map(top).filter(|(_, score)| *score > 0.0), self.recipe.files);
         trace("score the chunks");
 
         let mut files: Vec<usize> = pool.iter().chain(&tops).map(|((file, _), _)| *file as usize).collect();
         files.sort_unstable();
         files.dedup();
         let outlines = files.iter().map(|&file| self.index.outline(file)).collect::<io::Result<Vec<_>>>()?;
-        let scores: Vec<Vec<f32>> =
-            files.iter().map(|&file| chunks(file).map(|(file, chunk)| score_of(file, chunk)).collect()).collect();
+        let scores: Vec<Vec<f32>> = files.iter().map(|&file| scores_of(file).collect()).collect();
         trace("read the outlines");
         let shimmer = self.shimmer(&pool[..pool.len().min(TEXT_POOL)], &files, &outlines)?;
         trace("score the text");
@@ -370,8 +373,6 @@ impl<'a> Search<'a> {
             unexplained = self.unexplained(&content, &paths)?;
             trace("explain the file names");
         }
-        let count = self.searched().count() as f64;
-        let mean_depth = self.searched().map(|file| depth(&file.path)).sum::<f64>() / count;
         let words: HashSet<String> = self.query.words.iter().map(|(word, _)| word.to_lowercase()).collect();
         let asks_for_tests = words.iter().any(|word| {
             matches!(word.strip_suffix('s').unwrap_or(word), "test" | "testing" | "spec" | "fixture" | "mock")
@@ -391,7 +392,7 @@ impl<'a> Search<'a> {
                 is_test: flag(!asks_for_tests && is_test(path)),
                 ex_func: flag(outlines[i].definitions().any(|(name, _, is_fn)| is_fn && wanted.contains(&name))),
                 extra_frac: gate * unexplained[i],
-                depth_frac: gate * depth(path) / (mean_depth + 1.0),
+                depth_frac: gate * depth(path) / (self.depth / self.files + 1.0),
                 n_lines: gate * f64::from(outlines[i].lines).ln_1p() / LINES_SCALE,
                 path_vec: gate * of_paths[i],
                 doc75: gate * doc75,
@@ -458,8 +459,7 @@ impl<'a> Search<'a> {
     /// Per file, how much of the query it has as a whole, for its length: by how dense the terms are, and as BM25 does
     /// it for a document.
     fn density(&self, terms: &[(String, f64)], files: &[usize], in_paths: &[f32]) -> io::Result<Vec<(f64, f64)>> {
-        let mean = self.searched().map(|file| f64::from(file.encoded.words)).sum::<f64>().max(1.0)
-            / self.searched().count() as f64;
+        let mean = self.words.max(1.0) / self.files;
         let mut sums: Vec<(f64, f64)> = files.iter().map(|&file| (f64::from(in_paths[file]), 0.0)).collect();
         for (term, rarity) in terms {
             let lists = self.lists(term)?;
@@ -481,15 +481,14 @@ impl<'a> Search<'a> {
 
     /// Per file: how much of the query the best name of a definition has, and how much of the name the query has.
     fn names(&self, content: &[String], outlines: &[Outline]) -> io::Result<Vec<f64>> {
-        let files = self.searched().count() as f64;
         let mut rarities: HashMap<String, f64> = HashMap::new();
         let mut rarity_of = |stem: &str| {
             if let Some(rarity) = rarities.get(stem) {
                 return Ok::<f64, io::Error>(*rarity);
             }
             let rarity = match self.definers(stem)? {
-                0 if self.is_known(stem)? => (2.0 * files + 2.0).ln(),
-                definers => rarity(files, definers as f64),
+                0 if self.is_known(stem)? => (2.0 * self.files + 2.0).ln(),
+                definers => rarity(self.files, definers as f64),
             };
             rarities.insert(stem.to_owned(), rarity);
             Ok(rarity)
@@ -539,7 +538,6 @@ impl<'a> Search<'a> {
         let said: Vec<&str> = self.query.words.iter().flat_map(|(_, stems)| stems).map(String::as_str).collect();
         let joined = (2..=3).flat_map(|count| said.windows(count).map(<[&str]>::concat));
         let explained: HashSet<String> = joined.chain(content.iter().cloned()).collect();
-        let files = self.searched().count() as f64;
         let mut rarities: HashMap<String, f64> = HashMap::new();
         let mut shares = Vec::new();
         for path in paths {
@@ -552,7 +550,7 @@ impl<'a> Search<'a> {
                 let rarity = if let Some(rarity) = rarities.get(&stem) {
                     *rarity
                 } else {
-                    rarity(files, self.definers(&file_name_term(&stem))? as f64)
+                    rarity(self.files, self.definers(&file_name_term(&stem))? as f64)
                 };
                 all += rarity;
                 extra += if is_explained || explained.contains(&stem) { 0.0 } else { rarity };
@@ -613,7 +611,7 @@ fn scaled(values: Vec<f64>) -> Vec<f64> {
 
 /// The number of directories in a path.
 fn depth(path: &str) -> f64 {
-    path.matches('/').count() as f64
+    path.bytes().map(|byte| u32::from(byte == b'/')).sum::<u32>().into()
 }
 
 /// The last directory and the name of a file, in single words.
