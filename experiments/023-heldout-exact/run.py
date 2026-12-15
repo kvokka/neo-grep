@@ -1,6 +1,6 @@
 """`ng grep` and `ng ast` against ripgrep and ast-grep on held-out repositories: equal output, CPU, wall, peak RSS.
 
-Usage: uv run run.py NG_BINARY [juju otp iggy galaxy gravitino velox]  (default: juju otp; run `ng index` in each repository first)
+Usage: uv run run.py NG_BINARY [juju otp iggy galaxy gravitino velox orchard flow]  (default: juju otp; run `ng index` in each repository first)
 """
 import json, os, resource, subprocess, sys, tempfile, time
 from pathlib import Path
