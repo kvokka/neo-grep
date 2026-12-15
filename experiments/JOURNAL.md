@@ -318,3 +318,10 @@ Rules:
 - Lesson: the gate of 020 told the two benchmarks apart, as 020 suspected. A prior for central files costs short queries on large repositories. A value that needs all files belongs in one sum per query, not per term.
 - Open: juju and otp are used up for 017 and 020. 39 results without a label look right (unlabeled.md).
 - Details: experiments/022-recipe-020-port/README.md
+## 026-cli-coverage — ADOPTED
+- Question: can `ng grep` and `ng ast` take the flags of ripgrep and ast-grep that agents pass by habit, with the same output from the index and from the walk?
+- Result: 31 flags more in `ng grep`, equal to `rg -n` 16.0.0 in bytes and exit code on 468 argument lists and 32,400 fuzzed comparisons (5,422 from the index), no difference. `ng ast` has `scan --rule`, `--selector`, `--strictness` and `-A/-B/-C`, equal to ast-grep 0.51.3 on 1,016 lists.
+- Decision: `-v`, `--files-without-match` and `--passthru` use the index for the file list only. `-d`, `-L`, `--no-ignore-vcs`, `--no-ignore-parent` and `--max-filesize` walk. The split of big files stays on for `-n -H -I -0 -M -v -x -s -q --sort path --iglob`. `--stats`, PCRE2 and rewriting are refused with a reason.
+- Lesson: with several threads ripgrep writes the line between files itself, always with `\n`; on one thread the printer does, with `\r\n` under `--crlf`. `--sort path` orders by path component (`a/b` before `a.b`), not by text.
+- Open: `--hidden` walks, and Claude Code passes it. `--sort modified` is refused. No speed was measured.
+- Details: experiments/026-cli-coverage/README.md
