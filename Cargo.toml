@@ -12,7 +12,8 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 # The version of the ast-grep that the results are checked against: 0.51.4 matches differently in Markdown. It brings the
-# grammars, also those of `ng search`; Cargo.lock has their versions from the lock file of ast-grep 0.51.3.
+# grammars, also those of `ng search`; Cargo.lock has their versions from the lock file of ast-grep 0.51.3, and the runtime
+# below has it too: 0.27.3 repairs some syntax errors in another way.
 ast-grep-config = "=0.51.3"
 ast-grep-core = "=0.51.3"
 ast-grep-language = "=0.51.3"
@@ -27,7 +28,7 @@ regex = "1"
 regex-syntax = "0.8"
 serde_json = "1"
 termcolor = "1.4"
-tree-sitter = "0.27"
+tree-sitter = "=0.27.2"
 # The `tokenizers` crate's own Unicode tables: newer ones would split some characters differently.
 unicode-normalization-alignments = "0.1"
 unicode_categories = "0.1"

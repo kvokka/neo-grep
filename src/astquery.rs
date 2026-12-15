@@ -222,7 +222,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use SupportLang::{C, Css, JavaScript, Php, Python, Rust, Tsx, TypeScript};
+    use SupportLang::{C, Cpp, Css, JavaScript, Php, Python, Rust, Tsx, TypeScript};
 
     fn show(query: &LitQuery) -> String {
         let list = |parts: &[LitQuery], sep: &str| parts.iter().map(show).collect::<Vec<_>>().join(sep);
@@ -321,6 +321,8 @@ mod tests {
         (Rust, include_str!("../tests/fixtures/ast/tree/other/lib.rs")),
         (Php, include_str!("../tests/fixtures/ast/tree/other/app.php")),
         (SupportLang::Go, include_str!("../tests/fixtures/ast/tree/other/main.go")),
+        (Cpp, include_str!("../tests/fixtures/ast/tree/other/app.cpp")),
+        (C, include_str!("../tests/fixtures/ast/tree/other/app.h")),
     ];
     /// Patterns to look for in the damaged sources; the ones that a language cannot parse are left out.
     const PATTERNS: &[&str] = &[
@@ -340,10 +342,23 @@ mod tests {
         "fn $N($$$) { $$$ }",
         "raise $E from $C",
         "async ($$$) => $B",
+        "return $X->size();",
+        "if ($X == nullptr) { $$$ }",
+        "for (auto $I = 0; $I < $N; ++$I) { $$$ }",
+        "template <typename T> struct $N { $$$ };",
+        "dynamic_cast<$T*>($X)",
+        "[this]($$$) { $$$ }",
+        "namespace $N { $$$ }",
+        "#define $N($$$) $V",
+        "#include \"effect/app.h\"",
+        "#ifdef NARROW\n$$$\n#endif",
+        "TEST_F($A, $B) { $$$ }",
+        "co_await $X",
+        "try { $$$ } catch (const $E& $N) { $$$ }",
     ];
     /// Separated by `~`.
     const INSERTS: &str = "\"~'~`~\n~\r~\\~&~/*~*/~//~{~}~(~)~[~]~<~>~/>~;~,~.~=~=>~@~#~$~${~ ~\u{a0}~\0~new ~await ~async ~\
-        import ~from ~catch ~class ~function ~throw ~x~1~effect~ERROR";
+        import ~from ~catch ~class ~function ~throw ~x~1~effect~ERROR~->~::~#define ~#endif~template <~co_await ~nullptr";
 
     /// A damaged source is where the tree and the text part ways: the parser repairs it.
     #[test]
