@@ -13,6 +13,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use grep_matcher::Matcher;
 use grep_printer::{JSON, Standard, StandardBuilder, Summary, SummaryBuilder, SummaryKind};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
@@ -209,11 +210,10 @@ fn has_nul(mut file: &File) -> io::Result<bool> {
 /// One thread's searcher and printer. After `search`, the buffer holds the output of that file only.
 struct Worker<'a> {
     args: &'a GrepArgs,
-    /// A clone for this thread: all threads would wait for the one cache of a shared regex.
-    matcher: RegexMatcher,
+    matcher: &'a RegexMatcher,
     searcher: Searcher,
     /// For the pieces of a file: a piece can start with the bytes of a byte order mark, which is then plain content.
-    piece_searcher: Searcher,
+    piece_searcher: Option<Searcher>,
     /// The lines of a piece. Keeps its size: to clear it again for every piece costs as much as a read.
     content: Vec<u8>,
     writer: &'a BufferWriter,
@@ -225,12 +225,15 @@ struct Worker<'a> {
 }
 
 impl<'a> Worker<'a> {
-    fn new(args: &'a GrepArgs, matcher: &RegexMatcher, writer: &'a BufferWriter, with_path: bool) -> Self {
+    fn new(args: &'a GrepArgs, matcher: &'a RegexMatcher, writer: &'a BufferWriter, with_path: bool) -> Self {
+        // The lazy DFA uses its literal prefilter only in states that it first met as a start state. For `^literal` the one
+        // it is in most of the time, inside of a line, is met as that here, and else in few trees.
+        let _ = matcher.shortest_match_at(&[b'x'; 1 << 10], 1);
         Self {
             args,
-            matcher: matcher.clone(),
+            matcher,
             searcher: build_searcher(args, true),
-            piece_searcher: build_searcher(args, false),
+            piece_searcher: None,
             content: Vec::new(),
             writer,
             printer: Printer::new(args, writer.buffer(), with_path),
@@ -255,7 +258,8 @@ impl<'a> Worker<'a> {
         let mut search = || {
             let (lines, _guard) = read_piece(&file, split.stamp.size, task.piece, &mut self.content)?;
             let mut sink = Collect { piece: &mut piece, args: self.args, start: lines.start };
-            self.piece_searcher.search_slice(&self.matcher, &self.content[lines.clone()], &mut sink)?;
+            let searcher = self.piece_searcher.get_or_insert_with(|| build_searcher(self.args, false));
+            searcher.search_slice(self.matcher, &self.content[lines.clone()], &mut sink)?;
             if self.args.has_line_numbers() {
                 let (before, from) = piece.lines.last().map_or((0, lines.start), |(line, text)| (*line, text.end));
                 let rest = memchr::memchr_iter(b'\n', &self.content[from..lines.end]).count();
@@ -292,7 +296,7 @@ impl<'a> Worker<'a> {
             if self.output.is_some() && self.output == Some(identity(&file.metadata()?)) {
                 return Ok(false);
             }
-            self.printer.search(&mut self.searcher, &self.matcher, &file, shown, self.in_memory)
+            self.printer.search(&mut self.searcher, self.matcher, &file, shown, self.in_memory)
         });
         match result {
             Ok(matched) => matched,

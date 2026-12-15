@@ -2,8 +2,8 @@
 //! of the tree otherwise.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
@@ -180,6 +180,27 @@ impl Scope {
         Ok(self.candidates(paths, query, types, true)?.map(|found| found.targets))
     }
 
+    /// The files that the walk finds in `dirs`. `None` when the walk of everything is better: there is an error to report,
+    /// or so much to list that one thread is slow.
+    fn walk_below(&self, mut dirs: Vec<PathBuf>, types: &Types) -> Result<Option<Vec<Target>>> {
+        // It follows a link that it starts at, and the index may remember a directory that is something else by now.
+        dirs.retain(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()));
+        dirs.sort_unstable();
+        dirs.dedup();
+        let mut targets = Vec::new();
+        if dirs.is_empty() {
+            return Ok(Some(targets));
+        }
+        for (seen, entry) in self.walker_of(&dirs, types)?.build().enumerate() {
+            let Some(entry) = entry.ok().filter(|_| seen < 1000) else { return Ok(None) };
+            if entry.file_type().is_some_and(|kind| kind.is_file()) {
+                let Some(path) = entry.path().to_str() else { return Ok(None) };
+                targets.push(Target { path: path.to_owned(), size: 0, text: None });
+            }
+        }
+        Ok(Some(targets))
+    }
+
     #[allow(clippy::too_many_lines)] // one decision, with many ways to say no
     fn candidates(&self, paths: &[PathBuf], query: &LitQuery, types: &Types, past_nul: bool) -> Result<Option<Found>> {
         // The index holds what the default filters select.
@@ -253,16 +274,6 @@ impl Scope {
         if index.is_outdated(&delta) {
             index::spawn_build(&root, None);
         }
-        // A glob that selects a directory brings back all of it, and the index knows nothing below these.
-        if filters.overrides.num_whitelists() > 0
-            && index.pruned.iter().map(|dir| dir.path).chain(delta.pruned.iter().map(|(dir, _)| &**dir)).any(|dir| {
-                dirs.iter().any(|root| is_below(dir, root))
-                    && filters.overrides.matched(relative(dir, base), true).is_whitelist()
-            })
-        {
-            return Ok(None);
-        }
-
         let shown = |path: &str| {
             let root = roots.iter().find(|root| is_below(path, &root.dir))?;
             Some([&root.shown, relative(path, &root.dir)].concat())
@@ -285,8 +296,23 @@ impl Scope {
             let selected = filters.select(path, *flags, root, &mut ("", true));
             selected.then(|| Some(Target { path: shown(path)?, size: 0, text: None }))?
         });
+        // A glob that selects a directory brings back all of it, and the index knows nothing below these.
+        let mut brought_back = Vec::new();
+        if filters.overrides.num_whitelists() > 0 {
+            let now = delta.pruned.iter().map(|(dir, _)| &**dir);
+            for dir in index.pruned.iter().map(|dir| dir.path).chain(now) {
+                let Some(root) = dirs.iter().find(|root| is_below(dir, root)) else { continue };
+                if filters.overrides.matched(relative(dir, base), true).is_whitelist()
+                    && filters.enters_parent(dir, root)
+                {
+                    brought_back.extend(shown(dir).map(PathBuf::from));
+                }
+            }
+        }
+        let Some(walked) = self.walk_below(brought_back, types)? else { return Ok(None) };
         let is_there = |id: &u32| !delta.gone.contains(id);
-        let mut targets: Vec<Target> = ids.into_iter().filter(is_there).filter_map(known).chain(added).collect();
+        let mut targets: Vec<Target> =
+            ids.into_iter().filter(is_there).filter_map(known).chain(added).chain(walked).collect();
         targets.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         let any = !targets.is_empty() || selected.iter().any(is_there);
         trace("candidates");
@@ -325,13 +351,17 @@ impl Filters<'_> {
         }
         let dir = &path[..path.rfind('/').unwrap_or(0)];
         if last.0 != dir {
-            // The walk tests a glob on each directory on the way down from the start directory; do the same.
-            let below = relative(path, root);
-            let skipped = from_cwd.len() - below.len();
-            let mut dirs = below.match_indices('/').map(|(at, _)| &from_cwd[..skipped + at]);
-            *last = (dir, dirs.all(|dir| !self.overrides.matched(dir, true).is_ignore()));
+            *last = (dir, self.enters_parent(path, root));
         }
         last.1
+    }
+
+    /// Whether the walk from `root` gets to the directory that holds `path`. It tests a glob on each directory on the way.
+    fn enters_parent(&self, path: &str, root: &str) -> bool {
+        let (from_cwd, below) = (relative(path, self.base), relative(path, root));
+        let skipped = from_cwd.len() - below.len();
+        let mut dirs = below.match_indices('/').map(|(at, _)| &from_cwd[..skipped + at]);
+        dirs.all(|dir| !self.overrides.matched(dir, true).is_ignore())
     }
 }
 
@@ -430,7 +460,7 @@ fn run_workers<I: Sync, S, T: Send>(
 pub fn trace(what: &str) {
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     if std::env::var_os("NG_TRACE").is_some() {
-        let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
         let now = Instant::now();
         eprintln!("ng trace: {what}: {:.2} ms", last.map_or(0.0, |t| (now - t).as_secs_f64() * 1e3));
         *last = Some(now);

@@ -127,8 +127,13 @@ fn finding_07_types_and_globs_that_widen_the_search() {
     check(&f, &["-t", "rust", "needle"], &[".h.rs:1:needle"]);
     check(&f, &["-t", "rust", "-g", "*.txt", "needle"], &["b.txt:1:needle"]);
     check(&f, &["-g", "*.rs", "needle"], &[".h.rs:1:needle", "d/f.rs:1:needle"]);
+    check(&f, &["-g", "out", "-g", "f.rs", "needle"], &["d/f.rs:1:needle", "out/f.rs:1:needle"]);
+    check(&f, &["-g", "out/**", "-g", "out", "needle", "."], &["./out/f.rs:1:needle"]);
+    // The index does not know what is in there, and a walk of all threads is better at much of it.
+    for i in 0..1000 {
+        f.write(&format!("out/{i}"), "");
+    }
     check_walked(&f, &["-g", "out", "-g", "f.rs", "needle"], &["d/f.rs:1:needle", "out/f.rs:1:needle"]);
-    check_walked(&f, &["-g", "out/**", "-g", "out", "needle", "."], &["./out/f.rs:1:needle"]);
 }
 
 #[test]
