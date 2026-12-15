@@ -53,8 +53,15 @@ def by_repo(path):
     return out
 
 
-def semble_set():
+def repos(mine, other, i):
     """Repositories are drawn, then their queries, as in 017 and 022."""
+    rng = np.random.default_rng(0)
+    d = [np.array([a[i] - b[i] for a, b in zip(mine[r], other[r], strict=True)]) for r in mine]
+    means = np.array([rng.choice(x, (10000, len(x))).mean(1) for x in d])
+    return ci(np.mean([x.mean() for x in d]), means[rng.integers(0, len(d), (10000, len(d))), rng.integers(0, 10000, (10000, len(d)))].mean(1))
+
+
+def semble_set():
     files = {n: HERE / "results" / f"{n}-semble-bench.json" for n in (NAME, "017", "020")}
     files |= {"semble": BENCH / "results" / "semble-full.json", "ripgrep": BENCH / "results" / "ripgrep-full.json"}
     runs = {n: by_repo(f) for n, f in files.items() if f.exists()}
@@ -64,13 +71,26 @@ def semble_set():
         cats = [num(np.mean([q[0] for qs in r.values() for q in qs if q[2] == c])) for c in ("symbol", "semantic", "architecture")]
         print(f"| {n} | {mean(r, 0):.4f}".replace("0.", ".") + f" | {num(mean(r, 1))} | {' | '.join(cats)} |")
     for n in [x for x in runs if x != NAME]:
-        rng, cells = np.random.default_rng(0), []
-        for i in (0, 1):
-            d = [np.array([a[i] - b[i] for a, b in zip(runs[NAME][r], runs[n][r], strict=True)]) for r in runs[NAME]]
-            means = np.array([rng.choice(x, (10000, len(x))).mean(1) for x in d])
-            draws = means[rng.integers(0, len(d), (10000, len(d))), rng.integers(0, 10000, (10000, len(d)))].mean(1)
-            cells.append(ci(np.mean([x.mean() for x in d]), draws))
-        print(f"{NAME} - {n}: NDCG@10 {cells[0]}, success@1 {cells[1]}")
+        print(f"{NAME} - {n}: NDCG@10 {repos(runs[NAME], runs[n], 0)}, success@1 {repos(runs[NAME], runs[n], 1)}")
+    for c in ("symbol", "semantic", "architecture"):
+        d = np.array([a[0] - b[0] for r in runs[NAME] for a, b in zip(runs[NAME][r], runs["semble"][r], strict=True) if a[2] == c])
+        print(f"{NAME} - semble, {c}, {len(d)} queries, drawn one by one: {interval(d)}")
+
+
+def halves():
+    """024 was tuned on the dev halves: what is left on the others."""
+    part = lambda name, h: set(json.loads((BENCH / name).read_text())[h])  # noqa: E731
+    print("\n## Halves\n")
+    files = {n: by_repo(HERE / "results" / f"{n}-semble-bench.json") for n in (NAME, "017", "020")} | {"semble": by_repo(BENCH / "results" / "semble-full.json")}
+    for h in ("dev", "test"):
+        runs = {n: {r: q for r, q in x.items() if r in part("splits.json", h)} for n, x in files.items()}
+        print(f"semble's benchmark, {h}, {len(runs[NAME])} repositories: " + ", ".join(f"{n} {np.mean([np.mean([q[0] for q in qs]) for qs in r.values()]):.4f}" for n, r in runs.items())
+              + f"; {NAME} - semble {repos(runs[NAME], runs['semble'], 0)}; {NAME} - 017 {repos(runs[NAME], runs['017'], 0)}")
+    data = {n: rows("fair", n) for n in (NAME, "017", "020", *OTHERS)}
+    for h in ("dev", "test"):
+        keep = np.array([r["id"] in part("t3-splits.json", h) for r in data[NAME][2]])
+        print(f"t3code, {h}, {keep.sum()} queries, file / span: " + ", ".join(f"{n} {' / '.join(num(v) for v in x[0][keep][:, :2].mean(0))}" for n, x in data.items())
+              + f"; {NAME} - 017 {' / '.join(interval((data[NAME][0] - data['017'][0])[keep][:, i]) for i in (0, 1))}")
 
 
 def table(title, scopes):
@@ -95,9 +115,18 @@ def table(title, scopes):
     print("\n| file / span NDCG@10 | " + " | ".join(f"{c} ({(classes == c).sum()})" for c in names) + " |\n| --- |" + " --- |" * len(names))
     for tool, (x, _) in data.items():
         print(f"| {OTHERS.get(tool, tool)} | " + " | ".join(" / ".join(num(v) for v in x[classes == c][:, :2].mean(0)) if tool != "ripgrep" else num(x[classes == c][:, 0].mean()) + " / -" for c in names) + " |")
+    for i in (0, 1):
+        cells = []
+        for c in names:
+            x = {t: v[0][classes == c][:, i] for t, v in data.items()}
+            top = max((t for t in OTHERS if t in x), key=lambda t: x[t].mean())  # noqa: B023
+            cells.append(f"{interval(x[NAME] - x[top])} ({top})")
+        print(f"| {NAME} - the best other, {METRICS[i][0]} | " + " | ".join(cells) + " |")
     if NAME != "017":
+        same = sum(a["hits"] == b["hits"] for s in scopes for a, b in zip(rows(s, NAME)[2], rows(s, "017")[2], strict=True))
         for i in (0, 1):
             print(f"| {NAME} - 017, {METRICS[i][0]} | " + " | ".join(interval((data[NAME][0] - data["017"][0])[classes == c][:, i]) for c in names) + " |")
+        print(f"\n{same} of {len(classes)} queries have the same top 10 as with 017")
 
 
 def unjudged():
@@ -119,6 +148,7 @@ def unjudged():
 
 if __name__ == "__main__":
     semble_set()
+    halves()
     table("t3code", ["fair"])
     for scope in HELD:
         if rows(scope, NAME):

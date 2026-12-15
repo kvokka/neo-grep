@@ -350,3 +350,14 @@ Rules:
 - `ng grep` equal to ripgrep on 60 of 60 and `ng ast` to ast-grep on 30 of 30 checks there; total wall 709 -> 240 ms and 6242 -> 2862 ms, CPU 1807 -> 466 ms and 39530 -> 17916 ms.
 - Rule: `iggy` and `galaxy` stay unseen by anyone who tunes and may be run once per future recipe. A new recipe is not in the pool, so its score is a lower bound: pool its top 5 before a close decision.
 - Details: experiments/025-fair-labels/README.md
+## 028-recipe-024-port — ADOPTED (024 is the only recipe of `ng search`; 017, 020 and `NG_RECIPE` are gone)
+- Question: does recipe 024 in Rust match its reference, stay under 10 ms and 40 MB, and win on semble's benchmark without a loss to 017 on sets that its designer never saw?
+- Port: stages and top 10 equal on 19 of 19 golden queries; tuning halves .8906 and .8282 / .7525, the same as the reference lists; index equal to no index on 1,491 of 1,491 queries.
+- Cost on t3code, 017 / 020 / 024: warm query 8.7 / 8.9 / 8.9 ms, CPU 21.3 / 21.5 / 21.7 ms, RSS 29.5 / 30.6 / 30.2 MB, short queries 30.8 / 34.8 / 32.0 MB (p95 36.7). `said` is .46 ms of CPU on short queries, .08 on long ones.
+- Result, one run, nothing tuned after it: semble's benchmark .8856 against semble .8556 (+.030 [+.013, +.048]; on the 22 repositories that were not tuned on +.040 [+.008, +.075]), 017 .8480, 020 .8874.
+  600 held-out queries, file / span: .505 / .446, 017 .504 / .444 (+.001 [-.002, +.004] / +.002 [-.001, +.006]), 020 .495 / .436. t3code .800 / .707, 017 .797 / .705.
+- Against the best other tool: ahead on both levels with the interval above zero on t3code, juju, galaxy and all 600 (+.064 / +.056). iggy only at file level. otp is a tie (+.028 [-.003, +.060] / -.002 [-.040, +.035]).
+- Lesson: on large repositories 024 ties 017 and does not beat it; 405 of 600 lists are the same. The gate removed the loss of 020 on symbols (.950 -> .988). The reserve gate of 024 was not needed and not tried.
+- Open: nl-code on the held-out sets (.076 / .051 against zvec-grep's .092 / .063) and otp symbols at span level (.942 against .995). 18 of 3,000 results in the top 5 have no label and were never judged
+  (unjudged.jsonl), so the held-out numbers are a lower bound. semble's repositories from their root, where documents come first, are unchanged.
+- Details: experiments/028-recipe-024-port/README.md
