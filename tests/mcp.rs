@@ -177,6 +177,33 @@ fn a_slow_call_does_not_hold_up_the_next_ones() {
     server.stop();
 }
 
+/// The pipe never gets a writer: only the cancellation, or the end of the input, ends that search.
+#[test]
+fn a_cancelled_call_ends_without_an_answer() {
+    let f = fixture("mcp-cancel");
+    assert!(Command::new("mkfifo").arg(f.root.join("pipe")).status().unwrap().success());
+    let mut server = Server::start(command(&f));
+    let call = |id: u32| {
+        let params = json!({ "name": "grep", "arguments": { "pattern": "total", "path": "pipe" } });
+        json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }).to_string()
+    };
+    // More than run at once, so the last ones are cancelled before they start.
+    for id in 1..=6 {
+        server.send(&call(id));
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    for id in 1..=6 {
+        server.send(
+            &json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": id } })
+                .to_string(),
+        );
+    }
+    // A place is free again, and the first answer is this one.
+    assert_eq!(server.call("grep", &json!({ "pattern": "tax", "count": true })).0, "src/shop.rs:1\n");
+    server.send(&call(7));
+    server.stop();
+}
+
 /// Nothing is built between the calls.
 #[test]
 fn a_call_sees_the_edit_before_it() {

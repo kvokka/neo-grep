@@ -134,7 +134,8 @@ A relative `path` starts at the directory of the server.
 
 `search` runs in the server, which keeps the index open between calls and takes about 50 MB of memory. Every call compares
 the index with the disk as the command does, so it sees an edit made a moment before. `grep` and `ast` run as a child
-process each.
+process each, up to four at a time, so a slow one does not hold up the calls after it. A call that the client cancels
+(`notifications/cancelled`) ends at once and gets no answer.
 
 ## Indexes
 

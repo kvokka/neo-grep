@@ -521,3 +521,9 @@ Rules:
 - Lesson: look at what a call waits for after every step. The ranking and the freshness check took turns at that.
 - Lesson: scripts in `/tmp` are shared by all agents of the machine: one was overwritten during a run, and another agent's script ran instead. Keep them in the directory of the experiment.
 - Details: experiments/032-resident-speed/README.md
+
+## 033 follow-up: finding 7 closed — ADOPTED
+- After 032 made the child calls concurrent, a `grep` on a pipe without a writer still kept one of the four places for ever, and the server could not exit while it ran. Now `notifications/cancelled` ends the child of that request and the call gets no answer; a call cancelled while it waits for a place never starts; at the end of the input every running child is ended.
+- Test: six calls on a FIFO (more than run at once), all cancelled, then a `grep` is answered and the server exits. Finding 6 (lenient to requests of 2026-07-28 without `clientCapabilities`) stays as decided.
+- Merge of 032 with recipe 040: `best_name` returns the name too, sorted without the second key so that of two names that are as good the first definition wins, as before. 540 queries (t3code, juju, otp) against the binary before the merge: 0 different.
+- Details: experiments/033-astra-review-mcp/README.md, experiments/032-resident-speed/README.md

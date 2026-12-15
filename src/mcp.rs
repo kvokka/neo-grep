@@ -3,9 +3,10 @@
 //! costs a few milliseconds: an answer can be large, and its memory goes with the process. Clients send calls without
 //! waiting for the answers, so a slow child does not hold up the others.
 
+use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::process::{Command, Stdio};
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::process::{self, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
@@ -195,6 +196,14 @@ struct Child {
     max_lines: u64,
 }
 
+/// The calls that are not answered yet, by the id of the request as JSON, with their process once it runs. A cancelled
+/// call is not in here any more.
+type Running = Mutex<HashMap<String, Option<Arc<Mutex<process::Child>>>>>;
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 #[derive(Parser)]
 struct SearchCommand {
     #[command(flatten)]
@@ -203,26 +212,35 @@ struct SearchCommand {
 
 /// What `ng` prints for this command line, but no more than `max_lines`. Then the first of its messages. And whether it is
 /// an error.
-fn run_child(Child { command, max_lines, .. }: &Child) -> Result<(String, bool)> {
+fn run_child(Child { id, command, max_lines }: &Child, running: &Running) -> Result<(String, bool)> {
     let mut child = Command::new(std::env::current_exe()?)
         .args(command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let mut messages = child.stderr.take().context("no stderr")?;
+    let (messages, output) = (child.stderr.take().context("no stderr")?, child.stdout.take().context("no stdout")?);
+    // Not locked while its output is read, so that a cancellation can end it.
+    let child = Arc::new(Mutex::new(child));
+    match lock(running).get_mut(&id.to_string()) {
+        Some(process) => *process = Some(Arc::clone(&child)),
+        // Cancelled while it waited for its place.
+        None => lock(&child).kill()?,
+    }
+    let mut messages = messages;
     let messages = std::thread::spawn(move || {
         let mut text = Vec::new();
         (&mut messages).take(MAX_MESSAGES).read_to_end(&mut text)?;
         // The child would wait for a reader of the rest.
         io::copy(&mut messages, &mut io::sink()).map(|_| text)
     });
-    let mut output = BufReader::new(child.stdout.take().context("no stdout")?);
+    let mut output = BufReader::new(output);
     let (mut text, mut lines) = (Vec::new(), 0);
     while lines < *max_lines && (&mut output).take((MAX_BYTES - text.len()) as u64).read_until(b'\n', &mut text)? > 0 {
         lines += 1;
     }
     let is_cut = !output.fill_buf()?.is_empty();
+    let mut child = lock(&child);
     if is_cut {
         child.kill()?;
     }
@@ -251,25 +269,33 @@ pub fn run() -> Result<bool> {
         leave.send(())?;
     }
     let places = Mutex::new(places);
+    let running = Running::default();
     std::thread::scope(|scope| {
         // No thread waits for work: each one takes 2 MB where its heap gets a huge page.
         let start = |child: Child| {
-            let (leave, places) = (leave.clone(), &places);
+            let (leave, places, running) = (leave.clone(), &places, &running);
+            lock(running).insert(child.id.to_string(), None);
             scope.spawn(move || {
-                let _ = places.lock().unwrap_or_else(PoisonError::into_inner).recv();
-                let result = tool_result(run_child(&child));
+                let _ = lock(places).recv();
+                let result = tool_result(run_child(&child, running));
                 let _ = leave.send(());
-                // A client that does not read any more has closed standard input too.
-                let _ = print(json!({ "id": child.id, "result": result }));
+                // A cancelled call gets no answer. A client that does not read any more has closed standard input too.
+                if lock(running).remove(&child.id.to_string()).is_some() {
+                    let _ = print(json!({ "id": child.id, "result": result }));
+                }
             });
         };
+        let end = |process: Option<Arc<Mutex<process::Child>>>| process.map(|process| lock(&process).kill());
+        let cancel = |id: &Value| lock(&running).remove(&id.to_string()).map(end);
         // shortcut: one search in here after the other, at a few milliseconds each. Give them a thread when somebody has a
         // tree where the files that changed take long.
         for line in io::stdin().lock().split(b'\n') {
-            if let Some(answer) = answer(&line?, &mut kept, start) {
+            if let Some(answer) = answer(&line?, &mut kept, start, cancel) {
                 print(answer)?;
             }
         }
+        // Nobody waits for their answers, and one of them can wait for ever: a pipe that nobody writes to.
+        lock(&running).drain().for_each(|(_, process)| drop(end(process)));
         Ok(true)
     })
 }
@@ -293,7 +319,12 @@ fn tool_result(answer: Result<(String, bool)>) -> Value {
 
 /// The answer to one message. A notification, which has no id, gets none, and neither does a call that went to `start`,
 /// which prints it later.
-fn answer(line: &[u8], kept: &mut Resident, start: impl Fn(Child)) -> Option<Value> {
+fn answer(
+    line: &[u8],
+    kept: &mut Resident,
+    start: impl Fn(Child),
+    cancel: impl Fn(&Value) -> Option<Option<io::Result<()>>>,
+) -> Option<Value> {
     if line.trim_ascii().is_empty() {
         return None;
     }
@@ -306,6 +337,9 @@ fn answer(line: &[u8], kept: &mut Resident, start: impl Fn(Child)) -> Option<Val
     let Some(method) = message["method"].as_str() else {
         return Some(error(id, -32600, "not a request: no method"));
     };
+    if method == "notifications/cancelled" {
+        cancel(&params["requestId"]);
+    }
     let id = message.get("id")?;
     let is_id = id.is_string() || id.is_number();
     if message["jsonrpc"] != "2.0" || !is_id {
