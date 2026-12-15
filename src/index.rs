@@ -6,7 +6,7 @@
 //!
 //! Layout of an index file (little endian):
 //! header | file, dir, pruned-dir and rule-file tables, each one as rows of a fixed width and then the paths |
-//! dict top (first trigram and checksum of every block) | dict | postings.
+//! postings | dict top (first trigram and checksum of every block) | dict.
 //! Only the header, the tables and the dict top are read on open; the rest is fetched with `read_at`
 //! (experiments/006: reading a whole 64 MB index costs more than the whole query budget). Every part carries a
 //! checksum that is verified when the part is read: a damaged index must not hide a match.
@@ -19,7 +19,7 @@ use std::collections::HashSet;
 use std::collections::hash_map::{self, HashMap};
 use std::fs::{File, Metadata, TryLockError};
 use std::hash::{BuildHasherDefault, Hasher};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::ops::Range;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -595,41 +595,45 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io:
     let (mut files, dirs) = (stamped(&listing.files)?, stamped(&listing.dirs)?);
     let pruned: Vec<Entry> =
         listing.pruned.into_iter().map(|(path, flags)| Entry { path, stamp: Stamp::default(), flags }).collect();
-    let postings = if hidden { Vec::new() } else { build_postings(root, &mut files) };
-
+    let lists = if hidden { Vec::new() } else { build_postings(root, &mut files) };
     let tables =
         [&files, &dirs, &pruned, &rules].into_iter().map(|table| Table::new(table)).collect::<io::Result<Vec<_>>>()?;
-    let mut top = Vec::new();
-    let mut dict = Vec::with_capacity(postings.len() * DICT_ENTRY);
+
+    let tmp = path.with_extension(if hidden { "hidden.tmp" } else { "tmp" });
+    let mut out = create_private(&tmp).map(io::BufWriter::new)?;
+    out.write_all(&[0; HEADER_LEN])?;
+    let sections = || tables.iter().flat_map(|table| [&*table.rows, table.paths.as_bytes()]);
+    sections().try_for_each(|section| out.write_all(section))?;
+    // Written as they are joined: all of them in memory would double what the build takes.
+    let mut dict = Vec::new();
     let mut offset = 0u64;
-    for (gram, data) in &postings {
+    join_postings(&lists, |gram, data| {
         let len = u32::try_from(data.len()).map_err(|_| invalid("posting list is too long"))?;
         dict.extend_from_slice(&gram.to_le_bytes());
         dict.extend_from_slice(&len.to_le_bytes());
         dict.extend_from_slice(&offset.to_le_bytes());
-        dict.extend_from_slice(&(checksum(u64::from(*gram), data) as u32).to_le_bytes());
+        dict.extend_from_slice(&(checksum(u64::from(gram), data) as u32).to_le_bytes());
         offset += data.len() as u64;
-    }
+        out.write_all(data)
+    })?;
+    let mut top = Vec::new();
     for (n, block) in (0u64..).zip(dict.chunks(BLOCK * DICT_ENTRY)) {
         top.extend_from_slice(&block[..4]);
         top.extend_from_slice(&checksum(n, block).to_le_bytes());
     }
+    out.write_all(&top)?;
+    out.write_all(&dict)?;
+
     let mut header = MAGIC.to_vec();
     let lens = tables.iter().flat_map(|table| [u64::from(table.len()), table.paths.len() as u64]);
-    for n in lens.chain([postings.len() as u64, offset, built]) {
+    for n in lens.chain([(dict.len() / DICT_ENTRY) as u64, offset, built]) {
         header.extend_from_slice(&n.to_le_bytes());
     }
-    let sections = || tables.iter().flat_map(|table| [&*table.rows, table.paths.as_bytes()]).chain([&*top]);
-    let sum = sections().fold(checksum(0, &header), checksum);
+    let sum = sections().chain([&*top]).fold(checksum(0, &header), checksum);
     header.extend_from_slice(&sum.to_le_bytes());
-
-    let tmp = path.with_extension(if hidden { "hidden.tmp" } else { "tmp" });
-    let mut out = create_private(&tmp).map(io::BufWriter::new)?;
-    let postings = postings.iter().map(|(_, data)| &**data);
-    for part in [&*header].into_iter().chain(sections()).chain([&*dict]).chain(postings) {
-        out.write_all(part)?;
-    }
-    out.into_inner()?.sync_data()?;
+    let out = out.into_inner()?;
+    out.write_all_at(&header, 0)?;
+    out.sync_data()?;
     std::fs::rename(&tmp, path)?;
     Ok(pruned.iter().filter(|dir| dir.flags == FLAG_HIDDEN).map(|dir| root.join(&dir.path)).collect())
 }
@@ -708,8 +712,58 @@ fn trigram(w: &[u8]) -> u32 {
 
 type Postings = HashMap<u32, Posting, BuildHasherDefault<GramHasher>>;
 
-/// Trigram postings of all files, sorted by trigram. Sets `FLAG_ALWAYS` on files the trigrams cannot describe.
-fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
+/// Finds the trigrams of one file after the other.
+struct Grams {
+    /// One bit per trigram: whether `found` has it.
+    seen: Vec<u64>,
+    found: Vec<u32>,
+    raw: Vec<u8>,
+    folded: Vec<u8>,
+}
+
+impl Grams {
+    /// The longest text that folds to two bytes, less than a trigram, and then some. With as much of the last chunk in
+    /// front of a chunk no trigram is lost between them. A sign that is cut can add a wrong one, which hides nothing.
+    const OVERLAP: usize = 8;
+
+    /// Puts the trigrams of the file before its first NUL byte in `found`, because the search stops there too. Returns
+    /// the flags for it.
+    fn read(&mut self, path: &Path) -> io::Result<u8> {
+        let file = File::open(path)?;
+        self.raw.clear();
+        loop {
+            let start = self.raw.len();
+            // In chunks, so that one big file does not decide how much memory the build takes.
+            let len = (&file).take(256 << 10).read_to_end(&mut self.raw)?;
+            if start == 0 && (self.raw.starts_with(&[0xFF, 0xFE]) || self.raw.starts_with(&[0xFE, 0xFF])) {
+                return Ok(FLAG_ALWAYS);
+            }
+            let nul = memchr::memchr(0, &self.raw[start..]);
+            self.raw.truncate(nul.map_or(start + len, |nul| start + nul));
+            self.folded.clear();
+            fold(&self.raw, &mut self.folded);
+            for w in self.folded.windows(3) {
+                let gram = trigram(w);
+                let (word, bit) = ((gram >> 6) as usize, 1u64 << (gram & 63));
+                if self.seen[word] & bit == 0 {
+                    self.seen[word] |= bit;
+                    self.found.push(gram);
+                }
+            }
+            if nul.is_some() {
+                return Ok(FLAG_BINARY);
+            }
+            if len == 0 {
+                return Ok(0);
+            }
+            self.raw.drain(..self.raw.len().saturating_sub(Self::OVERLAP));
+        }
+    }
+}
+
+/// Trigram postings of the files, one list for each range of ids, in the order of the ranges. Each list is sorted by
+/// trigram. Sets `FLAG_ALWAYS` on files the trigrams cannot describe.
+fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<Vec<(u32, Posting)>> {
     // Each worker takes a contiguous id range of about equal bytes, so its lists are ascending and
     // joining the workers' lists in order needs no sort.
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
@@ -725,83 +779,64 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
     }
     ranges.push(files.len());
 
-    let parts: Vec<(Postings, Vec<u32>, Vec<u32>)> = std::thread::scope(|scope| {
+    let parts: Vec<_> = std::thread::scope(|scope| {
         let files = &*files;
-        let workers: Vec<_> = ranges
-            .windows(2)
-            .map(|range| {
-                scope.spawn(move || {
-                    let mut postings = Postings::default();
-                    let (mut always, mut binary) = (Vec::new(), Vec::new());
-                    let mut seen = vec![0u64; 1 << 18]; // one bit per trigram
-                    let (mut grams, mut folded) = (Vec::new(), Vec::new());
-                    for (id, file) in files.iter().enumerate().take(range[1]).skip(range[0]) {
-                        if file.stamp.size > MAX_INDEXED {
-                            always.push(id as u32);
-                            continue;
-                        }
-                        let Ok(mut content) = std::fs::read(root.join(&file.path)) else {
-                            always.push(id as u32); // unreadable now; let the search report it
-                            continue;
-                        };
-                        if content.starts_with(&[0xFF, 0xFE]) || content.starts_with(&[0xFE, 0xFF]) {
-                            always.push(id as u32);
-                            continue;
-                        }
-                        // The search stops at the first NUL byte (binary detection), so nothing after it can match.
-                        if let Some(nul) = content.iter().position(|&b| b == 0) {
-                            content.truncate(nul);
-                            binary.push(id as u32);
-                        }
-                        folded.clear();
-                        fold(&content, &mut folded);
-                        for w in folded.windows(3) {
-                            let gram = trigram(w);
-                            let (word, bit) = ((gram >> 6) as usize, 1u64 << (gram & 63));
-                            if seen[word] & bit == 0 {
-                                seen[word] |= bit;
-                                grams.push(gram);
-                            }
-                        }
-                        for gram in grams.drain(..) {
-                            seen[(gram >> 6) as usize] = 0;
-                            let posting = postings.entry(gram).or_default();
-                            push_varint(&mut posting.data, id as u32 - posting.last);
-                            posting.last = id as u32;
-                        }
-                    }
-                    (postings, always, binary)
-                })
-            })
-            .collect();
+        let index_range = |range: Range<usize>| {
+            let mut postings = Postings::default();
+            let mut flags = Vec::new();
+            let mut grams = Grams { seen: vec![0; 1 << 18], found: Vec::new(), raw: Vec::new(), folded: Vec::new() };
+            for id in range {
+                // What cannot be read now is for the search to report.
+                let flag = match files[id].stamp.size {
+                    0..=MAX_INDEXED => grams.read(&root.join(&files[id].path)).unwrap_or(FLAG_ALWAYS),
+                    _ => FLAG_ALWAYS,
+                };
+                if flag != 0 {
+                    flags.push((id, flag));
+                }
+                let id = id as u32;
+                for gram in grams.found.drain(..) {
+                    grams.seen[(gram >> 6) as usize] = 0;
+                    let posting = postings.entry(gram).or_default();
+                    push_varint(&mut posting.data, id - posting.last);
+                    posting.last = id;
+                }
+            }
+            let mut postings: Vec<_> = postings.into_iter().collect();
+            postings.sort_unstable_by_key(|(gram, _)| *gram);
+            (postings, flags)
+        };
+        let workers: Vec<_> =
+            ranges.windows(2).map(|range| scope.spawn(move || index_range(range[0]..range[1]))).collect();
         workers.into_iter().map(|w| w.join().expect("index worker panicked")).collect()
     });
 
-    for (_, always, binary) in &parts {
-        for (ids, flag) in [(always, FLAG_ALWAYS), (binary, FLAG_BINARY)] {
-            for &id in ids {
-                files[id as usize].flags |= flag;
-            }
-        }
+    for (id, flag) in parts.iter().flat_map(|(_, flags)| flags) {
+        files[*id].flags |= flag;
     }
-    let mut grams: Vec<u32> = parts.iter().flat_map(|(p, ..)| p.keys().copied()).collect();
-    grams.sort_unstable();
-    grams.dedup();
-    grams
-        .into_iter()
-        .map(|gram| {
-            let mut joined = Posting::default();
-            for part in parts.iter().filter_map(|(p, ..)| p.get(&gram)) {
-                // A worker's first id is absolute; rebase it on the last id of the previous worker.
-                let mut pos = 0;
-                let first = read_varint(&part.data, &mut pos).expect("a posting starts with an id");
-                push_varint(&mut joined.data, first - joined.last);
-                joined.data.extend_from_slice(&part.data[pos..]);
-                joined.last = part.last;
-            }
-            (gram, joined.data)
-        })
-        .collect()
+    parts.into_iter().map(|(postings, _)| postings).collect()
+}
+
+/// Joins the `lists` of `build_postings` into one posting list per trigram.
+fn join_postings(lists: &[Vec<(u32, Posting)>], mut write: impl FnMut(u32, &[u8]) -> io::Result<()>) -> io::Result<()> {
+    let mut rest: Vec<&[(u32, Posting)]> = lists.iter().map(Vec::as_slice).collect();
+    let mut joined = Vec::new();
+    while let Some(gram) = rest.iter().filter_map(|list| Some(list.first()?.0)).min() {
+        joined.clear();
+        let mut last = 0;
+        for list in &mut rest {
+            let Some(((_, part), tail)) = list.split_first().filter(|((first, _), _)| *first == gram) else { continue };
+            // The first id of a range is absolute; rebase it on the last id of the range before it.
+            let mut pos = 0;
+            let first = read_varint(&part.data, &mut pos).ok_or_else(|| invalid("empty posting list"))?;
+            push_varint(&mut joined, first - last);
+            joined.extend_from_slice(&part.data[pos..]);
+            last = part.last;
+            *list = tail;
+        }
+        write(gram, &joined)?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -898,6 +933,8 @@ impl Index {
         let (mut at, mut found) = (HEADER_LEN as u64, checksum(0, &header[..HEADER_LEN - 8]));
         let mut table = |n: usize| Table::read(&file, &mut at, &mut found, fields[2 * n], fields[2 * n + 1]);
         let (files, dirs, pruned, rules) = (table(0)?, table(1)?, table(2)?, table(3)?);
+        let post_off = at;
+        at += post_len;
         let top = read_section(&file, &mut at, &mut found, top_len)?;
         if sum != found {
             return Err(invalid("damaged index tables"));
@@ -920,7 +957,7 @@ impl Index {
             top,
             dict_entries: dict_entries as usize,
             dict_off: at,
-            post_off: at + dict_entries * DICT_ENTRY as u64,
+            post_off,
         }))
     }
 
@@ -1295,6 +1332,43 @@ mod tests {
         assert_eq!(literal(&index, "zzzz").unwrap(), [""; 0]);
         assert_eq!(literal(&index, "ab"), None);
         assert_eq!(names(&index, index.always()), ["utf16.txt"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn trigrams_between_two_chunks() {
+        let root = temp_repo("chunks");
+        for cut in 0..12 {
+            // The end of a chunk cuts this at every place.
+            let text = format!("{}ab\u{212A}\u{17F}cd\n", "x".repeat((256 << 10) - cut));
+            std::fs::write(root.join(format!("src/{cut:02}")), text).unwrap();
+        }
+        let expected: Vec<String> = (0..12).map(|cut| format!("src/{cut:02}")).collect();
+        assert_eq!(literal(&open(&root), "xabkscd").unwrap(), expected);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// What is outside of the searched directory does not count, except for the rules on the way to it.
+    #[test]
+    fn delta_of_one_directory() {
+        let root = temp_repo("below");
+        std::fs::create_dir_all(root.join("other")).unwrap();
+        std::fs::write(root.join("other/.ignore"), "x\n").unwrap();
+        for path in ["other/.ignore", "other", ""] {
+            age(&root.join(path));
+        }
+        let index = open(&root);
+        std::fs::write(root.join("other/.ignore"), "y\n").unwrap();
+        std::fs::write(root.join("c.txt"), "changed\n").unwrap();
+        std::fs::write(root.join("src/a.rs"), "changed\n").unwrap();
+        assert!(index.delta().is_none());
+        let files = || index.files.below("src").collect();
+        let delta = index.delta_below(&["src"], files()).unwrap();
+        assert_eq!(names(&index, delta.changed.into_keys()), ["src/a.rs"]);
+        let delta = index.delta_below(&["src"], Vec::new()).unwrap();
+        assert!(delta.changed.is_empty(), "a file that is searched anyway needs no look");
+        std::fs::write(root.join(".ignore"), "src/a.rs\n").unwrap();
+        assert!(index.delta_below(&["src"], files()).is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 

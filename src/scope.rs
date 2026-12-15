@@ -182,6 +182,8 @@ impl Scope {
 
     /// The files that the walk finds in `dirs`. `None` when the walk of everything is better: there is an error to report,
     /// or so much to list that one thread is slow.
+    /// shortcut: what the filters skip in there does not count, so one thread can have much to walk, count it when that
+    /// shows up.
     fn walk_below(&self, mut dirs: Vec<PathBuf>, types: &Types) -> Result<Option<Vec<Target>>> {
         // It follows a link that it starts at, and the index may remember a directory that is something else by now.
         dirs.retain(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()));

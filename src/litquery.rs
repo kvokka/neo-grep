@@ -32,6 +32,13 @@ pub enum LitQuery {
 /// ASCII goes to lower case. U+212A KELVIN SIGN and U+017F LONG S go to `k` and `s`: case-insensitive `k` and `s` match
 /// them, so this keeps a case-insensitive ASCII literal one literal.
 pub fn fold(input: &[u8], out: &mut Vec<u8>) {
+    // The first bytes of the two signs. Nearly every file has neither, and then this is a copy at the speed of memory.
+    if memchr::memchr2(0xE2, 0xC5, input).is_none() {
+        let start = out.len();
+        out.extend_from_slice(input);
+        out[start..].make_ascii_lowercase();
+        return;
+    }
     out.reserve(input.len());
     let mut rest = input;
     loop {
