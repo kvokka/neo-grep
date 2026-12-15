@@ -1,4 +1,9 @@
 [env]
-# The scanners of some grammars (bash, html, kotlin, python, ruby, yaml) access their arrays through a struct of another
-# type (tree_sitter/array.h), which gcc may miscompile at -O3: tree-sitter-haskell 0.23 corrupted the heap without this.
-CFLAGS = "-fno-strict-aliasing"
+# -fno-strict-aliasing: the scanners of some grammars (bash, html, kotlin, python, ruby, yaml) access their arrays through
+# a struct of another type (tree_sitter/array.h), which gcc may miscompile at -O3: tree-sitter-haskell 0.23 corrupted the
+# heap without this.
+# -D__clang__: the largest grammars (bash, c, cpp, c-sharp, css, elixir, kotlin, ruby, scala, swift) turn the optimizer off
+# with `#pragma GCC optimize ("O0")` to compile faster. gcc 15 then makes no jump tables and their lexer compares the state
+# with hundreds of numbers for every character: C++ parses 2.9 times slower. The macro selects the pragma for clang, which
+# gcc ignores. See experiments/039-ast-cpp.
+CFLAGS = "-fno-strict-aliasing -D__clang__"
