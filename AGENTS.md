@@ -20,9 +20,10 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | Path | What |
 | --- | --- |
 | `src/grep.rs` | `ng grep`: ripgrep's flags and results, on ripgrep's library crates |
-| `src/index.rs` | On-disk index: file table for a stat-only freshness check, trigram postings |
+| `src/index.rs` | On-disk index: file table for a stat-only freshness check (also for `ng search`), trigram postings |
 | `src/litquery.rs` | Regex to a literal condition that every matching file meets |
 | `src/scope.rs` | Which files a query covers: the index when it can answer, a walk otherwise |
+| `src/search/` | `ng search`: chunker, models, ranking. `store.rs` is its index on disk, `walk.rs` its list of files |
 | `experiments/JOURNAL.md` | One entry per tried method. Read it before any experiment |
 | `experiments/NNN-topic/` | Details, scripts and numbers of one experiment |
 | `experiments/bench/` | Retrieval-quality harness: semble's public benchmark and the t3code query set |
@@ -43,7 +44,8 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | Variable | Effect |
 | --- | --- |
 | `NG_INDEX_DIR` | Directory for index files. Default: `$XDG_CACHE_HOME/neo-grep` |
-| `NG_NO_INDEX` | Ignore the index: walk and scan as ripgrep does |
+| `NG_NO_INDEX` | Ignore the indexes: `ng grep` walks and scans as ripgrep does, `ng search` works in memory |
+| `NG_EXACT` | `ng search` scores the dense row of every chunk, not only the 1024 best estimates |
 | `NG_AUTO_INDEX=0` | Do not start a background index build |
 | `NG_NO_SPLIT` | Search every file whole, on one thread per file |
 | `NG_TRACE` | Print stage timings to stderr |
