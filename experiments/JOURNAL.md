@@ -89,3 +89,14 @@ Rules:
   rules, and keeps a full rg-speed scan path for common tokens and literal-free regexes. Check identity with
   `NG_RG=ng NG_SG="ng ast" ./run.sh` (`same` column).
 - Details: experiments/003-exact-structural-baselines/README.md
+
+## 015-exact-path-fixes — ADOPTED
+- Question: can the index answer exactly what ripgrep prints, on any tree and after any change, without a daemon?
+- Result: 21 confirmed defects of review 014 are fixed or fall back to the walk. 0 differences from rg 16.0.0 in 207
+  argument lists, 480 comparisons after edits, 24,000 fuzzed comparisons (8,677 answered by the index) and 126 on
+  t3code. `-t`, `-T` and `-g` are exact on the index, because it also records hidden and ignored files. Speed was not
+  measured.
+- Decision: the file list depends on every rule input (ignore files, `.git`, `.jj`, worktree and global excludes), and
+  any doubt means a walk and a rebuild. Every part of the index has a checksum. `tests/oracle.rs` is the contract: a
+  new flag needs a line there. Still a walk: `-g 'dir/**'` above a skipped directory, `--hidden`, `-u`, file arguments.
+- Details: experiments/015-exact-path-fixes/README.md
