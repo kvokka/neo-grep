@@ -141,8 +141,10 @@ process each.
 `ng` keeps two files per repository in `$XDG_CACHE_HOME/neo-grep` (default `~/.cache/neo-grep`): one for `ng grep`
 and `ng ast`, one for `ng search`. Nothing is written into the repository.
 
-The first search with `--hidden` adds a third one, with the files in hidden directories, `.git` included. From then on it
-is rebuilt with the first.
+The first search with `--hidden`, or in a hidden directory such as `.github`, adds one with the files in hidden
+directories, `.git` included. The first search with `-u` or `--no-ignore` adds one with the files in ignored directories
+such as `node_modules`. From then on each is rebuilt with the first. Ignored directories with more than 100,000 files or
+1 GB in them get no index, and a search with `-u` then walks the tree.
 
 - **Freshness.** Every query compares the size, times and inode of each indexed file and directory with the disk.
   A changed or new file is read directly for that query. A deleted file is dropped. A change of an ignore file
@@ -155,7 +157,7 @@ is rebuilt with the first.
   for example `.env`, because `-g` and `-t` can select them. It stores which three-byte sequences each file has,
   not the text, and the file is readable by its owner only.
 
-`ng index [--only text|semantic] [--hidden] [DIR]` builds or rebuilds them.
+`ng index [--only text|semantic] [--hidden] [--no-ignore] [DIR]` builds or rebuilds them.
 
 ## Environment variables
 
@@ -173,8 +175,9 @@ is rebuilt with the first.
 - Built and tested on Linux (aarch64) only.
 - File names that are not UTF-8, and a directory that cannot be read, keep a repository from getting an index:
   every query then walks the tree.
-- `--no-ignore`, `-u` and `-uu` are not served by the index, which knows nothing of what is in an ignored directory. They
-  are as fast as ripgrep, not faster.
+- `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d` and `--max-filesize` are not served by the index. They are as fast as
+  ripgrep, not faster.
+- On Linux the binary needs glibc 2.36 or later.
 - The binary is about 67 MB: it carries a parser for every language that `ng ast` knows and two model tables.
 
 ## Measurements

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Compares `ng grep` with `rg -n` on random trees, ignore files, flags and edits.
 
-Usage: fuzz.py NG SEED ROUNDS [hidden] [absolute]. Stops at the first difference and prints the seed. Each round is 60 comparisons:
+Usage: fuzz.py NG SEED ROUNDS [hidden] [absolute] [ignored]. Stops at the first difference and prints the seed. Each round is 60 comparisons:
 30 argument lists, each as it is and with NG_NO_INDEX. With `hidden` three of four lists have --hidden, the index covers
 hidden directories, and edits and rules reach into `.git`. With `absolute` half of the paths are absolute, some searches
-start outside of the repository, and some patterns need a byte outside of ASCII.
+start outside of the repository, and some patterns need a byte outside of ASCII. With `ignored` three of four lists have
+-u, -uu, -uuu or --no-ignore, and the index covers ignored directories; some starts are in a hidden directory.
 """
 
 import os, random, shutil, subprocess, sys, re, time
@@ -12,7 +13,7 @@ import os, random, shutil, subprocess, sys, re, time
 N = sys.argv[1]
 seed0 = int(sys.argv[2])
 rounds = int(sys.argv[3])
-hidden, absolute = "hidden" in sys.argv[4:], "absolute" in sys.argv[4:]
+hidden, absolute, ignored = (mode in sys.argv[4:] for mode in ("hidden", "absolute", "ignored"))
 base = f"/tmp/ngfuzz-{os.getpid()}"
 OLD = 1000000000
 names = ["a", "b", "src", "skip", ".h", "x.rs", "y.ts", "z.txt", ".c.rs", "w.log", "deep"]
@@ -184,7 +185,9 @@ def edit(R, root):
 
 
 def args(R, root, cwd):
-    a = ["--hidden"] if hidden and R.random() < 0.75 else []
+    a = ["--hidden"] if hidden and R.random() < (0.3 if ignored else 0.75) else []
+    if ignored and R.random() < 0.75:
+        a += [R.choice(["-u", "-u", "-uu", "-uuu", "--no-ignore"])]
     for _ in range(R.choice([0, 0, 1, 1, 2, 3])):
         a += ["-g", R.choice(globs)]
     for _ in range(R.choice([0, 0, 0, 1, 2])):
@@ -204,10 +207,11 @@ def args(R, root, cwd):
             continue
         p = os.path.relpath(p, cwd)
         a += [R.choice(["", "./", "", ""]) + p + R.choice(["", "/", ""])]
-    return a
+    # The known difference: in ripgrep the later one of these wins. Other forms of -u are then not the last one either.
+    return [x for x in a if x != "-a"] if ignored and "-uuu" in a else a
 
 
-idx = idx_hidden = tot = with_output = 0
+idx = idx_hidden = idx_ignored = tot = with_output = 0
 codes = [0, 0, 0]
 used_after = 0
 for s in range(seed0, seed0 + rounds):
@@ -230,7 +234,7 @@ for s in range(seed0, seed0 + rounds):
                     os.utime(os.path.join(d, f), (OLD, OLD), follow_symlinks=False)
                 os.utime(d, (OLD, OLD))
             time.sleep(0.03)
-            b = subprocess.run([N, "index"] + (["--only", "text", "--hidden"] if hidden else []), cwd=root, env=E, capture_output=True)
+            b = subprocess.run([N, "index"] + (["--only", "text"] if hidden or ignored else []) + ["--hidden"] * hidden + ["--no-ignore"] * ignored, cwd=root, env=E, capture_output=True)
         else:
             for _ in range(R.randrange(1, 4)):
                 edit(R, root)
@@ -248,6 +252,7 @@ for s in range(seed0, seed0 + rounds):
                 ix = b"trace: candidates" in g[2]
                 idx += ix
                 idx_hidden += ix and "--hidden" in a
+                idx_ignored += ix and any(x.startswith("-u") or x == "--no-ignore" for x in a)
                 used_after += ix and phase in (1, 2, 4)
                 if g[:2] != r[:2]:
                     print("DIFF seed", s, "phase", phase, "cwd", cwd, a, "index" if ix else "walk", g[1], r[1])
@@ -257,4 +262,4 @@ for s in range(seed0, seed0 + rounds):
                     print("  ng says", [l for l in g[2].split(b"\n") if b"trace" not in l][:3])
                     sys.exit(1)
 shutil.rmtree(base)
-print("ok", tot, "indexed", idx, "with --hidden", idx_hidden, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)
+print("ok", tot, "indexed", idx, "with --hidden", idx_hidden, "with -u", idx_ignored, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)

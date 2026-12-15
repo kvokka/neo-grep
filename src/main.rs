@@ -49,6 +49,9 @@ struct IndexArgs {
     /// it
     #[arg(long)]
     hidden: bool,
+    /// Build what `-u` and `--no-ignore` need, in addition to the usual index
+    #[arg(long)]
+    no_ignore: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -120,15 +123,16 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
         eprintln!("ng: another process is building the index");
         return Ok(true);
     };
-    let (mut text, mut hidden) = (Ok(()), args.hidden);
+    let (mut text, mut hidden, mut ignored) = (Ok(()), args.hidden, args.no_ignore);
     let keeps_text = args.dir.is_some() && index::is_current(&root, &path);
     if args.only != Some(Only::Semantic) {
         // Some ignore rules are relative to the current directory. The index is the answer for the root.
         std::env::set_current_dir(&root)?;
     }
     if args.only != Some(Only::Semantic) && !keeps_text {
-        // Where `--hidden` was used once it will be again, and the old one does not fit a new index.
+        // Where `--hidden` was used once it will be again, and the old one does not fit a new index. The same for `-u`.
         hidden |= index::hidden_path(&path).exists();
+        ignored |= index::ignored_path(&path).exists();
         text = index::build(&root, &path).with_context(fails);
         if text.is_ok() {
             eprintln!("ng: index written to {}", path.display());
@@ -137,6 +141,10 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
     if hidden && args.only != Some(Only::Semantic) && text.is_ok() {
         let fails = "no index of the hidden directories, searches with --hidden walk the tree";
         text = index::build_hidden(&root, &path).context(fails);
+    }
+    if ignored && args.only != Some(Only::Semantic) && text.is_ok() {
+        let fails = "no index of the ignored directories, searches with -u walk the tree";
+        text = index::build_ignored(&root, &path).context(fails);
     }
     // It works without a text index too, only slower.
     if args.only != Some(Only::Text) {

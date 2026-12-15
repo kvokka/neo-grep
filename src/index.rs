@@ -1,8 +1,8 @@
 //! The on-disk index: a file table to check freshness with `stat` alone, and trigram postings to pick the candidate
 //! files of an exact search.
 //!
-//! What is in hidden directories, which only a search with `--hidden` covers, has an index of its own next to the first,
-//! in the same format and built on demand: no other query pays for it.
+//! What is in hidden directories has an index of its own next to the first, in the same format and built on demand, and
+//! so has what is in ignored ones: only a query with `--hidden` or `--no-ignore` pays for it. See `Part`.
 //!
 //! Layout of an index file (little endian):
 //! header | file, file-block, dir, pruned-dir and rule-file tables, each one as rows of a fixed width and then the
@@ -32,7 +32,7 @@ use ignore::{WalkBuilder, WalkState};
 use crate::litquery::{LitQuery, fold};
 use crate::scope::{base_walker, is_below, trace};
 
-const MAGIC: [u8; 8] = *b"ngidx007";
+const MAGIC: [u8; 8] = *b"ngidx008";
 /// Magic, the rows and the path bytes of each table, dict entries, posting bytes, build time, checksum.
 const HEADER_LEN: usize = 8 + 8 * 14;
 /// Table row: device, inode, change time, modification time, size, all u64, then kind u8, flags u8 and the end of the
@@ -57,10 +57,16 @@ const MAX_INDEXED: u64 = 256 << 20;
 
 /// What a file counts at most when the threads of a build share the work.
 const MAX_WEIGHT: u64 = 4 << 20;
+/// With more than this in the ignored directories they get no index. A `node_modules` fits, data sets and what compilers
+/// leave can take minutes: 180 s of CPU time and 674 MB for 490,000 files.
+/// shortcut: `-u` is as slow as ripgrep in such a repository, let the user ask for the index when one needs it.
+const MAX_IGNORED_FILES: usize = 100_000;
+const MAX_IGNORED_BYTES: u64 = 1 << 30;
 
 /// Searched on every query: its content is not what the trigrams describe (UTF-16 is transcoded before search).
 const FLAG_ALWAYS: u8 = 1;
-/// The default filters skip the file because it is hidden. A matching type or glob brings it back.
+/// The filters skip the file because it is hidden, also when the search starts in its directory. A matching type or glob
+/// brings it back.
 pub const FLAG_HIDDEN: u8 = 2;
 /// An ignore rule skips the file. Only a matching glob brings it back.
 pub const FLAG_IGNORED: u8 = 4;
@@ -76,6 +82,8 @@ const DIR_GIT: u8 = 1 << 3;
 const DIR_BAD_RULE: u8 = 1 << 5;
 /// The `info/exclude` of this directory applies only to a process started in the right directory.
 const DIR_CWD_EXCLUDE: u8 = 1 << 6;
+/// The filters skip this directory because it is hidden, unless the search starts there.
+const DIR_HIDDEN: u8 = 1 << 7;
 /// Marks git's global excludes file in the rule table.
 const RULE_GLOBAL: u8 = 1;
 /// Marks an ignore file that matters only to what is below its directory.
@@ -320,14 +328,24 @@ fn here(root: &Path) -> Option<String> {
     Some(if here.is_empty() { String::new() } else { format!("{here}/") })
 }
 
+/// Each has an index of its own.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Part {
+    /// The directories that the default filters enter, with all their files.
+    Visible,
+    /// The directories that are skipped only for their name, and all that no ignore rule skips in them.
+    Hidden,
+    /// The directories that an ignore rule skips in the other two, with all that is in them.
+    Ignored,
+}
+
 pub struct Index {
     file: File,
     /// A build replaces the file: one with another stamp is at the path then.
     state: Stamp,
     here: Option<String>,
     root: PathBuf,
-    /// Whether this is the index of the hidden directories.
-    hidden: bool,
+    pub part: Part,
     pub built: u64,
     /// The number of files.
     len: u32,
@@ -384,6 +402,11 @@ pub fn hidden_path(path: &Path) -> PathBuf {
     path.with_extension("hidden")
 }
 
+/// The same for the ignored directories.
+pub fn ignored_path(path: &Path) -> PathBuf {
+    path.with_extension("ignored")
+}
+
 /// Where the index of `root` lives. `NG_INDEX_DIR` overrides the cache directory.
 pub fn index_path(root: &Path) -> PathBuf {
     // Absolute and only once: a build changes the current directory, and the background build runs in another one.
@@ -419,6 +442,17 @@ struct Listing {
     pruned: Vec<(String, u8)>,
     /// An ignore file above a start directory has an invalid line.
     bad_outer_rule: bool,
+    /// The walk fails when there are more.
+    max_files: Option<usize>,
+}
+
+impl Listing {
+    fn sort(&mut self) {
+        for table in [&mut self.files, &mut self.dirs, &mut self.pruned] {
+            table.sort_unstable();
+            table.dedup();
+        }
+    }
 }
 
 fn utf8(path: &Path) -> io::Result<String> {
@@ -427,11 +461,11 @@ fn utf8(path: &Path) -> io::Result<String> {
     path.to_str().map(str::to_owned).ok_or_else(|| invalid(&format!("path is not UTF-8: {}", path.display())))
 }
 
-/// Lists the trees at `starts`, or with `shallow` only the direct children of `starts`. With `hidden` the walk enters
-/// hidden directories too. An error means that the result would have a hole.
-fn list(root: &Path, starts: &[PathBuf], shallow: bool, hidden: bool) -> io::Result<Listing> {
-    let walker = |hidden| {
-        let mut walker = base_walker(starts, hidden, true);
+/// Lists the trees at `starts`, or with `shallow` only the direct children of `starts`. An error means that the result
+/// would have a hole.
+fn list(root: &Path, starts: &[PathBuf], shallow: bool, part: Part) -> io::Result<Listing> {
+    let walker = |starts: &[PathBuf], hidden| {
+        let mut walker = base_walker(starts, hidden, part != Part::Ignored);
         if shallow {
             // Most often the few directories that an edit or a git command has changed, not worth a thread per core.
             walker.max_depth(Some(1)).threads((starts.len() / 16 + 1).min(8));
@@ -439,16 +473,46 @@ fn list(root: &Path, starts: &[PathBuf], shallow: bool, hidden: bool) -> io::Res
         walker
     };
     let mut listing = Listing::default();
-    walk(root, &mut walker(hidden), None, &mut listing)?;
+    if part == Part::Ignored {
+        listing.max_files = Some(MAX_IGNORED_FILES);
+    }
+    walk(root, &mut walker(starts, part != Part::Visible), None, &mut listing)?;
+    if part == Part::Ignored {
+        listing.sort();
+        return Ok(listing);
+    }
     let dirs: HashSet<PathBuf> = listing.dirs.iter().map(|(dir, _)| root.join(dir)).collect();
-    if !hidden {
+    if part == Part::Visible {
         // The same walk with hidden files shows what is skipped only for its name.
         let mut all = Listing::default();
-        walk(root, &mut walker(true), Some(&dirs), &mut all)?;
+        walk(root, &mut walker(starts, true), Some(&dirs), &mut all)?;
         let visible: HashSet<&str> = listing.files.iter().map(|(path, _)| path.as_str()).collect();
         all.files.retain(|(path, _)| !visible.contains(path.as_str()));
         listing.files.extend(all.files.into_iter().map(|(path, _)| (path, FLAG_HIDDEN)));
         listing.pruned = all.pruned;
+    } else {
+        // What a search without `--hidden` finds from here, then from the directories that this one skips, and so on.
+        let (mut files, mut dirs) = (HashSet::new(), HashSet::new());
+        let mut starts = starts.to_vec();
+        while !starts.is_empty() {
+            let mut visible = Listing::default();
+            walk(root, &mut walker(&starts, false), None, &mut visible)?;
+            files.extend(visible.files.into_iter().map(|(path, _)| path));
+            dirs.extend(visible.dirs.into_iter().map(|(path, _)| path));
+            starts.clear();
+            for (dir, flags) in listing.dirs.iter_mut().filter(|(dir, _)| !dirs.contains(dir)) {
+                if dir.rsplit_once('/').is_some_and(|(above, _)| dirs.contains(above)) {
+                    *flags |= DIR_HIDDEN;
+                    starts.push(root.join(dir));
+                }
+            }
+            if shallow {
+                break;
+            }
+        }
+        for (_, flags) in listing.files.iter_mut().filter(|(path, _)| !files.contains(path)) {
+            *flags = FLAG_HIDDEN;
+        }
     }
 
     // What is left in each directory is ignored by a rule.
@@ -481,10 +545,7 @@ fn list(root: &Path, starts: &[PathBuf], shallow: bool, hidden: bool) -> io::Res
         }
     }
     listing.files.extend(ignored);
-    for table in [&mut listing.files, &mut listing.dirs, &mut listing.pruned] {
-        table.sort_unstable();
-        table.dedup();
-    }
+    listing.sort();
     Ok(listing)
 }
 
@@ -522,7 +583,13 @@ fn walk(
                     Some(kind) if kind.is_dir() => {
                         found.0.dirs.push((path, if entry.error().is_some() { DIR_BAD_RULE } else { 0 }));
                     }
-                    Some(kind) if kind.is_file() => found.0.files.push((path, 0)),
+                    Some(kind) if kind.is_file() => {
+                        found.0.files.push((path, 0));
+                        if found.0.max_files.is_some_and(|max| found.0.files.len() > max) {
+                            found.1 = Err(too_large());
+                            return WalkState::Quit;
+                        }
+                    }
                     _ => {}
                 },
                 (item, _) => {
@@ -611,26 +678,44 @@ pub fn is_current(root: &Path, path: &Path) -> bool {
 
 /// Builds the index of `root` at `path` and replaces the old one. The caller holds the lock.
 pub fn build(root: &Path, path: &Path) -> io::Result<()> {
-    build_part(root, path, &[root.to_path_buf()], false)
+    build_part(root, path, &[root.to_path_buf()], Part::Visible)
 }
 
 /// Builds the index of the hidden directories that the index of `root` at `path` skips.
 pub fn build_hidden(root: &Path, path: &Path) -> io::Result<()> {
     let index = Index::open_lean(root, path)?.ok_or_else(|| invalid("no index"))?;
-    // The index is not always new: some can be gone by now, and others are not in it.
-    let new = index.delta().unwrap_or_default().pruned;
-    let all =
-        index.pruned.iter().map(|dir| (dir.path, dir.flags)).chain(new.iter().map(|(dir, flags)| (&**dir, *flags)));
-    let hidden = all.filter(|(_, flags)| *flags == FLAG_HIDDEN).map(|(dir, _)| root.join(dir));
-    let mut hidden: Vec<PathBuf> =
-        hidden.filter(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir())).collect();
-    hidden.sort_unstable();
-    hidden.dedup();
-    build_part(root, &hidden_path(path), &hidden, true)
+    build_part(root, &hidden_path(path), &index.skipped(|flags| flags == FLAG_HIDDEN), Part::Hidden)
+}
+
+/// Builds the index of the ignored directories that the index of `root` at `path` skips, and the one of the hidden
+/// directories if there is one.
+pub fn build_ignored(root: &Path, path: &Path) -> io::Result<()> {
+    let index = Index::open_lean(root, path)?.ok_or_else(|| invalid("no index"))?;
+    let hidden = index.open_lean_part(path, Part::Hidden)?;
+    let starts: Vec<PathBuf> =
+        [Some(index), hidden].iter().flatten().flat_map(|index| index.skipped(|flags| flags != FLAG_HIDDEN)).collect();
+    let path = ignored_path(path);
+    let built = build_part(root, &path, &starts, Part::Ignored);
+    if built.as_ref().is_err_and(|err| err.kind() == io::ErrorKind::FileTooLarge) {
+        // Empty: no query asks for it again. Not emptied in place, where a search can be reading the old one.
+        let tmp = path.with_added_extension("tmp");
+        create_private(&tmp)?;
+        std::fs::rename(&tmp, &path)?;
+    }
+    built
+}
+
+/// Whether the ignored directories next to the index at `path` are too large for an index.
+pub fn is_refused(path: &Path) -> bool {
+    ignored_path(path).metadata().is_ok_and(|meta| meta.len() == 0)
+}
+
+fn too_large() -> io::Error {
+    io::Error::new(io::ErrorKind::FileTooLarge, "there is too much in them")
 }
 
 /// Writes one index file for the trees at `starts`.
-fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io::Result<()> {
+fn build_part(root: &Path, path: &Path, starts: &[PathBuf], part: Part) -> io::Result<()> {
     let built = now_ns();
 
     let rule = |path: PathBuf, flags| Ok(Entry { stamp: Stamp::stat(&path)?, path: utf8(&path)?, flags });
@@ -640,13 +725,21 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io:
         .ancestors()
         .skip(1)
         .flat_map(|dir| [IGNORE_FILES.as_slice(), &[".jj"]].concat().into_iter().map(|name| dir.join(name)));
-    let mut rules: Vec<Entry> =
-        above.chain(git_rules(root, root).0).map(|path| rule(path, 0)).collect::<io::Result<_>>()?;
-    rules.push(rule(global_excludes(), RULE_GLOBAL)?);
+    let mut rules: Vec<Entry> = Vec::new();
+    if part != Part::Ignored {
+        rules = above.chain(git_rules(root, root).0).map(|path| rule(path, 0)).collect::<io::Result<_>>()?;
+        rules.push(rule(global_excludes(), RULE_GLOBAL)?);
+    }
 
-    let mut listing = list(root, starts, false, hidden)?;
+    let mut listing = list(root, starts, false, part)?;
+    if part == Part::Hidden {
+        for (dir, flags) in &mut listing.dirs {
+            // The walk started there, so it did not skip them.
+            *flags |= if starts.binary_search(&root.join(dir)).is_ok() { DIR_HIDDEN } else { 0 };
+        }
+    }
     // Above a hidden directory it can be one that the walk from the root does not report.
-    if listing.bad_outer_rule && !hidden {
+    if listing.bad_outer_rule && part == Part::Visible {
         return Err(invalid("an ignore file above the root has an invalid line"));
     }
     if u32::try_from(listing.files.len()).is_err() {
@@ -674,13 +767,16 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io:
         par_filter_map(items, || (), |(), item| Some(entry(item))).into_iter().collect::<io::Result<Vec<_>>>()
     };
     let (mut files, dirs) = (stamped(&listing.files)?, stamped(&listing.dirs)?);
+    if part == Part::Ignored && files.iter().map(weight).sum::<u64>() > MAX_IGNORED_BYTES {
+        return Err(too_large());
+    }
     let pruned: Vec<Entry> =
         listing.pruned.into_iter().map(|(path, flags)| Entry { path, stamp: Stamp::default(), flags }).collect();
     let lists = build_postings(root, &mut files);
     let files = Table::new(&files)?;
     let tables = [files.blocks()?, Table::new(&dirs)?, Table::new(&pruned)?, Table::new(&rules)?];
 
-    let tmp = path.with_extension(if hidden { "hidden.tmp" } else { "tmp" });
+    let tmp = path.with_added_extension("tmp");
     let mut out = create_private(&tmp).map(io::BufWriter::new)?;
     out.write_all(&[0; HEADER_LEN])?;
     let sections = || tables.iter().flat_map(|table| [&*table.rows, table.paths.as_bytes()]);
@@ -841,14 +937,17 @@ impl Grams {
     }
 }
 
+/// A very large file is mostly binary, like the packs of git, and is read up to its first NUL byte only.
+fn weight(file: &Entry) -> u64 {
+    file.stamp.size.min(MAX_WEIGHT)
+}
+
 /// Trigram postings of the files, one list for each range of ids, in the order of the ranges. Each list is sorted by
 /// trigram. Sets `FLAG_ALWAYS` on files the trigrams cannot describe.
 fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<Vec<(u32, Posting)>> {
     // Each worker takes a contiguous id range of about equal bytes, so its lists are ascending and
     // joining the workers' lists in order needs no sort.
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    // A very large file is mostly binary, like the packs of git, and is read up to its first NUL byte only.
-    let weight = |file: &Entry| file.stamp.size.min(MAX_WEIGHT);
     let per_range = files.iter().map(weight).sum::<u64>() / threads as u64 + 1;
     let mut ranges = vec![0];
     let mut acc = 0;
@@ -977,7 +1076,14 @@ impl Index {
 
     /// `open` without the file table, which is then read where it is needed.
     pub fn open_lean(root: &Path, path: &Path) -> io::Result<Option<Self>> {
-        Self::open_part(root, path, false)
+        Self::open_part(root, path, Part::Visible)
+    }
+
+    /// Opens another part, next to the index at `path`. An older one than that index does not count: only the index knows
+    /// the ignore rules above these directories, and it has seen them change.
+    pub fn open_lean_part(&self, path: &Path, part: Part) -> io::Result<Option<Self>> {
+        let path = if part == Part::Hidden { hidden_path(path) } else { ignored_path(path) };
+        Ok(Self::open_part(&self.root, &path, part)?.filter(|part| part.built >= self.built))
     }
 
     fn load(mut self) -> io::Result<Self> {
@@ -1030,14 +1136,37 @@ impl Index {
         Stamp::lstat(path).is_ok_and(|now| now == self.state) && here(&self.root) == self.here
     }
 
-    /// Opens the index of the hidden directories, next to the index at `path`. An older one than that index does not
-    /// count: only the index knows the ignore rules above these directories, and it has seen them change.
+    /// Opens the index of the hidden directories, next to the index at `path`.
     pub fn open_hidden(&self, path: &Path) -> io::Result<Option<Self>> {
-        let hidden = Self::open_part(&self.root, &hidden_path(path), true)?.filter(|hidden| hidden.built >= self.built);
-        if self.files.len() == self.len { hidden.map(Self::load).transpose() } else { Ok(hidden) }
+        self.open_lean_part(path, Part::Hidden)?.map(Self::load).transpose()
     }
 
-    fn open_part(root: &Path, path: &Path, hidden: bool) -> io::Result<Option<Self>> {
+    /// The directories that this index knows nothing about, with flags for which `is_wanted` is true.
+    fn skipped(&self, is_wanted: impl Fn(u8) -> bool) -> Vec<PathBuf> {
+        // The index is not always new: some can be gone by now, and others are not in it.
+        let new = self.delta().unwrap_or_default().pruned;
+        let all =
+            self.pruned.iter().map(|dir| (dir.path, dir.flags)).chain(new.iter().map(|(dir, flags)| (&**dir, *flags)));
+        let dirs = all.filter(|(_, flags)| is_wanted(*flags)).map(|(dir, _)| self.root.join(dir));
+        let mut dirs: Vec<PathBuf> =
+            dirs.filter(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir())).collect();
+        dirs.sort_unstable();
+        dirs.dedup();
+        dirs
+    }
+
+    /// Whether `dir` is in a directory that the index skips only for its name, or is one.
+    pub fn is_in_hidden(&self, dir: &str) -> bool {
+        let mut dirs = dir.match_indices('/').map(|(at, _)| &dir[..at]).chain([dir]);
+        dirs.any(|dir| self.pruned.position(dir).is_some_and(|at| self.pruned.flags(at) == FLAG_HIDDEN))
+    }
+
+    /// Whether a search without `--hidden` skips `dir`, unless it starts there.
+    pub fn hides(&self, dir: &str) -> bool {
+        self.dirs.position(dir).is_some_and(|at| self.dirs.flags(at) & DIR_HIDDEN != 0)
+    }
+
+    fn open_part(root: &Path, path: &Path, part: Part) -> io::Result<Option<Self>> {
         let file = match File::open(path) {
             Ok(file) => file,
             Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -1091,7 +1220,7 @@ impl Index {
             state,
             here: here(root),
             root: root.to_path_buf(),
-            hidden,
+            part,
             built,
             len: fields[0] as u32,
             files: Table::default(),
@@ -1366,7 +1495,7 @@ impl Index {
     fn relist(&self, dirs: &[Entry<&str>], delta: &mut Delta) -> Option<()> {
         let at = |dir: &str| self.root.join(dir);
         let starts: Vec<PathBuf> = dirs.iter().map(|dir| at(dir.path)).collect();
-        let mut children = list(&self.root, &starts, true, self.hidden).ok()?;
+        let mut children = list(&self.root, &starts, true, self.part).ok()?;
         for (path, flags) in &children.dirs {
             let known = dirs.binary_search_by(|dir| dir.path.cmp(path));
             if known.is_ok_and(|at| (dirs[at].flags ^ flags) & RULES_MASK != 0) {
@@ -1377,7 +1506,7 @@ impl Index {
         children.dirs.retain(|(path, _)| find(&self.dirs, path).is_none());
         let starts: Vec<PathBuf> = children.dirs.iter().map(|(path, _)| at(path)).collect();
         if !starts.is_empty() {
-            let new = list(&self.root, &starts, false, self.hidden).ok()?;
+            let new = list(&self.root, &starts, false, self.part).ok()?;
             children.files.extend(new.files);
             children.pruned.extend(new.pruned);
         }

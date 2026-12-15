@@ -346,7 +346,7 @@ impl Printer {
         }
     }
 
-    /// Returns whether anything matched.
+    /// Returns whether anything matched, and whether a NUL byte was found.
     fn search(
         &mut self,
         searcher: &mut Searcher,
@@ -354,7 +354,7 @@ impl Printer {
         mut file: &File,
         shown: &Path,
         in_memory: bool,
-    ) -> io::Result<bool> {
+    ) -> io::Result<(bool, bool)> {
         // A big file is read whole only when that can make a difference, which takes a NUL byte.
         // shortcut: a file with one takes as much memory as it is long, map it once there is a safe way.
         let size = if in_memory { file.metadata()?.len() } else { 0 };
@@ -376,7 +376,7 @@ impl Printer {
                     Some(content) => searcher.search_slice(matcher, &content, &mut sink),
                     None => searcher.search_file(matcher, file, &mut sink),
                 }?;
-                sink.has_match()
+                (sink.has_match(), sink.binary_byte_offset().is_some())
             }};
         }
         Ok(match self {
@@ -427,8 +427,10 @@ struct Worker<'a> {
     content: Vec<u8>,
     /// While there is a long line in `content`.
     long: Option<LongLine>,
-    writer: &'a BufferWriter,
+    writer: &'a FileWriter,
     printer: Printer,
+    /// Whether the output of the last file is only the line about a match in binary data.
+    is_message: bool,
     /// ripgrep maps files into memory when all its arguments are files, and then looks for NUL bytes in fewer places.
     in_memory: bool,
     /// Device and inode of the file that the output goes to, which must not become input. The walk sees to it itself.
@@ -439,7 +441,7 @@ impl<'a> Worker<'a> {
     fn new(
         args: &'a GrepArgs,
         matcher: &RegexMatcher,
-        writer: &'a BufferWriter,
+        writer: &'a FileWriter,
         with_path: bool,
         found: &'a AtomicBool,
     ) -> Self {
@@ -458,6 +460,7 @@ impl<'a> Worker<'a> {
             long: None,
             writer,
             printer: Printer::new(args, writer.buffer(), with_path),
+            is_message: false,
             in_memory: false,
             output: None,
         }
@@ -541,7 +544,13 @@ impl<'a> Worker<'a> {
             if self.output.is_some() && self.output == Some(identity(&file.metadata()?)) {
                 return Ok(false);
             }
-            let matched = self.printer.search(&mut self.searcher, &self.matcher, &file, shown, self.in_memory)?;
+            let (matched, is_binary) =
+                self.printer.search(&mut self.searcher, &self.matcher, &file, shown, self.in_memory)?;
+            let lines = |text: &[u8]| memchr::memchr_iter(b'\n', text).count();
+            self.is_message = matched
+                && is_binary
+                && self.writer.separator.is_some()
+                && lines(self.printer.buffer().as_slice()) == 1 + lines(shown.as_os_str().as_encoded_bytes());
             if (&file).stream_position()? > MAX_KEPT as u64 {
                 self.searcher = build_searcher(self.args, true); // its buffer grows with the longest line
             }
@@ -580,7 +589,7 @@ pub fn run(args: &GrepArgs) -> Result<ExitCode> {
 
 fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<bool> {
     // These search past a NUL byte, where the index did not look.
-    let past_nul = args.multiline || args.text;
+    let past_nul = args.multiline || args.text || args.scope.unrestricted >= 3;
     // The regex compiles while the index picks the candidate files: both cost milliseconds.
     let (matcher, query, in_scope) = std::thread::scope(|scope| {
         let matcher = scope.spawn(|| build_matcher(args, patterns));
@@ -589,7 +598,7 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
         let query = prefilter(args, patterns);
         // With `--hidden` and nothing to narrow, two indexes are opened and compared with the disk to list every
         // file: 127 ms on t3code, where the walk takes 111.
-        let no_gain = args.scope.hidden && query.is_all();
+        let no_gain = args.scope.hidden() && query.is_all();
         let in_scope = if only_files || no_gain { Ok(None) } else { args.scope.find(paths, &query, past_nul) };
         (matcher.join().expect("regex thread panicked"), query, in_scope)
     });
@@ -597,13 +606,7 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     // ripgrep prints no path when the only target is one file.
     let is_one_file = paths.len() == 1 && !paths[0].is_dir();
     let with_path = args.with_filename || !args.no_filename && (args.vimgrep || !is_one_file);
-    let mut writer = BufferWriter::stdout(args.color_choice());
-    if !args.json && args.summary().is_none() {
-        let between_files = if args.has_heading() { Some("") } else { (args.context() != (0, 0)).then_some("--") };
-        // On one thread ripgrep ends this line as any other, on several it is always a `\n`, which the writer adds here.
-        let end = if args.crlf && (args.is_sorted() || args.scope.threads() == 1) { "\r" } else { "" };
-        writer.separator(between_files.map(|separator| [separator, end].concat().into_bytes()));
-    }
+    let writer = FileWriter::new(args);
     trace("setup");
     let (found, searched) = match in_scope {
         Some(InScope { mut targets, any }) => {
@@ -632,12 +635,58 @@ fn shown<'a>(path: &'a Path, paths: &[PathBuf]) -> &'a Path {
     if paths.is_empty() { path.strip_prefix("./").unwrap_or(path) } else { path }
 }
 
+/// Prints the output of one file after the other, with what ripgrep prints between them.
+struct FileWriter {
+    writer: BufferWriter,
+    separator: Option<Vec<u8>>,
+    /// Whether ripgrep prints all files with one printer, which does it only in front of a line of a file.
+    is_one_printer: bool,
+    has_printed: AtomicBool,
+}
+
+impl FileWriter {
+    fn new(args: &GrepArgs) -> Self {
+        let has_lines = !args.json && args.summary().is_none();
+        let separator = if args.has_heading() { Some("") } else { (args.context() != (0, 0)).then_some("--") };
+        let is_one_printer = args.is_sorted() || args.scope.threads() == 1;
+        // The printer ends this line as any other, several threads always with `\n`.
+        let end = if args.crlf && is_one_printer { "\r\n" } else { "\n" };
+        Self {
+            writer: BufferWriter::stdout(args.color_choice()),
+            separator: separator.filter(|_| has_lines).map(|separator| [separator, end].concat().into_bytes()),
+            is_one_printer,
+            has_printed: AtomicBool::new(false),
+        }
+    }
+
+    fn buffer(&self) -> Buffer {
+        self.writer.buffer()
+    }
+
+    /// `is_message`: whether there is only the line about a match in binary data.
+    fn print(&self, output: &Buffer, is_message: bool) -> io::Result<()> {
+        if output.is_empty() {
+            return Ok(());
+        }
+        let _together = io::stdout().lock();
+        if self.has_printed.swap(true, Ordering::Relaxed)
+            && !(is_message && self.is_one_printer)
+            && let Some(separator) = &self.separator
+        {
+            let mut buffer = self.buffer();
+            buffer.write_all(separator)?;
+            self.writer.print(&buffer)?;
+        }
+        self.writer.print(output)
+    }
+}
+
 /// Searches what ripgrep would search. Returns whether anything matched, and whether there was any file.
 fn walk_and_search(
     args: &GrepArgs,
     paths: &[PathBuf],
     matcher: &RegexMatcher,
-    writer: &BufferWriter,
+    writer: &FileWriter,
     with_path: bool,
 ) -> Result<(bool, bool)> {
     let (found, searched) = (AtomicBool::new(false), AtomicBool::new(false));
@@ -659,7 +708,7 @@ fn walk_and_search(
             worker.printer.buffer().clear();
             worker.search(entry.path(), shown(entry.path(), paths), false);
             // An error: stdout is closed.
-            if writer.print(worker.printer.buffer()).is_err() || worker.is_done() {
+            if writer.print(worker.printer.buffer(), worker.is_message).is_err() || worker.is_done() {
                 return WalkState::Quit;
             }
             WalkState::Continue
@@ -1006,14 +1055,15 @@ fn scan_line(file: &File, mut at: u64, needles: Option<&[&[u8]]>) -> io::Result<
 
 /// A result that has to wait for an earlier one.
 enum Early {
-    File(Buffer),
+    /// With `Worker::is_message`.
+    File(Buffer, bool),
     /// With the text of its matching lines.
     Piece(Piece, Vec<u8>),
 }
 
 impl Early {
     fn new(worker: &mut Worker, piece: Option<Piece>) -> Self {
-        let Some(mut piece) = piece else { return Self::File(worker.take_output()) };
+        let Some(mut piece) = piece else { return Self::File(worker.take_output(), worker.is_message) };
         if piece.text_len() > worker.content.len() / 2 {
             // With a copy of a long line it would be twice the memory.
             return Self::Piece(piece, std::mem::take(&mut worker.content));
@@ -1031,7 +1081,7 @@ impl Early {
 /// Prints the results in the order of the tasks, each one as soon as everything before it is there.
 struct Output<'a> {
     args: &'a GrepArgs,
-    writer: &'a BufferWriter,
+    writer: &'a FileWriter,
     targets: &'a [Target],
     with_path: bool,
     state: Mutex<OutputState>,
@@ -1092,7 +1142,7 @@ impl Output<'_> {
         let path = |task: &Task| &*self.targets[task.targets.start].path;
         self.print(|| match piece {
             Some(piece) => self.print_piece(&mut progress, path(&tasks[order]), &piece, &worker.content),
-            None => self.writer.print(worker.printer.buffer()),
+            None => self.writer.print(worker.printer.buffer(), worker.is_message),
         });
         loop {
             state = self.lock();
@@ -1108,7 +1158,7 @@ impl Output<'_> {
             state.early_bytes -= counted;
             drop(state);
             self.print(|| match early {
-                Early::File(buffer) => self.writer.print(&buffer),
+                Early::File(buffer, is_message) => self.writer.print(&buffer, is_message),
                 Early::Piece(piece, text) => self.print_piece(&mut progress, path(&tasks[next]), &piece, &text),
             });
         }
@@ -1173,14 +1223,13 @@ fn search_targets(
     args: &GrepArgs,
     matcher: &RegexMatcher,
     query: &LitQuery,
-    writer: &BufferWriter,
+    writer: &FileWriter,
     targets: &[Target],
     with_path: bool,
 ) -> bool {
     let plain = args.is_plain() && std::env::var_os("NG_NO_SPLIT").is_none();
     // ripgrep prints something between two files, and so does the writer between two buffers.
-    let has_separator = args.summary().is_none() && !args.json && (args.has_heading() || args.context() != (0, 0));
-    let max_group = if has_separator { 1 } else { MAX_GROUP };
+    let max_group = if writer.separator.is_some() { 1 } else { MAX_GROUP };
     let mut tasks: Vec<Task> = Vec::new();
     let mut bytes = 0;
     for (target, file) in targets.iter().enumerate() {

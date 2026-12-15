@@ -53,9 +53,9 @@ impl Fixture {
         self.index_with(&[])
     }
 
-    /// `index` with what `ng grep --hidden` needs.
-    pub fn index_hidden(&self) -> &Self {
-        self.index_with(&["--only", "text", "--hidden"])
+    /// `index` with what `ng grep --hidden` and `ng grep -u` need.
+    pub fn index_all(&self) -> &Self {
+        self.index_with(&["--only", "text", "--hidden", "--no-ignore"])
     }
 
     fn index_with(&self, args: &[&str]) -> &Self {

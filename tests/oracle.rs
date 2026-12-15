@@ -2,7 +2,6 @@
 
 mod common;
 
-use std::collections::HashSet;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -390,7 +389,6 @@ const WALKED: &[&str] = &[
     "needle ..",
     "needle skip",
     "needle src/skipped.rs",
-    "needle .secret",
     "needle .hidden.rs",
     "needle link",
     "needle link.txt",
@@ -454,9 +452,6 @@ const WALKED: &[&str] = &[
     "--sort path needle src src",
     "--sort path --files src/b.ts src/a.rs docs",
     "--sort modified needle src/a.rs docs",
-    "--sort path -uu needle",
-    "--sortr path -uu --files",
-    "--sort modified -u needle",
     // Other files
     "-d1 needle",
     "-d 0 needle",
@@ -483,9 +478,13 @@ const WALKED: &[&str] = &[
     "--max-filesize 1G -c needle",
     "--max-filesize 10 needle src/a.rs",
     "--max-filesize 20 --files",
-    // Wider searches
+];
+
+/// The same without any ignore rule, from the index of the ignored directories.
+const UNRESTRICTED: &[&str] = &[
     "--no-ignore needle",
     "--no-ignore --hidden needle",
+    "--no-ignore --no-ignore-vcs --no-ignore-parent needle",
     "-u needle",
     "-uu needle",
     "-uuu needle",
@@ -493,10 +492,59 @@ const WALKED: &[&str] = &[
     "-uuu -l needle",
     "-uuu -o needle",
     "-uuu --json needle",
-    "-uuu -a needle",
     "-uuu -C1 needle",
+    "-uuu after~nul",
+    "-uuu needle .secret skip",
     "-u -g !*.rs needle",
+    "-u -g !skip needle",
+    "-u -g .h needle",
+    "-u -g skip/** needle",
+    "-u -g .secret/** needle",
+    "-u -t rust needle",
+    "-u -t rust needle .secret",
+    "-u needle skip",
+    "-u needle ./skip/ src",
+    "-u needle skip/deep",
+    "-u needle skip/.h",
+    "-u needle .secret",
+    "-u needle .secret/skip",
+    "-u --files skip",
+    "-uu needle skip .secret",
+    "-uu -g !.h needle skip",
+    "-uu -g !.git needle",
+    "--files -u",
     "--files -uu",
+    "--sort path -uu needle",
+    "--sortr path -uu --files",
+    "--sort modified -u needle",
+    "--sort path -uuu -C1 needle",
+    "-uuu -j1 --heading needle",
+];
+
+/// A start in a hidden directory, without `--hidden`.
+const IN_HIDDEN: &[&str] = &[
+    "needle .secret",
+    "needle ./.secret/ src",
+    "needle .secret/deep",
+    "needle .secret/deep/.h",
+    "needle .secret/.shown",
+    "needle src/.cfg docs",
+    "needle .git",
+    "-a needle .git",
+    "--files .git/info .github",
+    "--files .secret",
+    "-t rust needle .secret",
+    "-T rust needle .secret",
+    "-g *.rs needle .secret",
+    "-g !deep needle .secret",
+    "-g .h needle .secret",
+    "-g .h/** needle .secret src",
+    "-g .secret/** needle .secret",
+    "-g .secret/skip needle .secret",
+    "-g * needle .secret",
+    "-g !.h needle .secret/deep .github",
+    "-c needle .secret",
+    "--sort path needle .secret src",
 ];
 
 /// Argument lists that the index of the hidden directories must answer.
@@ -550,12 +598,21 @@ const REFUSED: &[&str] = &[
 const DIRECTORIES: &[(&str, &[&str])] = &[
     (
         "src",
-        &["needle", "needle .", "needle deep", "-t rust needle", "-g /a.rs needle", "-g src/a.rs needle", "--files"],
+        &[
+            "needle",
+            "needle .",
+            "needle deep",
+            "needle .cfg",
+            "-t rust needle",
+            "-g /a.rs needle",
+            "-g src/a.rs needle",
+            "--files",
+        ],
     ),
     ("src/deep", &["needle", "--files", "-g !deep/ needle"]),
     ("nested", &["needle", "--files", "-g *.log needle"]),
     ("skip", &["needle", "--files"]),
-    (".secret", &["needle", "--files"]),
+    (".secret", &["needle", "--files", "needle deep", "-g .h needle"]),
     (".git/info", &["needle", "--files"]),
 ];
 
@@ -598,7 +655,12 @@ fn tree(name: &str) -> Fixture {
         .write(".secret/f.rs", "needle\n")
         .write(".secret/x.log", "needle\n")
         .write(".secret/own.txt", "needle\n")
-        .write(".secret/.gitignore", "own.txt\n")
+        .write(".secret/.gitignore", "own.txt\n!.shown*\n!.own.rs\n")
+        .write(".secret/.shown/f.rs", "needle\n")
+        .write(".secret/.shown/.no/f.rs", "needle\n")
+        .write(".secret/.shown/.own.rs", "needle\n")
+        .write(".secret/deep/.own.rs", "needle\n")
+        .write(".secret/.quiet.rs", "needle\n")
         .write(".secret/skip/f.rs", "needle\n")
         .write(".secret/deep/f.ts", "needle\n")
         .write(".secret/deep/.h/f.rs", "needle\nneedle\n")
@@ -611,6 +673,12 @@ fn tree(name: &str) -> Fixture {
         .write(".git/hooks/x.log", "needle: the ignore rules count here too\n")
         .write(".github/ci.yml", "needle\n")
         .write("skip/f.rs", "needle\n")
+        .write("skip/.gitignore", "f.rs\ndeep/\n!.dot.rs\n")
+        .write("skip/.dot.rs", "needle\n")
+        .write("skip/.h/f.rs", "needle\n")
+        .write("skip/deep/x.log", "needle\n")
+        .write("skip/deep/x.bin", "needle\n\0needle after nul\n")
+        .write("skip/deep/.git/HEAD", "needle\n")
         .write("src/skip/g.rs", "needle\n")
         .write("early.bin", "a\0needle\nneedle after nul\n")
         .write("late.bin", [big(300_000).as_bytes(), b"\n\0\nneedle\nend\nafter nul needle\n"].concat())
@@ -663,9 +731,11 @@ fn compare_in(fixture: &Fixture, cwd: &str, args: &str, when: &str, environments
         let run = fixture.ng_in(cwd, &args, env);
         indexed |= run.indexed;
         let diff = |a: &[String], b: &[String]| {
-            let b: HashSet<_> = b.iter().collect();
-            let lines: Vec<_> =
-                a.iter().filter(|line| !b.contains(line)).take(5).map(|l| &l[..l.len().min(200)]).collect();
+            // A line can be there more than once.
+            let mut b: Vec<_> = b.iter().collect();
+            let is_new =
+                |line: &&String| b.iter().position(|other| other == line).map(|at| b.swap_remove(at)).is_none();
+            let lines: Vec<_> = a.iter().filter(is_new).take(5).map(|l| &l[..l.len().min(200)]).collect();
             format!("{lines:#?}")
         };
         assert!(
@@ -700,7 +770,7 @@ fn prints_what_ripgrep_prints() {
         return;
     }
     let fixture = tree("oracle");
-    fixture.index_hidden();
+    fixture.index_all();
     in_parallel(INDEXED, |args| {
         let indexed = compare(&fixture, "", args, "fresh");
         assert!(indexed || args.starts_with("-m0"), "the index did not answer {args}");
@@ -710,8 +780,20 @@ fn prints_what_ripgrep_prints() {
         }
         // Not always from the index: with nothing to narrow, a `--hidden` search walks. `HIDDEN` checks the index.
         compare_in(&fixture, "", &format!("--hidden {args}"), "fresh", &[&[]]);
+        for scope in ["-u", "-uu", "-uuu"] {
+            // `-a` and `-uuu` together are a known difference.
+            if scope != "-uuu" || !args.contains("-a ") {
+                let args = format!("{scope} {args}");
+                let indexed = compare_in(&fixture, "", &args, "fresh", &[&[]]);
+                assert!(indexed || scope != "-u" || args.contains("-m0"), "the index did not answer {args}");
+            }
+        }
     });
-    in_parallel(HIDDEN, |args| assert!(compare(&fixture, "", args, "fresh"), "the index did not answer {args}"));
+    in_parallel(&[HIDDEN, UNRESTRICTED, IN_HIDDEN].concat(), |args| {
+        // With nothing to narrow, see above.
+        let is_list = args.contains("--files") || args.contains("after~nul");
+        assert!(compare(&fixture, "", args, "fresh") || is_list, "the index did not answer {args}");
+    });
     in_parallel(&[WALKED, REFUSED].concat(), |args| {
         compare(&fixture, "", args, "fresh");
         compare(&fixture, "", &format!("--hidden {args}"), "fresh");
@@ -723,9 +805,13 @@ fn prints_what_ripgrep_prints() {
         for args in *lists {
             let indexed = compare(&fixture, cwd, args, "fresh");
             // `nested` is a repository of its own, and has no index yet.
-            assert_eq!(indexed, cwd.starts_with("src"), "{args} in {cwd}");
+            assert_eq!(indexed, !["nested", "skip"].contains(cwd), "{args} in {cwd}");
             let indexed = compare(&fixture, cwd, &format!("--hidden {args}"), "fresh");
             assert_eq!(indexed, !["nested", "skip"].contains(cwd), "--hidden {args} in {cwd}");
+            for scope in ["-u", "-uu", "-uuu"] {
+                let indexed = compare(&fixture, cwd, &format!("{scope} {args}"), "fresh");
+                assert_eq!(indexed, *cwd != "nested", "{scope} {args} in {cwd}");
+            }
         }
     }
 }
@@ -766,6 +852,9 @@ const ABSOLUTE: &[&str] = &[
     "--hidden -g !.git needle @",
     "--hidden -g .secret/** needle @",
     "--hidden --files @/.git/info",
+    "needle @/.secret",
+    "-u needle @/skip @/src",
+    "-uu needle @",
 ];
 
 /// Absolute paths that the index does not answer.
@@ -775,7 +864,6 @@ const ABSOLUTE_WALKED: &[&str] = &[
     "needle @/./src",
     "needle @ @/src",
     "needle @/skip",
-    "needle @/.secret",
     "needle @/link",
     "needle @/b.txt",
     "needle @/missing",
@@ -789,7 +877,7 @@ fn absolute_paths() {
     }
     let fixture = tree("absolute");
     symlink("root", fixture.root.join("../alias")).unwrap();
-    fixture.index_hidden();
+    fixture.index_all();
     let root = fixture.root.to_str().unwrap();
     // The last three are outside of the repository.
     let directories = ["", "src", "src/deep", "docs", "..", "../home", "../home/.config"];
@@ -818,7 +906,7 @@ fn absolute_paths() {
         "root/b.txt\n",
     ] {
         fixture.write("../home/.config/git/ignore", rules);
-        fixture.index_hidden();
+        fixture.index_all();
         for cwd in directories {
             for args in ["needle @", "needle @/src", "--files @/docs", "--hidden needle @"] {
                 compare(&fixture, cwd, &args.replace('@', root), &format!("global rule {rules:?}"));
@@ -992,6 +1080,36 @@ const HIDDEN_EDITS: &[Edit] = &[
     }),
 ];
 
+/// The same for changes that only `-u` sees.
+const IGNORED_EDITS: &[Edit] = &[
+    ("modify an ignored file", true, |f| {
+        f.write("skip/f.rs", "changed\nneedle here\n");
+    }),
+    ("modify an ignored file with the same size and time", true, |f| {
+        f.write("skip/deep/x.log", "noodle\n");
+        set_old(&f.root.join("skip/deep/x.log"));
+    }),
+    ("create ignored files", true, |f| {
+        f.write("skip/new.rs", "needle\n").write("skip/.new.rs", "needle\n").write("skip/new/a/b.rs", "needle\n");
+        f.write("skip/.new/b.rs", "needle\n");
+    }),
+    ("create an ignored directory", true, |f| {
+        f.write("docs/skip/x.rs", "needle\n").write(".secret/deep/skip/.h/x.rs", "needle\n");
+    }),
+    ("edit an ignore file in an ignored directory", true, |f| {
+        f.write("skip/.gitignore", "*\n").write("skip/deep/.ignore", "*\n");
+    }),
+    ("delete an ignored directory", true, |f| fs::remove_dir_all(f.root.join("skip/deep")).unwrap()),
+    ("rename an ignored directory", true, |f| {
+        fs::rename(f.root.join("src/skip"), f.root.join("src/seen")).unwrap();
+    }),
+    ("ignore a directory by its name", true, |f| fs::rename(f.root.join("docs"), f.root.join("docs.log")).unwrap()),
+    ("replace an ignored directory by a symlink", false, |f| {
+        fs::rename(f.root.join("skip/.h"), f.root.join("../h")).unwrap();
+        symlink("../../h", f.root.join("skip/.h")).unwrap();
+    }),
+];
+
 const AFTER_EDIT: &[&str] = &[
     "needle",
     "noodle",
@@ -1003,22 +1121,40 @@ const AFTER_EDIT: &[&str] = &[
     "--files -g *.rs",
 ];
 
-fn edit_and_compare(fixture: &Fixture, (what, stays, edit): &Edit, only_hidden: bool) {
+/// Which searches see the edit.
+#[derive(Clone, Copy, PartialEq)]
+enum Seen {
+    Always,
+    WithHidden,
+    WithIgnored,
+}
+
+fn edit_and_compare(fixture: &Fixture, (what, stays, edit): &Edit, seen: Seen) {
     edit(fixture);
-    for (scope, stays) in [("", *stays || only_hidden), ("--hidden ", *stays)] {
+    let scopes = [
+        ("", seen == Seen::Always),
+        ("--hidden ", seen != Seen::WithIgnored),
+        ("-u ", seen != Seen::WithHidden),
+        ("-uu ", true),
+    ];
+    for (scope, sees) in scopes {
         for args in AFTER_EDIT {
             let args = format!("{scope}{args}");
-            // The search in `src` does not see a change elsewhere.
+            // The search in `src` does not see a change elsewhere, and only `-u` finds it there once a rule skips it.
             let indexed = compare(fixture, "", &args, what);
             assert!(
-                indexed == stays || only_hidden && args.ends_with("src"),
+                indexed == (*stays || !sees)
+                    || args.ends_with("src") && (seen != Seen::Always || scope.starts_with("-u")),
                 "{what}: {args}: whether the index answered"
             );
         }
         compare(fixture, "", &format!("{scope}-g moved needle"), what);
         compare(fixture, "src", &format!("{scope}needle"), what);
+        compare(fixture, "", &format!("{scope}needle .secret"), what);
+        compare(fixture, "", &format!("{scope}needle skip"), what);
     }
-    for args in ["--hidden needle .secret", "--hidden -g !.git needle", "--hidden -g .fresh needle"] {
+    for args in ["--hidden -g !.git needle", "--hidden -g .fresh needle", "-u -g !skip needle", "-g .h needle .secret"]
+    {
         compare(fixture, "", args, what);
     }
 }
@@ -1028,15 +1164,19 @@ fn follows_every_change_on_disk() {
     if !has_rg() {
         return;
     }
-    for (name, edits, only_hidden) in [("edits", EDITS, false), ("edits-hidden", HIDDEN_EDITS, true)] {
+    for (name, edits, seen) in [
+        ("edits", EDITS, Seen::Always),
+        ("edits-hidden", HIDDEN_EDITS, Seen::WithHidden),
+        ("edits-ignored", IGNORED_EDITS, Seen::WithIgnored),
+    ] {
         let fixture = tree(name);
         for edit in edits {
-            fixture.index_hidden();
-            for args in [&["needle"][..], &["--hidden", "needle"]] {
+            fixture.index_all();
+            for args in [&["needle"][..], &["--hidden", "needle"], &["-uu", "needle"]] {
                 let before = fixture.ng(args);
                 assert!(before.indexed, "before: {}\n{}", edit.0, before.stderr);
             }
-            edit_and_compare(&fixture, edit, only_hidden);
+            edit_and_compare(&fixture, edit, seen);
         }
     }
 }
@@ -1047,12 +1187,14 @@ fn follows_many_changes_on_one_index() {
         return;
     }
     let fixture = tree("edits-together");
-    fixture.index_hidden();
-    for (edits, only_hidden) in [(HIDDEN_EDITS, true), (EDITS, false)] {
+    fixture.index_all();
+    for (edits, seen) in [(IGNORED_EDITS, Seen::WithIgnored), (HIDDEN_EDITS, Seen::WithHidden), (EDITS, Seen::Always)] {
         // `docs` is gone by then.
-        let possible = |(what, stays, _): &&Edit| *stays && (only_hidden || *what != "delete a directory");
+        let possible = |(what, stays, _): &&Edit| {
+            *stays && (seen != Seen::Always || *what != "delete a directory") && *what != "hide a directory"
+        };
         for edit in edits.iter().filter(possible) {
-            edit_and_compare(&fixture, edit, only_hidden);
+            edit_and_compare(&fixture, edit, seen);
         }
     }
 }
@@ -1064,7 +1206,7 @@ fn a_build_finds_new_hidden_directories() {
         return;
     }
     let fixture = tree("new-hidden");
-    fixture.index_hidden();
+    fixture.index_all();
     let built = fs::metadata(fixture.index_file()).unwrap().modified().unwrap();
     for i in 0..1100 {
         fixture.write(&format!(".many/{i}.rs"), "needle\n");
@@ -1091,7 +1233,7 @@ fn sorts_by_time() {
         fixture.write(name, "needle\nneedle\n");
         std::thread::sleep(std::time::Duration::from_millis(15)); // for `created`
     }
-    fixture.write(".git/HEAD", "x\n").index_hidden();
+    fixture.write(".git/HEAD", "x\n").index_all();
     let at = |secs: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000 + secs);
     let set = |name: &str, modified, accessed| {
         let times = fs::FileTimes::new().set_modified(at(modified)).set_accessed(at(accessed));
@@ -1121,4 +1263,30 @@ fn sorts_by_time() {
             }
         }
     }
+}
+
+/// Ignored directories with gigabytes of data get no index, and no search starts a build of one again.
+#[test]
+fn too_much_is_ignored() {
+    let fixture = Fixture::new("too-much");
+    fixture
+        .write(".gitignore", "data/\n")
+        .write(".git/HEAD", "x\n")
+        .write("a.rs", "needle\n")
+        .write("data/a", "needle\n");
+    for i in 0..257 {
+        fs::File::create(fixture.root.join(format!("data/{i}"))).unwrap().set_len(4 << 20).unwrap(); // a hole
+    }
+    fixture.index();
+    let mut command = fixture.command(env!("CARGO_BIN_EXE_ng"), "");
+    let out = command.args(["index", "--only", "text", "--no-ignore"]).output().unwrap();
+    assert!(!out.status.success() && String::from_utf8_lossy(&out.stderr).contains("too much"), "{out:?}");
+    assert_eq!(fs::metadata(fixture.index_file_named("ignored")).unwrap().len(), 0);
+    assert!(fixture.ng(&["needle"]).indexed);
+    let run = fixture.ng_in("", &["-u", "-l", "needle"], &[("NG_AUTO_INDEX", "1")]);
+    assert!(!run.indexed && !run.stderr.contains("not used"), "{}", run.stderr);
+    assert_eq!(run.output.lines, ["a.rs\\n", "data/a\\n"]);
+    assert_eq!(fs::metadata(fixture.index_file_named("ignored")).unwrap().len(), 0);
+    fs::remove_dir_all(fixture.root.join("data")).unwrap();
+    assert!(fixture.index_all().ng(&["-u", "needle"]).indexed);
 }

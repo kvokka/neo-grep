@@ -17,7 +17,7 @@ use ignore::types::{Types, TypesBuilder};
 use ignore::{Match, WalkBuilder};
 
 use crate::grep::SPLIT_MIN;
-use crate::index::{self, FLAG_HIDDEN, FLAG_IGNORED, Index, Stamp};
+use crate::index::{self, FLAG_HIDDEN, FLAG_IGNORED, Index, Part, Stamp};
 use crate::litquery::LitQuery;
 
 /// Flags keep ripgrep's names and meaning.
@@ -34,7 +34,7 @@ pub struct Scope {
     iglobs: Vec<String>,
     /// Search hidden files
     #[arg(short = '.', long)]
-    pub hidden: bool,
+    hidden: bool,
     /// Do not respect ignore files
     #[arg(long)]
     no_ignore: bool,
@@ -204,6 +204,15 @@ impl Scope {
         self.threads.filter(|&n| n > 0).unwrap_or_else(default)
     }
 
+    /// Whether hidden files are searched.
+    pub fn hidden(&self) -> bool {
+        self.hidden || self.unrestricted >= 2
+    }
+
+    fn no_ignore(&self) -> bool {
+        self.no_ignore || self.unrestricted >= 1
+    }
+
     fn types(&self) -> Result<Types> {
         if self.types.0.is_empty() {
             return Ok(Types::empty());
@@ -236,8 +245,7 @@ impl Scope {
     pub fn walker(&self, paths: &[PathBuf]) -> Result<WalkBuilder> {
         let here = [PathBuf::from("./")];
         let paths = if paths.is_empty() { &here } else { paths };
-        let respect_ignore = !(self.no_ignore || self.unrestricted >= 1);
-        let mut builder = base_walker(paths, self.hidden || self.unrestricted >= 2, respect_ignore);
+        let mut builder = base_walker(paths, self.hidden(), !self.no_ignore());
         builder.threads(self.threads()).types(self.types()?).overrides(self.overrides()?);
         builder.follow_links(self.follow).max_depth(self.max_depth).max_filesize(self.max_filesize);
         if self.no_ignore_vcs {
@@ -314,10 +322,8 @@ impl Scope {
         past_nul: bool,
         mut each: impl FnMut(Target),
     ) -> Result<Option<bool>> {
-        // The index holds what the default filters select, and what they skip only for its name. Nothing is known of an
-        // ignored directory, so `--no-ignore` needs the walk.
-        let widened = self.no_ignore || self.unrestricted > 0 || self.follow;
-        let widened = widened || self.no_ignore_vcs || self.no_ignore_parent;
+        // What some of the ignore files skip is not known, only what all of them do.
+        let widened = self.follow || !self.no_ignore() && (self.no_ignore_vcs || self.no_ignore_parent);
         let narrowed = self.max_depth.is_some() || self.max_filesize.is_some();
         if widened || narrowed || std::env::var_os("NG_NO_INDEX").is_some() {
             return Ok(None);
@@ -329,34 +335,47 @@ impl Scope {
         let Some(mut roots) = search_roots(paths, &cwd, &root) else { return Ok(None) };
         let unusable = |err: &std::io::Error| {
             eprintln!("ng: the index is not used: {err}");
-            rebuild(&root, false);
+            rebuild(&root, &[]);
         };
-        let parts = match self.open(&root) {
-            Ok(Some(parts)) => parts,
-            // No index yet: walk this time and have the index ready for the next query.
-            Ok(None) => {
-                rebuild(&root, self.hidden);
-                return Ok(None);
-            }
+        let (parts, missing) = match self.open(&root, &roots) {
+            Ok(Some(opened)) => opened,
+            Ok(None) => return Ok(None),
             Err(err) => {
                 unusable(&err);
                 return Ok(None);
             }
         };
+        if !missing.is_empty() {
+            // Walk this time and have the index ready for the next query.
+            rebuild(&root, &missing);
+            return Ok(None);
+        }
+        let wanted: Vec<Part> = parts.iter().map(|part| part.part).collect();
         trace("index open");
-        if !roots.iter().all(|root| Index::covers(&parts, &cwd, &root.dir)) {
+        // No ignore rule counts, so it does not matter where the search starts.
+        let is_covered =
+            |dir: &str| if self.no_ignore() { knows(&parts, dir) } else { Index::covers(&parts, &cwd, dir) };
+        if !roots.iter().all(|root| is_covered(&root.dir)) {
             return Ok(None);
         }
         // `None` when the walk shows the globs absolute paths.
         let base = cwd.strip_prefix(&root).ok().and_then(Path::to_str);
         let base = base.filter(|base| roots.iter().all(|root| root.dir == *base || is_below(&root.dir, base)));
-        let filters = Filters { overrides: self.overrides()?, types, root: &root, base, hidden: self.hidden };
+        let filters = Filters {
+            overrides: self.overrides()?,
+            types,
+            root: &root,
+            base,
+            hidden: self.hidden(),
+            no_ignore: self.no_ignore(),
+            hidden_dirs: parts.iter().find(|part| part.part == Part::Hidden),
+        };
         let dirs: Vec<&str> = roots.iter().map(|root| &*root.dir).collect();
         let shown = |path: &str| Some(roots.iter().find(|root| is_below(path, &root.dir))?.show(path));
         // The files of each part, and the ones that no part has.
         let (mut picks, mut more, mut any, mut is_outdated) = (Vec::new(), Vec::new(), false, false);
         // Directories that the filters select and the index knows nothing about.
-        let (mut to_walk, mut has_new_hidden) = (Vec::new(), false);
+        let (mut to_walk, mut has_new) = (Vec::new(), false);
         for index in &parts {
             let mut rows = index.files();
             // `ids` are searched, whatever is in them now, and `skipped` only if they have changed.
@@ -389,9 +408,17 @@ impl Scope {
             trace("pick");
             // The file list itself is in doubt.
             let Some(delta) = index.delta_below(&dirs, skipped.clone()) else {
-                rebuild(&root, self.hidden);
+                rebuild(&root, &wanted);
                 return Ok(None);
             };
+            if !filters.hidden && !filters.no_ignore && index.part == Part::Hidden {
+                // Whether an ignore rule shows a new directory although its name starts with a dot is not known.
+                let is_unknown = |dir: &str| is_dot(dir) && index.dirs.position(dir).is_none();
+                if delta.added.iter().any(|(path, _)| dirs_above(path, "").any(is_unknown)) {
+                    rebuild(&root, &wanted);
+                    return Ok(None);
+                }
+            }
             is_outdated |= index.is_outdated(&delta);
             ids.extend(delta.changed.keys().filter(|id| skipped.binary_search(id).is_ok()));
             ids.sort_unstable();
@@ -406,30 +433,27 @@ impl Scope {
             ids.retain(is_there);
             any |= !ids.is_empty();
             picks.push(Picks { index, rows, ids, changed: delta.changed, rest: 0..0, next: None });
-            if filters.overrides.num_whitelists() == 0 && !self.hidden {
+            if filters.overrides.num_whitelists() == 0 && !filters.hidden && !filters.no_ignore {
                 continue;
             }
             let now = delta.pruned.iter().map(|(dir, flags)| (&**dir, *flags));
             for (dir, flags) in index.pruned.iter().map(|dir| (dir.path, dir.flags)).chain(now) {
                 let Some(root) = dirs.iter().find(|root| is_below(dir, root)) else { continue };
                 let glob = filters.overrides.matched(&*filters.glob_path(dir), true);
-                let is_hidden = self.hidden && flags == FLAG_HIDDEN;
-                let is_entered = if is_hidden {
-                    // Newer than the index of the hidden directories, or else that has its files.
-                    !glob.is_ignore() && parts.iter().all(|part| part.dirs.position(dir).is_none())
-                } else {
-                    // A glob that selects a directory brings back all of it.
-                    glob.is_whitelist()
-                };
-                if is_entered && filters.enters_parent(dir, root) {
+                // Newer than the index of such directories, or else that has its files.
+                let is_new = glob.is_none()
+                    && (filters.hidden || flags != FLAG_HIDDEN && !is_dot(dir))
+                    && (filters.no_ignore || flags == FLAG_HIDDEN);
+                // A glob that selects a directory brings back all of it.
+                if (is_new || glob.is_whitelist()) && !knows(&parts, dir) && filters.enters_parent(dir, root) {
                     to_walk.extend(shown(dir).map(PathBuf::from));
-                    has_new_hidden |= is_hidden;
+                    has_new |= is_new;
                 }
             }
         }
         let walked = self.walk_below(to_walk, types)?;
-        if is_outdated || walked.is_none() && has_new_hidden {
-            rebuild(&root, self.hidden);
+        if is_outdated || walked.is_none() && has_new {
+            rebuild(&root, &wanted);
         }
         let Some(walked) = walked else { return Ok(None) };
         more.extend(walked);
@@ -447,8 +471,11 @@ impl Scope {
                 picks.iter_mut().filter(|part| part.next.is_some()).min_by(|a, b| a.next_path().cmp(&b.next_path()))
             {
                 let Some(target) = first.advance(root)? else { break };
-                while let Some(more) = more.next_if(|more| more.path < target.path) {
-                    each(more);
+                while let Some(more) = more.next_if(|more| more.path <= target.path) {
+                    // The walk below a hidden directory also finds the ignored ones there that a part has.
+                    if more.path != target.path {
+                        each(more);
+                    }
                 }
                 each(target);
             }
@@ -457,31 +484,68 @@ impl Scope {
         Ok(Some(any))
     }
 
-    /// The index of the repository `root`, with `--hidden` also the one of its hidden directories. `None` when one is
-    /// missing.
-    fn open(&self, root: &Path) -> std::io::Result<Option<Vec<Index>>> {
+    /// The parts of the index of the repository `root` that a search in `roots` needs, and the ones that are missing.
+    /// `None` when one will never be there.
+    fn open(&self, root: &Path, roots: &[Root]) -> std::io::Result<Option<(Vec<Index>, Vec<Part>)>> {
         let path = index::index_path(root);
-        let Some(index) = Index::open_lean(root, &path)? else { return Ok(None) };
-        if !self.hidden {
-            return Ok(Some(vec![index]));
+        let Some(index) = Index::open_lean(root, &path)? else {
+            let wider = [(self.hidden(), Part::Hidden), (self.no_ignore(), Part::Ignored)];
+            let wider = wider.into_iter().filter_map(|(is_wanted, part)| is_wanted.then_some(part));
+            return Ok(Some((Vec::new(), [Part::Visible].into_iter().chain(wider).collect())));
+        };
+        let (mut parts, mut missing) = (vec![index], Vec::new());
+        for part in [Part::Ignored, Part::Hidden] {
+            let is_wanted = match part {
+                Part::Ignored => self.no_ignore(),
+                // A search can start in a hidden directory without the flag.
+                _ => {
+                    self.hidden()
+                        || roots.iter().any(|root| !knows(&parts, &root.dir) && parts[0].is_in_hidden(&root.dir))
+                }
+            };
+            if is_wanted {
+                if part == Part::Ignored && index::is_refused(&path) {
+                    return Ok(None);
+                }
+                match parts[0].open_lean_part(&path, part)? {
+                    Some(index) => parts.push(index),
+                    None => missing.push(part),
+                }
+            }
         }
-        Ok(index.open_hidden(&path)?.map(|hidden| vec![index, hidden]))
+        Ok(Some((parts, missing)))
     }
 }
 
+/// Whether one of the `parts` has what is in the directory `dir`.
+fn knows(parts: &[Index], dir: &str) -> bool {
+    parts.iter().any(|part| part.dirs.position(dir).is_some())
+}
+
+/// Whether the name of the file or directory at `path` makes it hidden.
+fn is_dot(path: &str) -> bool {
+    path.rsplit('/').next().is_some_and(|name| name.starts_with('.'))
+}
+
+/// The directories on the way from `root` to `path`, without both.
+fn dirs_above<'a>(path: &'a str, root: &str) -> impl Iterator<Item = &'a str> {
+    let below = relative(path, root);
+    let skipped = path.len() - below.len();
+    below.match_indices('/').map(move |(at, _)| &path[..skipped + at])
+}
+
 /// Starts a build of the text index in the background, and of the semantic one if there is one: that costs much more, so
-/// only `ng search` starts the first. With `hidden` a build of the one for `--hidden`, and of the text index only if that
+/// only `ng search` starts the first. If one of the other `parts` is wanted, it builds that, and the text index only if it
 /// is out of date.
-fn rebuild(root: &Path, hidden: bool) {
-    let has_semantic = index::index_path(root).with_extension("sem").exists();
-    let args: &[&OsStr] = if hidden {
-        &["--only".as_ref(), "text".as_ref(), "--hidden".as_ref(), root.as_ref()]
-    } else if has_semantic {
-        &[root.as_ref()]
-    } else {
-        &["--only".as_ref(), "text".as_ref(), root.as_ref()]
-    };
-    index::spawn_build(root, args);
+fn rebuild(root: &Path, parts: &[Part]) {
+    let (hidden, ignored) = (parts.contains(&Part::Hidden), parts.contains(&Part::Ignored));
+    let mut args: Vec<&OsStr> = vec![root.as_ref()];
+    if hidden || ignored || !index::index_path(root).with_extension("sem").exists() {
+        args.extend(["--only".as_ref(), "text".as_ref()] as [&OsStr; 2]);
+    }
+    args.extend(hidden.then_some::<&OsStr>("--hidden".as_ref()));
+    args.extend(ignored.then_some::<&OsStr>("--no-ignore".as_ref()));
+    index::spawn_build(root, &args);
 }
 
 /// The filter flags, for paths relative to the index root.
@@ -494,6 +558,10 @@ struct Filters<'a> {
     base: Option<&'a str>,
     /// `--hidden`
     hidden: bool,
+    /// `--no-ignore`
+    no_ignore: bool,
+    /// The part of the index that knows which hidden directories are in others.
+    hidden_dirs: Option<&'a Index>,
 }
 
 impl Filters<'_> {
@@ -518,15 +586,18 @@ impl Filters<'_> {
             Match::Whitelist(()) => true,
             Match::Ignore(()) => false,
             Match::None => {
-                flags & FLAG_IGNORED == 0
+                (self.no_ignore || flags & FLAG_IGNORED == 0)
                     && match self.types.matched(path, false) {
                         Match::Whitelist(_) => true,
                         Match::Ignore(_) => false,
-                        Match::None => self.hidden || flags & FLAG_HIDDEN == 0,
+                        // An ignore rule can show a hidden file, and the flag knows that.
+                        Match::None if !self.no_ignore => self.hidden || flags & FLAG_HIDDEN == 0,
+                        Match::None => self.hidden || !is_dot(path),
                     }
             }
         };
-        if !selected || self.overrides.is_empty() {
+        let enters_all = self.hidden || !self.no_ignore && self.hidden_dirs.is_none();
+        if !selected || enters_all && self.overrides.is_empty() {
             return selected;
         }
         let dir = &path[..path.rfind('/').unwrap_or(0)];
@@ -537,12 +608,21 @@ impl Filters<'_> {
         last.1
     }
 
-    /// Whether the walk from `root` gets to the directory that holds `path`. It tests a glob on each directory on the way.
+    /// Whether the walk from `root` gets to the directory that holds `path`.
     fn enters_parent(&self, path: &str, root: &str) -> bool {
-        let below = relative(path, root);
-        let skipped = path.len() - below.len();
-        let mut dirs = below.match_indices('/').map(|(at, _)| &path[..skipped + at]);
-        dirs.all(|dir| !self.overrides.matched(&*self.glob_path(dir), true).is_ignore())
+        dirs_above(path, root).all(|dir| {
+            let glob = if self.overrides.is_empty() {
+                Match::None
+            } else {
+                self.overrides.matched(&*self.glob_path(dir), true).map(drop)
+            };
+            match glob {
+                Match::Whitelist(()) => true,
+                Match::Ignore(()) => false,
+                Match::None if self.hidden || !is_dot(dir) => true,
+                Match::None => !self.no_ignore && self.hidden_dirs.is_none_or(|part| !part.hides(dir)),
+            }
+        })
     }
 }
 
