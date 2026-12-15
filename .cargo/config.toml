@@ -1,0 +1,4 @@
+[env]
+# The grammars' scanners access their arrays through a struct of another type (tree_sitter/array.h), which gcc may
+# miscompile at -O3: tree-sitter-haskell corrupts the heap without this.
+CFLAGS = "-fno-strict-aliasing"

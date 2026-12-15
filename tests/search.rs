@@ -1,0 +1,39 @@
+//! `ng search` as a user runs it, on the repo in tests/search.
+
+use std::path::Path;
+use std::process::{Command, Output};
+
+fn search(args: &[&str]) -> Output {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/search");
+    Command::new(env!("CARGO_BIN_EXE_ng")).current_dir(dir).arg("search").args(args).output().unwrap()
+}
+
+#[test]
+fn json_lists_the_best_chunks_first() {
+    let out = search(&["--json", "-k", "2", "SessionStore", "repo"]);
+    assert!(out.status.success());
+    let lines: Vec<serde_json::Value> =
+        String::from_utf8(out.stdout).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["path"], "auth/session_store.py");
+    assert_eq!((&lines[0]["start_line"], &lines[0]["end_line"]), (&1.into(), &11.into()));
+    assert!(lines[0]["score"].as_f64() > lines[1]["score"].as_f64());
+}
+
+#[test]
+fn text_shows_the_location_and_the_chunk() {
+    let out = search(&["-k", "1", "HttpClient", "repo"]);
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.starts_with("web/httpClient.ts:20-35\nexport class HttpClient {\n"), "{text}");
+    assert!(text.ends_with("\n}\n"), "{text}");
+}
+
+#[test]
+fn errors_and_empty_results_have_their_exit_codes() {
+    assert_eq!(search(&["x", "no/such/dir"]).status.code(), Some(2));
+    assert_eq!(search(&[" ", "repo"]).status.code(), Some(2));
+    let empty = std::env::temp_dir().join(format!("ng-search-empty-{}", std::process::id()));
+    std::fs::create_dir_all(&empty).unwrap();
+    assert_eq!(search(&["x", empty.to_str().unwrap()]).status.code(), Some(1));
+    std::fs::remove_dir(empty).unwrap();
+}

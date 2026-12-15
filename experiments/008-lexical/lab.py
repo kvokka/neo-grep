@@ -416,14 +416,16 @@ class Repo:
                 continue
             ln = tf[f]["len"]
             b = v["b"][f] if f in v["b"] else v["b"]["*"]
-            avg = v["avg"][f] if v["avg"] else max(ln.mean(), 1e-9)
+            if v["len"] and f not in ("stem", "dirs"):  # one length for the whole chunk
+                ln = sum(tf[x]["len"] for x in ("code", "name", "comment"))
+            avg = v["len"] if v["len"] and f not in ("stem", "dirs") else v["avg"][f] if v["avg"] else max(ln.mean(), 1e-9)
             norm = w / np.maximum(1 - b + b * ln / avg, 1e-6) if b else np.full(self.n, w)
             if v["path_w"] and f in ("stem", "dirs"):
                 for k in kinds:
                     m = sp.diags(norm.astype(np.float32)) @ tf[f][k]
                     path = m if path is None else path + m
                 continue
-            flen += ln
+            flen += tf[f]["len"]
             for k in kinds:
                 m = sp.diags(norm.astype(np.float32)) @ tf[f][k]
                 tot = m if tot is None else tot + m
@@ -628,7 +630,7 @@ BM25F = {"gen": "bm25f", "stem": "none", "kinds": "p", "k1": 1.2, "b": {"*": 0.7
          "w": dict.fromkeys(FIELDS[:5], 1.0) | {"stem": 2.0, "dirs": 1.0},
          "q_cpart": 1.0, "q_join": 1.0, "q_whole": 1.0, "q_exact": 0.0, "stop": False, "q_adj": 0.0,
          "prior": 0.0, "prior_model": "shimmer", "oov": 1.2, "cap": 99.0, "idf_on": "chunk",
-         "exp": 0.0, "exp_model": "shimmer", "exp_k": 15, "exp_tau": 0.4, "fallback": "", "tri_min": 0.5, "fb_top": 3, "fb_w": 1.0, "avg": None, "quant": False, "path_w": 0.0, "path_k1": 1.0, "file_w": 0.0, "file_b": 0.5, "file_k1": 2.0}
+         "exp": 0.0, "exp_model": "shimmer", "exp_k": 15, "exp_tau": 0.4, "fallback": "", "tri_min": 0.5, "fb_top": 3, "fb_w": 1.0, "avg": None, "len": 0, "quant": False, "path_w": 0.0, "path_k1": 1.0, "file_w": 0.0, "file_b": 0.5, "file_k1": 2.0}
 SHIM = {"gen": "shim", "model": "shimmer", "split": False, "k": 15, "tau": 0.4, "gamma": 0.7, "alpha": 0.4, "k1": 0.2,
         "p": 1.0, "hard": 0.0, "idf": 0.0, "idf_on": "bag", "w": dict.fromkeys(FIELDS[:5], 1.0) | {"stem": 3.0, "dirs": 1.0}}
 
