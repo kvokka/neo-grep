@@ -424,3 +424,14 @@ Rules:
 - Lesson: a span hit is one shared line, so any longer result gains NDCG. Judge it by r100L and lines too, and on sets that did not choose it. Page cache state alone moves RSS by 2 MB between two copies of one binary.
 - Open: `otp` symbols at span level (.953 against .995, a proven loss), not diagnosed to keep the set unread. 77 of 3,000 results in the held-out top 5 were never judged (031/unjudged.jsonl), so these numbers are a lower bound.
 - Details: experiments/031-accuracy-ties/README.md
+## 034-blind-judging — MEASURED: the lower bound of 031 was nearly exact; `otp` file crosses zero on one label, treat it as a tie
+- Question: the held-out top 5 of 031 had 77 results that nobody had judged and that counted as wrong. Are they, and do the ties stand?
+- Result: a blind pool of 1,306 candidates (728 new, 578 already judged with the verdict hidden), 12 judges that saw only text and query. **2 of the 77 are accepted.** All 600 queries, 031: file .507 -> .507, span .458 -> .459; minus the
+  best other tool (zvec-grep) file +.066 [+.045, +.087], span +.068 [+.047, +.090], won as before.
+- `otp` file +.031 [-.000, +.063] -> **+.033 [+.001, +.065]** against semble with all content: won by the interval, but one label of a test class whose answer is not in the returned lines makes it; without it [-.001, +.063]. Still ties:
+  `otp` span +.015 [-.021, +.050], docs file +.046 [-.012, +.109], nl-code file -.016 [-.059, +.024] and span -.012 [-.048, +.020]. Still lost: `otp` symbols at span level, -.042 [-.089, -.003].
+- Calibration: 98.3% of the 578 hidden verdicts the same, kappa .92; grade 2 again in 62 of 66, grade 1 in only 1 of 8. No judge recognised a source.
+- Also found: semble default had 618 unjudged results in its top 5, it had no share in the pool of 025. 5 are accepted, no comparison changes.
+- Lesson: when a pool cuts a candidate at an older label, the piece before the answer looks like half an answer: 15 of the 22 new labels are that. Show the whole definition, and count only the part that is new.
+- Lesson: unjudged results of a recipe that shares most of its results with a judged one are worth little: 2.6% accepted (025: 1.3 to 2.0%). Judge them before a close decision, do not expect them to make it.
+- Details: experiments/034-blind-judging/README.md

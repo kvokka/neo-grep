@@ -10,6 +10,8 @@ and `galaxy` (Python), with the blind pool from the start.
 The judge did not change, tune or debug neo-grep. Of 007, 008, 012, 017, 020 and 024 only the journal entries were read. Binary: `main` at `2e4e2ba`.
 `neo-grep` is its default, recipe 017; `neo-grep-020` is the same binary with `NG_RECIPE=020`.
 
+**Since then:** [034](../034-blind-judging/README.md) judged the top 5 of recipe 031 and of semble default and added 22 labels (`by: pool-034`) to `queries-fair.jsonl`. The numbers below are without them.
+
 ## Result: four sets, fair labels
 
 File / span NDCG@10, 150 queries per set:

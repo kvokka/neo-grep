@@ -120,7 +120,7 @@ def verdicts(rows):
                 continue
             n, grade, *place = row.split()
             c = rows[int(n) - 1]
-            s, e = map(int, place[0].split("-")) if place else (c["start_line"], c["end_line"])
+            s, e = map(int, place[0].strip("[]").split("-")) if place else (c["start_line"], c["end_line"])
             assert c["part"] == part and int(n) not in out and grade in "012" and c["start_line"] <= s <= e <= c["end_line"], (part, t)
             out[int(n)] = {"grade": int(grade), "label": [s, e], "why": why.strip()}
     assert len(out) == len(rows), sorted({c["n"] for c in rows} - set(out))
