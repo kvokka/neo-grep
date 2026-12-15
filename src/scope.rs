@@ -526,18 +526,23 @@ fn run_workers<I: Sync, S, T: Send>(
     init: impl Fn() -> S + Sync,
     work: impl Fn(&mut S, &I) -> Option<T> + Sync,
 ) -> Vec<T> {
-    // Heaviest first: the one huge item must not start last, when it alone decides the wall time.
+    // One thread takes the heaviest first: the one huge item must not start last, when it alone decides the wall time.
+    // The others take the lightest first. If all began with the heaviest, they would hold the most memory at once.
     let mut schedule: Vec<usize> = (0..items.len()).collect();
     schedule.sort_by_key(|&i| std::cmp::Reverse(weight(&items[i])));
-    let next = AtomicUsize::new(0);
+    let (taken, light) = (AtomicUsize::new(0), AtomicUsize::new(0));
     let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let (next, schedule, init, work) = (&next, &schedule, &init, &work);
+        let (taken, light, schedule, init, work) = (&taken, &light, &schedule, &init, &work);
         let workers: Vec<_> = (0..threads)
-            .map(|_| {
+            .map(|worker| {
                 scope.spawn(move || {
                     let mut state = init();
                     let mut results = Vec::new();
-                    while let Some(&order) = schedule.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let mut heavy = 0..schedule.len();
+                    while taken.fetch_add(1, Ordering::Relaxed) < schedule.len() {
+                        let at = if worker == 0 { heavy.next() } else { None };
+                        let at = at.unwrap_or_else(|| schedule.len() - 1 - light.fetch_add(1, Ordering::Relaxed));
+                        let order = schedule[at];
                         results.extend(work(&mut state, &items[order]).map(|result| (order, result)));
                     }
                     results
