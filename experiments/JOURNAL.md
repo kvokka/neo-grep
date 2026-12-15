@@ -265,3 +265,21 @@ Rules:
   takes 101 ms instead of 44, ripgrep 128.
 - Open: read the tables in blocks for trees over 100,000 files; a bit for pure ASCII files would halve `\p{...}` queries.
 - Details: experiments/018-exact-path-cost/README.md
+
+## 020-semble-gap — ADOPTED as the weights to port, behind one check on 021's sets (the gate may only tell the two benchmarks apart)
+- Question: which changes to recipe 017 beat semble on semble's own benchmark with an interval above zero, without losing on t3code?
+- Result (held-out halves, opened for the second time, once; NDCG@10): semble set .876 vs semble default .836 (+.040 [+.008, +.075]), all 63 repos .888 vs .856
+  (+.032 [+.015, +.051]), 017 had .828 / .848. t3code file .772, span .665: +.125 / +.130 over semble all, but -.012 [-.027, +.001] against 017 (tuning half: -.003),
+  in the classes with short queries (config-error, symbol).
+- What did it: `ex_func` plus five features of the file, gated by the idf sum of the query (in full up to 15 nats, off from 30): line count (strongest), vector of
+  the path words, relative depth, share of the file name the query does not explain, a length-normalised file score. Pool: also the 64 best files by best chunk.
+- Where 017 lost (163 of 817 tuning queries): small file before the large central one 44, second target too low 36, file name 35, sibling 15, documents 14,
+  definition 10. Recall, chunker, definition extraction and test files are not the cause, for Go, Rust, PHP and Java neither.
+- No gain: any prior for the kind of file (removing all non-code files from semble's candidates is worth .001), exact type or case-insensitive names, file named after
+  the symbol, coverage, top-3 aggregates, ranks, other gaps, caps per file. Ungated, the same features cost t3code .036. A gate on the number of words costs brief
+  queries on t3code .028 [.003, .056]; the idf sum does not.
+- Open: inside semble's set the weights do not depend on query length or repo size, so the gate is not proven. Still behind semble: Rust, Go, JavaScript.
+- Decision: port the data and the six features, then compare 017 and 020 once on juju and otp before 020 becomes the default. Never tune the gate there.
+- Details: experiments/020-semble-gap/README.md
+- 020-semble-gap, the 16 MB table: again not confirmed held out (with it +.006 [-.009, +.022] semble, -.008 [-.024, +.005] t3code file; +.026 on the semble tuning half).
+  Without it 020 still beats semble default held out, +.034 [+.002, +.071].
