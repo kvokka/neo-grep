@@ -339,7 +339,9 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     // The regex compiles while the index picks the candidate files: both cost milliseconds.
     let (matcher, in_scope) = std::thread::scope(|scope| {
         let matcher = scope.spawn(|| build_matcher(args, patterns));
-        let in_scope = args.scope.find(paths, &prefilter(args, patterns), past_nul);
+        // Named files are searched whatever the index says, so it is not even opened.
+        let only_files = !paths.is_empty() && paths.iter().all(|path| path.is_file());
+        let in_scope = if only_files { Ok(None) } else { args.scope.find(paths, &prefilter(args, patterns), past_nul) };
         (matcher.join().expect("regex thread panicked"), in_scope)
     });
     let (matcher, in_scope) = (matcher?, in_scope?);
@@ -387,7 +389,12 @@ fn walk_and_search(
     let (found, searched) = (AtomicBool::new(false), AtomicBool::new(false));
     let in_memory =
         !cfg!(target_os = "macos") && (1..=10).contains(&paths.len()) && paths.iter().all(|path| path.is_file());
-    args.scope.walker(paths)?.skip_stdout(true).build_parallel().run(|| {
+    let mut walker = args.scope.walker(paths)?;
+    if !paths.is_empty() && paths.iter().all(|path| path.is_file()) {
+        // A thread per core costs more to start than a few files cost to search.
+        walker.threads(paths.len().min(args.scope.threads()));
+    }
+    walker.skip_stdout(true).build_parallel().run(|| {
         let mut worker = Worker::new(args, matcher, writer, with_path);
         worker.in_memory = in_memory;
         let (found, searched) = (&found, &searched);

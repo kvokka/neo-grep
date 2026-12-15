@@ -301,3 +301,8 @@ Rules:
 - Decision: constants and weights are in src/search/recipe.rs; a refit changes numbers there. Bugs of a reference show in a port: `chunk_indent` opens some blocks one
   row at a time. clap: `allow_hyphen_values` on a positional breaks `-k9`. Next: consider `.agents/` for the default scope, Go / Rust / PHP / Java on semble's set.
 - Details: experiments/019-recipe-port/README.md
+## 023-heldout-exact — ADOPTED
+- Question: do `ng grep` and `ng ast` still equal and beat ripgrep and ast-grep on repositories nobody tuned on (juju, OpenTripPlanner; checks written in 021 before any `ng` run there)?
+- Result: output identical on 60 of 60 ripgrep checks and 30 of 30 ast-grep checks. `ng grep`: wall and CPU lower on 59 of 60, total wall 618 to 216 ms. `ng ast`: wall lower on 30 of 30, total 6091 to 2226 ms. The run exposed a slow path: a search of one named file took 6.5 ms against ripgrep's 1.6 ms (index opened for nothing, one walker thread per core).
+- Decision: named files skip the index and use one walker thread per file; they now tie with ripgrep (1.7 against 1.6 ms), which is the floor for the same engine on the same bytes.
+- Details: experiments/023-heldout-exact/README.md
