@@ -41,6 +41,15 @@ const INDEXED: &[&str] = &[
     "xy",
     "é",
     "[a&&b]",
+    // No literal, but a byte outside of ASCII
+    r"[^\x00-\x7F]",
+    r"[^\x00-\x7F]~needle",
+    r"[\x{2100}-\x{214F}]elvin",
+    r"-i \p{Latin}~needle",
+    r"-a [^\x00-\x7F]",
+    r"-v [^\x00-\x7F]",
+    r"-U [^\x00-\x7F]\w*\n",
+    r"(?-u:[\x80-\xFF])",
     // Multiline and text
     "-U needle",
     r"-U needle\nend",

@@ -31,7 +31,7 @@ use ignore::{WalkBuilder, WalkState};
 use crate::litquery::{LitQuery, fold};
 use crate::scope::{base_walker, is_below, trace};
 
-const MAGIC: [u8; 8] = *b"ngidx005";
+const MAGIC: [u8; 8] = *b"ngidx006";
 /// Magic, the rows and the path bytes of each table, dict entries, posting bytes, build time, checksum.
 const HEADER_LEN: usize = 8 + 8 * 12;
 /// Table row: device, inode, change time, modification time, size, all u64, then kind u8, flags u8 and the end of the
@@ -43,6 +43,8 @@ const BLOCK: usize = 256;
 const DICT_ENTRY: usize = 20;
 /// Top entry: first trigram of a block u32, checksum of the block u64.
 const TOP_ENTRY: usize = 12;
+/// In place of a trigram, for the files with a byte outside of ASCII.
+const NON_ASCII: u32 = 1 << 24;
 /// A file modified this close to the build can change again inside the same timestamp tick, so it stays dirty.
 /// shortcut: the clock of a network file system must agree with ours within this, probe its clock when one does not.
 const RACY_NS: u64 = 2_000_000_000;
@@ -756,14 +758,14 @@ impl Grams {
             self.raw.truncate(nul.map_or(start + len, |nul| start + nul));
             self.folded.clear();
             fold(&self.raw, &mut self.folded);
-            for w in self.folded.windows(3) {
-                let gram = trigram(w);
+            let non_ascii = (!self.raw.is_ascii()).then_some(NON_ASCII);
+            self.folded.windows(3).map(trigram).chain(non_ascii).for_each(|gram| {
                 let (word, bit) = ((gram >> 6) as usize, 1u64 << (gram & 63));
                 if self.seen[word] & bit == 0 {
                     self.seen[word] |= bit;
                     self.found.push(gram);
                 }
-            }
+            });
             if nul.is_some() {
                 return Ok(FLAG_BINARY);
             }
@@ -800,7 +802,12 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<Vec<(u32, Posting)>> 
         let index_range = |range: Range<usize>| {
             let mut postings = Postings::default();
             let mut flags = Vec::new();
-            let mut grams = Grams { seen: vec![0; 1 << 18], found: Vec::new(), raw: Vec::new(), folded: Vec::new() };
+            let mut grams = Grams {
+                seen: vec![0; (NON_ASCII as usize >> 6) + 1],
+                found: Vec::new(),
+                raw: Vec::new(),
+                folded: Vec::new(),
+            };
             for id in range {
                 // What cannot be read now is for the search to report.
                 let flag = match files[id].stamp.size {
@@ -1052,7 +1059,8 @@ impl Index {
     fn matching(&self, query: &LitQuery, cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
         match query {
             LitQuery::All => Ok(None),
-            LitQuery::Lit(literal) => self.with_literal(literal, cache),
+            LitQuery::Lit(literal) => self.with_grams(literal.windows(3).map(trigram).collect(), cache),
+            LitQuery::NonAscii => self.with_grams(vec![NON_ASCII], cache),
             LitQuery::And(queries) => {
                 let mut ids: Option<Vec<u32>> = None;
                 for query in queries {
@@ -1080,10 +1088,8 @@ impl Index {
         }
     }
 
-    /// Files whose folded content can contain the folded `literal`: the ones that have all its trigrams.
-    /// `None` means "every file" (a literal under three bytes has no trigram).
-    fn with_literal(&self, literal: &[u8], cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
-        let mut grams: Vec<u32> = literal.windows(3).map(trigram).collect();
+    /// Files that have all `grams`. `None` means "every file": a literal under three bytes has no trigram.
+    fn with_grams(&self, mut grams: Vec<u32>, cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
         grams.sort_unstable();
         grams.dedup();
         let mut places = Vec::new();
@@ -1352,6 +1358,10 @@ mod tests {
         assert_eq!(literal(&index, "kiss").unwrap(), ["src/deep/b.rs"]);
         assert_eq!(literal(&index, "zzzz").unwrap(), [""; 0]);
         assert_eq!(literal(&index, "ab"), None);
+        assert_eq!(
+            index.candidates(&LitQuery::NonAscii).unwrap().map(|ids| names(&index, ids)).unwrap(),
+            ["src/deep/b.rs"]
+        );
         assert_eq!(names(&index, index.always()), ["utf16.txt"]);
         std::fs::remove_dir_all(root).unwrap();
     }
