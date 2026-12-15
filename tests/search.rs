@@ -5,7 +5,9 @@ use std::process::{Command, Output};
 
 fn search(args: &[&str]) -> Output {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/search");
-    Command::new(env!("CARGO_BIN_EXE_ng")).current_dir(dir).arg("search").args(args).output().unwrap()
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ng"));
+    // In memory, and no index of this repository in the cache of whoever runs the tests.
+    command.env("NG_NO_INDEX", "1").current_dir(dir).arg("search").args(args).output().unwrap()
 }
 
 #[test]

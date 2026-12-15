@@ -9,11 +9,16 @@ use serde_json::{Value, json};
 
 use super::index::{self, Index};
 use super::model::Tokens;
-use super::query;
+use super::query::{self, Query};
+use super::walk::Rules;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/search");
 /// Rounding differs: numpy adds and raises to powers in another order and width.
 const ROUNDING: f64 = 1e-5;
+
+fn in_memory(root: &Path) -> Index {
+    Index::in_memory(&Rules::new(root, root)).unwrap()
+}
 
 fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
@@ -22,10 +27,9 @@ fn read_json(path: &Path) -> Value {
 /// Whether the chunk tables are equal; prints the first differences.
 fn same_chunks(index: &Index, expected: &Value) -> bool {
     let expected = expected["chunks"].as_array().unwrap();
-    let ours: Vec<Value> = index
-        .chunks
-        .iter()
-        .map(|c| json!([index.files[c.file as usize].path, c.start_line, c.end_line, c.end - c.start]))
+    let ours: Vec<Value> = (0..index.len)
+        .map(|chunk| (index.path(chunk), index.chunk(chunk)))
+        .map(|(path, c)| json!([path, c.start_line, c.end_line, c.end - c.start]))
         .collect();
     ours.iter().zip(expected).filter(|(a, b)| a != b).take(3).for_each(|(a, b)| println!("  ours {a}, semble {b}"));
     ours == *expected
@@ -45,9 +49,9 @@ fn check_rankings(index: &Index, expected: &Value) -> usize {
     let mut changed = 0;
     for q in expected["queries"].as_array().unwrap() {
         let text = q["query"].as_str().unwrap();
-        let tokens = Tokens::of(text);
+        let query = Query::new(text);
         for (stage, ours) in
-            [("sparse", query::sparse(index, &tokens, 50)), ("dense", query::dense(index, &tokens, 50))]
+            [("sparse", query::sparse(index, &query, 50)), ("dense", query::dense(index, &query, 50).unwrap())]
         {
             let ours: Vec<_> = ours.into_iter().map(|(chunk, score)| (chunk, f64::from(score))).collect();
             let expected = hits(&q[stage]);
@@ -57,14 +61,14 @@ fn check_rankings(index: &Index, expected: &Value) -> usize {
         let (fused, expected) =
             (query::fuse(index, text, &candidates("dense"), &candidates("sparse"), 10), hits(&q["final"]));
         assert!(same_scores(&fused, &expected, 1e-12), "{text}: final\n{fused:?}\n{expected:?}");
-        changed += usize::from(!same_scores(&query::search(index, text, 10), &expected, 1e-12));
+        changed += usize::from(!same_scores(&query::search(index, &query, 10).unwrap(), &expected, 1e-12));
     }
     changed
 }
 
 #[test]
 fn every_stage_matches_semble_on_the_fixture() {
-    let index = index::build(&Path::new(FIXTURE).join("repo").canonicalize().unwrap()).unwrap();
+    let index = in_memory(&Path::new(FIXTURE).join("repo").canonicalize().unwrap());
     let expected = read_json(&Path::new(FIXTURE).join("semble.json"));
     assert!(same_chunks(&index, &expected));
     assert_eq!(check_rankings(&index, &expected), 0);
@@ -92,7 +96,7 @@ fn every_stage_matches_semble_on_the_benchmark_repos() {
         let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
         let expected = read_json(&path);
         let started = Instant::now();
-        let index = index::build(Path::new(expected["root"].as_str().unwrap())).unwrap();
+        let index = in_memory(Path::new(expected["root"].as_str().unwrap()));
         let build = started.elapsed();
         if !same_chunks(&index, &expected) {
             println!("{name}: other chunks");
@@ -103,13 +107,13 @@ fn every_stage_matches_semble_on_the_benchmark_repos() {
         let queries = expected["queries"].as_array().unwrap();
         let started = Instant::now();
         for q in queries {
-            query::search(&index, q["query"].as_str().unwrap(), 10);
+            query::search(&index, &Query::new(q["query"].as_str().unwrap()), 10).unwrap();
         }
         let mean = started.elapsed() / u32::try_from(queries.len()).unwrap();
         let changed = check_rankings(&index, &expected);
         println!(
             "{name}: {} chunks, ties change {changed} of {} queries, build {build:.1?}, query {mean:.2?}",
-            index.chunks.len(),
+            index.len,
             queries.len()
         );
     }
@@ -128,10 +132,10 @@ fn check_tokens(index: &Index, dump: &Path) {
         let count = ids.next().unwrap() as usize;
         ids.take(count).collect()
     };
-    for chunk in &index.chunks {
+    for chunk in 0..index.len {
         let mut tokens = Tokens::of(index.text(chunk));
         assert_eq!(tokens.dense, next(&mut dense));
-        tokens.add(&index::path_text(Path::new(&index.files[chunk.file as usize].path)));
+        tokens.add(&index::path_text(Path::new(index.path(chunk))));
         assert_eq!(tokens.sparse, next(&mut sparse));
     }
 }

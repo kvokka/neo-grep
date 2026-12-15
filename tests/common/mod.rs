@@ -71,9 +71,17 @@ impl Fixture {
         command
     }
 
+    pub fn index_dir(&self) -> PathBuf {
+        self.dir.join("cache")
+    }
+
     pub fn index_file(&self) -> PathBuf {
-        let mut files = fs::read_dir(self.dir.join("cache")).unwrap().map(|entry| entry.unwrap().path());
-        files.find(|path| path.extension().is_some_and(|ext| ext == "idx")).unwrap()
+        self.index_file_named("idx")
+    }
+
+    pub fn index_file_named(&self, extension: &str) -> PathBuf {
+        let mut files = fs::read_dir(self.index_dir()).unwrap().map(|entry| entry.unwrap().path());
+        files.find(|path| path.extension().is_some_and(|ext| ext == extension)).unwrap()
     }
 
     /// `ng grep` with `args` in the directory `cwd` of the tree.
