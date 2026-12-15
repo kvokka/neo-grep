@@ -278,8 +278,10 @@ impl GrepArgs {
 
     /// Whether `Output::print_piece` can format the results. It does so by hand, for the plain output modes only.
     fn is_plain(&self) -> bool {
-        !(self.json || self.only_matching || self.column || self.vimgrep || self.byte_offset)
-            && !(self.count_matches || self.files_without_match || self.multiline || self.crlf)
+        !(self.json || self.column || self.vimgrep || self.byte_offset)
+            && !(self.files_without_match || self.multiline || self.crlf)
+            && !((self.only_matching || self.count_matches) && self.invert_match)
+            && !(self.only_matching && self.line_limit().is_some())
             && !(self.trim || self.passthru || self.max_columns_preview || self.has_heading())
             && self.replace.is_none()
             && self.max_count.is_none()
@@ -486,10 +488,16 @@ impl<'a> Worker<'a> {
             let Lines { range: lines, skipped, long } =
                 read_piece(&file, split.stamp.size, task.piece, self.needles, &mut self.content, is_awaited)?;
             self.long = long;
-            let mut sink = Collect { piece: &mut piece, args: self.args, start: lines.start };
+            let mut sink = Collect {
+                piece: &mut piece,
+                args: self.args,
+                matcher: &self.matcher,
+                summary: self.args.summary(),
+                start: lines.start,
+            };
             self.piece_searcher.search_slice(&self.matcher, &self.content[lines.clone()], &mut sink)?;
             if self.args.has_line_numbers() {
-                let (before, from) = piece.lines.last().map_or((0, lines.start), |(line, text)| (*line, text.end));
+                let (before, from) = if piece.count > 0 { piece.last } else { (0, lines.start) };
                 let rest = memchr::memchr_iter(b'\n', &self.content[from..lines.end]).count();
                 piece.newlines = before + rest as u64 + skipped;
             }
@@ -783,8 +791,10 @@ struct Piece {
     /// Line breaks in the piece, if the output needs them.
     newlines: u64,
     count: u64,
-    /// The matching lines: their number and where they are in the text of the piece.
+    /// The matching lines, or with `-o` the matches: the number of the line and where they are in the text of the piece.
     lines: Vec<(u64, Range<usize>)>,
+    /// The number of the last matching line, and where it ends.
+    last: (u64, usize),
 }
 
 impl Piece {
@@ -797,6 +807,9 @@ impl Piece {
 struct Collect<'a> {
     piece: &'a mut Piece,
     args: &'a GrepArgs,
+    matcher: &'a RegexMatcher,
+    /// `None` when the lines are printed.
+    summary: Option<SummaryKind>,
     /// Where the slice starts in the text of the piece.
     start: usize,
 }
@@ -805,11 +818,36 @@ impl Sink for Collect<'_> {
     type Error = io::Error;
 
     fn matched(&mut self, _: &Searcher, found: &SinkMatch<'_>) -> io::Result<bool> {
-        self.piece.count += 1;
-        if self.args.summary().is_none() {
-            let range = found.bytes_range_in_buffer();
-            let range = self.start + range.start..self.start + range.end;
-            self.piece.lines.push((found.line_number().unwrap_or(0), range));
+        let line = found.bytes_range_in_buffer();
+        let number = found.line_number().unwrap_or(0);
+        self.piece.last = (number, self.start + line.end);
+        let mut add = |range: Range<usize>| {
+            self.piece.count += 1;
+            if self.summary.is_none() {
+                self.piece.lines.push((number, self.start + range.start..self.start + range.end));
+            }
+        };
+        let is_by_match = matches!(self.summary, None | Some(SummaryKind::CountMatches));
+        if is_by_match && (self.args.only_matching || self.args.count_matches) {
+            // As the printer does it: without the line break, and the whole line when there is no match to be found.
+            let text = &found.buffer()[..line.end];
+            let text = text.strip_suffix(b"\n").unwrap_or(text);
+            let mut any = false;
+            self.matcher
+                .find_iter_at(text, line.start, |at| {
+                    let is_in_line = at.start() < line.end;
+                    if is_in_line {
+                        any = true;
+                        add(at.start()..at.end());
+                    }
+                    is_in_line
+                })
+                .map_err(io::Error::other)?;
+            if !any {
+                add(line);
+            }
+        } else {
+            add(line);
         }
         Ok(!self.args.stops_at_match())
     }
@@ -1119,7 +1157,7 @@ impl Output<'_> {
         progress.newlines += piece.newlines;
         progress.count += piece.count;
         if piece.is_last {
-            if self.args.count && progress.count > 0 {
+            if (self.args.count || self.args.count_matches) && progress.count > 0 {
                 write_path(&mut out)?;
                 writeln!(out, "{}", progress.count)?;
             }
