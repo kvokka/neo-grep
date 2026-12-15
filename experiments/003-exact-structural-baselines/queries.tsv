@@ -30,6 +30,37 @@ rg28	rg	zero matches, literal	-F zvec_never_matches_xyzzy
 rg29	rg	zero matches, regex	'qqq\d{5}zzz'
 rg30	rg	hidden files (adds .repos, 4x files)	--hidden -F Effect.gen
 rg31	rg	file listing only (walker floor)	--files
+rgh01	rg	--hidden: rare literal	--hidden -F ProviderService
+rgh02	rg	--hidden: rare literal, dotted	--hidden -F Effect.runPromiseExit
+rgh03	rg	--hidden: common literal	--hidden -F Effect.gen
+rgh04	rg	--hidden: very common token	--hidden import
+rgh05	rg	--hidden: very common token	--hidden -F 'yield*'
+rgh06	rg	--hidden: case-insensitive literal	--hidden -i websocket
+rgh07	rg	--hidden: smart case, lowercase	--hidden -S providerservice
+rgh08	rg	--hidden: word-boundary identifier	--hidden -w useEffect
+rgh09	rg	--hidden: alternation of literals	--hidden 'useState|useEffect|useMemo'
+rgh10	rg	--hidden: literal set, -e	--hidden -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rgh11	rg	--hidden: alternation, short literals	--hidden 'TODO|FIXME|HACK|XXX'
+rgh12	rg	--hidden: regex, no required literal prefix	--hidden '\w+Error\('
+rgh13	rg	--hidden: regex, class + suffix literal	--hidden '\b[A-Z][a-z]+Service\b'
+rgh14	rg	--hidden: regex, anchored	--hidden '^export (async )?function \w+'
+rgh15	rg	--hidden: case-insensitive regex	--hidden -i 'error.*timeout'
+rgh16	rg	--hidden: multiline	--hidden -U 'catch \([^)]*\) \{\s*\}'
+rgh17	rg	--hidden: multiline, newline in class	--hidden -U 'import \{[^}]*\n[^}]*\} from "effect"'
+rgh18	rg	--hidden: unicode literal	--hidden →
+rgh19	rg	--hidden: unicode class	--hidden '\p{Cyrillic}+'
+rgh20	rg	--hidden: only-matching	--hidden -o 'https?://[^\s"<>)]+'
+rgh21	rg	--hidden: files-with-matches	--hidden -l Effect.gen
+rgh22	rg	--hidden: count lines per file	--hidden -c 'yield\*'
+rgh23	rg	--hidden: count matches per file	--hidden --count-matches readonly
+rgh24	rg	--hidden: type filter	--hidden -t ts Schema.Struct
+rgh25	rg	--hidden: glob filter	--hidden -g '*.tsx' useEffect
+rgh26	rg	--hidden: glob filter, directory	--hidden -g 'apps/server/**' -F Layer.effect
+rgh27	rg	--hidden: context lines	--hidden -C2 -F 'throw new Error'
+rgh28	rg	--hidden: zero matches, literal	--hidden -F zvec_never_matches_xyzzy
+rgh29	rg	--hidden: zero matches, regex	--hidden 'qqq\d{5}zzz'
+rgh30	rg	--hidden, what Claude Code passes	--hidden -g '!.git' -g '!.svn' -g '!.hg' -g '!.bzr' -g '!.jj' -g '!.sl' --max-columns 500 -F Effect.gen
+rgh31	rg	--hidden: file listing only (walker floor)	--hidden --files
 sg01	sg	rare call	run -l ts -p 'Effect.runPromiseExit($$$)'
 sg02	sg	broad call, all languages	run -p 'console.log($$$)'
 sg03	sg	tsx, call with literal arg	run -l tsx -p 'useEffect($FN, [])'

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Compares `ng grep` with `rg -n` on random trees, ignore files, flags and edits.
 
-Usage: fuzz.py NG SEED ROUNDS. Stops at the first difference and prints the seed. Each round is 60 comparisons: 30
-argument lists, each as it is and with NG_NO_INDEX.
+Usage: fuzz.py NG SEED ROUNDS [hidden]. Stops at the first difference and prints the seed. Each round is 60 comparisons:
+30 argument lists, each as it is and with NG_NO_INDEX. With `hidden` three of four lists have --hidden, the index covers
+hidden directories, and edits and rules reach into `.git`.
 """
 
 import os, random, shutil, subprocess, sys, re, time
@@ -10,7 +11,8 @@ import os, random, shutil, subprocess, sys, re, time
 N = sys.argv[1]
 seed0 = int(sys.argv[2])
 rounds = int(sys.argv[3])
-base = f"/tmp/ngfuzz-{seed0}"
+hidden = sys.argv[4:] == ["hidden"]
+base = f"/tmp/ngfuzz-{os.getpid()}"
 OLD = 1000000000
 names = ["a", "b", "src", "skip", ".h", "x.rs", "y.ts", "z.txt", ".c.rs", "w.log", "deep"]
 rules = [
@@ -37,6 +39,7 @@ rules = [
     "!deep/x.rs",
     "x.rs",
 ]
+rules += [".git", ".*", "!.git", "!.*", "/.git/*", ".h/x.rs"] if hidden else []
 globs = [
     "*.rs",
     "!*.rs",
@@ -58,6 +61,7 @@ globs = [
     "*.{rs,ts}",
     "x.rs",
 ]
+globs += ["!.git", "!.git", ".git", ".git/**", "!.h", ".h/**", ".*", "!.*"] if hidden else []
 types = ["rust", "ts", "txt", "log", "md"]
 # The flags of experiment 026.
 flags = """-n|-N|-H|-I|--heading|--no-heading|--color always|--color never|--color ansi|--colors match:fg:blue|-s|-v|-x|-w|-M 8|
@@ -67,6 +71,7 @@ flags = """-n|-N|-H|-I|--heading|--no-heading|--color always|--color never|--col
 --count-matches|--json|-m 1|-m 2|-A 1|-B 1|-C 1|-C 2|--multiline-dotall|--hidden|--no-ignore|-u|-uu|-uuu|-j 1"""
 flags = flags.replace("\n", "").split("|")
 WIDER = ("-d", "-L", "--no-ignore", "--max-filesize", "--hidden", "-u")
+flags += [f"{way} {key}" for way in ("--sort", "--sortr") for key in ("modified", "created")] if hidden else []
 of_index = [flag for flag in flags if not flag.startswith(WIDER)]
 BIG = "".join(f"needle {i} end\n" if i % 997 == 0 else f"hay {i}\n" for i in range(120_000))
 contents = [
@@ -119,7 +124,7 @@ def put(p, t, old=None):
 
 
 def rdir(R, root):
-    ds = [d for d, _, _ in os.walk(root) if "/.git" not in d]
+    ds = [d for d, _, _ in os.walk(root) if "/.git" not in d or hidden and R.random() < 0.3]
     return R.choice(ds)
 
 
@@ -176,7 +181,7 @@ def edit(R, root):
 
 
 def args(R, root, cwd):
-    a = []
+    a = ["--hidden"] if hidden and R.random() < 0.75 else []
     for _ in range(R.choice([0, 0, 1, 1, 2, 3])):
         a += ["-g", R.choice(globs)]
     for _ in range(R.choice([0, 0, 0, 1, 2])):
@@ -194,7 +199,7 @@ def args(R, root, cwd):
     return a
 
 
-idx = tot = with_output = 0
+idx = idx_hidden = tot = with_output = 0
 codes = [0, 0, 0]
 used_after = 0
 for s in range(seed0, seed0 + rounds):
@@ -217,7 +222,7 @@ for s in range(seed0, seed0 + rounds):
                     os.utime(os.path.join(d, f), (OLD, OLD), follow_symlinks=False)
                 os.utime(d, (OLD, OLD))
             time.sleep(0.03)
-            b = subprocess.run([N, "index"], cwd=root, env=E, capture_output=True)
+            b = subprocess.run([N, "index"] + (["--only", "text", "--hidden"] if hidden else []), cwd=root, env=E, capture_output=True)
         else:
             for _ in range(R.randrange(1, 4)):
                 edit(R, root)
@@ -232,6 +237,7 @@ for s in range(seed0, seed0 + rounds):
                 codes[r[1]] += 1
                 ix = b"trace: candidates" in g[2]
                 idx += ix
+                idx_hidden += ix and "--hidden" in a
                 used_after += ix and phase in (1, 2, 4)
                 if g[:2] != r[:2]:
                     print("DIFF seed", s, "phase", phase, "cwd", cwd[len(root) :], a, "index" if ix else "walk", g[1], r[1])
@@ -241,4 +247,4 @@ for s in range(seed0, seed0 + rounds):
                     print("  ng says", [l for l in g[2].split(b"\n") if b"trace" not in l][:3])
                     sys.exit(1)
 shutil.rmtree(base)
-print("ok", tot, "indexed", idx, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)
+print("ok", tot, "indexed", idx, "with --hidden", idx_hidden, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)

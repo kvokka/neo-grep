@@ -1,8 +1,8 @@
 //! The on-disk index: a file table to check freshness with `stat` alone, and trigram postings to pick the candidate
 //! files of an exact search.
 //!
-//! What is in hidden directories, which only `ng search --hidden` covers, has a file table of its own, built on demand:
-//! the same format, without postings, next to the first.
+//! What is in hidden directories, which only a search with `--hidden` covers, has an index of its own next to the first,
+//! in the same format and built on demand: no other query pays for it.
 //!
 //! Layout of an index file (little endian):
 //! header | file, dir, pruned-dir and rule-file tables, each one as rows of a fixed width and then the paths |
@@ -24,14 +24,14 @@ use std::io::{self, Read, Write};
 use std::ops::Range;
 use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use ignore::{WalkBuilder, WalkState};
 
 use crate::litquery::{LitQuery, fold};
 use crate::scope::{base_walker, is_below, trace};
 
-const MAGIC: [u8; 8] = *b"ngidx004";
+const MAGIC: [u8; 8] = *b"ngidx005";
 /// Magic, the rows and the path bytes of each table, dict entries, posting bytes, build time, checksum.
 const HEADER_LEN: usize = 8 + 8 * 12;
 /// Table row: device, inode, change time, modification time, size, all u64, then kind u8, flags u8 and the end of the
@@ -51,6 +51,9 @@ const RACY_NS: u64 = 2_000_000_000;
 const TICK_NS: u64 = 20_000_000;
 /// A larger file is not read into memory for the index, and is searched on every query that covers it.
 const MAX_INDEXED: u64 = 256 << 20;
+
+/// What a file counts at most when the threads of a build share the work.
+const MAX_WEIGHT: u64 = 4 << 20;
 
 /// Searched on every query: its content is not what the trigrams describe (UTF-16 is transcoded before search).
 const FLAG_ALWAYS: u8 = 1;
@@ -268,7 +271,7 @@ pub struct Index {
     /// The current directory as a prefix of the paths below it, if it is in the root.
     here: Option<String>,
     root: PathBuf,
-    /// Whether this is the table of the hidden directories.
+    /// Whether this is the index of the hidden directories.
     hidden: bool,
     pub built: u64,
     pub files: Table,
@@ -308,20 +311,23 @@ pub fn find_root(dir: &Path) -> PathBuf {
     dir.ancestors().find(|d| d.join(".git").exists()).unwrap_or(dir).to_path_buf()
 }
 
-/// Where the table of the hidden directories is, next to the index at `path`.
-fn hidden_path(path: &Path) -> PathBuf {
+/// Where the index of the hidden directories is, next to the index at `path`.
+pub fn hidden_path(path: &Path) -> PathBuf {
     path.with_extension("hidden")
 }
 
 /// Where the index of `root` lives. `NG_INDEX_DIR` overrides the cache directory.
 pub fn index_path(root: &Path) -> PathBuf {
+    // Absolute and only once: a build changes the current directory, and the background build runs in another one.
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
     let cache = || {
         let home = || PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache");
         std::env::var_os("XDG_CACHE_HOME").map_or_else(home, PathBuf::from).join("neo-grep")
     };
-    let dir = std::env::var_os("NG_INDEX_DIR").map_or_else(cache, PathBuf::from);
-    // The background build runs in another directory.
-    let dir = std::path::absolute(&dir).unwrap_or(dir);
+    let dir = DIR.get_or_init(|| {
+        let dir = std::env::var_os("NG_INDEX_DIR").map_or_else(cache, PathBuf::from);
+        std::path::absolute(&dir).unwrap_or(dir)
+    });
     // FNV-1a: a stable name for the root that survives Rust upgrades, unlike `DefaultHasher`.
     let hash = root
         .as_os_str()
@@ -358,9 +364,10 @@ fn utf8(path: &Path) -> io::Result<String> {
 fn list(root: &Path, starts: &[PathBuf], shallow: bool, hidden: bool) -> io::Result<Listing> {
     let walker = |hidden| {
         let mut walker = base_walker(starts, hidden, true);
-        walker.max_depth(shallow.then_some(1));
-        // What git keeps for itself is nobody's source code.
-        walker.filter_entry(|entry| entry.file_name() != ".git" || !entry.file_type().is_some_and(|t| t.is_dir()));
+        if shallow {
+            // Most often the few directories that an edit or a git command has changed, not worth a thread per core.
+            walker.max_depth(Some(1)).threads((starts.len() / 16 + 1).min(8));
+        }
         walker
     };
     let mut listing = Listing::default();
@@ -536,12 +543,18 @@ pub fn build(root: &Path, path: &Path) -> io::Result<()> {
     build_part(root, path, &[root.to_path_buf()], false)
 }
 
-/// Builds the table of the hidden directories that the index of `root` at `path` skips.
+/// Builds the index of the hidden directories that the index of `root` at `path` skips.
 pub fn build_hidden(root: &Path, path: &Path) -> io::Result<()> {
     let index = Index::open(root, path)?.ok_or_else(|| invalid("no index"))?;
-    let hidden = index.pruned.iter().filter(|dir| dir.flags == FLAG_HIDDEN).map(|dir| root.join(dir.path));
-    // Some can be gone by now: the index is not always new.
-    let hidden: Vec<PathBuf> = hidden.filter(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir())).collect();
+    // The index is not always new: some can be gone by now, and others are not in it.
+    let new = index.delta().unwrap_or_default().pruned;
+    let all =
+        index.pruned.iter().map(|dir| (dir.path, dir.flags)).chain(new.iter().map(|(dir, flags)| (&**dir, *flags)));
+    let hidden = all.filter(|(_, flags)| *flags == FLAG_HIDDEN).map(|(dir, _)| root.join(dir));
+    let mut hidden: Vec<PathBuf> =
+        hidden.filter(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir())).collect();
+    hidden.sort_unstable();
+    hidden.dedup();
     build_part(root, &hidden_path(path), &hidden, true)
 }
 
@@ -561,7 +574,8 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io:
     rules.push(rule(global_excludes(), RULE_GLOBAL)?);
 
     let mut listing = list(root, starts, false, hidden)?;
-    if listing.bad_outer_rule {
+    // Above a hidden directory it can be one that the walk from the root does not report.
+    if listing.bad_outer_rule && !hidden {
         return Err(invalid("an ignore file above the root has an invalid line"));
     }
     if u32::try_from(listing.files.len()).is_err() {
@@ -591,7 +605,7 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], hidden: bool) -> io:
     let (mut files, dirs) = (stamped(&listing.files)?, stamped(&listing.dirs)?);
     let pruned: Vec<Entry> =
         listing.pruned.into_iter().map(|(path, flags)| Entry { path, stamp: Stamp::default(), flags }).collect();
-    let lists = if hidden { Vec::new() } else { build_postings(root, &mut files) };
+    let lists = build_postings(root, &mut files);
     let tables =
         [&files, &dirs, &pruned, &rules].into_iter().map(|table| Table::new(table)).collect::<io::Result<Vec<_>>>()?;
 
@@ -762,11 +776,13 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<Vec<(u32, Posting)>> 
     // Each worker takes a contiguous id range of about equal bytes, so its lists are ascending and
     // joining the workers' lists in order needs no sort.
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let per_range = files.iter().map(|f| f.stamp.size).sum::<u64>() / threads as u64 + 1;
+    // A very large file is mostly binary, like the packs of git, and is read up to its first NUL byte only.
+    let weight = |file: &Entry| file.stamp.size.min(MAX_WEIGHT);
+    let per_range = files.iter().map(weight).sum::<u64>() / threads as u64 + 1;
     let mut ranges = vec![0];
     let mut acc = 0;
     for (i, f) in files.iter().enumerate() {
-        acc += f.stamp.size;
+        acc += weight(f);
         if acc >= per_range {
             ranges.push(i + 1);
             acc = 0;
@@ -886,7 +902,7 @@ impl Index {
         Self::open_part(root, path, false)
     }
 
-    /// Opens the table of the hidden directories, next to the index at `path`. An older one than that index does not
+    /// Opens the index of the hidden directories, next to the index at `path`. An older one than that index does not
     /// count: only the index knows the ignore rules above these directories, and it has seen them change.
     pub fn open_hidden(&self, path: &Path) -> io::Result<Option<Self>> {
         Ok(Self::open_part(&self.root, &hidden_path(path), true)?.filter(|hidden| hidden.built >= self.built))
@@ -954,19 +970,20 @@ impl Index {
         }))
     }
 
-    /// Whether ripgrep, started in `cwd`, finds the same files below `dir` as the walk from the root did. Both are
-    /// relative to the root.
-    pub fn covers(&self, cwd: &str, dir: &str) -> bool {
-        let flags = |dir: &str| self.dirs.position(dir).map(|id| self.dirs.flags(id));
+    /// Whether ripgrep, started in `cwd`, finds the same files below `dir` as the walk from the root did for `parts`, the
+    /// index and maybe that of the hidden directories. Both are relative to the root.
+    pub fn covers(parts: &[Self], cwd: &str, dir: &str) -> bool {
+        let flags = |dir: &str| parts.iter().find_map(|part| Some(part.dirs.flags(part.dirs.position(dir)?)));
+        let is_cwd_bound = |part: &Self| (0..part.dirs.len()).any(|id| part.dirs.flags(id) & DIR_CWD_EXCLUDE != 0);
         // ripgrep reads the rules above the start directory on their own, and fails on an invalid line there.
         let mut above = dir.match_indices('/').map(|(at, _)| &dir[..at]).chain((!dir.is_empty()).then_some(""));
         flags(cwd).is_some()
             && flags(dir).is_some()
             && !above.any(|dir| flags(dir).is_none_or(|flags| flags & DIR_BAD_RULE != 0))
             && (cwd.is_empty()
-                || (0..self.dirs.len()).all(|id| self.dirs.flags(id) & DIR_CWD_EXCLUDE == 0)
+                || !parts.iter().any(is_cwd_bound)
                     && std::fs::read(global_excludes()).map_or(true, |rules| {
-                        let exists = |name: &str| self.root.join(cwd).join(name).symlink_metadata().is_ok();
+                        let exists = |name: &str| parts[0].root.join(cwd).join(name).symlink_metadata().is_ok();
                         String::from_utf8_lossy(&rules).lines().all(|rule| is_cwd_free(rule, cwd, exists))
                     }))
     }

@@ -189,10 +189,14 @@ fn the_index_gives_the_same_results_as_memory() {
     f.write("src/b.py", "class b:\n    again = 1\n");
     assert!(check(&f, "changes after a rebuild"));
 
-    // The table of the hidden directories does not know that the ignore file above them has changed.
+    // The index of the hidden directories does not know that the ignore file above them has changed. A build makes a new
+    // one, so this is the case where that failed.
+    let old = fs::read(f.index_file_named("hidden")).unwrap();
     f.write(".gitignore", "*.lua\nsecret/\nkept.py\n");
     f.index();
-    assert!(!check(&f, "a newer text index than the table of the hidden directories"));
+    assert!(check(&f, "a new index of both"));
+    fs::write(f.index_file_named("hidden"), old).unwrap();
+    assert!(!check(&f, "a newer text index than that of the hidden directories"));
 }
 
 /// Without a text index, and where it does not know the searched directory, the walk gives the list.

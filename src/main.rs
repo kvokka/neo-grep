@@ -42,7 +42,8 @@ struct IndexArgs {
     /// Build only this index
     #[arg(long)]
     only: Option<Only>,
-    /// Build what `ng search --hidden` uses instead of what `ng search` uses
+    /// Build what `--hidden` needs: for `ng grep` and `ng ast` in addition to the usual index, for `ng search` instead of
+    /// it
     #[arg(long)]
     hidden: bool,
 }
@@ -111,18 +112,23 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
         eprintln!("ng: another process is building the index");
         return Ok(true);
     };
-    let mut text = Ok(());
+    let (mut text, mut hidden) = (Ok(()), args.hidden);
     let keeps_text = args.dir.is_some() && index::is_current(&root, &path);
-    if args.only != Some(Only::Semantic) && !keeps_text {
+    if args.only != Some(Only::Semantic) {
         // Some ignore rules are relative to the current directory. The index is the answer for the root.
         std::env::set_current_dir(&root)?;
-        text = index::build(&root, &path);
+    }
+    if args.only != Some(Only::Semantic) && !keeps_text {
+        // Where `--hidden` was used once it will be again, and the old one does not fit a new index.
+        hidden |= index::hidden_path(&path).exists();
+        text = index::build(&root, &path).with_context(fails);
         if text.is_ok() {
             eprintln!("ng: index written to {}", path.display());
         }
     }
-    if args.hidden && args.only != Some(Only::Semantic) && text.is_ok() {
-        text = index::build_hidden(&root, &path);
+    if hidden && args.only != Some(Only::Semantic) && text.is_ok() {
+        let fails = "no index of the hidden directories, searches with --hidden walk the tree";
+        text = index::build_hidden(&root, &path).context(fails);
     }
     // It works without a text index too, only slower.
     if args.only != Some(Only::Text) {
@@ -130,6 +136,6 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
             search::build(&dir, args.hidden).with_context(|| format!("no semantic index for {}", dir.display()))?;
         eprintln!("ng: semantic index written to {}", path.display());
     }
-    text.with_context(fails)?;
+    text?;
     Ok(true)
 }

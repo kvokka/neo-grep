@@ -1,6 +1,7 @@
 //! Which files a search covers: ripgrep's filter flags, answered by the index when it can be and by a walk
 //! of the tree otherwise.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
@@ -247,8 +248,9 @@ impl Scope {
 
     #[allow(clippy::too_many_lines)] // one decision, with many ways to say no
     fn candidates(&self, paths: &[PathBuf], query: &LitQuery, types: &Types, past_nul: bool) -> Result<Option<Found>> {
-        // The index holds what the default filters select.
-        let widened = self.hidden || self.no_ignore || self.unrestricted > 0 || self.follow;
+        // The index holds what the default filters select, and what they skip only for its name. Nothing is known of an
+        // ignored directory, so `--no-ignore` needs the walk.
+        let widened = self.no_ignore || self.unrestricted > 0 || self.follow;
         let widened = widened || self.no_ignore_vcs || self.no_ignore_parent;
         let narrowed = self.max_depth.is_some() || self.max_filesize.is_some();
         if widened || narrowed || std::env::var_os("NG_NO_INDEX").is_some() {
@@ -260,13 +262,13 @@ impl Scope {
         let Some(roots) = search_roots(paths, base) else { return Ok(None) };
         let unusable = |err: &std::io::Error| {
             eprintln!("ng: the index is not used: {err}");
-            rebuild(&root);
+            rebuild(&root, false);
         };
-        let index = match Index::open(&root, &index::index_path(&root)) {
-            Ok(Some(index)) => index,
+        let parts = match self.open(&root) {
+            Ok(Some(parts)) => parts,
             // No index yet: walk this time and have the index ready for the next query.
             Ok(None) => {
-                rebuild(&root);
+                rebuild(&root, self.hidden);
                 return Ok(None);
             }
             Err(err) => {
@@ -275,104 +277,138 @@ impl Scope {
             }
         };
         trace("index open");
-        if !roots.iter().all(|root| index.covers(base, &root.dir)) {
+        if !roots.iter().all(|root| Index::covers(&parts, base, &root.dir)) {
             return Ok(None);
         }
-        let picked = match index.candidates(query) {
-            Ok(Some(mut ids)) => {
-                ids.extend(index.always());
-                if past_nul {
-                    ids.extend(index.binary());
-                }
-                ids.sort_unstable();
-                ids.dedup();
-                Some(ids)
-            }
-            Ok(None) => None,
-            Err(err) => {
-                unusable(&err);
-                return Ok(None);
-            }
-        };
-        let filters = Filters { overrides: self.overrides()?, types, base };
+        let filters = Filters { overrides: self.overrides()?, types, base, hidden: self.hidden };
         let dirs: Vec<&str> = roots.iter().map(|root| &*root.dir).collect();
-        let mut selected: Vec<u32> = Vec::new();
-        for dir in &dirs {
-            let mut last = ("", true);
-            selected.extend(
-                index
-                    .files
-                    .below(dir)
-                    .filter(|&id| filters.select(index.files.path(id), index.files.flags(id), dir, &mut last)),
-            );
-        }
-        selected.sort_unstable();
-        // A picked file is searched, whatever is in it now. Any other one only if it has changed.
-        let (mut ids, skipped): (Vec<u32>, Vec<u32>) = match &picked {
-            Some(picked) => selected.iter().partition(|id| picked.binary_search(id).is_ok()),
-            None => (selected.clone(), Vec::new()),
-        };
-        trace("pick");
-        // The file list itself is in doubt.
-        let Some(delta) = index.delta_below(&dirs, skipped) else {
-            rebuild(&root);
-            return Ok(None);
-        };
-        if index.is_outdated(&delta) {
-            rebuild(&root);
-        }
         let shown = |path: &str| {
             let root = roots.iter().find(|root| is_below(path, &root.dir))?;
             Some([&root.shown, relative(path, &root.dir)].concat())
         };
-        if !delta.changed.is_empty() {
-            ids.extend(delta.changed.keys().filter(|id| selected.binary_search(id).is_ok()));
-            ids.sort_unstable();
-            ids.dedup();
-        }
-        let known = |id: u32| {
-            let (stamp, flags) = (index.files.stamp(id), index.files.flags(id));
-            let changed = delta.changed.get(&id);
-            let is_text =
-                changed.is_none() && stamp.size >= SPLIT_MIN && index::is_text(flags) && !stamp.is_racy(index.built);
-            let text = is_text.then(|| Box::new(stamp));
-            Some(Target { path: shown(index.files.path(id))?, size: changed.unwrap_or(&stamp).size, text })
-        };
-        let added = delta.added.iter().filter_map(|(path, flags)| {
-            let root = dirs.iter().find(|root| is_below(path, root))?;
-            let selected = filters.select(path, *flags, root, &mut ("", true));
-            selected.then(|| Some(Target { path: shown(path)?, size: 0, text: None }))?
-        });
-        // A glob that selects a directory brings back all of it, and the index knows nothing below these.
-        let mut brought_back = Vec::new();
-        if filters.overrides.num_whitelists() > 0 {
-            let now = delta.pruned.iter().map(|(dir, _)| &**dir);
-            for dir in index.pruned.iter().map(|dir| dir.path).chain(now) {
+        let (mut targets, mut any, mut is_outdated) = (Vec::new(), false, false);
+        // Directories that the filters select and the index knows nothing about.
+        let (mut to_walk, mut has_new_hidden) = (Vec::new(), false);
+        for index in &parts {
+            let picked = match index.candidates(query) {
+                Ok(Some(mut ids)) => {
+                    ids.extend(index.always());
+                    if past_nul {
+                        ids.extend(index.binary());
+                    }
+                    ids.sort_unstable();
+                    ids.dedup();
+                    Some(ids)
+                }
+                Ok(None) => None,
+                Err(err) => {
+                    unusable(&err);
+                    return Ok(None);
+                }
+            };
+            let mut selected: Vec<u32> = Vec::new();
+            for dir in &dirs {
+                let mut last = ("", true);
+                selected.extend(
+                    index
+                        .files
+                        .below(dir)
+                        .filter(|&id| filters.select(index.files.path(id), index.files.flags(id), dir, &mut last)),
+                );
+            }
+            selected.sort_unstable();
+            // A picked file is searched, whatever is in it now. Any other one only if it has changed.
+            let (mut ids, skipped): (Vec<u32>, Vec<u32>) = match &picked {
+                Some(picked) => selected.iter().partition(|id| picked.binary_search(id).is_ok()),
+                None => (selected.clone(), Vec::new()),
+            };
+            trace("pick");
+            // The file list itself is in doubt.
+            let Some(delta) = index.delta_below(&dirs, skipped) else {
+                rebuild(&root, self.hidden);
+                return Ok(None);
+            };
+            is_outdated |= index.is_outdated(&delta);
+            if !delta.changed.is_empty() {
+                ids.extend(delta.changed.keys().filter(|id| selected.binary_search(id).is_ok()));
+                ids.sort_unstable();
+                ids.dedup();
+            }
+            let known = |id: u32| {
+                let (stamp, flags) = (index.files.stamp(id), index.files.flags(id));
+                let changed = delta.changed.get(&id);
+                let is_text = changed.is_none()
+                    && stamp.size >= SPLIT_MIN
+                    && index::is_text(flags)
+                    && !stamp.is_racy(index.built);
+                let text = is_text.then(|| Box::new(stamp));
+                Some(Target { path: shown(index.files.path(id))?, size: changed.unwrap_or(&stamp).size, text })
+            };
+            let added = delta.added.iter().filter_map(|(path, flags)| {
+                let root = dirs.iter().find(|root| is_below(path, root))?;
+                let selected = filters.select(path, *flags, root, &mut ("", true));
+                selected.then(|| Some(Target { path: shown(path)?, size: 0, text: None }))?
+            });
+            let is_there = |id: &u32| !delta.gone.contains(id);
+            targets.extend(ids.into_iter().filter(is_there).filter_map(known).chain(added));
+            any |= selected.iter().any(is_there);
+            if filters.overrides.num_whitelists() == 0 && !self.hidden {
+                continue;
+            }
+            let now = delta.pruned.iter().map(|(dir, flags)| (&**dir, *flags));
+            for (dir, flags) in index.pruned.iter().map(|dir| (dir.path, dir.flags)).chain(now) {
                 let Some(root) = dirs.iter().find(|root| is_below(dir, root)) else { continue };
-                if filters.overrides.matched(relative(dir, base), true).is_whitelist()
-                    && filters.enters_parent(dir, root)
-                {
-                    brought_back.extend(shown(dir).map(PathBuf::from));
+                let glob = filters.overrides.matched(relative(dir, base), true);
+                let is_entered = if self.hidden && flags == FLAG_HIDDEN {
+                    // Newer than the index of the hidden directories, or else that has its files.
+                    !glob.is_ignore() && parts.iter().all(|part| part.dirs.position(dir).is_none())
+                } else {
+                    // A glob that selects a directory brings back all of it.
+                    glob.is_whitelist()
+                };
+                if is_entered && filters.enters_parent(dir, root) {
+                    to_walk.extend(shown(dir).map(PathBuf::from));
+                    has_new_hidden |= flags == FLAG_HIDDEN;
                 }
             }
         }
-        let Some(walked) = self.walk_below(brought_back, types)? else { return Ok(None) };
-        let is_there = |id: &u32| !delta.gone.contains(id);
-        let mut targets: Vec<Target> =
-            ids.into_iter().filter(is_there).filter_map(known).chain(added).chain(walked).collect();
+        let walked = self.walk_below(to_walk, types)?;
+        if is_outdated || walked.is_none() && has_new_hidden && self.hidden {
+            rebuild(&root, self.hidden);
+        }
+        let Some(walked) = walked else { return Ok(None) };
+        targets.extend(walked);
         targets.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-        let any = !targets.is_empty() || selected.iter().any(is_there);
+        any |= !targets.is_empty();
         trace("candidates");
         Ok(Some(Found { targets, any }))
+    }
+
+    /// The index of the repository `root`, with `--hidden` also the one of its hidden directories. `None` when one is
+    /// missing.
+    fn open(&self, root: &Path) -> std::io::Result<Option<Vec<Index>>> {
+        let path = index::index_path(root);
+        let Some(index) = Index::open(root, &path)? else { return Ok(None) };
+        if !self.hidden {
+            return Ok(Some(vec![index]));
+        }
+        Ok(index.open_hidden(&path)?.map(|hidden| vec![index, hidden]))
     }
 }
 
 /// Starts a build of the text index in the background, and of the semantic one if there is one: that costs much more, so
-/// only `ng search` starts the first.
-fn rebuild(root: &Path) {
+/// only `ng search` starts the first. With `hidden` a build of the one for `--hidden`, and of the text index only if that
+/// is out of date.
+fn rebuild(root: &Path, hidden: bool) {
     let has_semantic = index::index_path(root).with_extension("sem").exists();
-    let args: &[&str] = if has_semantic { &[] } else { &["--only", "text"] };
-    index::spawn_build(root, &args.iter().map(AsRef::as_ref).collect::<Vec<_>>());
+    let args: &[&OsStr] = if hidden {
+        &["--only".as_ref(), "text".as_ref(), "--hidden".as_ref(), root.as_ref()]
+    } else if has_semantic {
+        &[]
+    } else {
+        &["--only".as_ref(), "text".as_ref()]
+    };
+    index::spawn_build(root, args);
 }
 
 /// The filter flags, for paths relative to the index root.
@@ -381,6 +417,8 @@ struct Filters<'a> {
     types: &'a Types,
     /// The current directory, which globs are relative to.
     base: &'a str,
+    /// `--hidden`
+    hidden: bool,
 }
 
 impl Filters<'_> {
@@ -397,7 +435,7 @@ impl Filters<'_> {
                     && match self.types.matched(from_cwd, false) {
                         Match::Whitelist(_) => true,
                         Match::Ignore(_) => false,
-                        Match::None => flags & FLAG_HIDDEN == 0,
+                        Match::None => self.hidden || flags & FLAG_HIDDEN == 0,
                     }
             }
         };
