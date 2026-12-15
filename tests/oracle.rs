@@ -113,6 +113,13 @@ const INDEXED: &[&str] = &[
     "-g skip/** needle",
     "-g **/skip/*.rs needle",
     "-g *.{rs,ts} needle",
+    // Globs that bring back a skipped directory
+    "-g * needle",
+    "-g src/** needle",
+    "-g skip needle",
+    "-g .secret needle",
+    "-g !.secret/b.rs -g .secret/** needle ./",
+    "--files -g *",
     // Roots
     "needle src",
     "needle src/",
@@ -186,12 +193,6 @@ const WALKED: &[&str] = &[
     "--files link.txt",
     "--files missing src",
     "-g *.rs needle src/a.rs docs",
-    // Globs that bring back a skipped directory
-    "-g * needle",
-    "-g src/** needle",
-    "-g skip needle",
-    "-g .secret needle",
-    "--files -g *",
     // Wider searches
     "-. needle",
     "--hidden needle",

@@ -250,3 +250,18 @@ Rules:
   tune on them. Do not add labels on Jev's word alone. Known: labels were pooled without neo-grep (against it), one LLM annotator, `nl-code` is
   near the floor for every tool, differences under .03 (both sets) or .05 (one set) are noise.
 - Details: experiments/021-heldout-sets/README.md
+## 018-exact-path-cost — ADOPTED
+- Question: can `ng grep` use less CPU time and less peak memory than ripgrep on every `rg` query of 003?
+- Result: yes, on 31 of 31 with the same output (before: memory lost on 25, CPU time on 5). Without a match 10 against 85 ms CPU and
+  17 against 31 MiB, `--files` 2.6 against 24 ms, `import` 85 against 103 ms and 45 against 49 MiB. Closest: `\p{Cyrillic}+` 357
+  against 364 ms, `--hidden` 307 against 323 ms. Index build: CPU -20 %, memory 177 to 116 MiB, the same postings.
+  On 105,000 files a search in one package costs 8 ms instead of 124, but one of the whole tree takes 34 MiB against 24.
+- What did it: no `stat` for a file that is searched anyway, its directory tells the rest; tables used in place; a big
+  file is split only if the index says it has no NUL byte, and each piece reads its own part; output in path order with
+  1 MiB of early results; `-U` uses the trigrams. A thread costs 2 MB (glibc 2.43 gives its heap a huge page), so at most 8.
+- The lazy DFA uses its prefilter for `^literal` only if the state inside a line was first met as a start state: one
+  search at the start of each thread halves the CPU time of such a regex.
+- Price: one thread at a time holds a line over 512 KiB, for at most 30 ms. A slow regex on minified megabyte lines (rg13)
+  takes 101 ms instead of 44, ripgrep 128.
+- Open: read the tables in blocks for trees over 100,000 files; a bit for pure ASCII files would halve `\p{...}` queries.
+- Details: experiments/018-exact-path-cost/README.md

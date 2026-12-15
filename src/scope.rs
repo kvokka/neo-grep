@@ -2,8 +2,8 @@
 //! of the tree otherwise.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
@@ -12,7 +12,8 @@ use ignore::overrides::{Override, OverrideBuilder};
 use ignore::types::{Types, TypesBuilder};
 use ignore::{Match, WalkBuilder};
 
-use crate::index::{self, FLAG_HIDDEN, FLAG_IGNORED, Index};
+use crate::grep::SPLIT_MIN;
+use crate::index::{self, FLAG_HIDDEN, FLAG_IGNORED, Index, Stamp};
 use crate::litquery::LitQuery;
 
 /// Flags keep ripgrep's names and meaning.
@@ -32,7 +33,7 @@ pub struct Scope {
     /// -u = --no-ignore, -uu adds --hidden, -uuu adds binary files
     #[arg(short = 'u', long, action = ArgAction::Count, value_parser = clap::value_parser!(u8).range(..=3))]
     pub unrestricted: u8,
-    /// Worker threads (default and 0: number of cores, at most 12)
+    /// Worker threads (default and 0: number of cores, at most 8)
     #[arg(short = 'j', long)]
     threads: Option<usize>,
 }
@@ -75,6 +76,8 @@ pub struct Target {
     pub path: String,
     /// 0 when unknown.
     pub size: u64,
+    /// For a big file that has no NUL byte as long as it is in this state.
+    pub text: Option<Box<Stamp>>,
 }
 
 /// What the index knows about a query.
@@ -111,7 +114,7 @@ pub fn base_walker(paths: &[PathBuf], hidden: bool, respect_ignore: bool) -> Wal
 
 impl Scope {
     pub fn threads(&self) -> usize {
-        let default = || std::thread::available_parallelism().map_or(1, |n| n.get().min(12));
+        let default = || std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
         self.threads.filter(|&n| n > 0).unwrap_or_else(default)
     }
 
@@ -162,12 +165,12 @@ impl Scope {
     /// the index cannot answer; the caller then walks the tree as ripgrep does. No path means the current
     /// directory, shown without the `./` prefix that an explicit `.` gets.
     pub fn indexed(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Vec<Target>>> {
-        Ok(self.find(paths, query)?.map(|found| found.targets))
+        Ok(self.find(paths, query, false)?.map(|found| found.targets))
     }
 
-    /// `indexed`, and whether the filters select any file.
-    pub fn find(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Found>> {
-        self.candidates(paths, query, &self.types()?, false)
+    /// `indexed`, and whether the filters select any file. With `past_nul` for a search that does not stop at NUL bytes.
+    pub fn find(&self, paths: &[PathBuf], query: &LitQuery, past_nul: bool) -> Result<Option<Found>> {
+        self.candidates(paths, query, &self.types()?, past_nul)
     }
 
     /// `indexed` for a search that does not stop at NUL bytes, as ripgrep does. `types` holds when there is no `-t`.
@@ -177,6 +180,30 @@ impl Scope {
         Ok(self.candidates(paths, query, types, true)?.map(|found| found.targets))
     }
 
+    /// The files that the walk finds in `dirs`. `None` when the walk of everything is better: there is an error to report,
+    /// or so much to list that one thread is slow.
+    /// shortcut: what the filters skip in there does not count, so one thread can have much to walk, count it when that
+    /// shows up.
+    fn walk_below(&self, mut dirs: Vec<PathBuf>, types: &Types) -> Result<Option<Vec<Target>>> {
+        // It follows a link that it starts at, and the index may remember a directory that is something else by now.
+        dirs.retain(|dir| dir.symlink_metadata().is_ok_and(|meta| meta.is_dir()));
+        dirs.sort_unstable();
+        dirs.dedup();
+        let mut targets = Vec::new();
+        if dirs.is_empty() {
+            return Ok(Some(targets));
+        }
+        for (seen, entry) in self.walker_of(&dirs, types)?.build().enumerate() {
+            let Some(entry) = entry.ok().filter(|_| seen < 1000) else { return Ok(None) };
+            if entry.file_type().is_some_and(|kind| kind.is_file()) {
+                let Some(path) = entry.path().to_str() else { return Ok(None) };
+                targets.push(Target { path: path.to_owned(), size: 0, text: None });
+            }
+        }
+        Ok(Some(targets))
+    }
+
+    #[allow(clippy::too_many_lines)] // one decision, with many ways to say no
     fn candidates(&self, paths: &[PathBuf], query: &LitQuery, types: &Types, past_nul: bool) -> Result<Option<Found>> {
         // The index holds what the default filters select.
         if self.hidden || self.no_ignore || self.unrestricted > 0 || std::env::var_os("NG_NO_INDEX").is_some() {
@@ -206,80 +233,137 @@ impl Scope {
         if !roots.iter().all(|root| index.covers(base, &root.dir)) {
             return Ok(None);
         }
-        // The file list itself is in doubt.
-        let Some(delta) = index.delta() else {
-            index::spawn_build(&root, None);
-            return Ok(None);
-        };
-        trace("freshness");
-        if index.is_outdated(&delta) {
-            index::spawn_build(&root, None);
-        }
-
-        let overrides = self.overrides()?;
-        // A glob that selects a directory brings back all of it, and the index knows nothing below these.
-        if overrides.num_whitelists() > 0
-            && index.pruned.iter().map(|dir| &dir.path).chain(delta.pruned.iter().map(|(dir, _)| dir)).any(|dir| {
-                roots.iter().any(|root| is_below(dir, &root.dir))
-                    && overrides.matched(relative(dir, base), true).is_whitelist()
-            })
-        {
-            return Ok(None);
-        }
-        // The same decision as `ignore::dir::Ignore::matched`: globs, then ignore rules, then types, then hidden.
-        let shown = |path: &str, flags: u8| {
-            let root = roots.iter().find(|root| is_below(path, &root.dir))?;
-            let (from_cwd, below) = (relative(path, base), relative(path, &root.dir));
-            let selected = match overrides.matched(from_cwd, false) {
-                Match::Whitelist(_) => true,
-                Match::Ignore(_) => false,
-                Match::None => {
-                    flags & FLAG_IGNORED == 0
-                        && match types.matched(from_cwd, false) {
-                            Match::Whitelist(_) => true,
-                            Match::Ignore(_) => false,
-                            Match::None => flags & FLAG_HIDDEN == 0,
-                        }
-                }
-            };
-            // The walk tests a glob on each directory on the way down from the start directory; do the same.
-            let skipped = from_cwd.len() - below.len();
-            let mut dirs = below.match_indices('/').map(|(at, _)| &from_cwd[..skipped + at]);
-            (selected && dirs.all(|dir| !overrides.matched(dir, true).is_ignore()))
-                .then(|| format!("{}{below}", root.shown))
-        };
-
-        let ids = match index.candidates(query) {
+        let picked = match index.candidates(query) {
             Ok(Some(mut ids)) => {
                 ids.extend(index.always());
                 if past_nul {
                     ids.extend(index.binary());
                 }
-                ids.extend(delta.changed.keys());
                 ids.sort_unstable();
                 ids.dedup();
-                ids
+                Some(ids)
             }
-            Ok(None) => index.all().collect(),
+            Ok(None) => None,
             Err(err) => {
                 unusable(&err);
                 return Ok(None);
             }
         };
-        let known = |id: u32| {
-            let file = &index.files[id as usize];
-            if delta.gone.contains(&id) {
-                return None;
-            }
-            let size = delta.changed.get(&id).unwrap_or(&file.stamp).size;
-            Some(Target { path: shown(&file.path, file.flags)?, size })
+        let filters = Filters { overrides: self.overrides()?, types, base };
+        let dirs: Vec<&str> = roots.iter().map(|root| &*root.dir).collect();
+        let mut selected: Vec<u32> = Vec::new();
+        for dir in &dirs {
+            let mut last = ("", true);
+            selected.extend(
+                index
+                    .files
+                    .below(dir)
+                    .filter(|&id| filters.select(index.files.path(id), index.files.flags(id), dir, &mut last)),
+            );
+        }
+        selected.sort_unstable();
+        // A picked file is searched, whatever is in it now. Any other one only if it has changed.
+        let (mut ids, skipped): (Vec<u32>, Vec<u32>) = match &picked {
+            Some(picked) => selected.iter().partition(|id| picked.binary_search(id).is_ok()),
+            None => (selected.clone(), Vec::new()),
         };
-        let added = delta.added.iter().filter_map(|(path, flags)| Some(Target { path: shown(path, *flags)?, size: 0 }));
-        let mut targets: Vec<Target> = ids.into_iter().filter_map(known).chain(added).collect();
+        trace("pick");
+        // The file list itself is in doubt.
+        let Some(delta) = index.delta_below(&dirs, skipped) else {
+            index::spawn_build(&root, None);
+            return Ok(None);
+        };
+        if index.is_outdated(&delta) {
+            index::spawn_build(&root, None);
+        }
+        let shown = |path: &str| {
+            let root = roots.iter().find(|root| is_below(path, &root.dir))?;
+            Some([&root.shown, relative(path, &root.dir)].concat())
+        };
+        if !delta.changed.is_empty() {
+            ids.extend(delta.changed.keys().filter(|id| selected.binary_search(id).is_ok()));
+            ids.sort_unstable();
+            ids.dedup();
+        }
+        let known = |id: u32| {
+            let (stamp, flags) = (index.files.stamp(id), index.files.flags(id));
+            let changed = delta.changed.get(&id);
+            let is_text =
+                changed.is_none() && stamp.size >= SPLIT_MIN && index::is_text(flags) && !stamp.is_racy(index.built);
+            let text = is_text.then(|| Box::new(stamp));
+            Some(Target { path: shown(index.files.path(id))?, size: changed.unwrap_or(&stamp).size, text })
+        };
+        let added = delta.added.iter().filter_map(|(path, flags)| {
+            let root = dirs.iter().find(|root| is_below(path, root))?;
+            let selected = filters.select(path, *flags, root, &mut ("", true));
+            selected.then(|| Some(Target { path: shown(path)?, size: 0, text: None }))?
+        });
+        // A glob that selects a directory brings back all of it, and the index knows nothing below these.
+        let mut brought_back = Vec::new();
+        if filters.overrides.num_whitelists() > 0 {
+            let now = delta.pruned.iter().map(|(dir, _)| &**dir);
+            for dir in index.pruned.iter().map(|dir| dir.path).chain(now) {
+                let Some(root) = dirs.iter().find(|root| is_below(dir, root)) else { continue };
+                if filters.overrides.matched(relative(dir, base), true).is_whitelist()
+                    && filters.enters_parent(dir, root)
+                {
+                    brought_back.extend(shown(dir).map(PathBuf::from));
+                }
+            }
+        }
+        let Some(walked) = self.walk_below(brought_back, types)? else { return Ok(None) };
+        let is_there = |id: &u32| !delta.gone.contains(id);
+        let mut targets: Vec<Target> =
+            ids.into_iter().filter(is_there).filter_map(known).chain(added).chain(walked).collect();
         targets.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-        let any = !targets.is_empty() || index.all().any(|id| known(id).is_some());
+        let any = !targets.is_empty() || selected.iter().any(is_there);
         trace("candidates");
         Ok(Some(Found { targets, any }))
+    }
+}
+
+/// The filter flags, for paths relative to the index root.
+struct Filters<'a> {
+    overrides: Override,
+    types: &'a Types,
+    /// The current directory, which globs are relative to.
+    base: &'a str,
+}
+
+impl Filters<'_> {
+    /// Whether the walk from `root` finds the file `path`. `last` is a directory and whether the walk enters it, for the
+    /// next file in it: globs cost more than everything else here.
+    fn select<'a>(&self, path: &'a str, flags: u8, root: &str, last: &mut (&'a str, bool)) -> bool {
+        // The same decision as `ignore::dir::Ignore::matched`: globs, then ignore rules, then types, then hidden.
+        let from_cwd = relative(path, self.base);
+        let selected = match self.overrides.matched(from_cwd, false) {
+            Match::Whitelist(_) => true,
+            Match::Ignore(_) => false,
+            Match::None => {
+                flags & FLAG_IGNORED == 0
+                    && match self.types.matched(from_cwd, false) {
+                        Match::Whitelist(_) => true,
+                        Match::Ignore(_) => false,
+                        Match::None => flags & FLAG_HIDDEN == 0,
+                    }
+            }
+        };
+        if !selected || self.overrides.is_empty() {
+            return selected;
+        }
+        let dir = &path[..path.rfind('/').unwrap_or(0)];
+        if last.0 != dir {
+            *last = (dir, self.enters_parent(path, root));
+        }
+        last.1
+    }
+
+    /// Whether the walk from `root` gets to the directory that holds `path`. It tests a glob on each directory on the way.
+    fn enters_parent(&self, path: &str, root: &str) -> bool {
+        let (from_cwd, below) = (relative(path, self.base), relative(path, root));
+        let skipped = from_cwd.len() - below.len();
+        let mut dirs = below.match_indices('/').map(|(at, _)| &from_cwd[..skipped + at]);
+        dirs.all(|dir| !self.overrides.matched(dir, true).is_ignore())
     }
 }
 
@@ -311,7 +395,7 @@ fn search_roots(paths: &[PathBuf], base: &str) -> Option<Vec<Root>> {
 }
 
 /// Whether `path` is inside the directory `dir`. Both are relative to the index root, which is the empty path.
-fn is_below(path: &str, dir: &str) -> bool {
+pub fn is_below(path: &str, dir: &str) -> bool {
     dir.is_empty() || path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'))
 }
 
@@ -378,7 +462,7 @@ fn run_workers<I: Sync, S, T: Send>(
 pub fn trace(what: &str) {
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     if std::env::var_os("NG_TRACE").is_some() {
-        let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut last = LAST.lock().unwrap_or_else(PoisonError::into_inner);
         let now = Instant::now();
         eprintln!("ng trace: {what}: {:.2} ms", last.map_or(0.0, |t| (now - t).as_secs_f64() * 1e3));
         *last = Some(now);

@@ -127,8 +127,13 @@ fn finding_07_types_and_globs_that_widen_the_search() {
     check(&f, &["-t", "rust", "needle"], &[".h.rs:1:needle"]);
     check(&f, &["-t", "rust", "-g", "*.txt", "needle"], &["b.txt:1:needle"]);
     check(&f, &["-g", "*.rs", "needle"], &[".h.rs:1:needle", "d/f.rs:1:needle"]);
+    check(&f, &["-g", "out", "-g", "f.rs", "needle"], &["d/f.rs:1:needle", "out/f.rs:1:needle"]);
+    check(&f, &["-g", "out/**", "-g", "out", "needle", "."], &["./out/f.rs:1:needle"]);
+    // The index does not know what is in there, and a walk of all threads is better at much of it.
+    for i in 0..1000 {
+        f.write(&format!("out/{i}/f.rs"), "");
+    }
     check_walked(&f, &["-g", "out", "-g", "f.rs", "needle"], &["d/f.rs:1:needle", "out/f.rs:1:needle"]);
-    check_walked(&f, &["-g", "out/**", "-g", "out", "needle", "."], &["./out/f.rs:1:needle"]);
 }
 
 #[test]
@@ -314,10 +319,13 @@ fn findings_14_and_20_damaged_postings() {
     check(&f, &["abc"], &["f:1:abc"]);
     let path = f.index_file();
     let sound = fs::read(&path).unwrap();
-    assert_eq!(sound.last(), Some(&0), "the only posting has the id of `f`");
+    // After the only posting come the first trigram and the checksum of the only dictionary block, and its only entry.
+    let (head, tail) = sound.split_at(sound.len() - 12 - 20);
+    let (posting, head) = head.split_last().unwrap();
+    assert_eq!(*posting, 0, "the only posting has the id of `f`");
     // The id of the other file, an id that does not exist, and a missing byte.
     for damage in [&[1][..], &[2], &[]] {
-        fs::write(&path, [&sound[..sound.len() - 1], damage].concat()).unwrap();
+        fs::write(&path, [head, damage, tail].concat()).unwrap();
         check_walked(&f, &["abc"], &["f:1:abc"]);
         assert!(f.ng(&["abc"]).stderr.contains("ng: the index is not used: "));
     }

@@ -3,8 +3,11 @@
 mod common;
 
 use std::fmt::Write as _;
+use std::io::Read;
+use std::os::unix::fs::{FileExt, PermissionsExt};
+use std::process::Stdio;
 
-use common::Fixture;
+use common::{Fixture, has_rg};
 
 #[test]
 fn split_search_prints_what_whole_file_search_prints() {
@@ -22,6 +25,7 @@ fn split_search_prints_what_whole_file_search_prints() {
         .write("src/bom.txt", format!("\u{feff}needle first\n{text}"))
         .write("src/nul-inside.txt", format!("{}\0{}", &text[..half], &text[half..]))
         .write("src/small.txt", "a needle here\n")
+        .write("src/long-lines.js", long_lines())
         .index();
 
     for args in [
@@ -55,4 +59,92 @@ fn split_search_prints_what_whole_file_search_prints() {
     }
     let counts = fixture.ng(&["-c", "needle"]).output.lines;
     assert!(counts.contains(&r"src/big.txt:619\n".to_owned()), "{counts:?}");
+}
+
+/// Lines from a few bytes to 3 MB, the last one without a line break.
+fn long_lines() -> String {
+    let line = |len: usize| format!("{}needle Service{}", "a ".repeat(len / 4), " b".repeat(len / 4));
+    let lines = [10, 700_000, 100, 3_000_000, 120_000, 1_200_000, 50, 600_000].map(line);
+    lines.join("\n")
+}
+
+/// The output is not sorted by the test: the results of 8 threads come in path order, also when they are big.
+#[test]
+fn prints_in_path_order() {
+    let fixture = Fixture::new("order");
+    for i in 0..400 {
+        let lines = if i % 50 == 7 { 20_000 } else { 1 + i % 5 };
+        fixture.write(&format!("d{}/{i:03}", i % 10), format!("a needle in {i}\n").repeat(lines));
+    }
+    fixture.write("d5/long-lines.js", long_lines()).index();
+    for args in [&["needle"][..], &["-C1", "needle"], &["-c", "needle"], &["-l", "needle"], &["-o", "needle"]] {
+        let run = |threads: &str, split: bool| {
+            let mut command = fixture.command(env!("CARGO_BIN_EXE_ng"), "");
+            if !split {
+                command.env("NG_NO_SPLIT", "1");
+            }
+            command.args(["grep", threads]).args(args).output().unwrap().stdout
+        };
+        let expected = run("-j1", false);
+        let first_files = expected.split(|&b| b == b'\n').filter_map(|line| line.get(..2)).filter(|dir| dir[0] == b'd');
+        assert!(first_files.is_sorted(), "{args:?} is not in path order");
+        assert!(run("-j8", true) == expected && run("-j1", true) == expected, "{args:?} depends on the threads");
+    }
+}
+
+/// When nobody reads on, the rest is not searched. The last file would be an error.
+#[test]
+fn a_closed_pipe_stops_the_search() {
+    let fixture = Fixture::new("pipe");
+    for i in 0..300 {
+        fixture.write(&format!("{i:03}"), "a needle in a line\n".repeat(5_000));
+    }
+    fixture.write("last", "needle\n").index();
+    let last = fixture.root.join("last");
+    std::fs::set_permissions(&last, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::read(&last).is_ok() {
+        return; // root reads everything
+    }
+    assert_eq!(fixture.ng(&["needle"]).output.code, Some(2));
+    let mut command = fixture.command(env!("CARGO_BIN_EXE_ng"), "");
+    let mut child = command.args(["grep", "needle"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    child.stdout.take().unwrap().read_exact(&mut [0; 100]).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// The index says that a file has no NUL byte and how long it is. Both can be wrong by the time of the search.
+#[test]
+fn a_big_file_that_changed_after_the_index() {
+    let text = "a needle in a line of some length\n".repeat(60_000);
+    for (name, now) in [
+        ("shorter", text[..text.len() / 2].to_owned()),
+        ("longer", text.clone() + "last needle"),
+        ("binary", format!("{}\0{}", &text[..1_100_000], &text[1_100_000..])),
+        ("mark", format!("\u{feff}{text}")),
+    ] {
+        let fixture = Fixture::new(&format!("changed-{name}"));
+        fixture.write("big", &text).index();
+        fixture.write("big", &now);
+        for args in [&["needle"][..], &["-c", "needle"], &["-l", "needle"], &["^a needle"]] {
+            let run = fixture.ng(args);
+            assert!(run.indexed);
+            assert!(run.output == fixture.ng_in("", args, &[("NG_NO_INDEX", "1")]).output, "{name}: {args:?}");
+        }
+    }
+}
+
+/// ripgrep maps a file that the user names, and sees a NUL byte only at the start or next to a match.
+#[test]
+fn a_named_file_too_big_to_read_unseen() {
+    let fixture = Fixture::new("huge");
+    fixture.write("huge", "a line without it\n".repeat(5_000));
+    let file = std::fs::File::options().write(true).open(fixture.root.join("huge")).unwrap();
+    file.write_all_at(b"\nneedle\n", 257 << 20).unwrap(); // the hole in front reads as NUL bytes
+    for args in [&["-c", "needle", "huge"], &["-F", "needle", "huge"]] {
+        let run = fixture.ng(args);
+        assert_eq!(run.output.lines.len(), 1);
+        assert!(!run.output.lines[0].contains("binary"), "{:?}", run.output.lines);
+        assert!(!has_rg() || run.output == fixture.rg_in("", args));
+    }
 }
