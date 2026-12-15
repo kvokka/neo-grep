@@ -3,7 +3,7 @@ import scipy.sparse as sp
 
 from last import *  # noqa: F403
 
-WAYS = ("pow1", "pow.7", "pow.5", "pow.3", "log", "pow.5 path3", "pow.5 path1", "pow.5 center", "pow1 center", "pow.5 ext", "pow.5 path3 center", "pow.5 two", "pow.5 head")
+WAYS = ("pow1", "pow1 words", "pow.7", "pow.5", "pow.3", "log", "pow.5 path3", "pow.5 center", "pow.5 ext", "pow.5 head", "n1 m1 c0 pow.5", "n1 m1 c0 pow.5 prose2", "n1 m1 c.4 pow.5 split prose2", "n1 m1 c.4 pow.7 split prose2")
 
 
 WORDY = np.array([1.0 if re.search(r"\w", t) else 0.0 for t in json.loads((EXP.parent / "models/blink-code-16M-int8/tokenizer.json").read_text())["model"]["vocab"]])

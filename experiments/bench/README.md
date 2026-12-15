@@ -52,6 +52,7 @@ compare tools run back to back, not as an absolute number.
 
 | tool | NDCG@10 | recall@10 | MRR@10 |
 | --- | ---: | ---: | ---: |
+| `ng search`, recipe 037 | 0.8864 | 0.9719 | 0.8785 |
 | `ng search`, recipe 031 | 0.8893 | 0.9711 | 0.8817 |
 | `ng search`, recipe 024 | 0.8856 | 0.9703 | 0.8773 |
 | semble (API) | 0.8556 | 0.9653 | 0.8374 |
@@ -59,7 +60,7 @@ compare tools run back to back, not as an absolute number.
 | zvec-grep 0.3.1, printed lines | 0.7858 | 0.9349 | 0.7563 |
 | ripgrep floor | 0.5926 | 0.8332 | 0.5319 |
 
-Files: `results/semble-full.json`, `results/ripgrep-full.json`, `../031-accuracy-ties/results/031-semble-bench.json`, `../028-recipe-024-port/results/024-semble-bench.json`,
+Files: `results/semble-full.json`, `results/ripgrep-full.json`, `../037-tune-otp-juju/results/037-semble-bench.json`, `../031-accuracy-ties/results/031-semble-bench.json`, `../028-recipe-024-port/results/024-semble-bench.json`,
 `../029-search-cost/results/bench-zvec-grep*.json`. semble's README has 0.670 for zvec-grep: that is version 0.2.1, see
 [029](../029-search-cost/README.md#why-sembles-readme-says-670).
 
@@ -91,7 +92,7 @@ To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns
 **`juju` and `otp` are tuning sets since [037](../037-tune-otp-juju/README.md)**: their queries, labels and failures may be read.
 
 A scope uses `queries-fair.jsonl`, the first labels plus those of the blind pools of 025 and [034](../034-blind-judging/README.md) (`by: pool-025`, `pool-034`). `queries.jsonl` next to it has the first labels only. The stored runs `neo-grep`
-and `neo-grep-020` are of recipes 017 and 020, which [028](../028-recipe-024-port/README.md) replaced; those of recipe 024 are in its `results/`, those of the present recipe in [031](../031-accuracy-ties/README.md)'s.
+and `neo-grep-020` are of recipes 017 and 020, which [028](../028-recipe-024-port/README.md) replaced; those of recipe 024 are in its `results/`, those of 031 in [031](../031-accuracy-ties/README.md)'s, those of the present recipe in [037](../037-tune-otp-juju/README.md)'s.
 
 ```bash
 mise x -- uv run t3.py sync --scope iggy                                # pinned checkout in _data/heldout/

@@ -51,4 +51,4 @@ if __name__ == "__main__":
     big = sets != "semble"
     for n, v in {"vector": run(new), "member": run(old, member=True), "kind": run(old, kind=True)}.items():
         d = v - a
-        print(f"{n}: {interval(d[big][:, 0])} / {interval(d[big][:, 1])}, better {(d[big][:, 1] > 1e-9).sum()}, worse {(d[big][:, 1] < -1e-9).sum()}; semble {interval(d[~big][:, 0], list(repo[~big]))}")
+        print(f"{n}: {interval(d[big][:, 0])} / {interval(d[big][:, 1])}, better {(d[big][:, 1] > 1e-9).sum()}, worse {(d[big][:, 1] < -1e-9).sum()}, r100L {interval(d[big][:, 2])}, lines in the top 5 {a[big][:, 3].mean():.1f} -> {v[big][:, 3].mean():.1f}; semble {interval(d[~big][:, 0], list(repo[~big]))}")
