@@ -1,0 +1,49 @@
+otp, file NDCG@10, neo-grep minus semble-all, 200,000 draws, three seeds
+before: +0.0307 [-0.0011, +0.0625] [-0.0010, +0.0627] [-0.0008, +0.0626]
+after: +0.0326 [+0.0007, +0.0645] [+0.0007, +0.0646] [+0.0009, +0.0645]
+same judge: +0.0309 [-0.0012, +0.0629] [-0.0013, +0.0632] [-0.0011, +0.0631]
+queries whose difference the new labels change: {'otp-nl-code-17': '-0.178 -> -0.166', 'otp-config-01': '+0.000 -> +0.264'}
+neo-grep better / worse / equal: 39 22 89
+lower bound at or below zero when one query is left out: 37 of 150 queries
+
+neo-grep minus every other tool, after: the comparisons that are not won
+otp, span, zvec-grep: +0.015 [-0.021, +0.050]
+docs, file, zvec-grep: +0.046 [-0.012, +0.109]
+docs, file, zvec-grep-short: +0.046 [-0.012, +0.109]
+nl-code, file, semble: +0.001 [-0.033, +0.035]
+nl-code, file, semble-all: +0.011 [-0.018, +0.040]
+nl-code, file, zvec-grep: -0.016 [-0.059, +0.024]
+nl-code, file, zvec-grep-short: -0.016 [-0.059, +0.024]
+nl-code, span, semble: +0.006 [-0.017, +0.030]
+nl-code, span, semble-all: +0.008 [-0.013, +0.029]
+nl-code, span, zvec-grep: -0.012 [-0.048, +0.020]
+nl-code, span, zvec-grep-short: -0.001 [-0.036, +0.030]
+
+accepted new candidates: does the label touch the result that brought it, and does it end right before an older label?
+64 juju-cross-09 grade 1 zvec-grep-short#4 result 474-483, label 480-483: touches
+117 juju-config-04 grade 1 zvec-grep-short#2 result 58-67, label 74-74: does not touch | ends right before an older label
+205 juju-config-01 grade 1 zvec-grep-short#1 result 100-109, label 98-114: touches | ends right before an older label
+315 juju-config-10 grade 1 zvec-grep-short#1 result 132-141, label 144-163: does not touch | ends right before an older label
+352 juju-config-13 grade 1 zvec-grep-short#1 result 39-48, label 51-57: does not touch | ends right before an older label
+364 juju-config-08 grade 1 zvec-grep-short#1 result 225-234, label 243-254: does not touch | ends right before an older label
+365 juju-config-16 grade 1 semble#3 result 453-476, label 465-467: touches
+419 otp-config-04 grade 1 zvec-grep-short#1 result 223-232, label 212-234: touches | ends right before an older label
+445 otp-config-02 grade 1 zvec-grep-short#3 result 249-258, label 264-271: does not touch | ends right before an older label
+468 otp-config-03 grade 1 zvec-grep-short#2 result 100-109, label 95-118: touches | ends right before an older label
+519 otp-config-01 grade 2 neo-grep#4 result 10-17, label 66-73: does not touch
+604 otp-config-11 grade 1 zvec-grep-short#3 result 168-177, label 179-185: does not touch | ends right before an older label
+620 otp-nl-code-17 grade 1 semble#3 result 47-57, label 47-57: touches
+622 otp-config-12 grade 1 semble#2 result 8-25, label 33-36: does not touch | ends right before an older label
+622 otp-config-12 grade 1 zvec-grep-short#1 result 26-35, label 33-36: touches | ends right before an older label
+637 otp-config-08 grade 1 zvec-grep-short#1 result 58-67, label 58-68: touches | ends right before an older label
+637 otp-config-08 grade 1 zvec-grep-short#5 result 38-47, label 58-68: does not touch | ends right before an older label
+666 otp-config-09 grade 1 zvec-grep-short#4 result 44-53, label 49-53: touches | ends right before an older label
+808 iggy-config-10 grade 1 zvec-grep-short#1 result 88-97, label 113-123: does not touch | ends right before an older label
+809 iggy-docs-24 grade 1 semble#5 result 405-414, label 384-440: touches
+972 galaxy-config-10 grade 1 zvec-grep-short#1 result 62-71, label 62-73: touches | ends right before an older label
+978 galaxy-nl-code-12 grade 1 semble#5 result 79-100, label 79-100: touches
+1049 galaxy-nl-ident-21 grade 1 neo-grep#5 result 461-474, label 461-506: touches
+1292 galaxy-config-13 grade 1 zvec-grep-short#5 result 126-135, label 106-136: touches | ends right before an older label
+
+otp, file, after, without the label of candidate 519 (its result shows lines 10-17, the answer is in 66-73)
++0.0308 [-0.0010, +0.0625]

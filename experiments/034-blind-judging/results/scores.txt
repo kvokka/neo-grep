@@ -1,0 +1,192 @@
+
+## file NDCG@10, before -> after
+
+| queries | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | --- | --- | --- | --- | --- |
+| juju | .543 -> .543 | .367 -> .367 | .407 -> .407 | .455 -> .455 | .455 -> .455 |
+| otp | .521 -> .520 | .432 -> .430 | .490 -> .487 | .472 -> .471 | .472 -> .471 |
+| iggy | .461 -> .462 | .370 -> .370 | .405 -> .405 | .423 -> .423 | .423 -> .423 |
+| galaxy | .503 -> .503 | .367 -> .367 | .409 -> .408 | .415 -> .414 | .415 -> .414 |
+| all 600 | .507 -> .507 | .384 -> .384 | .428 -> .427 | .441 -> .441 | .441 -> .441 |
+| config-error | .528 -> .527 | .436 -> .432 | .461 -> .458 | .432 -> .430 | .432 -> .430 |
+| cross-lang-misc | .222 -> .222 | .096 -> .096 | .135 -> .135 | .115 -> .115 | .115 -> .115 |
+| docs | .318 -> .319 | .056 -> .057 | .257 -> .258 | .272 -> .273 | .272 -> .273 |
+| nl-code | .076 -> .076 | .072 -> .074 | .066 -> .065 | .092 -> .091 | .092 -> .091 |
+| nl-ident | .907 -> .906 | .743 -> .742 | .746 -> .745 | .777 -> .775 | .777 -> .775 |
+| symbol | .990 -> .990 | .901 -> .901 | .901 -> .901 | .960 -> .960 | .960 -> .960 |
+| juju config-error | .556 -> .556 | .523 -> .523 | .522 -> .522 | .466 -> .466 | .466 -> .466 |
+| juju cross-lang-misc | .286 -> .286 | .067 -> .067 | .088 -> .088 | .151 -> .151 | .151 -> .151 |
+| juju docs | .428 -> .428 | .069 -> .069 | .311 -> .311 | .274 -> .274 | .274 -> .274 |
+| juju nl-code | .087 -> .087 | .086 -> .086 | .063 -> .063 | .129 -> .129 | .129 -> .129 |
+| juju nl-ident | .903 -> .903 | .685 -> .685 | .686 -> .686 | .747 -> .747 | .747 -> .747 |
+| juju symbol | .995 -> .995 | .770 -> .770 | .770 -> .770 | .961 -> .961 | .961 -> .961 |
+| otp config-error | .585 -> .580 | .396 -> .381 | .446 -> .431 | .515 -> .509 | .515 -> .509 |
+| otp cross-lang-misc | .191 -> .191 | .158 -> .158 | .192 -> .192 | .094 -> .094 | .094 -> .094 |
+| otp docs | .305 -> .305 | .062 -> .062 | .309 -> .309 | .291 -> .291 | .291 -> .291 |
+| otp nl-code | .144 -> .143 | .137 -> .142 | .156 -> .155 | .150 -> .149 | .150 -> .149 |
+| otp nl-ident | .917 -> .917 | .862 -> .862 | .860 -> .860 | .787 -> .787 | .787 -> .787 |
+| otp symbol | .982 -> .982 | .977 -> .977 | .977 -> .977 | .995 -> .995 | .995 -> .995 |
+| iggy config-error | .447 -> .447 | .427 -> .427 | .469 -> .469 | .366 -> .366 | .366 -> .366 |
+| iggy cross-lang-misc | .152 -> .152 | .040 -> .040 | .112 -> .112 | .102 -> .102 | .102 -> .102 |
+| iggy docs | .241 -> .243 | .038 -> .040 | .132 -> .134 | .211 -> .213 | .211 -> .213 |
+| iggy nl-code | .028 -> .028 | .009 -> .009 | .000 -> .000 | .010 -> .010 | .010 -> .010 |
+| iggy nl-ident | .900 -> .900 | .723 -> .723 | .734 -> .734 | .860 -> .860 | .860 -> .860 |
+| iggy symbol | .999 -> .999 | .983 -> .983 | .983 -> .983 | .988 -> .988 | .988 -> .988 |
+| galaxy config-error | .525 -> .525 | .395 -> .395 | .409 -> .409 | .379 -> .379 | .379 -> .379 |
+| galaxy cross-lang-misc | .259 -> .259 | .121 -> .121 | .147 -> .147 | .114 -> .114 | .114 -> .114 |
+| galaxy docs | .300 -> .300 | .055 -> .055 | .277 -> .277 | .312 -> .312 | .312 -> .312 |
+| galaxy nl-code | .046 -> .046 | .056 -> .062 | .044 -> .044 | .077 -> .077 | .077 -> .077 |
+| galaxy nl-ident | .906 -> .903 | .701 -> .698 | .701 -> .698 | .714 -> .704 | .714 -> .704 |
+| galaxy symbol | .985 -> .985 | .873 -> .873 | .873 -> .873 | .897 -> .897 | .897 -> .897 |
+
+## file NDCG@10, neo-grep minus the best other tool
+
+| queries | before | | after | |
+| --- | --- | --- | --- | --- |
+| juju | +0.088 [+0.045, +0.132] zvec-grep | won | +0.088 [+0.045, +0.132] zvec-grep | won |
+| otp | +0.031 [-0.000, +0.063] semble-all | tie | +0.033 [+0.001, +0.065] semble-all | won |
+| iggy | +0.038 [+0.003, +0.078] zvec-grep | won | +0.038 [+0.003, +0.078] zvec-grep | won |
+| galaxy | +0.088 [+0.041, +0.138] zvec-grep | won | +0.089 [+0.042, +0.139] zvec-grep | won |
+| all 600 | +0.066 [+0.045, +0.087] zvec-grep | won | +0.066 [+0.045, +0.087] zvec-grep | won |
+| config-error | +0.067 [+0.014, +0.119] semble-all | won | +0.069 [+0.016, +0.123] semble-all | won |
+| cross-lang-misc | +0.087 [+0.037, +0.139] semble-all | won | +0.087 [+0.037, +0.139] semble-all | won |
+| docs | +0.046 [-0.012, +0.109] zvec-grep | tie | +0.046 [-0.012, +0.109] zvec-grep | tie |
+| nl-code | -0.016 [-0.059, +0.024] zvec-grep | tie | -0.016 [-0.059, +0.024] zvec-grep | tie |
+| nl-ident | +0.130 [+0.083, +0.182] zvec-grep | won | +0.131 [+0.084, +0.183] zvec-grep | won |
+| symbol | +0.030 [+0.003, +0.064] zvec-grep | won | +0.030 [+0.003, +0.064] zvec-grep | won |
+| juju config-error | +0.033 [-0.022, +0.086] semble | tie | +0.033 [-0.022, +0.086] semble | tie |
+| juju cross-lang-misc | +0.135 [+0.019, +0.265] zvec-grep | won | +0.135 [+0.019, +0.265] zvec-grep | won |
+| juju docs | +0.117 [-0.005, +0.239] semble-all | tie | +0.117 [-0.005, +0.239] semble-all | tie |
+| juju nl-code | -0.042 [-0.146, +0.042] zvec-grep | tie | -0.042 [-0.146, +0.042] zvec-grep | tie |
+| juju nl-ident | +0.156 [+0.056, +0.266] zvec-grep | won | +0.156 [+0.056, +0.266] zvec-grep | won |
+| juju symbol | +0.034 [+0.000, +0.087] zvec-grep | won | +0.034 [+0.000, +0.087] zvec-grep | won |
+| otp config-error | +0.070 [-0.011, +0.160] zvec-grep | tie | +0.071 [-0.008, +0.161] zvec-grep | tie |
+| otp cross-lang-misc | -0.001 [-0.092, +0.077] semble-all | tie | -0.001 [-0.092, +0.077] semble-all | tie |
+| otp docs | -0.004 [-0.095, +0.075] semble-all | tie | -0.004 [-0.095, +0.075] semble-all | tie |
+| otp nl-code | -0.012 [-0.083, +0.064] semble-all | tie | -0.012 [-0.083, +0.064] semble-all | tie |
+| otp nl-ident | +0.055 [-0.003, +0.121] semble | tie | +0.055 [-0.003, +0.121] semble | tie |
+| otp symbol | -0.013 [-0.036, +0.000] zvec-grep | tie | -0.013 [-0.036, +0.000] zvec-grep | tie |
+| iggy config-error | -0.022 [-0.168, +0.118] semble-all | tie | -0.022 [-0.168, +0.118] semble-all | tie |
+| iggy cross-lang-misc | +0.041 [+0.000, +0.107] semble-all | tie | +0.041 [+0.000, +0.107] semble-all | tie |
+| iggy docs | +0.030 [-0.057, +0.137] zvec-grep | tie | +0.030 [-0.057, +0.138] zvec-grep | tie |
+| iggy nl-code | +0.018 [-0.010, +0.056] zvec-grep | tie | +0.018 [-0.010, +0.056] zvec-grep | tie |
+| iggy nl-ident | +0.040 [-0.043, +0.143] zvec-grep | tie | +0.040 [-0.043, +0.143] zvec-grep | tie |
+| iggy symbol | +0.011 [+0.000, +0.034] zvec-grep | tie | +0.011 [+0.000, +0.034] zvec-grep | tie |
+| galaxy config-error | +0.117 [+0.018, +0.221] semble-all | won | +0.117 [+0.018, +0.221] semble-all | won |
+| galaxy cross-lang-misc | +0.111 [+0.012, +0.218] semble-all | won | +0.111 [+0.012, +0.218] semble-all | won |
+| galaxy docs | -0.012 [-0.155, +0.146] zvec-grep | tie | -0.012 [-0.155, +0.146] zvec-grep | tie |
+| galaxy nl-code | -0.032 [-0.133, +0.040] zvec-grep | tie | -0.032 [-0.133, +0.040] zvec-grep | tie |
+| galaxy nl-ident | +0.193 [+0.082, +0.319] zvec-grep | won | +0.198 [+0.089, +0.324] zvec-grep | won |
+| galaxy symbol | +0.089 [-0.007, +0.203] zvec-grep | tie | +0.089 [-0.007, +0.203] zvec-grep | tie |
+
+## file NDCG@10, after, with other labels
+
+| queries | only grade 2 of this round | | this judge for the earlier results too | |
+| --- | --- | --- | --- | --- |
+| juju | +0.088 [+0.045, +0.132] zvec-grep | won | +0.088 [+0.045, +0.132] zvec-grep | won |
+| otp | +0.032 [+0.001, +0.065] semble-all | won | +0.031 [-0.001, +0.063] semble-all | tie |
+| iggy | +0.038 [+0.003, +0.078] zvec-grep | won | +0.039 [+0.003, +0.078] zvec-grep | won |
+| galaxy | +0.088 [+0.041, +0.138] zvec-grep | won | +0.089 [+0.042, +0.139] zvec-grep | won |
+| all 600 | +0.066 [+0.045, +0.087] zvec-grep | won | +0.066 [+0.045, +0.087] zvec-grep | won |
+| config-error | +0.069 [+0.016, +0.123] semble-all | won | +0.065 [+0.011, +0.118] semble-all | won |
+| cross-lang-misc | +0.087 [+0.037, +0.139] semble-all | won | +0.087 [+0.037, +0.139] semble-all | won |
+| docs | +0.046 [-0.012, +0.109] zvec-grep | tie | +0.046 [-0.012, +0.109] zvec-grep | tie |
+| nl-code | -0.016 [-0.059, +0.024] zvec-grep | tie | -0.016 [-0.059, +0.024] zvec-grep | tie |
+| nl-ident | +0.130 [+0.083, +0.182] zvec-grep | won | +0.131 [+0.084, +0.183] zvec-grep | won |
+| symbol | +0.030 [+0.003, +0.064] zvec-grep | won | +0.030 [+0.003, +0.064] zvec-grep | won |
+
+## span NDCG@10, before -> after
+
+| queries | neo-grep | semble | semble-all | zvec-grep | zvec-grep-short |
+| --- | --- | --- | --- | --- | --- |
+| juju | .499 -> .500 | .303 -> .307 | .336 -> .337 | .380 -> .382 | .343 -> .345 |
+| otp | .466 -> .467 | .351 -> .353 | .389 -> .390 | .454 -> .453 | .377 -> .385 |
+| iggy | .419 -> .419 | .278 -> .278 | .305 -> .306 | .375 -> .376 | .337 -> .337 |
+| galaxy | .450 -> .450 | .274 -> .276 | .292 -> .293 | .352 -> .351 | .303 -> .304 |
+| all 600 | .458 -> .459 | .301 -> .303 | .331 -> .332 | .390 -> .390 | .340 -> .343 |
+| config-error | .459 -> .464 | .337 -> .346 | .360 -> .365 | .377 -> .379 | .185 -> .205 |
+| cross-lang-misc | .203 -> .203 | .083 -> .083 | .120 -> .120 | .096 -> .097 | .085 -> .086 |
+| docs | .246 -> .245 | .040 -> .040 | .154 -> .155 | .182 -> .182 | .149 -> .149 |
+| nl-code | .051 -> .051 | .042 -> .045 | .043 -> .043 | .063 -> .063 | .053 -> .052 |
+| nl-ident | .813 -> .812 | .488 -> .488 | .489 -> .489 | .688 -> .686 | .641 -> .639 |
+| symbol | .978 -> .978 | .818 -> .818 | .818 -> .818 | .936 -> .936 | .926 -> .926 |
+| juju config-error | .493 -> .499 | .423 -> .445 | .449 -> .457 | .392 -> .400 | .198 -> .204 |
+| juju cross-lang-misc | .234 -> .233 | .036 -> .036 | .058 -> .058 | .107 -> .111 | .085 -> .090 |
+| juju docs | .386 -> .386 | .065 -> .065 | .213 -> .213 | .155 -> .155 | .150 -> .150 |
+| juju nl-code | .049 -> .049 | .040 -> .040 | .040 -> .040 | .059 -> .059 | .059 -> .059 |
+| juju nl-ident | .838 -> .838 | .518 -> .518 | .520 -> .520 | .607 -> .607 | .604 -> .604 |
+| juju symbol | .993 -> .993 | .737 -> .737 | .737 -> .737 | .960 -> .960 | .960 -> .960 |
+| otp config-error | .513 -> .523 | .287 -> .290 | .336 -> .342 | .498 -> .491 | .193 -> .247 |
+| otp cross-lang-misc | .167 -> .167 | .136 -> .136 | .170 -> .170 | .084 -> .084 | .084 -> .084 |
+| otp docs | .199 -> .199 | .057 -> .057 | .198 -> .198 | .222 -> .222 | .178 -> .178 |
+| otp nl-code | .105 -> .105 | .101 -> .106 | .106 -> .106 | .135 -> .135 | .102 -> .101 |
+| otp nl-ident | .858 -> .858 | .639 -> .639 | .637 -> .637 | .789 -> .789 | .709 -> .709 |
+| otp symbol | .953 -> .953 | .889 -> .889 | .889 -> .889 | .995 -> .995 | .995 -> .995 |
+| iggy config-error | .373 -> .373 | .337 -> .341 | .345 -> .348 | .290 -> .298 | .161 -> .161 |
+| iggy cross-lang-misc | .152 -> .152 | .040 -> .040 | .105 -> .105 | .102 -> .102 | .081 -> .081 |
+| iggy docs | .222 -> .220 | .038 -> .040 | .124 -> .126 | .196 -> .197 | .179 -> .180 |
+| iggy nl-code | .013 -> .013 | .000 -> .000 | .000 -> .000 | .004 -> .004 | .004 -> .004 |
+| iggy nl-ident | .772 -> .772 | .419 -> .419 | .428 -> .428 | .739 -> .739 | .720 -> .720 |
+| iggy symbol | .981 -> .981 | .830 -> .830 | .830 -> .830 | .918 -> .918 | .878 -> .878 |
+| galaxy config-error | .457 -> .460 | .302 -> .306 | .310 -> .314 | .326 -> .329 | .188 -> .209 |
+| galaxy cross-lang-misc | .259 -> .259 | .121 -> .121 | .147 -> .147 | .090 -> .090 | .090 -> .090 |
+| galaxy docs | .176 -> .176 | .000 -> .000 | .082 -> .082 | .154 -> .154 | .089 -> .089 |
+| galaxy nl-code | .038 -> .038 | .027 -> .033 | .027 -> .027 | .055 -> .055 | .046 -> .046 |
+| galaxy nl-ident | .785 -> .781 | .376 -> .376 | .369 -> .369 | .619 -> .609 | .533 -> .523 |
+| galaxy symbol | .985 -> .985 | .817 -> .817 | .817 -> .817 | .870 -> .870 | .870 -> .870 |
+
+## span NDCG@10, neo-grep minus the best other tool
+
+| queries | before | | after | |
+| --- | --- | --- | --- | --- |
+| juju | +0.119 [+0.075, +0.163] zvec-grep | won | +0.118 [+0.075, +0.162] zvec-grep | won |
+| otp | +0.012 [-0.025, +0.048] zvec-grep | tie | +0.015 [-0.021, +0.050] zvec-grep | tie |
+| iggy | +0.044 [+0.006, +0.085] zvec-grep | won | +0.042 [+0.004, +0.084] zvec-grep | won |
+| galaxy | +0.098 [+0.051, +0.146] zvec-grep | won | +0.099 [+0.052, +0.147] zvec-grep | won |
+| all 600 | +0.068 [+0.047, +0.090] zvec-grep | won | +0.068 [+0.047, +0.090] zvec-grep | won |
+| config-error | +0.082 [+0.031, +0.138] zvec-grep | won | +0.085 [+0.035, +0.140] zvec-grep | won |
+| cross-lang-misc | +0.083 [+0.035, +0.133] semble-all | won | +0.083 [+0.034, +0.132] semble-all | won |
+| docs | +0.064 [+0.004, +0.127] zvec-grep | won | +0.063 [+0.003, +0.126] zvec-grep | won |
+| nl-code | -0.012 [-0.048, +0.020] zvec-grep | tie | -0.012 [-0.048, +0.020] zvec-grep | tie |
+| nl-ident | +0.125 [+0.069, +0.185] zvec-grep | won | +0.126 [+0.070, +0.186] zvec-grep | won |
+| symbol | +0.042 [+0.008, +0.082] zvec-grep | won | +0.042 [+0.008, +0.082] zvec-grep | won |
+| juju config-error | +0.044 [-0.011, +0.107] semble-all | tie | +0.043 [-0.006, +0.098] semble-all | tie |
+| juju cross-lang-misc | +0.127 [+0.021, +0.256] zvec-grep | won | +0.122 [+0.014, +0.251] zvec-grep | won |
+| juju docs | +0.172 [+0.035, +0.311] semble-all | won | +0.172 [+0.035, +0.311] semble-all | won |
+| juju nl-code | -0.010 [-0.071, +0.049] zvec-grep | tie | -0.010 [-0.071, +0.049] zvec-grep | tie |
+| juju nl-ident | +0.231 [+0.121, +0.346] zvec-grep | won | +0.231 [+0.121, +0.346] zvec-grep | won |
+| juju symbol | +0.033 [-0.001, +0.086] zvec-grep | tie | +0.033 [-0.001, +0.086] zvec-grep | tie |
+| otp config-error | +0.015 [-0.073, +0.106] zvec-grep | tie | +0.032 [-0.034, +0.110] zvec-grep | tie |
+| otp cross-lang-misc | -0.003 [-0.101, +0.078] semble-all | tie | -0.003 [-0.101, +0.078] semble-all | tie |
+| otp docs | -0.023 [-0.093, +0.042] zvec-grep | tie | -0.023 [-0.093, +0.042] zvec-grep | tie |
+| otp nl-code | -0.031 [-0.135, +0.050] zvec-grep | tie | -0.030 [-0.133, +0.051] zvec-grep | tie |
+| otp nl-ident | +0.069 [-0.007, +0.149] zvec-grep | tie | +0.069 [-0.007, +0.149] zvec-grep | tie |
+| otp symbol | -0.042 [-0.089, -0.003] zvec-grep | lost | -0.042 [-0.089, -0.003] zvec-grep | lost |
+| iggy config-error | +0.029 [-0.100, +0.167] semble-all | tie | +0.025 [-0.106, +0.165] semble-all | tie |
+| iggy cross-lang-misc | +0.047 [+0.000, +0.110] semble-all | tie | +0.047 [+0.000, +0.110] semble-all | tie |
+| iggy docs | +0.026 [-0.056, +0.132] zvec-grep | tie | +0.023 [-0.059, +0.130] zvec-grep | tie |
+| iggy nl-code | +0.009 [+0.000, +0.026] zvec-grep | tie | +0.009 [+0.000, +0.026] zvec-grep | tie |
+| iggy nl-ident | +0.034 [-0.074, +0.153] zvec-grep | tie | +0.034 [-0.074, +0.153] zvec-grep | tie |
+| iggy symbol | +0.064 [-0.009, +0.150] zvec-grep | tie | +0.064 [-0.009, +0.150] zvec-grep | tie |
+| galaxy config-error | +0.131 [+0.037, +0.244] zvec-grep | won | +0.132 [+0.038, +0.245] zvec-grep | won |
+| galaxy cross-lang-misc | +0.111 [+0.012, +0.218] semble-all | won | +0.111 [+0.012, +0.218] semble-all | won |
+| galaxy docs | +0.021 [-0.118, +0.169] zvec-grep | tie | +0.021 [-0.118, +0.169] zvec-grep | tie |
+| galaxy nl-code | -0.017 [-0.097, +0.042] zvec-grep | tie | -0.017 [-0.097, +0.042] zvec-grep | tie |
+| galaxy nl-ident | +0.166 [+0.049, +0.306] zvec-grep | won | +0.172 [+0.054, +0.313] zvec-grep | won |
+| galaxy symbol | +0.115 [+0.027, +0.224] zvec-grep | won | +0.115 [+0.027, +0.224] zvec-grep | won |
+
+## span NDCG@10, after, with other labels
+
+| queries | only grade 2 of this round | | this judge for the earlier results too | |
+| --- | --- | --- | --- | --- |
+| juju | +0.119 [+0.075, +0.163] zvec-grep | won | +0.118 [+0.075, +0.162] zvec-grep | won |
+| otp | +0.014 [-0.022, +0.050] zvec-grep | tie | +0.014 [-0.023, +0.049] zvec-grep | tie |
+| iggy | +0.044 [+0.006, +0.085] zvec-grep | won | +0.042 [+0.004, +0.084] zvec-grep | won |
+| galaxy | +0.098 [+0.051, +0.146] zvec-grep | won | +0.099 [+0.052, +0.147] zvec-grep | won |
+| all 600 | +0.069 [+0.048, +0.090] zvec-grep | won | +0.068 [+0.047, +0.090] zvec-grep | won |
+| config-error | +0.086 [+0.036, +0.141] zvec-grep | won | +0.083 [+0.033, +0.138] zvec-grep | won |
+| cross-lang-misc | +0.083 [+0.035, +0.133] semble-all | won | +0.083 [+0.034, +0.132] semble-all | won |
+| docs | +0.064 [+0.004, +0.127] zvec-grep | won | +0.063 [+0.003, +0.126] zvec-grep | won |
+| nl-code | -0.012 [-0.048, +0.020] zvec-grep | tie | -0.012 [-0.048, +0.020] zvec-grep | tie |
+| nl-ident | +0.125 [+0.069, +0.185] zvec-grep | won | +0.127 [+0.071, +0.186] zvec-grep | won |
+| symbol | +0.042 [+0.008, +0.082] zvec-grep | won | +0.042 [+0.008, +0.082] zvec-grep | won |
