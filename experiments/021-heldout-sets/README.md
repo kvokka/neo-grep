@@ -7,6 +7,10 @@ ast-grep checks, for the final comparison with semble and zvec-grep. The format 
 **Use them once, for the final claim. Do not tune on them and do not read the failures to fix a recipe.**
 neo-grep was not run and its rankings were not seen. Of 007, 008, 012 and 017 only the journal entries were read.
 
+**Since then:** 022 used both sets. [025](../025-fair-labels/README.md) completed the labels with a blind pool that includes neo-grep (`queries-fair.jsonl`, which the harness
+now uses; it removes bias 3 below) and added two sets, `iggy` and `galaxy`, with the scripts of this directory. The tables below are with the first labels, `queries.jsonl`;
+the files in `bench/results/` are scored with the fair ones.
+
 ## Repositories
 
 | set | repository | commit | stars | tracked files | mostly | also |

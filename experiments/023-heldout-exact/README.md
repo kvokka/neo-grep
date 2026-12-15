@@ -23,3 +23,5 @@ files. After it: 1.7 against 1.6 ms and 3.2 against 3.1 ms (40 runs each, back t
 same work, so a tie. One of the two still counts as "not lower" in the table.
 
 Not covered: memory (the script does not record it), flags beyond those the 60 checks use, rule files for `ng ast`.
+
+On `iggy` (Rust) and `galaxy` (Python), the sets of 025, `run.py <ng binary> iggy galaxy`: output equal on 60 of 60 and 30 of 30. Numbers: [025](../025-fair-labels/README.md#exact-and-structural-search).

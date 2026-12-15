@@ -1,0 +1,353 @@
+## nl-code
+c | pick where a piece of work runs when the rules themselves can answer with another set of rules
+2 lib/galaxy/jobs/mapper.py@__determine_job_destination
+c | operator-defined menu entry that leads to some address, embedded or separately
+2 lib/galaxy/schema/admin_extensions.py@AdminExtensionLinkItem
+c | browser automation: choose something from the dropdown by its number, beware of 13 listed ahead of 3
+2 lib/galaxy/selenium/tool_form_filler.py@_select_data_by_hid
+c | look at my file in an outside genome program, refuse when I have no rights
+2 lib/galaxy/webapps/galaxy/controllers/dataset.py@display_at
+c | second column lacks its semicolon, repair that, leave comments alone
+2 lib/galaxy/datatypes/converters/ref_to_seq_taxonomy_converter.py@__main__
+c | somebody forgot their credentials and picks new ones, in the tool repository server
+2 lib/tool_shed/webapp/api2/users.py@change_password
+1 lib/galaxy/managers/users.py@change_password
+c* | full discription of one mercurial repo for the web response, with categorys and how to check it out
+2 lib/tool_shed/managers/repositories.py@to_detailed_model
+c | every python file below a directory gets read, one broken file must not stop the rest
+2 lib/galaxy/util/submodules.py@__import_submodules_impl
+1 lib/galaxy/util/submodules.py@import_submodules
+c | remember for which release of the remote runner some work was sent out and how we knew
+2 lib/galaxy/job_metrics/instrumenters/pulsar.py@write_version_target
+1 doc/source/admin/job_metrics.rst#``target_version_source``
+c | old style address with person and short title: forward to the report
+2 lib/galaxy/webapps/galaxy/controllers/page.py@_display_by_username_and_slug
+c | external database sends back its own labels for form fields, map them onto ours from xml
+2 lib/galaxy/tools/parameters/input_translation.py@from_element
+1 lib/galaxy/tools/parameters/input_translation.py:12-48
+c | which settings does a classic transfer server connection take, no login unless told otherwise
+2 lib/galaxy/files/sources/ftp.py@FTPFileSourceConfiguration
+c | garbled timestamp from a web server, carry on
+2 lib/galaxy/workflow/iwc_manifest.py@_parse_last_modified
+2 lib/galaxy/gtn/search.py@_parse_last_modified
+2 lib/galaxy/files/sources/hal.py@_parse_http_date
+c | print a wiki table of microbes with kingdom and group from a folder of descriptions
+2 scripts/microbes/create_bacteria_table.py@__main__
+c | describe the files some program wants: path of the field, accepted formats, one or several
+2 lib/galaxy/tool_util/parameters/data_inputs.py@ToolDataInput
+c | fetch something over aspera, several goes with growing pauses
+2 lib/galaxy/files/sources/ascp_fsspec.py@get_file
+c | recognise ucsc pairwise liftover files and count the blocks in them
+2 lib/galaxy/datatypes/chain.py@Chain
+c | throw away a result right after it ran on a whole list
+2 lib/galaxy/job_execution/actions/post.py:320-326
+c | connect to amazon storage with credentials or without, do not let mybucketfoo pass for mybucket
+2 lib/galaxy/files/sources/s3fs.py@S3FsFilesSource
+c | read the first lines of a scanner print layout: number of blocks, version, columns
+2 lib/galaxy/datatypes/microarrays.py:120-135
+c* | keep bearer tokens out of the databse: replace them with a referense to the secret store
+2 lib/galaxy/managers/headers_encryption.py@_encrypt_headers_dict
+2 lib/galaxy/managers/headers_encryption.py@encrypt_headers_in_data
+c | turn a configured variable into an export line for bash, with quotes escaped
+2 lib/galaxy/jobs/runners/util/env.py@env_to_statement
+1 lib/galaxy/jobs/runners/util/env.py@__escape
+c | check: catalogue for lookup is made a single time after every refresh of the panel
+2 test/unit/app/tools/test_toolbox_search.py@test_build_index_if_stale_builds_once_per_reload
+1 lib/galaxy/tools/search/__init__.py@build_index_if_stale
+c | check: preview shows the top five rows of a table
+2 test/unit/data/datatypes/test_data.py@test_get_file_peek
+1 lib/galaxy/datatypes/data.py@get_file_peek
+c | check: object on public amazon storage is opened by the catch-all entry
+2 test/unit/files/test_s3.py@test_file_source_generic
+
+## nl-ident
+i | InteractorStaging: does it block until the uploads are done
+2 lib/galaxy/tool_util/client/staging.py:312-317
+i | resubmit.py failure: when does it return without trying elsewhere
+2 lib/galaxy/jobs/runners/state_handlers/resubmit.py@failure
+i | get_path_rewriter: which one is picked when something is split up
+2 lib/galaxy/job_execution/datasets.py@get_path_rewriter
+i | ToolSourceStore factory: what if I never gave an address
+2 lib/galaxy/tools/source_store/factory.py@_build_default_store
+i | sniff_prefix in triples.py: is another namespace abbreviation recognised
+2 lib/galaxy/datatypes/triples.py:140-147
+i | FallbackNoRequirementsContainerResolver: when does it step in
+2 lib/galaxy/tool_util/deps/container_resolvers/explicit.py@FallbackNoRequirementsContainerResolver
+1 doc/source/admin/container_resolvers.rst#- ``fallback_no_requirements`` for tools
+i | delete_exchanges: what about conversations that are not mine
+2 lib/galaxy/managers/chat.py@delete_exchanges
+i | dataset_action_tuples of PromoteCollectionElementToCollectionAdapter: single file versus nested list
+2 lib/galaxy/model/dataset_collections/adapters.py:79-85
+1 test/unit/data/dataset_collections/test_adapters.py@test_promote_datasets_to_collection_dataset_action_tuples_are_flat
+i* | ToolParameterSanitizer get_mapping_by_name: unknown word, exeption or silence
+2 lib/galaxy/tools/parameters/sanitize.py@get_mapping_by_name
+i | JobPortsView: how does a docker process tell us where it listens, who may call that
+2 lib/galaxy/job_execution/ports/view.py@JobPortsView
+i | XRootDFileSourceTemplateConfiguration validate_root: are placeholders let through
+2 lib/galaxy/files/sources/xrootd.py@XRootDFileSourceTemplateConfiguration
+i | ToolShedPackageDependencyResolver: why is it treated differently from the others
+2 lib/galaxy/tool_util/deps/resolvers/tool_shed_packages.py@ToolShedPackageDependencyResolver
+i | migration preferred_object_store_ids: which tables lose something on the way back
+2 lib/galaxy/model/migrations/alembic/versions_gxy/9540a051226e_preferred_object_store_ids.py@downgrade
+i | register_runner_state: what must I supply to introduce a new reason
+2 lib/galaxy/jobs/runners/runner_state_definitions.py@register_runner_state
+i | fastq_conversions: illumina to sanger quality, which perl script does the work
+2 tools/next_gen_conversion/fastq_conversions.py@__main__
+i | ItemTagsManager: attach and detach labels of a thing
+2 lib/galaxy/managers/item_tags.py@ItemTagsManager
+i | WorkflowCompletionMonitor _monitor_step: can long running ones hold up the others
+2 lib/galaxy/workflow/completion_monitor.py@_monitor_step
+i | types_and_mapping: why one call rather than two
+2 lib/galaxy/webapps/galaxy/api/datatypes.py@types_and_mapping
+1 lib/galaxy_test/api/test_datatypes.py@test_types_and_mapping
+i | ToolShedRepository repository_dependencies: are extra flags taken into account
+2 lib/galaxy/model/tool_shed_install/__init__.py@repository_dependencies
+i | ucsc_gene_table_to_intervals: only the untranslated parts, how
+2 tools/filters/ucsc_gene_table_to_intervals.py@main
+1 tools/filters/ucsc_gene_table_to_intervals.xml:1-25
+i | ToolPanelEntry: everything that is sent about one item of the left menu
+2 lib/galaxy/tool_util/toolbox/entry.py@ToolPanelEntry
+i | PulsarJobRunner get_client_from_wrapper: are placeholders of a person filled in
+2 lib/galaxy/jobs/runners/pulsar.py@get_client_from_wrapper
+i | test_sockets.py: is the number handed out really available
+2 test/unit/util/test_sockets.py@test_unused_free_port_unconstrained
+1 lib/galaxy/util/sockets.py@unused_port
+i | test_tool_data_table_startup: two sources that disagree, does the server boot
+2 test/unit/app/test_tool_data_table_startup.py@test_conflicting_shed_data_table_halts_startup_with_fix
+i | test_pages test_show: which fields come back for one report
+2 lib/galaxy_test/api/test_pages.py@test_show
+
+## symbol
+s | PosixTemplateConfiguration
+2 lib/galaxy/files/sources/posix.py@PosixTemplateConfiguration
+s | validate_test_format main
+2 lib/galaxy/tool_util/validate_test_format.py@main
+s | check_param
+2 lib/galaxy/tools/parameters/__init__.py@check_param
+s | checkComments
+2 lib/galaxy/visualization/data_providers/phyloviz/nexusparser.py@checkComments
+s | SqlAlchemyToolSourceStore
+2 lib/galaxy/tools/source_store/sqlalchemy.py@SqlAlchemyToolSourceStore
+s | class UserData
+2 lib/galaxy/files/models.py@UserData
+s | DockStoreResolver
+2 lib/galaxy/tool_util/locations/dockstore.py@DockStoreResolver
+s* | MalformedYMLExeption
+2 lib/galaxy/jobs/dynamic_tool_destination.py@MalformedYMLException
+s | ConvertedDatasetDataProvider
+2 lib/galaxy/datatypes/dataproviders/dataset.py@ConvertedDatasetDataProvider
+s | build_engine
+2 lib/galaxy/model/orm/engine_factory.py@build_engine
+s | ColumnParameter class
+2 lib/galaxy/model/metadata.py@ColumnParameter
+s | NotificationRequestManager
+2 lib/galaxy/managers/notification_requests.py@NotificationRequestManager
+s | DiskObjectStoreConfiguration
+2 lib/galaxy/objectstore/templates/models.py@DiskObjectStoreConfiguration
+s | ProvidesHistoryContext
+2 lib/galaxy/managers/context.py@ProvidesHistoryContext
+s | Authenticator namedtuple
+2 lib/galaxy/auth/util.py:36-36
+s | ConfigWatchers
+2 lib/galaxy/config_watchers/__init__.py@ConfigWatchers
+s | def _element_to_runtime
+2 lib/galaxy/tools/runtime.py@_element_to_runtime
+s | DatatypeConverterList
+2 lib/galaxy/datatypes/_schema.py@DatatypeConverterList
+s | _deferred_source_uri
+2 lib/galaxy/visualization/plugins/datasource_testing.py@_deferred_source_uri
+s | disposing_engine
+2 lib/galaxy/model/unittest_utils/model_testing_utils.py@disposing_engine
+s | get_output_basenames
+2 lib/galaxy/job_execution/setup.py@get_output_basenames
+s | _recurse_edam_parents
+2 lib/galaxy/tool_util/edam_util.py:32-37
+s | TestZarrStoreRootMetadataResetIntegration
+2 test/integration/test_zarr_store_root_metadata.py@TestZarrStoreRootMetadataResetIntegration
+s | BaseUserDefinedToolContainerAllowlist
+2 test/integration/test_user_defined_tool_container_allowlist.py@BaseUserDefinedToolContainerAllowlist
+s | test_0150 TestSimplePriorInstallation
+2 lib/tool_shed/test/functional/test_0150_prior_installation_required.py@TestSimplePriorInstallation
+
+## docs
+d | claude command: how many helpers look at untouched tickets at the same time, what each one is told
+2 .claude/commands/weekly-triage.md### Step 3: Launch triage agents in parallel batches
+d | chatbot: brief "what is ...", where should it look before the long lessons
+2 lib/galaxy/agents/prompts/gtn_training.md### Pick the right tool first
+d | old urls of the tool store that a server still calls while adding something, and who calls them
+2 lib/tool_shed/test/functional/api_notes.md### Legacy /repository/* endpoints
+d | when is splitting off another javascript module justified
+2 client/packages/README.md### Criteria for adding a package
+d | data manager: rewrite what the script returned before it lands in the table, for instance into a full path
+2 doc/source/dev/data_managers.rst#``<value_translation>`` tag set
+d | planner with several bots: one after the other or at once
+2 lib/galaxy/agents/prompts/orchestrator.md### Rules
+d | where to put my own svg and what else must be edited so that it shows up
+2 client/icons/custom-icons.md### Folder Structure
+d | live content inside a sentence of a report versus on its own, and how to quote python there
+2 lib/galaxy/agents/prompts/page_assistant.md### Galaxy Markdown Directive Syntax
+d | css to make a title look bigger or tiny, whatever its rank
+2 client/docs/headings.md### Sizing Headings
+d | assistant: what may be answered right away, nobody else involved
+2 lib/galaxy/agents/prompts/router.md### Fast-path tools
+d | send response times to a metrics collector, which lines go into the yaml
+2 doc/source/admin/special_topics/performance_tracking.rst:1-38
+d | redesigned overview of my pipelines as tiles, video added, which version
+2 doc/source/releases/24.0_announce_user.rst#New Workflow List and Card View
+d | since when can files be added without leaving the page that needs them
+2 doc/source/releases/20.09_announce_user.rst#Upload Directly from the Tool Form
+d | notebooks in a container without wildcard certificates
+2 doc/source/admin/special_topics/interactivetools.rst:233-332
+d | info for the genomics alliance: which id do others see if I set nothing
+2 doc/source/admin/ga4gh.md#### Default Behavior
+d* | tsv with several programms per image, what do the colums mean
+2 doc/source/admin/special_topics/mulled_containers.rst:428-466
+d | nested lists: difference between fitting directly, fitting as siblings and being iterated over
+2 doc/source/dev/collection_semantics.md#### Three operations
+d | sql to find leaked credentials after the 2018 advisory
+2 doc/source/releases/18.01_announce.rst:155-224
+d | several hosts: where must the cache of wrapper definitions live, may I wipe it
+2 doc/source/admin/tool_source_storage.rst#Default Store
+d | moving away from uwsgi: what if I only ever use the start script
+2 doc/source/admin/migrating_to_gunicorn.md### How do I upgrade my instance to use Gunicorn
+d | chatbot: one program or a ready pipeline, how to choose what to suggest
+2 lib/galaxy/agents/prompts/tool_recommendation.md### Recommendation Process
+d | remote execution: why is the place where the file should be different from the one it is written to, when metadata is collected elsewhere
+2 lib/galaxy/jobs/runners/pulsar.py:1581-1592
+d | does narrowing by format also look inside nested lists, and when is that silently ignored
+2 lib/galaxy/managers/history_contents.py:716-728
+d* | why cant people uplod pictures on the official server
+2 lib/galaxy/datatypes/images.py:50-58
+d | are arguments packed two times, could that be dropped
+2 lib/galaxy/tools/evaluation.py#FIXME: when self.check_values==True ~9
+
+## config-error
+e | Collection or data object (/tempZone/home/rods/000/dataset_1.dat) does not exist
+2 lib/galaxy/objectstore/irods.py#log.info("Collection or data object (%s) does not exist" ~1
+2 lib/galaxy/objectstore/irods.py:444-444
+2 lib/galaxy/objectstore/irods.py:465-465
+2 lib/galaxy/objectstore/irods.py:492-492
+e | ValueError: Playwright backend does not support remote drivers
+2 lib/galaxy/selenium/cli.py#does not support remote drivers ~1
+1 lib/galaxy/selenium/driver_factory.py:53-59
+e | Attempted to use rst_to_html but docutils unavailable.
+2 lib/galaxy/util/rst_to_html.py#docutils unavailable ~1
+e | galaxy-sse-monitor will idle with no producers
+2 lib/galaxy/sse_monitor/__main__.py#will idle with no producers ~1
+e | MaveDB file sources are read-only
+2 lib/galaxy/files/sources/mavedb.py#MaveDB file sources are read-only ~1
+e | AssertionError: Failed to parse JSON from {"a": 1,}
+2 lib/galaxy/tool_util/verify/asserts/json.py#Failed to parse JSON from ~1
+e* | incorect expansion of workflow batch paramaters
+2 lib/galaxy/workflow/run_request.py#Incorrect expansion of workflow batch ~1
+e | Executed periodic task HistoryAuditTablePruneTask (12.3 ms)
+2 lib/galaxy/util/task.py#Executed periodic task ~1
+e | Exception: No foreign key found between objects: history, job
+2 lib/galaxy/model/item_attrs.py#No foreign key found between objects ~1
+e | Failed to look up active processes for control-queue declare
+2 lib/galaxy/queues/__init__.py#Failed to look up active processes ~1
+e | Exception caught attempting conversion: Invalid dbkey specified
+2 tools/extract/liftOver_wrapper.py#Exception caught attempting conversion ~1
+e | ValueError: Directory not found /srv/galaxy/tools
+2 lib/galaxy/tool_util/loader_directory.py#Directory not found ~1
+e | The dataset to set metadata on could not be determined.
+2 lib/galaxy/tools/actions/metadata.py#to set metadata on could not be determined ~1
+e | spot for half finished transfers of people over the resumable protocol, else same as scratch
+2 lib/galaxy/config/schemas/config_schema.yml:2278-2284
+2 doc/source/admin/galaxy_options.rst:3014-3022
+2 lib/galaxy/config/sample/galaxy.yml.sample:1826-1829
+e | cpu at 100 percent, dump what each thread does into a log at intervals
+2 lib/galaxy/config/schemas/config_schema.yml:2631-2638
+2 doc/source/admin/galaxy_options.rst:3516-3524
+2 lib/galaxy/config/sample/galaxy.yml.sample:2047-2050
+e | drop folder named after login rather than mail
+2 lib/galaxy/config/schemas/config_schema.yml:3709-3717
+2 doc/source/admin/galaxy_options.rst:4932-4941
+2 lib/galaxy/config/sample/galaxy.yml.sample:2753-2757
+e | may programs written by members live outside docker, switch for that
+2 lib/galaxy/config/schemas/config_schema.yml:5107-5114
+2 doc/source/admin/galaxy_options.rst:6821-6831
+2 lib/galaxy/config/sample/galaxy.yml.sample:3735-3739
+e | give ordinary accounts sight of the location on disk and of what was executed
+2 lib/galaxy/config/schemas/config_schema.yml:3743-3753
+2 doc/source/admin/galaxy_options.rst:4979-4991
+2 lib/galaxy/config/sample/galaxy.yml.sample:2772-2779
+e | clean up after crashed work automatically
+2 lib/galaxy/config/schemas/config_schema.yml:5024-5029
+2 doc/source/admin/galaxy_options.rst:6709-6716
+2 lib/galaxy/config/sample/galaxy.yml.sample:3671-3673
+1 lib/galaxy/config/schemas/config_schema.yml:5031-5036
+1 doc/source/admin/galaxy_options.rst:6720-6729
+1 lib/galaxy/config/sample/galaxy.yml.sample:3675-3679
+e | environment: how much of an upload is inspected when guessing its type
+2 lib/galaxy/datatypes/sniff.py#SNIFF_PREFIX_BYTES = int( ~1
+e | environment: several package sources for building images, comma separated
+2 lib/galaxy/tool_util/deps/mulled/util.py@default_mulled_conda_channels_from_env
+e | mac: gunicorn workers crash with postgres, how is that avoided and how to opt out
+2 lib/galaxy/model/orm/engine_factory.py@set_postgres_connect_args
+e | command line switch: build images again that went to quay before
+2 lib/galaxy/tool_util/deps/mulled/mulled_build_channel.py:138-140
+1 doc/source/admin/special_topics/mulled_containers.rst#``--force-rebuild`` ~2
+e* | dont throw away what was creatd on the server, for a look after the checks
+2 run_tests.sh:283-285
+2 doc/source/dev/run_tests_help.txt:278-280
+1 lib/galaxy/tool_util/verify/interactor.py#CLEANUP_TEST_HISTORIES = ~1
+e | wrapper beautifier: show what would be altered but leave the file alone
+2 lib/galaxy/tool_util/format.py@arg_parser
+1 test/unit/tool_util/test_format.py:80-101
+
+## cross-lang-misc
+x | component: notice who may hand out rights below a library, different wording for the boss
+2 client/src/components/Libraries/LibraryFolder/LibraryFolderPermissions/LibraryPermissionsWarning.vue:1-27
+x | typescript: from the id of one launch to what it started, ignore late answers
+2 client/src/components/History/Graph/useToolExecutionJobs.ts:1-48
+x | xml: mean and deviation of one field, separately for every other one
+2 tools/stats/gsummary.xml.groups:1-60
+1 tools/stats/gsummary.xml:1-70
+x | typescript: abort everything still on the wire when somebody signs in, for fetch calls
+2 client/src/api/client/pendingRequestsMiddleware.ts:1-26
+2 client/src/api/pendingRequests.ts:1-58
+x | workflow test yaml: number read out of a text file becomes the result
+2 lib/galaxy_test/workflow/output_parameter.gxwf.yml:1-13
+x | vue: look for repositories on one of several servers, nothing configured gives an error
+2 client/src/components/Toolshed/SearchList/Index.vue:1-103
+x | typescript: sample files that a chart brings along, title from the address
+2 client/src/components/Visualizations/utilities.ts:1-44
+x | typescript: save a run as a research bundle, zip with description, plugin
+2 client/src/components/Workflow/Invocation/Export/Plugins/ROCrateExportPlugin.ts:1-18
+x | vitest: one press, one event, for shared buttons without the compat build
+2 lib/tool_shed/webapp/frontend/src/components/galaxyUi.test.ts:1-133
+x | vue: chart of what eats the most space in one location, with delete and restore
+2 client/src/components/User/DiskUsage/Visualizations/ObjectStoreStorageOverview.vue:1-104
+x | yaml tool by an ordinary user: many files into one, busybox
+2 test/functional/tools/cat_multiple_user_defined.yml:1-31
+x | vue: switch between mine, shared, public and recommended pipelines, some only after signing in
+2 client/src/components/Workflow/List/WorkflowListTabs.vue:1-90
+x | yaml: send small and big inputs to different clusters, low to high urgency, fixture
+2 test/unit/app/jobs/dynamic_tool_destination/data/priority_tool_destination.yml:1-125
+x* | yaml: second atempt goes to something that has no anser
+2 test/integration/resubmission_unmappable_job_conf.yml:1-31
+x | component: box for what the new set of files should be called
+2 client/src/components/Collections/common/CollectionNameInput.vue:1-54
+x | xml: pretend to work for a while, then join things
+2 test/functional/tools/cat_data_and_sleep.xml:1-21
+x | vue: draw if-branches, repeated blocks and collapsible parts of a form recursively
+2 client/src/components/Form/FormInputs.vue:1-250
+x | typescript: one set of objects per open pipeline, thrown away when the enclosing page goes
+2 client/src/composables/workflowStores.ts:1-103
+x | xml: inner and outer choice share a name and the test gives only the short one
+2 test/functional/tools/async_nested_conditional_shared_discriminator_bare.xml:1-68
+1 test/functional/tools/async_nested_conditional_shared_discriminator.xml:1-60
+x | xml: write down which columns hold begin, finish and direction
+2 test/functional/tools/metadata_bed.xml:1-28
+x | vue: card about a finished download with link, copy, and how long it stays
+2 client/src/components/Common/ExportRecordDetails.vue:1-195
+x | xml: zipped graph database is unpacked by itself when a step wants it plain, check
+2 test/functional/tools/compressed_neostorezip_neostore_conversion.xml:1-19
+1 lib/galaxy/datatypes/converters/neostorezip_to_neostore_converter.xml:1-30
+x | typescript: when files have arrived put everything into one list, originals hidden
+2 client/src/composables/upload/collectionCreation.ts:1-56
+x | vue: help page with release number, build date, links to community and citation
+2 client/src/components/AboutGalaxy.vue:1-127
+x* | xml: dropdown filled from a comma seperated file of the user, text if theres nothing
+2 test/functional/tools/select_from_csvdataset.xml:1-44

@@ -1,0 +1,26 @@
+# <candidate> <grade> [first-last]  # why
+344 2 70-93  # the test of exactly this function with the malformed inputs and the error
+373 1 23-25  # says that nothing found is an empty map, no error
+387 1        # hands tomb.Dying() to the claim: the channel that invoke waits on
+478 2        # only a machine agent, everybody else gets ErrPerm
+511 2 17-66  # the code under that test: pods, claims, volumes
+530 2 225-245 # CodeNotFound for an unknown storage instance
+765 1 236-236  # units are spread over availability zones
+856 2        # replaces the credential by the managed identity of the constraint
+908 1        # VCN per model, subnet per domain; no tags
+910 1 20-22  # list of the network resources; no tags
+919 1        # through the jump server, two host keys, one per hop
+929 1        # head of the same release page: version and kind of release
+943 1        # identified by an automatically assigned URI
+960 1 38-47  # when a schema file may change; not the release candidate
+988 2        # what the status of a consumed application shows, with the command
+1006 1 984-995  # EC2: the zone of the volumes must be the zone of the machine
+1221 1       # every log type has a setting for the number of backups; not its name
+1249 1       # syntax of tags, ^ for anti-affinity
+1279 1       # --show-secrets of show-credential
+1280 1 23-23 # option: secrets in yaml or json only
+1304 1       # twin of the text in cmd/jujud/run.go, which has grade 1
+853 1 604-606 # a managed identity on Azure, so the controller never has the credential
+1407 1       # another scenario: the offer goes while it is consumed
+1546 2 54-161  # the forced variant of the same test: application removed, volume imported
+1548 1 181-200 # the same steps as the set-up of another test

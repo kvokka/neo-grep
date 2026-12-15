@@ -1,0 +1,372 @@
+## nl-code
+c | what an operator gets back after changing the roster of machines: booking number and a flag that the same thing was asked earlier
+2 core/binary_protocol/src/responses/cluster/manage_cluster.rs@ManageClusterResponse
+c | at compile time, stamp the commit and the toolchain into the executable, but solely on the CI farm
+2 core/server/build.rs@emit_vergen_instructions
+c | what condition can a member server be in: well, booting, going away, out of touch
+2 core/common/src/types/cluster/status.rs@ClusterNodeStatus
+1 foreign/java/java-sdk/src/main/java/org/apache/iggy/cluster/ClusterNodeStatus.java#public enum ClusterNodeStatus {
+1 foreign/go/contracts/node_status.go:24-60
+1 foreign/swift/Sources/Iggy/Models/Resources.swift#public enum ClusterNodeStatus: UInt8
+1 foreign/python/src/cluster.rs@ClusterNodeStatus
+1 foreign/node/src/wire/cluster/cluster.type.ts:28-45
+c | check who may hand out payloads once several histories were combined during a leader election
+2 core/consensus/src/impls/view_source_tests.rs@given_a_parked_merge_when_selecting_body_sources_should_need_the_merged_header_and_the_body
+c | naming no category of catalogue updates means all of them, repeats collapse: check
+2 core/common/src/types/metadata_changes/mod.rs@given_empty_or_duplicate_selection_when_building_group_set_should_normalize_it
+c | canned XML from Amazon's security service for a unit check
+2 core/server/src/s3_credentials.rs@assume_role_answer
+1 core/object_store/src/s3/credentials/assume_role.rs#<SessionToken>AQoDYXdzEPT ~1
+1 core/object_store/src/s3/credentials/web_identity.rs#<SessionToken>AQoDYXdzEE0a8AN ~1
+c | reading data mirrored from other regions: pause between two checks for newly mirrored logs
+2 core/sdk/src/clients/geo_consumer_builder.rs@discovery_interval
+c | rust sample, sending side entry point: the kind of an item travels beside the body
+2 examples/rust/src/message-headers/message-type/producer/main.rs@main
+1 examples/rust/src/message-headers/message-type/producer/main.rs@produce_messages
+c | parse where a peer lives out of a binary buffer, textual or numeric form, remainder untouched
+2 core/server_common/src/replica_endpoint.rs@decode_endpoint
+1 core/server_common/src/replica_endpoint.rs@encode_endpoint
+c | work item while erasing several consumer sets, remembers its original position
+2 gateways/kafka/src/bridge/iggy_bridge/group_offsets.rs@GroupToDelete
+1 gateways/kafka/src/bridge/iggy_bridge/group_offsets.rs@deletions
+c | everything known of a program attached to the broker: who signed in, whence, over what, memberships
+2 core/common/src/types/client/client_info.rs@ClientInfoDetails
+1 core/binary_protocol/src/responses/clients/client_response.rs@ClientResponse
+1 foreign/java/java-sdk/src/main/java/org/apache/iggy/system/ClientInfoDetails.java:25-33
+1 foreign/go/contracts/client_info.go#type ClientInfoDetails struct {
+1 foreign/swift/Sources/Iggy/Models/Resources.swift#public struct ClientInfoDetails: Sendable
+1 foreign/python/src/client_info.rs@ClientInfoDetails
+c | erase one log for a Kafka program; if a repeated attempt finds it done before, report success
+2 gateways/kafka/src/protocol/handlers/delete_topics.rs@delete_one_topic
+1 gateways/kafka/src/protocol/handlers/create_topics.rs@create_one_topic
+c | restore figures of several load generators from a saved file, key after key
+2 core/bench/report/src/types/group_metrics.rs:46-130
+1 core/bench/report/src/types/individual_metrics.rs:44-110
+c* | unpack the list of conected programs from its binary form untill no bytes remain
+2 core/binary_protocol/src/responses/clients/get_clients.rs:48-57
+c | newest complete bundle on a replica's disk: not yet determined, nothing, or some position
+2 core/partitions/src/iggy_partition/whole_tail.rs@WholeEnd
+c | is somebody entitled to fetch from here: rights for everything first, then per container, then per log
+2 core/metadata/src/permissioner/permissioner_rules/messages.rs@poll_messages
+c | tick or untick one right for a single log in the browser's user editor
+2 core/web_ui/src/permissions.rs@set_topic
+1 core/web_ui/src/permissions.rs@set_stream
+c | leftovers that the new leader perhaps threw away: distrust them, do not cut
+2 core/shard/src/view_fences.rs@fence_view_window_below
+1 core/partitions/src/iggy_partition/view_fences.rs@fence_view_window
+c | command line: settings put back to default, those the tool understands apart from those only a newer broker might
+2 core/cli/src/args/common.rs@split_reset
+c | result of replaying the catalogue from disk at start-up that only the first thread keeps
+2 core/server/src/boot/recovery.rs@RecoveredOwnerState
+c | rust publisher: collect items off the caller's path, ship when big enough or after waiting long enough
+2 core/sdk/src/clients/producer_sharding.rs:222-298
+c | slim copy of a load test result, curves left out, for an overview
+2 core/bench/dashboard/shared/src/lib.rs@BenchmarkReportLight
+1 core/bench/report/src/types/report.rs@BenchmarkReport
+1 core/bench/dashboard/shared/src/lib.rs@BenchmarkIndividualMetricsLight
+c | trust whoever answers, do not check the other side's identity (insecure)
+2 core/sdk/src/quic/skip_server_verification.rs:22-42
+2 core/sdk/src/tcp/tcp_tls_verifier.rs:22-60
+1 core/sdk/src/quic/quic_client.rs#.with_custom_certificate_verifier(SkipServerVerification::new()) ~1
+c* | turn the json settings of a web requst into typed ones, wipe secrets if one name is refussed
+2 core/common/src/http/options.rs@input_options
+1 core/common/src/types/options/mod.rs@erase_options
+c | figures of a lone load generator, plus something kept solely while computing
+2 core/bench/report/src/types/individual_metrics.rs@BenchmarkIndividualMetrics
+
+## nl-ident
+i | try_parse_from iggy-bench: check that the retention given by the user reaches whoever asks the outer enum
+2 core/bench/src/args/kind.rs@given_message_expiry_when_read_through_kind_command_should_return_kind_value
+1 core/bench/src/args/kinds/pinned/producer.rs@message_expiry
+i | PollTestBus with an unbuilt partition: what does a read of something nobody knows return
+2 core/shard/src/poll/timeout_tests.rs@given_missing_row_when_polling_an_unknown_namespace_should_reject_as_transient
+i | PartitionDiagEvent: how is something absent shown
+2 core/consensus/src/observability.rs@PartitionDiagEvent
+i | ErrorCallback: what if mine crashes or takes ages
+2 core/sdk/src/clients/producer_error_callback.rs@ErrorCallback
+i | PrepareJournal remaining_capacity: what frees space again
+2 core/journal/src/prepare_journal.rs@remaining_capacity
+1 core/journal/src/lib.rs@remaining_capacity
+i | ProducerEntry: how many earlier bundles of a writer are remembered, and in which order
+2 core/partitions/src/producer_state.rs@ProducerEntry
+1 core/partitions/src/producer_state.rs@ProducerBatch
+i | IggyIndexes slice_by_offset: asking for more than there is
+2 core/common/src/types/message/indexes.rs@slice_by_offset
+i | register_fresh_uploads: what is counted about objects sent straight to the bucket
+2 core/shard/src/metrics/registration.rs@register_fresh_uploads
+i | shipped_consumer_offsets_default_matches_constant: what is compared
+2 core/configs/src/server_config/partition.rs@shipped_consumer_offsets_default_matches_constant
+1 core/configs/src/server_config/partition.rs@PARTITION_CONSUMER_OFFSETS_DEFAULT
+i | record_watch.rs fn waited: is there a growing delay when things go wrong repeatedly
+2 gateways/kafka/src/protocol/record_watch.rs@waited
+i | client_listener::wss::bind: which faults may come back
+2 core/message_bus/src/client_listener/wss.rs@bind
+1 core/message_bus/src/client_listener/tcp_tls.rs@bind
+i | MetadataTopicDeleted: distinguish a recycled number from its predecessor
+2 core/common/src/types/metadata_changes/records.rs@MetadataTopicDeleted
+1 foreign/go/contracts/metadata_changes.go:327-350
+1 foreign/swift/Sources/Iggy/Models/MetadataChanges.swift#public struct MetadataTopicDeleted: Sendable
+i | LinkedAppendError in fn on_refused: when ask again immediately, when give up
+2 core/shard/src/link_pulls/follow.rs@on_refused
+1 core/shard/src/link_pulls/follow.rs@NextRead
+i | opentelemetry_sdk TrySendError: which failure is possible at all in our runtime
+2 core/server_common/src/log/runtime.rs@try_send
+i | BalancedConsumerGroupArgs: too few sets for that many containers, accepted?
+2 core/bench/src/args/kinds/balanced/consumer_group.rs@validate
+1 core/bench/src/args/kinds/balanced/producer_and_consumer_group.rs@validate
+i | split_prepared_offset: input too short
+2 core/binary_protocol/src/requests/consumer_offsets/mod.rs@split_prepared_offset
+1 core/binary_protocol/src/requests/consumer_offsets/mod.rs@PREPARED_OWNER_GENERATION_SIZE
+i | may_manage_topics: outcome while somebody's rights are still undetermined
+2 gateways/kafka/src/protocol/handlers/mod.rs@may_manage_topics
+i* | authorize_delete_topic: outcome for garbeld input
+2 core/metadata/src/stm/authz.rs@authorize_delete_topic
+i | fetch_group_offsets: sequential or concurrent, and the answer for a group that does not exist
+2 gateways/kafka/src/bridge/iggy_bridge/group_offsets.rs@fetch_group_offsets
+1 gateways/kafka/src/bridge/iggy_bridge/group_offsets.rs@commit_group_offsets
+i | write_retry_checkpoint: is the file safe if power is lost half way
+2 core/partitions/src/state_transfer/retry_checkpoints.rs@write_retry_checkpoint
+i | install_client_wss: who does the crypto and http negotiation, and when
+2 core/message_bus/src/installer/wss.rs@install_client_wss
+1 core/message_bus/src/installer/ws.rs@install_client_ws
+i | TopicSettingsForm: effect of leaving a box without text
+2 core/web_ui/src/forms/topic.rs@TopicSettingsForm
+1 core/web_ui/src/forms/topic.rs@NewTopicForm
+i | iggy_harness: one check, many protocols and settings
+2 core/harness_derive/src/lib.rs@iggy_harness
+i | get_api_base_url: result when there is no window
+2 core/bench/dashboard/frontend/src/config.rs@get_api_base_url
+i | is_caught_up_primary_except_barrier: why is ignoring it safe, what could get stuck
+2 core/consensus/src/metadata_helpers.rs@is_caught_up_primary_except_barrier
+1 core/consensus/src/metadata_helpers.rs@is_caught_up_primary
+
+## symbol
+s | BenchmarkIndividualMetricsSummary
+2 core/bench/report/src/types/individual_metrics_summary.rs@BenchmarkIndividualMetricsSummary
+s | given_two_requests_on_one_link_when_replies_arrive_reversed_should_deliver_each_to_its_caller
+2 core/sdk/src/links/quic.rs@given_two_requests_on_one_link_when_replies_arrive_reversed_should_deliver_each_to_its_caller
+s | WirePollingStrategy chain_from
+2 core/binary_protocol/src/primitives/polling_strategy.rs@chain_from
+s | ConfigurationType trait
+2 core/configs/src/configs_impl/traits.rs@ConfigurationType
+s | GeoPositionEntry
+2 core/binary_protocol/src/responses/consumer_offsets/geo_positions.rs@GeoPositionEntry
+s | struct MetadataServer
+2 core/object_store/src/gcs/credentials/metadata_server.rs@MetadataServer
+s | IggyMessageView
+2 core/common/src/types/message/message_view.rs@IggyMessageView
+1 core/common/src/types/message/message_view.rs#impl<'a> IggyMessageView<'a> {
+s | DescribedChoice
+2 gateways/kafka/src/group/state.rs@DescribedChoice
+s | ClusterMemberResponse
+2 core/binary_protocol/src/responses/cluster/get_cluster_members.rs@ClusterMemberResponse
+s | enum NonReplicatedResponse
+2 core/server/src/responses.rs@NonReplicatedResponse
+s | on_segment_verify_finished
+2 core/shard/src/segment_verifies.rs@on_segment_verify_finished
+s | ResourceTarget enum
+2 core/binary_protocol/src/requests/system/update_resource.rs@ResourceTarget
+2 foreign/swift/Sources/Iggy/Protocol/Requests.swift#enum ResourceTarget {
+s* | HeaderToPlainReff
+2 foreign/python/src/user_headers.rs@HeaderToPlainRef
+s | RecoveryRecordError
+2 core/object_store/src/recovery.rs@RecoveryRecordError
+s | ChangePasswordResponse
+2 core/binary_protocol/src/responses/users/change_password.rs@ChangePasswordResponse
+s | trait BinaryClient
+2 core/common/src/traits/binary_client.rs@BinaryClient
+s | GetStreamRequest
+2 core/binary_protocol/src/requests/streams/get_stream.rs@GetStreamRequest
+2 foreign/go/contracts/stream.go#type GetStreamRequest struct {
+s | PingResponse
+2 core/binary_protocol/src/responses/system/ping.rs@PingResponse
+s | put_describe_groups
+2 gateways/kafka/tools/kafka-tool/src/main.rs@put_describe_groups
+s | assert_produce_latency
+2 core/simulator/src/replication_flow_tests.rs@assert_produce_latency
+s | given_advanced_metadata_view_when_survivor_restarts_should_recover_view_from_superblock
+2 core/integration/tests/server/cluster_view_durability_vsr.rs@given_advanced_metadata_view_when_survivor_restarts_should_recover_view_from_superblock
+s | InputValueVisitor
+2 core/common/src/http/options.rs@InputValueVisitor
+1 core/common/src/http/options.rs#impl Visitor<'_> for InputValueVisitor {
+s | stub_gen native_class
+2 foreign/python/src/bin/stub_gen.rs@native_class
+s | unsigned_varint
+2 core/kafka_wire/src/api_versions.rs@unsigned_varint
+1 core/kafka_wire/src/wire_len.rs@unsigned_varint_len
+s | LoginCmd
+2 core/cli/src/commands/binary_system/login.rs@LoginCmd
+
+## docs
+d | undecided issues for the project owners ahead of the next stage, front for foreign programs
+2 gateways/kafka/docs/SCOPE.md#### Open questions (ask maintainers before Phase 2)
+d | work on the website with load test results locally, backend included
+2 core/bench/dashboard/README.md### Development Setup
+d | one existing session for both publishing and reading, no second login
+2 docs/sdk/rust/stream-builder.mdx### Share an existing client
+d | where are runnable samples for each programming language, do all of them cover the same ground
+2 examples/README.md:1-5
+d | how fast is it on my hardware, and where do people publish their figures
+2 README.md### Benchmarks
+1 core/bench/dashboard/README.md:1-40
+d | overview of the protocol adapters in front of the broker, which port
+2 gateways/README.md# Apache Iggy Gateways
+d | tell values I chose myself from ones the broker came up with, from php
+2 foreign/php/README.md### Resource Options
+d | first frame of a new session: what comes before name and password on the wire
+2 docs/binary-protocol/connection-lifecycle.mdx### Login-register
+d | fixed part ahead of a bundle: which thing sits at which position
+2 docs/binary-protocol/messages.mdx### Batch header (256 bytes)
+d | oldest iPhone system that works and how do I pull the library into my app
+2 docs/sdk/swift/intro.mdx### Requirements and installation
+1 foreign/swift/README.md:1-60
+d | are leaders distributed over all machines, must a program find the right one itself
+2 docs/clustering/multi-leader.mdx### Place partition primaries
+d | smallest complete program: put something in, get it out, native client
+2 docs/sdk/rust/intro.mdx### Quick example
+d | my program just sits there silently
+2 docs/troubleshooting.mdx### Client hangs with no output
+d | tutorial with python services that react to each other: what to install first
+2 docs/tutorials/event-driven-service.mdx### Before we start
+d | let the reader know how to decode a body without touching the body
+2 docs/introduction/serialising-messages.mdx### A type field in a header
+d | how are short labels put on the wire, longest allowed
+2 docs/binary-protocol/encodings.mdx### Name
+d* | promethius scraper: how do i get credentials for it and what can it see
+2 docs/server/monitoring.mdx### Get a token for the scraper
+d | why would a renamed field break a test of the browser interface
+2 core/web_ui/README.md### Tests
+d | part of the Kafka support that needs neither network nor async
+2 core/kafka_wire/README.md# Kafka wire (`iggy_kafka_wire`)
+d | assistant: which flag must be on so that it may remove things
+2 core/ai/mcp/README.md### Tool permissions
+d* | avoid duplicats after a retry, how to swich it on
+2 docs/sdk/idempotent-producers.mdx### Rust producer
+d | smallest settings for the ready made rust publisher, one log and a bundle size, with sample
+2 core/sdk/src/stream_builder/config/config_iggy_producer.rs@from_stream_topic
+d | how do all copies agree on what may be removed from local disk once it is in the bucket
+2 core/partitions/src/tiered_floor.rs:18-27
+d | php reader: jump to another position, what is written to the broker by that
+2 foreign/php/src/consumer.rs:133-146
+d | what must be durable ahead of talking to peers, and why may things advance locally although that failed
+2 core/partitions/src/iggy_partition/persistence_state.rs:1361-1382
+
+## config-error
+e | the node did not read the positions of its partitions yet
+2 core/shard/src/geo_link_positions.rs#did not read the positions of its partitions yet ~1
+e | server shard exited cleanly
+2 core/server/src/boot/mod.rs#"server shard exited cleanly" ~1
+e | apply_prepare: change log refused committed metadata op=812
+2 core/metadata/src/impls/metadata.rs#apply_prepare: change log refused committed metadata ~1
+e | the credential service failed: 503
+2 core/object_store/src/credentials.rs#the credential service failed: {0} ~1
+1 core/object_store/src/credentials.rs#the credential service refused the request: {0} ~1
+e | no decoder named avro
+2 core/web_ui/src/decode.rs#no decoder named {0} ~1
+e | WARN could not list the Kafka groups that hold offsets in Iggy
+2 gateways/kafka/src/bridge/iggy_bridge/group_index.rs#could not list the Kafka groups that hold offsets ~1
+e | Failed to decode FindCoordinator request
+2 gateways/kafka/src/protocol/handlers/find_coordinator.rs#"Failed to decode FindCoordinator request" ~1
+e | Received unknown message type
+2 examples/rust/src/message-headers/message-type/consumer/main.rs#Received unknown message type ~1
+2 examples/rust/src/new-sdk/consumer/main.rs#Received unknown message type ~1
+2 examples/rust/src/message-envelope/consumer/main.rs#Received unknown message type ~1
+2 examples/python/message-headers/typed-headers/consumer.py#Received unknown message type ~1
+2 examples/python/message-headers/plain-headers/consumer.py#Received unknown message type ~1
+2 examples/python/message-headers/common.py#Received unknown message type ~1
+2 examples/python/message-envelope/consumer.py#Received unknown message type ~1
+2 examples/php/message-envelope/consumer.php#Received unknown message type ~1
+e | Background send failed.
+2 core/sdk/src/clients/producer_sharding.rs#Background send failed. {error} ~1
+e* | admision refusal could not reach client
+2 core/metadata/src/impls/metadata/plane.rs#admission refusal could not reach client ~1
+2 core/metadata/src/impls/metadata/commit_flow.rs:663-663
+e | coordinator log client did not close cleanly
+2 gateways/kafka/src/bridge/iggy_bridge/coordinator_log.rs#coordinator log client did not close cleanly ~1
+e | Staring benchmark PinnedConsumer
+2 core/bench/src/benchmarks/pinned_consumer.rs#Staring benchmark PinnedConsumer ~1
+1 core/bench/src/benchmarks/pinned_producer_and_consumer.rs#Staring benchmark PinnedProducerAndConsumer ~1
+1 core/bench/src/benchmarks/pinned_producer.rs#Staring benchmark PinnedProducer, ~1
+e | QUIC client accepted, handing to installer
+2 core/message_bus/src/client_listener/quic.rs#QUIC client accepted, handing to installer ~1
+e | kafka test tool: write request files for only one revision of the api
+2 gateways/kafka/tools/kafka-tool/src/main.rs:101-116
+e | override settings of the assistant endpoint through the environment
+2 core/ai/mcp/src/configs.rs@McpServerConfig
+1 docs/ai/mcp.mdx:1-120
+e | sign in from the command line tool without typing the secret, through the environment
+2 core/cli/src/credentials.rs:38-40
+e* | raise learners once more after a timeout, as the same atempt
+2 core/cli/src/args/cluster.rs@ClusterPromoteVotersArgs
+e | choose name and secret of the first administrator at the very first start
+2 core/server/src/boot/credentials.rs:61-63
+1 helm/charts/iggy/templates/root-user-credentials.yaml:17-29
+e | load test: how many actors do both directions at once
+2 core/bench/src/args/kinds/end_to_end/producing_consumer.rs:36-39
+e | tool that fills a broker with sample data: user and secret arguments
+2 core/tools/src/data-seeder/main.rs@DataSeederArgs
+e | memory ceiling for long waiting fetches from storage
+2 core/server/config.toml:923-931
+e | encrypt what talks to the assistant endpoint
+2 core/ai/mcp/config.toml:35-38
+e | send spans of the assistant server to a collector
+2 core/ai/mcp/config.toml:67-69
+1 core/ai/mcp/config.toml:59-65
+e | encrypted browser socket: what if I prepared no keys
+2 core/server/config.toml:1018-1031
+e | how frequently old data is removed
+2 core/server/config.toml:30-35
+
+## cross-lang-misc
+x | dotnet samples: wrapper with the kind of event beside serialized contents
+2 examples/csharp/src/Iggy_SDK.Examples.Shared/Messages.cs#public class Envelope
+x | side menu order of the language pages on the documentation site
+2 docs/sdk/meta.json:1-21
+x | swift beginner program, receiving side
+2 examples/swift/getting-started/Sources/consumer/main.swift:18-50
+x | dotnet: what the broker told us about a failure, number plus explanation
+2 foreign/csharp/Iggy_SDK/Errors/ErrorModel.cs:1-46
+x | find out where the broker spends its time on linux, picture included
+2 scripts/profile.sh:20-217
+x | java: registry of everything open in the cross-sdk checker, torn down in the right order
+2 conformance/agents/java/src/main/java/org/apache/iggy/conformance/Entities.java:38-130
+x | C++: identical labels below two containers are fine, e2e check
+2 foreign/cpp/tests/e2e/topic.cpp#TEST_F(E2E_Topic, CreateSameTopicNameInDifferentStreamsSucceeds) {
+x | java load generator: the two protocols it speaks
+2 foreign/java/bench/src/main/java/org/apache/iggy/bench/common/enums/TransportKind.java#public enum TransportKind {
+x | container recipe of the assistant server, cross compiled for arm and intel, musl or glibc
+2 core/ai/mcp/Dockerfile:18-122
+x | swift: are answers of the broker understood, checked against captured samples
+2 foreign/swift/Tests/IggyTests/ResponseVectorTests.swift:20-550
+1 foreign/swift/Tools/golden-vectors/src/main.rs:1-60
+x | java: a blank or overlong metadata name is refused, tests
+2 foreign/java/java-sdk/src/test/java/org/apache/iggy/message/HeaderKeyTest.java:30-42
+x | go spec: renaming to something taken is refused
+2 foreign/go/tests/tcp_test/topic_feature_update_test.go#and tries to create topic with duplicate topic name
+x | javascript: many things at once over one connection, e2e
+2 foreign/node/src/e2e/tcp.parallel.e2e.ts:22-66
+x | typescript helper that gives tests a client with the default login
+2 foreign/node/src/e2e/test-client.utils.ts:20-28
+x | go samples: choose host and encryption when starting one
+2 examples/go/common/client.go#func GetTcpOptions() (string, []tcp.Option) {
+1 examples/go/common/client.go#func ServerOptions() (string, []tcp.Option) {
+x | xunit: too many long reads, further ones have to queue
+2 foreign/csharp/Iggy_SDK_Tests/VsrTests/DeferredPollingTests.cs:264-289
+x | java: plain synchronous facade for publishing and fetching
+2 foreign/java/java-sdk/src/main/java/org/apache/iggy/client/blocking/tcp/MessagesTcpClient.java#final class MessagesTcpClient implements MessagesClient {
+x | jvm client: how frequently something was found in memory
+2 foreign/java/java-sdk/src/main/java/org/apache/iggy/system/CacheMetrics.java:18-24
+x* | github action: block untill the package version apears in the rust registry
+2 .github/actions/utils/wait-for-crate/action.yml:18-191
+x | lint rules for the yaml of the kafka chart
+2 helm/charts/iggy-kafka-gateway/.yamllint.yml:17-65
+x | CI steps for the javascript client: lint, unit, build, end to end
+2 .github/actions/node-npm/pre-merge/action.yml:18-240
+x* | phpunit: nothing confidental in stack trases
+2 foreign/php/tests/SensitiveParameterTest.php:26-186
+x | go constants for how a diagnostic dump is packed
+2 foreign/go/contracts/snapshot_compression.go:18-31
+x | C# publisher: wait until everything queued has gone out
+2 foreign/csharp/Iggy_SDK/Publishers/IggyPublisher.cs:379-400
+x | netty: patch how long is left into the bytes ahead of another go
+2 foreign/java/java-sdk/src/main/java/org/apache/iggy/client/async/tcp/VsrExchange.java#record VsrExchange(

@@ -325,3 +325,28 @@ Rules:
 - Lesson: with several threads ripgrep writes the line between files itself, always with `\n`; on one thread the printer does, with `\r\n` under `--crlf`. `--sort path` orders by path component (`a/b` before `a.b`), not by text.
 - Open: `--hidden` walks, and Claude Code passes it. `--sort modified` is refused. No speed was measured.
 - Details: experiments/026-cli-coverage/README.md
+## 024-one-recipe — FOUND ON THE TUNING HALVES; the default once juju and otp (one run, by someone else) agree
+- Question: which single recipe beats semble on semble's benchmark and loses nothing to 017 on a large repository?
+- Result (tuning halves only, held-out folds, NDCG@10): semble set .889 against semble .866 (+.023 [+.003, +.044]), 017 .858, 020 .893; t3code file / span .826 / .752 against .823 / .750 of 017 (+.003 / +.003),
+  symbol level, config-error +.022. The target is met, with little room on semble's set.
+- Recipe: 017's seven weights untouched + `ex_func` + 020's five file properties and pool behind a new gate. The gate is 020's idf sum, but shut when 70% of the query stands word for word in one of the
+  64 texts that Shimmer reads, or when the query is one symbol that one candidate file defines. No new index data, a few lines of Rust.
+- Why 020 lost: not the size of the repository. It loses when the query names a place (a message, a flag, a name in words), by .05 to .11 on 2,979 generated probes on t3code and by .04 to .06 on the same
+  probes in semble's own repositories. semble's labels want the large central file of a topic, 67% of its symbol targets are named after the symbol. Every file property does it, the refit of 017's weights adds to it.
+- No gain or rejected: exact match of the whole query (one typo opens the gate), lead of the best BM25F score, stems or no stopwords in the match, other idf limits. A limit by repository size looks best and is a
+  benchmark detector: inside semble's set the gain does not shrink with size.
+- Open: a query with the words of a place in another order still loses .10 (as 020); the gate that stops it ("one chunk has all words") gives semble only +.016 [-.004, +.037]. The t3code half opens the gate for 7 of 107 queries, so
+  it hardly tests it. On semble's repositories indexed from their root every recipe is .05 behind semble's default, because documents come first in 15% of the queries and the labels name code only; against semble with
+  all content 024 is +.023 [+.003, +.043]. otp at span level (017 .444, zvec-grep .451) is not addressed.
+- Details: experiments/024-one-recipe/README.md
+## 025-fair-labels — ADOPTED (labels of the held-out sets completed by a blind pool with neo-grep in it; two new sets, `iggy` and `galaxy`)
+- Question: 021 pooled semble, zvec-grep and ripgrep, not neo-grep. How much did that cost neo-grep, and do the conclusions hold on two more repositories (apache/iggy, Rust; galaxyproject/galaxy, Python)?
+- Method: top 5 of semble all content, zvec-grep, neo-grep 017 and 020, without labeled results, shuffled, cut to definitions, judged without the source; verdicts written before the join.
+- Result: little was missing. 114 of 6,737 candidates accepted (1.7%), no system moves by more than .016 NDCG@10 on a set. juju + otp, old -> fair, file / span: neo-grep .525 / .458 -> .529 / .468,
+  zvec-grep .463 / .418 -> .464 / .417, semble all .450 / .365 -> .448 / .363. 30 of those 56 new labels were places the judge knew from 022's unlabeled.md; without them neo-grep gains nothing.
+- Four sets, 600 queries, fair, file / span: neo-grep .504 / .444, 020 .495 / .436, zvec-grep .441 / .390 (printed lines .340), semble all .428 / .331, semble .384 / .301, ripgrep .114.
+  neo-grep minus zvec-grep +.063 [+.042, +.084] / +.054 [+.034, +.075]; on the new pair alone +.061 [+.030, +.092] / +.056 [+.027, +.085]. 020 minus 017: -.010 [-.016, -.004] / -.007 [-.013, -.001].
+- Not ahead: otp (tie on both levels), iggy span (+.032 [-.005, +.070]), and nl-code on all sets (.077 / .053 against zvec-grep's .092 / .063): behaviour described without any name is near the floor for everyone.
+- `ng grep` equal to ripgrep on 60 of 60 and `ng ast` to ast-grep on 30 of 30 checks there; total wall 709 -> 240 ms and 6242 -> 2862 ms, CPU 1807 -> 466 ms and 39530 -> 17916 ms.
+- Rule: `iggy` and `galaxy` stay unseen by anyone who tunes and may be run once per future recipe. A new recipe is not in the pool, so its score is a lower bound: pool its top 5 before a close decision.
+- Details: experiments/025-fair-labels/README.md

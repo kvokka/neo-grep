@@ -1,0 +1,15 @@
+{"id": "iggy-st-01", "lang": "rust", "pattern": "$X.unwrap()", "path": "core/server", "expected_matches": 1451}
+{"id": "iggy-st-02", "lang": "rust", "pattern": "$X.expect($MSG)", "path": "core/common", "expected_matches": 304}
+{"id": "iggy-st-03", "lang": "rust", "pattern": "return Err($E)", "path": "core", "expected_matches": 2940}
+{"id": "iggy-st-04", "lang": "rust", "pattern": "if let Some($V) = $X { $$$BODY }", "path": "core/partitions", "expected_matches": 362}
+{"id": "iggy-st-05", "lang": "rust", "pattern": "let $V = $X else { $$$BODY };", "path": "core", "expected_matches": 2610}
+{"id": "iggy-st-06", "lang": "rust", "pattern": "match $X { $$$ARMS }", "path": "core/consensus", "expected_matches": 168}
+{"id": "iggy-st-07", "lang": "rust", "pattern": "impl $T for $U { $$$BODY }", "path": "core/common", "expected_matches": 463}
+{"id": "iggy-st-08", "lang": "rust", "pattern": "assert_eq!($A, $B)", "path": "core/binary_protocol", "expected_matches": 247}
+{"id": "iggy-st-09", "lang": "rust", "pattern": "tokio::spawn($$$A)", "path": ".", "expected_matches": 200}
+{"id": "iggy-st-10", "lang": "rust", "pattern": "Vec::with_capacity($N)", "path": "core", "expected_matches": 383}
+{"id": "iggy-st-11", "lang": "rust", "pattern": "for $V in $X { $$$BODY }", "path": "core/sdk", "expected_matches": 452}
+{"id": "iggy-st-12", "lang": "java", "pattern": "throw new $E($$$A)", "path": "foreign/java", "expected_matches": 611}
+{"id": "iggy-st-13", "lang": "go", "pattern": "if $ERR != nil { return $ERR }", "path": "foreign/go", "expected_matches": 25}
+{"id": "iggy-st-14", "lang": "csharp", "pattern": "await $X", "path": "foreign/csharp", "expected_matches": 4384}
+{"id": "iggy-st-15", "lang": "ts", "pattern": "export const $N = $V", "path": "foreign/node/src", "expected_matches": 436}

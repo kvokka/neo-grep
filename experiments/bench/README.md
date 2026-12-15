@@ -72,16 +72,21 @@ whole entity) and `zvec-grep-short` (a hit is the lines the CLI prints). The zve
 vendored `.repos/`. semble needs 2.6 GB (fair) or 5 GB (default): prefix it with `flock ../_cache/heavy.lock`.
 To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns the per-query rows and the summary.
 
-### Held-out sets (`--scope juju`, `--scope otp`)
+### Held-out sets (`--scope juju`, `otp`, `iggy`, `galaxy`)
 
-150 queries each on juju/juju (Go) and OpenTripPlanner (Java): [021-heldout-sets](../021-heldout-sets/README.md). Same metrics, tools and result format.
-They are for the final claim: do not tune on them.
+150 queries each on juju/juju (Go) and OpenTripPlanner (Java), from [021-heldout-sets](../021-heldout-sets/README.md), and on apache/iggy (Rust) and galaxyproject/galaxy
+(Python), from [025-fair-labels](../025-fair-labels/README.md). Same metrics, tools and result format.
+Never tune on them and do not read the failures. **`iggy` and `galaxy` may be run once per future recipe**; `juju` and `otp` are used up.
+
+A scope uses `queries-fair.jsonl`, the first labels plus those of 025's blind pool. `queries.jsonl` next to it has the first labels only. The tool `neo-grep-020` is
+neo-grep with `NG_RECIPE=020`.
 
 ```bash
-mise x -- uv run t3.py sync --scope juju                                # pinned checkout in _data/heldout/
-NG_BIN=/path/to/ng mise x -- uv run t3.py run neo-grep --scope juju     # writes results/t3-neo-grep-juju.json
-mise x -- uv run t3.py table results/t3-*-juju.json
+mise x -- uv run t3.py sync --scope iggy                                # pinned checkout in _data/heldout/
+NG_BIN=/path/to/ng mise x -- uv run t3.py run neo-grep --scope iggy     # writes results/t3-neo-grep-iggy.json
+mise x -- uv run t3.py table results/t3-*-iggy.json
 mise x -- uv run python ../021-heldout-sets/rescore.py                  # after a label change: scores the stored hits again
+mise x -- uv run --with numpy python ../025-fair-labels/scores.py juju otp iggy galaxy   # first labels against fair ones, with the bootstrap
 ```
 
 zvec-grep writes its index into the tree, so it searches a clone next to the checkout:
