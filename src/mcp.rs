@@ -1,15 +1,18 @@
 //! `ng mcp`: the three searches as tools of a Model Context Protocol server, one JSON-RPC message per line on standard
 //! input and output. `search` runs in here and keeps the opened index. `grep` and `ast` run as a child process, which
-//! costs a few milliseconds: an answer can be large, and its memory goes with the process.
+//! costs a few milliseconds: an answer can be large, and its memory goes with the process. Clients send calls without
+//! waiting for the answers, so a slow child does not hold up the others.
 
+use std::collections::HashMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{self, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use serde_json::{Value, json};
 
-use crate::search::{self, Kept, SearchArgs};
+use crate::search::{self, Resident, SearchArgs};
 
 /// The newest one has no handshake: every request says its version. In the others `initialize` comes first.
 // Not 2025-03-26: it wants several messages in one array.
@@ -22,6 +25,9 @@ const MAX_LINES: u64 = 1000;
 const MAX_BYTES: usize = 1 << 20;
 /// Of the messages of a child: one per unreadable file adds up.
 const MAX_MESSAGES: u64 = 16 << 10;
+
+/// Child processes at once. Each can use all cores, and a search without an index hundreds of megabytes.
+const MAX_CHILDREN: usize = 4;
 
 struct Tool {
     name: &'static str,
@@ -160,19 +166,42 @@ impl Tool {
         Ok(command)
     }
 
-    /// The text of the answer, and whether it is an error.
-    fn call(&self, arguments: &Value, kept: &mut Kept) -> Result<(String, bool)> {
+    /// The text of the answer to the request `id`, unless `start` got a child process that has it.
+    fn call(
+        &self,
+        id: &Value,
+        arguments: &Value,
+        kept: &mut Resident,
+        start: impl Fn(Child),
+    ) -> Result<Option<String>> {
         let command = self.command(arguments)?;
         if self.name == "search"
             && let Ok(args) = SearchCommand::try_parse_from(&command)
             && let Some(answer) = search::resident(&args.search, kept)
         {
-            return Ok((answer, false));
+            return Ok(Some(answer));
         }
         // A search without an index answers with its `k` chunks, as the one above does.
         let lines = if self.name == "search" { u64::MAX } else { MAX_LINES };
-        run_child(&command, arguments[LIMIT].as_u64().unwrap_or(lines))
+        start(Child { id: id.clone(), command, max_lines: arguments[LIMIT].as_u64().unwrap_or(lines) });
+        Ok(None)
     }
+}
+
+/// A tool call that a child process answers.
+struct Child {
+    /// Of the request.
+    id: Value,
+    command: Vec<String>,
+    max_lines: u64,
+}
+
+/// The calls that are not answered yet, by the id of the request as JSON, with their process once it runs. A cancelled
+/// call is not in here any more.
+type Running = Mutex<HashMap<String, Option<Arc<Mutex<process::Child>>>>>;
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[derive(Parser)]
@@ -181,27 +210,37 @@ struct SearchCommand {
     search: SearchArgs,
 }
 
-/// What `ng` prints for this command line, but no more than `max_lines`. Then the first of its messages.
-fn run_child(command: &[String], max_lines: u64) -> Result<(String, bool)> {
+/// What `ng` prints for this command line, but no more than `max_lines`. Then the first of its messages. And whether it is
+/// an error.
+fn run_child(Child { id, command, max_lines }: &Child, running: &Running) -> Result<(String, bool)> {
     let mut child = Command::new(std::env::current_exe()?)
         .args(command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let mut messages = child.stderr.take().context("no stderr")?;
+    let (messages, output) = (child.stderr.take().context("no stderr")?, child.stdout.take().context("no stdout")?);
+    // Not locked while its output is read, so that a cancellation can end it.
+    let child = Arc::new(Mutex::new(child));
+    match lock(running).get_mut(&id.to_string()) {
+        Some(process) => *process = Some(Arc::clone(&child)),
+        // Cancelled while it waited for its place.
+        None => lock(&child).kill()?,
+    }
+    let mut messages = messages;
     let messages = std::thread::spawn(move || {
         let mut text = Vec::new();
         (&mut messages).take(MAX_MESSAGES).read_to_end(&mut text)?;
         // The child would wait for a reader of the rest.
         io::copy(&mut messages, &mut io::sink()).map(|_| text)
     });
-    let mut output = BufReader::new(child.stdout.take().context("no stdout")?);
+    let mut output = BufReader::new(output);
     let (mut text, mut lines) = (Vec::new(), 0);
-    while lines < max_lines && (&mut output).take((MAX_BYTES - text.len()) as u64).read_until(b'\n', &mut text)? > 0 {
+    while lines < *max_lines && (&mut output).take((MAX_BYTES - text.len()) as u64).read_until(b'\n', &mut text)? > 0 {
         lines += 1;
     }
     let is_cut = !output.fill_buf()?.is_empty();
+    let mut child = lock(&child);
     if is_cut {
         child.kill()?;
     }
@@ -223,22 +262,69 @@ fn run_child(command: &[String], max_lines: u64) -> Result<(String, bool)> {
 
 /// Answers every message until standard input ends.
 pub fn run() -> Result<bool> {
-    let mut kept = Kept::default();
-    // shortcut: one message at a time, so a call waits for the one before it. Answer on threads when a client is seen to
-    // send several calls at once and a slow one among them hurts.
-    for line in io::stdin().lock().split(b'\n') {
-        if let Some(mut answer) = answer(&line?, &mut kept) {
-            answer["jsonrpc"] = "2.0".into();
-            let mut stdout = io::stdout().lock();
-            stdout.write_all(format!("{answer}\n").as_bytes())?;
-            stdout.flush()?;
-        }
+    let mut kept = Resident::default();
+    // A child waits for one of the places.
+    let (leave, places) = mpsc::channel();
+    for _ in 0..MAX_CHILDREN {
+        leave.send(())?;
     }
-    Ok(true)
+    let places = Mutex::new(places);
+    let running = Running::default();
+    std::thread::scope(|scope| {
+        // No thread waits for work: each one takes 2 MB where its heap gets a huge page.
+        let start = |child: Child| {
+            let (leave, places, running) = (leave.clone(), &places, &running);
+            lock(running).insert(child.id.to_string(), None);
+            scope.spawn(move || {
+                let _ = lock(places).recv();
+                let result = tool_result(run_child(&child, running));
+                let _ = leave.send(());
+                // A cancelled call gets no answer. A client that does not read any more has closed standard input too.
+                if lock(running).remove(&child.id.to_string()).is_some() {
+                    let _ = print(json!({ "id": child.id, "result": result }));
+                }
+            });
+        };
+        let end = |process: Option<Arc<Mutex<process::Child>>>| process.map(|process| lock(&process).kill());
+        let cancel = |id: &Value| lock(&running).remove(&id.to_string()).map(end);
+        // shortcut: one search in here after the other, at a few milliseconds each. Give them a thread when somebody has a
+        // tree where the files that changed take long.
+        for line in io::stdin().lock().split(b'\n') {
+            if let Some(answer) = answer(&line?, &mut kept, start, cancel) {
+                print(answer)?;
+            }
+        }
+        // Nobody waits for their answers, and one of them can wait for ever: a pipe that nobody writes to.
+        lock(&running).drain().for_each(|(_, process)| drop(end(process)));
+        Ok(true)
+    })
 }
 
-/// The answer to one message. A notification, which has no id, gets none.
-fn answer(line: &[u8], kept: &mut Kept) -> Option<Value> {
+fn print(mut answer: Value) -> io::Result<()> {
+    answer["jsonrpc"] = "2.0".into();
+    let mut stdout = io::stdout().lock();
+    stdout.write_all(format!("{answer}\n").as_bytes())?;
+    stdout.flush()
+}
+
+/// The result of a tool call from its text and whether that is an error.
+fn tool_result(answer: Result<(String, bool)>) -> Value {
+    // An error is for the model, which can do better in the next call.
+    let (mut text, failed) = answer.unwrap_or_else(|err| (format!("ng: {err:#}"), true));
+    if text.is_empty() {
+        "No matches".clone_into(&mut text);
+    }
+    json!({ "resultType": "complete", "content": [{ "type": "text", "text": text }], "isError": failed })
+}
+
+/// The answer to one message. A notification, which has no id, gets none, and neither does a call that went to `start`,
+/// which prints it later.
+fn answer(
+    line: &[u8],
+    kept: &mut Resident,
+    start: impl Fn(Child),
+    cancel: impl Fn(&Value) -> Option<Option<io::Result<()>>>,
+) -> Option<Value> {
     if line.trim_ascii().is_empty() {
         return None;
     }
@@ -251,6 +337,9 @@ fn answer(line: &[u8], kept: &mut Kept) -> Option<Value> {
     let Some(method) = message["method"].as_str() else {
         return Some(error(id, -32600, "not a request: no method"));
     };
+    if method == "notifications/cancelled" {
+        cancel(&params["requestId"]);
+    }
     let id = message.get("id")?;
     let is_id = id.is_string() || id.is_number();
     if message["jsonrpc"] != "2.0" || !is_id {
@@ -292,13 +381,8 @@ fn answer(line: &[u8], kept: &mut Kept) -> Option<Value> {
             let Some(tool) = TOOLS.iter().find(|tool| params["name"] == tool.name) else {
                 return Some(error(id, -32602, &format!("Unknown tool: {}", params["name"])));
             };
-            // An error is for the model, which can do better in the next call.
-            let (mut text, failed) =
-                tool.call(&params["arguments"], kept).unwrap_or_else(|err| (format!("ng: {err:#}"), true));
-            if text.is_empty() {
-                "No matches".clone_into(&mut text);
-            }
-            json!({ "resultType": "complete", "content": [{ "type": "text", "text": text }], "isError": failed })
+            let text = tool.call(id, &params["arguments"], kept, start).transpose()?;
+            tool_result(text.map(|text| (text, false)))
         }
         _ => return Some(error(id, -32601, &format!("Method not found: {method}"))),
     };

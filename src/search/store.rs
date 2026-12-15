@@ -63,8 +63,9 @@ pub fn store_path(rules: &Rules) -> PathBuf {
 }
 
 impl Store {
-    /// `Ok(None)` when there is no index yet.
-    pub fn open(rules: &Rules) -> io::Result<Option<Self>> {
+    /// `Ok(None)` when there is no index yet. `warm_up` can read from the segment while the table of the files is still on
+    /// its way.
+    pub fn open(rules: &Rules, warm_up: impl FnOnce(&Segment) + Send) -> io::Result<Option<Self>> {
         let file = match fs::File::open(store_path(rules)) {
             Ok(file) => Arc::new(file),
             Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -108,20 +109,32 @@ impl Store {
         let meta = whole(META)?;
         let mut r = Reader(&meta);
         let (built, chunks) = (r.u64()?, r.u32()?);
-        let files = whole(FILES)?;
-        let (mut r, mut stored) = (Reader(&files), Vec::new());
-        while !r.0.is_empty() {
-            let Entry { path, stamp, .. } = r.entry()?;
-            let (first, count, words) = (r.u32()?, r.u32()?, r.u32()?);
-            let outline = Outlined { at: r.u64()?, len: r.u32()?, sum: r.u64()? };
-            if first.checked_add(count).is_none_or(|end| end > chunks) {
-                return Err(invalid("wrong index tables"));
+        let segment = || {
+            let segment = Segment::new(&whole(TOP)?, part(TERMS)?, part(LISTS)?, part(OUTLINES)?, chunks)?;
+            warm_up(&segment);
+            Ok::<_, io::Error>(segment)
+        };
+        let stored = || {
+            let files = whole(FILES)?;
+            let (mut r, mut stored) = (Reader(&files), Vec::new());
+            while !r.0.is_empty() {
+                let Entry { path, stamp, .. } = r.entry()?;
+                let (first, count, words) = (r.u32()?, r.u32()?, r.u32()?);
+                let outline = Outlined { at: r.u64()?, len: r.u32()?, sum: r.u64()? };
+                if first.checked_add(count).is_none_or(|end| end > chunks) {
+                    return Err(invalid("wrong index tables"));
+                }
+                let encoded = Encoded { first, count, words, outline };
+                stored.push(File { path, stamp, segment: 0, encoded, is_stored: true });
             }
-            let encoded = Encoded { first, count, words, outline };
-            stored.push(File { path, stamp, segment: 0, encoded, is_stored: true });
-        }
-        let segment = Segment::new(&whole(TOP)?, part(TERMS)?, part(LISTS)?, part(OUTLINES)?, chunks)?;
-        Ok(Some(Self { state, segment, built, files: stored }))
+            Ok(stored)
+        };
+        let (segment, files) = std::thread::scope(|scope| {
+            let segment = scope.spawn(segment);
+            let files = stored();
+            (segment.join().expect("the thread for the terms panicked"), files)
+        });
+        Ok(Some(Self { state, segment: segment?, built, files: files? }))
     }
 }
 
@@ -129,7 +142,7 @@ impl Store {
 /// caller holds the lock.
 pub fn build(rules: &Rules) -> io::Result<PathBuf> {
     // A damaged index is no source.
-    let old = Store::open(rules).unwrap_or_default();
+    let old = Store::open(rules, |_| ()).unwrap_or_default();
     match write(rules, old.as_ref()) {
         Err(_) if old.is_some() => write(rules, None),
         result => result,
@@ -188,7 +201,7 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     let mut files = Vec::new();
     for (Found { path, stamp }, place) in found.into_iter().zip(&places) {
         let Some((_, Encoded { first, count, words, outline })) = place else { continue };
-        Entry { path, stamp, flags: 0 }.write(&mut files);
+        Entry { path: path.into_owned(), stamp, flags: 0 }.write(&mut files);
         files.extend([first, count, words].into_iter().flat_map(|n| n.to_le_bytes()));
         files.extend(outline.at.to_le_bytes());
         files.extend(outline.len.to_le_bytes());

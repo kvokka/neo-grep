@@ -13,7 +13,7 @@ use super::encode::{Encoded, MAX_FILE_BYTES, clean, definer_terms, encode};
 use super::rank::Totals;
 use super::segment::{Chunk, Outline, Segment};
 use super::store::{Store, store_path};
-use super::walk::{Found, Rules};
+use super::walk::{Found, List, Listed, Rules};
 use crate::index::{Stamp, invalid, now_ns};
 use crate::scope::trace;
 
@@ -59,23 +59,23 @@ impl Index {
     }
 
     /// Runs `work` on the index on disk, with the files that have changed since in memory. `None` when there is no
-    /// index. `kept` is what the last call in this process has left.
+    /// index. `kept` is what the last call in this process has left. `warm_up` can read ahead from a segment.
     pub fn with_stored<T>(
         rules: &Rules,
         kept: &mut Kept,
+        warm_up: impl Fn(&Segment) + Sync,
         work: impl Fn(&Self) -> io::Result<T>,
     ) -> io::Result<Option<T>> {
-        let Kept { text, opened, last_list } = kept;
+        let Kept { text, opened } = kept;
+        // Taken out: after an error the next call starts anew.
+        let last = opened.take().filter(|last| last.is_at(&store_path(rules)));
+        if last.as_ref().is_none_or(|last| !last.is_settled) {
+            text.forget_last();
+        }
         std::thread::scope(|scope| {
             // The freshness check takes as long as a search. Most often nothing has changed, so both run at once.
-            let last = std::mem::take(last_list);
-            let listed = scope.spawn(move || {
-                drop(last);
-                rules.list(text)
-            });
-            // Taken out: after an error the next call starts anew.
-            let last = opened.take().filter(|last| last.is_at(&store_path(rules)));
-            let Some(mut current) = last.map_or_else(|| Opened::new(rules), |last| Ok(Some(last)))? else {
+            let listed = scope.spawn(|| rules.list(text));
+            let Some(mut current) = last.map_or_else(|| Opened::new(rules, &warm_up), |last| Ok(Some(last)))? else {
                 return Ok(None);
             };
             trace("open the semantic index");
@@ -84,34 +84,32 @@ impl Index {
             let listed = listed.join().expect("the freshness check panicked");
             trace("wait for the list of files");
             let in_doubt = listed.is_none();
-            let found = listed.map_or_else(
-                || {
+            let found = match listed {
+                Some(List::Same) => None,
+                Some(List::Files(found)) => Some(found),
+                None => {
                     trace("walk: the text index has no list");
-                    rules.walk()
-                },
-                Ok,
-            )?;
+                    Some(rules.walk()?)
+                }
+            };
 
-            if current.describes(&found) {
-                *last_list = found;
-            } else {
+            if let Some(found) = found.filter(|found| !current.describes(found)) {
                 if current.index.segments.len() > 1 {
                     // It has the changed files of the last call. Those of this one go on top of the index as it is on disk.
-                    let Some(stored) = Opened::new(rules)? else { return Ok(None) };
+                    let Some(stored) = Opened::new(rules, &warm_up)? else { return Ok(None) };
                     current = stored;
                 }
                 current.update(rules, found)?;
                 trace("encode files");
                 result = work(&current.index);
+                // For the next call it is as with the index on disk: they can have changed since.
+                current.index.files.iter_mut().for_each(|file| file.is_stored = true);
             }
-            let changed = current.index.files.iter().filter(|file| file.segment > 0);
-            let overlay: u64 = changed.map(|file| file.stamp.size.min(MAX_FILE_BYTES)).sum();
-            if (in_doubt || overlay > MAX_OVERLAY_BYTES) && now_ns().saturating_sub(current.built) > MIN_AGE_NS {
+            if (in_doubt || current.overlay > MAX_OVERLAY_BYTES) && now_ns().saturating_sub(current.built) > MIN_AGE_NS
+            {
                 rules.spawn_build();
             }
-            current.index.segments.iter_mut().for_each(Segment::forget);
-            // For the next call it is as with the index on disk: they can have changed since.
-            current.index.files.iter_mut().for_each(|file| file.is_stored = true);
+            current.index.segments.iter().for_each(Segment::forget);
             *opened = Some(current);
             result.map(Some)
         })
@@ -143,7 +141,7 @@ impl Index {
                 Some(file) => (0, self.files[*file].encoded, true),
                 None => places.next().flatten().map(|(i, encoded)| (self.segments.len() + i, encoded, false))?,
             };
-            Some(File { path, segment, encoded, stamp, is_stored })
+            Some(File { path: path.into_owned(), segment, encoded, stamp, is_stored })
         });
         self.files = files.collect();
         self.segments.extend(segments);
@@ -157,16 +155,11 @@ impl Index {
     }
 }
 
-/// What a process that answers many queries keeps between them. Every query compares it with the disk.
+/// What a process that answers many queries keeps of a directory between them. Every query compares it with the disk.
 #[derive(Default)]
 pub struct Kept {
-    /// See `Rules::list`.
-    text: Vec<crate::index::Index>,
-    // shortcut: only the directory of the last search, so one that alternates between two opens an index every time. Keep
-    // more when somebody has a use for the memory that takes.
+    text: Listed,
     opened: Option<Opened>,
-    /// Only to free it while the next query runs: that takes a while for ten thousand paths.
-    last_list: Vec<Found>,
 }
 
 /// The index of `ng search` on disk with the files that have changed since.
@@ -177,15 +170,21 @@ struct Opened {
     built: u64,
     /// The time before the files that have changed were read.
     updated: u64,
+    /// The size of these files.
+    overlay: u64,
+    /// Whether `index` is right for as long as the list of files stays the same.
+    is_settled: bool,
 }
 
 impl Opened {
-    fn new(rules: &Rules) -> io::Result<Option<Self>> {
-        Ok(Store::open(rules)?.map(|Store { state, segment, built, files }| Self {
+    fn new(rules: &Rules, warm_up: impl Fn(&Segment) + Sync) -> io::Result<Option<Self>> {
+        Ok(Store::open(rules, &warm_up)?.map(|Store { state, segment, built, files }| Self {
             index: Index::new(rules, files, vec![segment]),
             state,
             built,
             updated: built,
+            overlay: 0,
+            is_settled: false,
         }))
     }
 
@@ -194,13 +193,18 @@ impl Opened {
         Stamp::lstat(path).is_ok_and(|now| now == self.state)
     }
 
+    /// Whether a later change of the file can have left the same stamp.
+    fn is_racy(&self, file: &File) -> bool {
+        file.stamp.is_racy(if file.segment == 0 { self.built } else { self.updated })
+    }
+
     /// Whether `found` are the files in here, in the same state.
-    fn describes(&self, found: &[Found]) -> bool {
+    fn describes(&mut self, found: &[Found]) -> bool {
         let same = |(file, found): (&File, &Found)| {
-            let read = if file.segment == 0 { self.built } else { self.updated };
-            file.stamp == found.stamp && file.path == found.path && !file.stamp.is_racy(read)
+            file.stamp == found.stamp && file.path == found.path && !self.is_racy(file)
         };
-        self.index.files.len() == found.len() && self.index.files.iter().zip(found).all(same)
+        self.is_settled = self.index.files.len() == found.len() && self.index.files.iter().zip(found).all(same);
+        self.is_settled
     }
 
     /// Makes `found` the files in here. Only for the index as it is on disk.
@@ -210,7 +214,12 @@ impl Opened {
         let missing: Vec<&Found> = found.iter().zip(&reused).filter(|(_, r)| r.is_none()).map(|(f, _)| f).collect();
         trace(&format!("chunk {} files", missing.len()));
         let (segments, places) = encode(rules, &missing);
-        self.index.replace(found, &reused, segments, places)
+        self.index.replace(found, &reused, segments, places)?;
+        let files = &self.index.files;
+        self.overlay = files.iter().filter(|f| f.segment > 0).map(|f| f.stamp.size.min(MAX_FILE_BYTES)).sum();
+        // One that could not be read is missing here, and the next call tries again.
+        self.is_settled = files.len() == reused.len() && !files.iter().any(|file| self.is_racy(file));
+        Ok(())
     }
 }
 
@@ -219,7 +228,7 @@ pub fn reusable(files: &[File], found: &[Found], built: u64) -> Vec<Option<usize
     let mut next = 0;
     let mut place_of = |wanted: &Found| {
         while let Some(file) = files.get(next) {
-            match file.path.cmp(&wanted.path) {
+            match file.path.as_str().cmp(&wanted.path) {
                 Ordering::Less => next += 1,
                 Ordering::Equal => return (file.stamp == wanted.stamp && !file.stamp.is_racy(built)).then_some(next),
                 Ordering::Greater => break,

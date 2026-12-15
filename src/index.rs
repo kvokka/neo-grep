@@ -299,7 +299,7 @@ pub struct Index {
 }
 
 /// What changed on disk since the index was built.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub struct Delta {
     /// Ids of indexed files that are modified, with their stamp now.
     pub changed: HashMap<u32, Stamp>,
@@ -1154,13 +1154,13 @@ impl Index {
     /// Compares the index with the disk. `None`: a rule that selects files may have changed, or something could not be
     /// read, so the file list itself is in doubt and the index must be rebuilt.
     pub fn delta(&self) -> Option<Delta> {
-        self.delta_below(&[""], self.all().collect())
+        self.delta_below(&[""], &self.all().collect::<Vec<_>>())
     }
 
     /// `delta` for a search in the directories `roots`, with no more `stat` calls than that needs. `files` are the ids
     /// of the files whose content matters, ascending. A file that is searched in any case is not one of them: that it
     /// is still there, and still a regular file, shows in the directory.
-    pub fn delta_below(&self, roots: &[&str], mut files: Vec<u32>) -> Option<Delta> {
+    pub fn delta_below(&self, roots: &[&str], files: &[u32]) -> Option<Delta> {
         let is_relevant =
             |dir: &str| roots.iter().any(|root| dir == *root || is_below(dir, root) || is_below(root, dir));
         let mut global = None;
@@ -1180,42 +1180,52 @@ impl Index {
         }
         trace("stat rule files");
         // `None` for a directory that puts the list in doubt.
-        let dirs: Vec<u32> = (0..self.dirs.len()).filter(|id| is_relevant(self.dirs.path(*id))).collect();
-        let dirs = par_filter_map(&dirs, |&id| {
-            let (then, flags) = (self.dirs.stamp(id), self.dirs.flags(id));
-            let now = Stamp::lstat(&self.on_disk(self.dirs.path(id))).ok();
-            match now {
-                Some(now) if now.kind == 0 => Some(Some((id, false))),
-                Some(now) if now.kind == KIND_DIR => {
-                    // A rule file can have come and gone while the build was walking.
-                    let in_doubt =
-                        then.changed_during(self.built) || then.is_racy(self.built) && flags & RULES_MASK != 0;
-                    (in_doubt || now != then || now.is_racy(self.built)).then_some((!in_doubt).then_some((id, true)))
+        let stat_dirs = || {
+            let dirs: Vec<u32> = (0..self.dirs.len()).filter(|id| is_relevant(self.dirs.path(*id))).collect();
+            let dirs = par_filter_map(&dirs, |&id| {
+                let (then, flags) = (self.dirs.stamp(id), self.dirs.flags(id));
+                let now = Stamp::lstat(&self.on_disk(self.dirs.path(id))).ok();
+                match now {
+                    Some(now) if now.kind == 0 => Some(Some((id, false))),
+                    Some(now) if now.kind == KIND_DIR => {
+                        // A rule file can have come and gone while the build was walking.
+                        let in_doubt =
+                            then.changed_during(self.built) || then.is_racy(self.built) && flags & RULES_MASK != 0;
+                        (in_doubt || now != then || now.is_racy(self.built))
+                            .then_some((!in_doubt).then_some((id, true)))
+                    }
+                    _ => Some(None),
                 }
-                _ => Some(None),
-            }
+            });
+            trace("stat dirs");
+            dirs.into_iter().collect::<Option<Vec<(u32, bool)>>>()
+        };
+        let stat_files = |files: &[u32]| {
+            par_filter_map(files, |&id| match Stamp::lstat(&self.on_disk(self.files.path(id))) {
+                Ok(now) if now.kind != KIND_FILE => Some(Ok((id, None))),
+                Ok(now) if now == self.files.stamp(id) && !now.is_racy(self.built) => None,
+                Ok(now) => Some(Ok((id, Some(now)))),
+                Err(err) => Some(Err(err)),
+            })
+        };
+        let (dirs, mut states) = std::thread::scope(|scope| {
+            let dirs = scope.spawn(stat_dirs);
+            let states = stat_files(files);
+            (dirs.join().expect("stat worker panicked"), states)
         });
-        let dirs: Vec<(u32, bool)> = dirs.into_iter().collect::<Option<_>>()?;
-        trace("stat dirs");
+        let dirs = dirs?;
         // Only there can a file be gone or have become something else.
+        let mut more = Vec::new();
         for &(id, _) in &dirs {
             let dir = self.dirs.path(id);
             let skip = if dir.is_empty() { 0 } else { dir.len() + 1 };
-            files.extend(self.files.below(dir).filter(|id| !self.files.path(*id)[skip..].contains('/')));
+            let is_new = |id: &u32| files.binary_search(id).is_err() && !self.files.path(*id)[skip..].contains('/');
+            more.extend(self.files.below(dir).filter(is_new));
         }
-        if !dirs.is_empty() {
-            files.sort_unstable();
-            files.dedup();
-        }
+        states.extend(stat_files(&more));
         let mut delta = Delta::default();
-        let files = par_filter_map(&files, |&id| match Stamp::lstat(&self.on_disk(self.files.path(id))) {
-            Ok(now) if now.kind != KIND_FILE => Some(Ok((id, None))),
-            Ok(now) if now == self.files.stamp(id) && !now.is_racy(self.built) => None,
-            Ok(now) => Some(Ok((id, Some(now)))),
-            Err(err) => Some(Err(err)),
-        });
-        for file in files {
-            match file.ok()? {
+        for state in states {
+            match state.ok()? {
                 (id, Some(now)) => drop(delta.changed.insert(id, now)),
                 (id, None) => drop(delta.gone.insert(id)),
             }
@@ -1427,13 +1437,13 @@ mod tests {
         std::fs::write(root.join("c.txt"), "changed\n").unwrap();
         std::fs::write(root.join("src/a.rs"), "changed\n").unwrap();
         assert!(index.delta().is_none());
-        let files = || index.files.below("src").collect();
-        let delta = index.delta_below(&["src"], files()).unwrap();
+        let files: Vec<u32> = index.files.below("src").collect();
+        let delta = index.delta_below(&["src"], &files).unwrap();
         assert_eq!(names(&index, delta.changed.into_keys()), ["src/a.rs"]);
-        let delta = index.delta_below(&["src"], Vec::new()).unwrap();
+        let delta = index.delta_below(&["src"], &[]).unwrap();
         assert!(delta.changed.is_empty(), "a file that is searched anyway needs no look");
         std::fs::write(root.join(".ignore"), "src/a.rs\n").unwrap();
-        assert!(index.delta_below(&["src"], files()).is_none());
+        assert!(index.delta_below(&["src"], &files).is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -7,13 +7,12 @@
 // A file is at most 1 MB, and 2^32 chunks are out of reach.
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::ops::Range;
 use std::os::unix::fs::FileExt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::vector::DIM;
 use crate::index::{Reader, checksum, invalid, push_varint, read_varint};
@@ -93,9 +92,14 @@ pub struct Segment {
     /// The number of chunks.
     pub len: u32,
     /// The lists that the query has asked for.
-    known: RefCell<HashMap<String, Arc<Lists>>>,
+    known: Mutex<HashMap<String, Arc<Lists>>>,
     /// The results of `definers`, which every query asks for hundreds of names.
-    counted: RefCell<HashMap<String, usize>>,
+    counted: Mutex<HashMap<String, usize>>,
+}
+
+/// What a thread that panicked has left is whole: every change is one insert.
+fn lock<T>(known: &Mutex<T>) -> MutexGuard<'_, T> {
+    known.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn damaged() -> io::Error {
@@ -125,31 +129,35 @@ impl Lists {
     ) -> io::Result<()> {
         let (mut at, mut next) = (0, 0);
         let ascending = |at: &mut usize, next: &mut u32| {
-            let gap = read_varint(data, at).ok_or_else(damaged)?;
-            let number = next.checked_add(gap).filter(|number| *number < chunks).ok_or_else(damaged)?;
+            let number = next.checked_add(read_varint(data, at)?).filter(|number| *number < chunks)?;
             *next = number + 1;
-            Ok::<_, io::Error>(renumber(number))
+            Some(number)
         };
-        // The weights are behind the numbers, which end with bytes below 128.
-        let mut ends = data.iter().enumerate().filter(|(_, byte)| **byte < 128);
-        let start = if counts.chunks == 0 { 0 } else { ends.nth(counts.chunks - 1).ok_or_else(damaged)?.0 + 1 };
-        let weights = data.get(start..start + counts.chunks).ok_or_else(damaged)?;
-        for &weight in weights {
-            if let Some(chunk) = ascending(&mut at, &mut next)? {
-                self.chunks.push(chunk);
-                self.weights.push(weight);
+        // Every number takes a byte at least.
+        let (start, count) = (self.chunks.len(), counts.chunks.min(data.len()));
+        self.chunks.reserve(count);
+        for _ in 0..count {
+            self.chunks.push(ascending(&mut at, &mut next).ok_or_else(damaged)?);
+        }
+        self.weights.extend(bytes(data, &mut at, counts.chunks)?);
+        let mut end = start;
+        for i in start..self.chunks.len() {
+            if let Some(chunk) = renumber(self.chunks[i]) {
+                (self.chunks[end], self.weights[end]) = (chunk, self.weights[i]);
+                end += 1;
             }
         }
-        at += counts.chunks;
+        self.chunks.truncate(end);
+        self.weights.truncate(end);
         next = 0;
         for _ in 0..counts.paths {
-            let file = ascending(&mut at, &mut next)?;
+            let file = renumber(ascending(&mut at, &mut next).ok_or_else(damaged)?);
             let weight = f32::from_bits(Reader(bytes(data, &mut at, 4)?).u32()?);
             self.paths.extend(file.map(|file| (file, weight)));
         }
         next = 0;
         for _ in 0..counts.definers {
-            self.definers.extend(ascending(&mut at, &mut next)?);
+            self.definers.extend(renumber(ascending(&mut at, &mut next).ok_or_else(damaged)?));
         }
         if at == data.len() { Ok(()) } else { Err(damaged()) }
     }
@@ -198,7 +206,7 @@ impl Segment {
             at += u64::from(len);
             r = Reader(rest);
         }
-        Ok(Self { blocks, terms, lists, outlines, len, known: RefCell::default(), counted: RefCell::default() })
+        Ok(Self { blocks, terms, lists, outlines, len, known: Mutex::default(), counted: Mutex::default() })
     }
 
     /// A cursor before the first term of a block.
@@ -213,7 +221,7 @@ impl Segment {
 
     /// What `term` leads to. Nothing when no chunk has it.
     pub fn lists(&self, term: &str) -> io::Result<Arc<Lists>> {
-        if let Some(lists) = self.known.borrow().get(term) {
+        if let Some(lists) = lock(&self.known).get(term) {
             return Ok(Arc::clone(lists));
         }
         let (mut found, mut cursor, mut at) = (Lists::default(), self.cursor(self.block_of(term)), Vec::new());
@@ -224,21 +232,22 @@ impl Segment {
             }
         }
         let found = Arc::new(found);
-        self.known.borrow_mut().insert(term.to_owned(), Arc::clone(&found));
+        lock(&self.known).insert(term.to_owned(), Arc::clone(&found));
         Ok(found)
     }
 
     /// Between two queries: forgets the lists, and the counts when they are many.
-    pub fn forget(&mut self) {
-        self.known.get_mut().clear();
-        if self.counted.get_mut().len() > MAX_COUNTED {
-            self.counted.get_mut().clear();
+    pub fn forget(&self) {
+        lock(&self.known).clear();
+        let mut counted = lock(&self.counted);
+        if counted.len() > MAX_COUNTED {
+            counted.clear();
         }
     }
 
     /// How many files there are in `Lists::definers`.
     pub fn definers(&self, stem: &str) -> io::Result<usize> {
-        if let Some(count) = self.counted.borrow().get(stem) {
+        if let Some(count) = lock(&self.counted).get(stem) {
             return Ok(*count);
         }
         let (mut count, mut cursor, mut at) = (0, self.cursor(self.block_of(stem)), Vec::new());
@@ -250,7 +259,7 @@ impl Segment {
         }
         // A query can be megabytes of letters, and ten thousand of those would stay.
         if stem.len() <= 64 {
-            self.counted.borrow_mut().insert(stem.to_owned(), count);
+            lock(&self.counted).insert(stem.to_owned(), count);
         }
         Ok(count)
     }
@@ -457,29 +466,41 @@ impl Outline {
         let mut at = 0;
         let lines = number(data, &mut at)? as u32;
         let (count, mut start, mut line) = (number(data, &mut at)?, number(data, &mut at)? as u32, 1);
-        let mut outline = Self { lines, ..Self::default() };
-        let mut header = Vec::new();
+        // A chunk takes 5 bytes at least, and a definition most often more than 16.
+        let mut chunks: Vec<Chunk> = Vec::with_capacity(count.min(data.len() / 5));
+        let mut definitions = Vec::with_capacity(data.len() / 16);
+        // Checked as a whole: a file has a hundred small pieces.
+        let mut text = Vec::with_capacity(2 * data.len());
+        let mut last = 0..0;
         for _ in 0..count {
             let mut next = || number(data, &mut at).map(|n| n as u32);
             let sum = |a: u32, b: u32| a.checked_add(b).ok_or_else(damaged);
             let start_line = sum(line, next()?)?;
             let (end_line, end) = (sum(start_line, next()?)?, sum(start, next()?)?);
             let (shared, len) = (number(data, &mut at)?, number(data, &mut at)?);
-            header.truncate(shared);
-            header.extend(bytes(data, &mut at, len)?);
-            let chunk = Chunk { start, end, start_line, end_line, header: 0..0 };
-            outline.add_chunk(chunk, str::from_utf8(&header).map_err(|_| damaged())?);
+            let header = text.len();
+            text.extend_from_within(last.start..last.start + shared.min(last.len()));
+            text.extend(bytes(data, &mut at, len)?);
+            last = header..text.len();
+            chunks.push(Chunk { start, end, start_line, end_line, header: last.clone() });
             (start, line) = (end, sum(end_line, 1)?);
         }
+        let mut vector = Vec::new();
         if count > 0 {
-            outline.vector = bytes(data, &mut at, DIM)?.iter().map(|b| b.cast_signed()).collect();
+            vector.extend(bytes(data, &mut at, DIM)?.iter().map(|b| b.cast_signed()));
         }
         while at < data.len() {
             let (line, len) = (number(data, &mut at)? as u32, number(data, &mut at)?);
-            let name = str::from_utf8(bytes(data, &mut at, len / 2)?).map_err(|_| damaged())?;
-            outline.add_definition(name, line, len % 2 == 1);
+            let name = text.len();
+            text.extend(bytes(data, &mut at, len / 2)?);
+            definitions.push((name..text.len(), line, len % 2 == 1));
         }
-        Ok(outline)
+        let text = String::from_utf8(text).map_err(|_| damaged())?;
+        let mut starts = chunks.iter().map(|chunk| &chunk.header).chain(definitions.iter().map(|(name, ..)| name));
+        if !starts.all(|piece| text.is_char_boundary(piece.start)) {
+            return Err(damaged());
+        }
+        Ok(Self { lines, chunks, definitions, text, vector })
     }
 
     pub fn write(&self, out: &mut Vec<u8>) {
