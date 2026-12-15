@@ -571,7 +571,7 @@ fn read_piece(
     let share = len_to((piece + 1) * PIECE)?;
     let (mut seen, mut to) = (0, (piece + 1) * PIECE + TAIL);
     let mut start = None;
-    let mut long = None;
+    let (mut is_long, mut long) = (false, None);
     loop {
         let len = len_to(to)?;
         buffer.resize(buffer.len().max(len), 0);
@@ -588,7 +588,8 @@ fn read_piece(
             return Ok((start..len, long));
         }
         seen = len;
-        if long.is_none() && to - from > LONG_LINE {
+        if !is_long && to - from > LONG_LINE {
+            is_long = true;
             long = LongLine::wait();
             let mut big = std::mem::take(&mut *LONG_LINE_BUFFER.lock().unwrap_or_else(PoisonError::into_inner));
             big.resize(big.len().max(len), 0);
