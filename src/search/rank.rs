@@ -8,9 +8,10 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 use std::ops::Range;
+use std::path::Path;
 
 use super::encode::{Encoded, file_name_stems, file_name_term, path_names};
-use super::index::{Index, text};
+use super::index::{File, Index, text};
 use super::lang;
 use super::recipe::{
     DENSITY_K1, FILE_K1, FILE_LENGTH, FILE_POOL, Features, GAP, GATE, K1, LINES_SCALE, PATH_K1, PATH_WEIGHT, POOL,
@@ -369,14 +370,17 @@ impl<'a> Search<'a> {
             let in_path = in_paths[file];
             in_text.iter().map(move |score| score + in_path)
         };
-        let all = 0..self.index.files.len();
-        let chunks = |file: usize| (0..).zip(scores_of(file)).map(move |(chunk, score)| ((file as u32, chunk), score));
-        let pool = best(all.clone().flat_map(chunks).filter(|(_, score)| *score > 0.0), POOL);
         // The best chunk of every file. Without these one long file could take all places in the pool.
-        let top = |file: usize| {
-            ((file as u32, 0), scores_of(file).fold(0.0, |top, score| if score > top { score } else { top }))
-        };
-        let tops = best(all.map(top).filter(|(_, score)| *score > 0.0), FILE_POOL);
+        let top = |file: usize| scores_of(file).fold(0.0, |top, score| if score > top { score } else { top });
+        let all_tops: Vec<f32> = (0..self.index.files.len()).map(top).collect();
+        let found = (0..).zip(&all_tops).filter(|(_, score)| **score > 0.0);
+        let mut tops = best(found.map(|(file, score)| ((file, 0), *score)), POOL);
+        // That many chunks are at least this good, so only a few files have chunks for the pool.
+        let floor = tops.get(POOL - 1).map_or(0.0, |(_, score)| *score);
+        tops.truncate(FILE_POOL);
+        let chunks = |file: usize| (0..).zip(scores_of(file)).map(move |(chunk, score)| ((file as u32, chunk), score));
+        let near = (0..all_tops.len()).filter(|&file| all_tops[file] >= floor);
+        let pool = best(near.flat_map(chunks).filter(|(_, score)| *score > 0.0), POOL);
         trace("score the chunks");
 
         let mut files: Vec<usize> = pool.iter().chain(&tops).map(|((file, _), _)| *file as usize).collect();
@@ -389,16 +393,24 @@ impl<'a> Search<'a> {
         let mut gate = self.gate(&content)?;
         // Only an open gate can be shut by the texts.
         let parts = if gate > 0.0 { self.weighted_parts()? } else { Vec::new() };
-        let (shimmer, said) = self.shimmer(&pool[..pool.len().min(TEXT_POOL)], &files, &outlines, &parts)?;
-        trace("score the text");
         let wanted = self.query.wanted();
+        let near = &pool[..pool.len().min(TEXT_POOL)];
+        // The texts come from the disk, the rest from the index, so they do not wait for each other.
+        let (texts, density, names) = std::thread::scope(|scope| {
+            let (index, query) = ((&*self.index.files, &*self.index.root), &self.query.shimmer);
+            let (files, outlines, parts) = (&files, &outlines, &parts);
+            let texts = scope.spawn(move || Self::shimmer(index, query, near, files, outlines, parts));
+            let density = self.density(&terms, files, &in_paths);
+            trace("add up the files");
+            let names = self.names(&content, outlines);
+            trace("compare the names");
+            (texts.join().expect("the thread for the texts panicked"), density, names)
+        });
+        let ((shimmer, said), density, names) = (texts?, density?, names?);
+        trace("score the text");
         if said >= SAID || self.is_defined_once(&wanted, &outlines) {
             gate = 0.0;
         }
-        let density = self.density(&terms, &files, &in_paths)?;
-        trace("add up the files");
-        let names = self.names(&content, &outlines)?;
-        trace("compare the names");
         let paths: Vec<&str> = files.iter().map(|&file| self.index.files[file].path.as_str()).collect();
         let direction = vector::direction(&self.query.text);
         let of_files = scaled(outlines.iter().map(|outline| vector::cosine(&direction, &outline.vector)).collect());
@@ -467,7 +479,8 @@ impl<'a> Search<'a> {
     /// Per file: the best score of one of its chunks in `near`, as a share of the best of all. And the largest share of the
     /// query's `parts` that one of these chunks says.
     fn shimmer(
-        &self,
+        (all, root): (&[File], &Path),
+        query: &shimmer::Query,
         near: &[(Place, f32)],
         files: &[usize],
         outlines: &[Outline],
@@ -480,7 +493,6 @@ impl<'a> Search<'a> {
                 Some((at, outlines[at].chunks.get(*chunk as usize)?))
             })
             .collect();
-        let (all, root, query) = (&self.index.files, &self.index.root, &self.query.shimmer);
         let score = |(): &mut (), (at, chunk): &(usize, &Chunk)| {
             let file = &all[files[*at]];
             let (stem, dirs) = path_names(&file.path);
@@ -544,36 +556,40 @@ impl<'a> Search<'a> {
             asked.push((stem, rarity_of(stem)?));
         }
         let total: f64 = asked.iter().map(|(_, rarity)| rarity).sum();
-        // A name that shares a stem has the start of it.
-        let starts: Vec<(u32, &str)> =
-            asked.iter().map(|(stem, _)| start(stem)).map(|start| (letters(start), start)).collect();
+        // A name that shares a stem has a part that begins with the start of it.
+        let starts = asked.iter().map(|(stem, rarity)| (start(stem), rarity));
+        let starts: Vec<(u32, u32, &str, f64)> =
+            starts.map(|(start, rarity)| (letters(start), first_letters(start), start, *rarity)).collect();
+        // The most that a name can share. Its stems take much longer.
+        let limit = |name: &str| -> f64 {
+            // Outside ASCII a letter can turn into another one in a stem, as the Kelvin sign into `k`.
+            if !name.is_ascii() {
+                return total;
+            }
+            let (all, first) = (letters(name), first_letters(name));
+            let can_have = |&&(letters, firsts, start, _): &&(u32, u32, &str, f64)| {
+                // The letters rule out most names, and are faster to compare.
+                all & letters == letters && (first & firsts != 0 || start.is_empty()) && can_begin_part(name, start)
+            };
+            starts.iter().filter(can_have).map(|(.., rarity)| rarity).sum()
+        };
         let mut best = vec![0.0; outlines.len()];
         for (best, outline) in best.iter_mut().zip(outlines) {
-            let mut lower = String::new();
-            let mut can_match = |name: &str| {
-                let letters = letters(name);
-                // The letters alone rule out most names, and are faster to compare.
-                let mut starts = starts.iter().filter(|(start, _)| letters & start == *start);
-                // Outside ASCII a letter can turn into another one in a stem, as the Kelvin sign into `k`.
-                !name.is_ascii() || {
-                    name.clone_into(&mut lower);
-                    lower.make_ascii_lowercase();
-                    starts.any(|(_, start)| lower.contains(start))
+            let names = outline.definitions().map(|(name, ..)| (limit(name), name));
+            let mut names: Vec<(f64, &str)> = names.filter(|(limit, _)| *limit > 0.0).collect();
+            names.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.len().cmp(&b.1.len())));
+            for (limit, name) in names {
+                // A name has at least what it shares, so most of them cannot be better.
+                if limit / total <= *best {
+                    break;
                 }
-            };
-            let mut names = Vec::new();
-            for (name, ..) in outline.definitions().filter(|(name, ..)| can_match(name)) {
                 let mut stems = stems(name);
                 stems.sort_unstable();
                 stems.dedup();
                 let shared = asked.iter().filter(|(stem, _)| stems.iter().any(|other| other == stem));
-                names.push((shared.map(|(_, rarity)| rarity).sum::<f64>(), stems));
-            }
-            names.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.len().cmp(&b.1.len())));
-            for (shared, stems) in names {
-                // A name has at least what it shares, so most of them cannot be better.
+                let shared: f64 = shared.map(|(_, rarity)| rarity).sum();
                 if shared / total <= *best {
-                    break;
+                    continue;
                 }
                 let mut own = 0.0;
                 for stem in &stems {
@@ -650,6 +666,28 @@ impl<'a> Search<'a> {
 /// The set of letters in a word. Both cases of a letter are the same.
 fn letters(word: &str) -> u32 {
     word.bytes().fold(0, |letters, byte| letters | 1 << (byte & 31))
+}
+
+/// The letters that one of the `parts` of a name can begin with.
+fn first_letters(name: &str) -> u32 {
+    let name = name.as_bytes();
+    let first = name.first().map_or(0, |byte| 1 << (byte & 31));
+    name.array_windows().fold(first, |letters, &[a, b]| letters | u32::from(!is_inside(a, b)) << (b & 31))
+}
+
+/// Whether no part of a name begins between these two bytes.
+fn is_inside(a: u8, b: u8) -> bool {
+    a.is_ascii_lowercase() & b.is_ascii_lowercase() | a.is_ascii_digit() & b.is_ascii_digit()
+}
+
+/// Whether one of the `parts` of a name can begin with `start`, which has no capitals.
+fn can_begin_part(name: &str, start: &str) -> bool {
+    let (name, start) = (name.as_bytes(), start.as_bytes());
+    let begins = |at: usize| {
+        let mut pairs = name[at..].iter().zip(start);
+        name.len() - at >= start.len() && pairs.all(|(a, b)| a.to_ascii_lowercase() == *b)
+    };
+    (0..name.len()).any(|at| begins(at) && (at == 0 || !is_inside(name[at - 1], name[at])))
 }
 
 /// How much a term says that `count` of `all` have.
