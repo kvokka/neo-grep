@@ -26,8 +26,8 @@ fn json_lists_the_best_chunks_first() {
 fn text_shows_the_location_and_the_chunk() {
     let out = search(&["-k", "1", "HttpClient", "repo"]);
     let text = String::from_utf8(out.stdout).unwrap();
-    assert!(text.starts_with("web/httpClient.ts:20-35\nexport class HttpClient {\n"), "{text}");
-    assert!(text.ends_with("\n}\n"), "{text}");
+    assert!(text.starts_with("web/httpClient.ts:20-35\n20: export class HttpClient {\n21: "), "{text}");
+    assert!(text.ends_with("\n35: }\n"), "{text}");
 }
 
 #[test]

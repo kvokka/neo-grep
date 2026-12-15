@@ -25,7 +25,7 @@ pub fn words(text: &str) -> impl Iterator<Item = (usize, &str)> {
 }
 
 /// `getHTTPResponse2` gives `get`, `http`, `response`, `2`.
-fn parts(word: &str) -> Vec<String> {
+pub fn parts(word: &str) -> Vec<String> {
     let class = |c: char| match c {
         'a'..='z' => 'a',
         'A'..='Z' => 'A',

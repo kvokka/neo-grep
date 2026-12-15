@@ -26,7 +26,6 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, ensure};
 use clap::Args;
 
-use crate::index::spawn_build;
 use crate::scope::trace;
 use index::Index;
 use rank::{Hit, Query};
@@ -70,8 +69,8 @@ pub fn run(args: &SearchArgs) -> anyhow::Result<bool> {
                     eprintln!("ng: the semantic index is not used: {err}");
                 }
                 let out = in_memory();
-                if out.is_ok() && (!args.hidden || store::request(&rules).is_ok()) {
-                    spawn_build(&rules.repo, Some(&root));
+                if out.is_ok() {
+                    rules.spawn_build();
                 }
                 out
             }
@@ -93,8 +92,11 @@ fn answer(index: &Index, query: &Query, args: &SearchArgs) -> io::Result<String>
             let _ = writeln!(out, r#"{{"path":{path},"start_line":{start},"end_line":{end},"score":{score}}}"#);
         } else {
             let gap = if i > 0 { "\n" } else { "" };
+            let _ = writeln!(out, "{gap}{}:{start}-{end}", file.path);
             let text = index::text(&index.root, file, &chunk)?;
-            let _ = writeln!(out, "{gap}{}:{start}-{end}\n{}", file.path, text.trim_end());
+            for (number, line) in (start..).zip(text.trim_end().lines()) {
+                let _ = writeln!(out, "{number}: {line}");
+            }
         }
     }
     Ok(out)
@@ -102,10 +104,6 @@ fn answer(index: &Index, query: &Query, args: &SearchArgs) -> io::Result<String>
 
 /// Builds the index of `dir`, and returns its path. The caller holds the lock of the repository and has built its text
 /// index.
-pub fn build(dir: &Path) -> io::Result<PathBuf> {
-    let hidden = Rules::new(dir, true);
-    if store::is_requested(&hidden) {
-        store::build(&hidden)?;
-    }
-    store::build(&Rules::new(dir, false))
+pub fn build(dir: &Path, hidden: bool) -> io::Result<PathBuf> {
+    store::build(&Rules::new(dir, hidden))
 }

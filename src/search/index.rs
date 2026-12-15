@@ -8,11 +8,11 @@ use std::io;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 
-use super::encode::{Encoded, MAX_FILE_BYTES, clean, encode};
+use super::encode::{Encoded, MAX_FILE_BYTES, clean, definer_terms, encode};
 use super::segment::{Chunk, Outline, Segment};
 use super::store::Store;
 use super::walk::{Found, Rules};
-use crate::index::{Stamp, invalid, now_ns, spawn_build};
+use crate::index::{Stamp, invalid, now_ns};
 use crate::scope::trace;
 
 /// More changed bytes than this are worth a rebuild: they are encoded again on every query.
@@ -24,7 +24,7 @@ pub struct Index {
     /// In the order of their paths.
     pub files: Vec<File>,
     pub segments: Vec<Segment>,
-    /// How many files that a segment has, and that are no longer as it says, define a name with this stem.
+    /// How many files that a segment has in `definers` for a term are no longer as it says.
     pub gone: HashMap<String, usize>,
     pub root: PathBuf,
 }
@@ -77,7 +77,7 @@ impl Index {
             let missing: Vec<&Found> = found.iter().zip(&reused).filter(|(_, r)| r.is_none()).map(|(f, _)| f).collect();
             let overlay: u64 = missing.iter().map(|file| file.stamp.size.min(MAX_FILE_BYTES)).sum();
             if (in_doubt || overlay > MAX_OVERLAY_BYTES) && now_ns().saturating_sub(built) > MIN_AGE_NS {
-                spawn_build(&rules.repo, Some(&rules.root));
+                rules.spawn_build();
             }
             trace(&format!("chunk {} files", missing.len()));
             let result = if missing.is_empty() && found.len() == index.files.len() {
@@ -107,8 +107,11 @@ impl Index {
             is_gone[file] = false;
         }
         for file in (0..self.files.len()).filter(|&file| is_gone[file]) {
-            for stem in self.outline(file)?.stems() {
-                *self.gone.entry(stem).or_default() += 1;
+            // A file without chunks is in no list.
+            if self.files[file].encoded.count > 0 {
+                for term in definer_terms(&self.files[file].path, &self.outline(file)?) {
+                    *self.gone.entry(term).or_default() += 1;
+                }
             }
         }
         let mut places = places.into_iter();

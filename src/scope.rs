@@ -215,13 +215,13 @@ impl Scope {
         let Some(roots) = search_roots(paths, base) else { return Ok(None) };
         let unusable = |err: &std::io::Error| {
             eprintln!("ng: the index is not used: {err}");
-            index::spawn_build(&root, None);
+            rebuild(&root);
         };
         let index = match Index::open(&root, &index::index_path(&root)) {
             Ok(Some(index)) => index,
             // No index yet: walk this time and have the index ready for the next query.
             Ok(None) => {
-                index::spawn_build(&root, None);
+                rebuild(&root);
                 return Ok(None);
             }
             Err(err) => {
@@ -270,11 +270,11 @@ impl Scope {
         trace("pick");
         // The file list itself is in doubt.
         let Some(delta) = index.delta_below(&dirs, skipped) else {
-            index::spawn_build(&root, None);
+            rebuild(&root);
             return Ok(None);
         };
         if index.is_outdated(&delta) {
-            index::spawn_build(&root, None);
+            rebuild(&root);
         }
         let shown = |path: &str| {
             let root = roots.iter().find(|root| is_below(path, &root.dir))?;
@@ -320,6 +320,14 @@ impl Scope {
         trace("candidates");
         Ok(Some(Found { targets, any }))
     }
+}
+
+/// Starts a build of the text index in the background, and of the semantic one if there is one: that costs much more, so
+/// only `ng search` starts the first.
+fn rebuild(root: &Path) {
+    let has_semantic = index::index_path(root).with_extension("sem").exists();
+    let args: &[&str] = if has_semantic { &[] } else { &["--only", "text"] };
+    index::spawn_build(root, &args.iter().map(AsRef::as_ref).collect::<Vec<_>>());
 }
 
 /// The filter flags, for paths relative to the index root.
