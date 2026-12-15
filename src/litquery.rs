@@ -53,7 +53,7 @@ pub fn from_hir(hir: &Hir, min_len: usize) -> LitQuery {
 }
 
 impl LitQuery {
-    #[cfg(test)] // the reference semantics; the index answers the same question from postings
+    /// The reference semantics; the index answers the same question from postings.
     pub fn matches(&self, folded: &[u8]) -> bool {
         match self {
             Self::All => true,
@@ -63,7 +63,7 @@ impl LitQuery {
         }
     }
 
-    fn and(parts: Vec<Self>) -> Self {
+    pub fn and(parts: Vec<Self>) -> Self {
         let mut flat = Vec::new();
         for part in parts {
             match part {
@@ -80,7 +80,7 @@ impl LitQuery {
         }
     }
 
-    fn or(parts: Vec<Self>) -> Self {
+    pub fn or(parts: Vec<Self>) -> Self {
         let mut flat = Vec::new();
         for part in parts {
             match part {
@@ -125,7 +125,7 @@ fn drop_redundant(parts: &mut Vec<LitQuery>, redundant: impl Fn(&LitQuery, &LitQ
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
+    memchr::memmem::find(haystack, needle).is_some()
 }
 
 type Set = BTreeSet<Vec<u8>>;

@@ -20,6 +20,8 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | Path | What |
 | --- | --- |
 | `src/grep.rs` | `ng grep`: ripgrep's flags and results, on ripgrep's library crates |
+| `src/ast.rs` | `ng ast`: ast-grep's `run` and `scan` with its results, on ast-grep's library crates |
+| `src/astquery.rs` | ast-grep pattern or rule to a literal condition that every matching file meets |
 | `src/index.rs` | On-disk index: file table for a stat-only freshness check, trigram postings |
 | `src/litquery.rs` | Regex to a literal condition that every matching file meets |
 | `src/scope.rs` | Which files a query covers: the index when it can answer, a walk otherwise |
@@ -45,5 +47,6 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | `NG_INDEX_DIR` | Directory for index files. Default: `$XDG_CACHE_HOME/neo-grep` |
 | `NG_NO_INDEX` | Ignore the index: walk and scan as ripgrep does |
 | `NG_AUTO_INDEX=0` | Do not start a background index build |
+| `NG_NO_PREFILTER` | `ng ast` parses every file of the language, as ast-grep does |
 | `NG_NO_SPLIT` | Search every file whole, on one thread per file |
 | `NG_TRACE` | Print stage timings to stderr |

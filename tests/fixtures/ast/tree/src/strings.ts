@@ -1,0 +1,14 @@
+import { a } from "effect";
+import { b } from 'effect';
+import { c } from "effect/Effect";
+import d, { e as f } from "./effect";
+import type { G } from "effect";
+export { g } from "effect";
+export * from 'effect';
+const s1 = "effect", s2 = 'effect', s3 = `effect`, s4 = `effect ${s1} tail`;
+const esc = "effect", quote = "say \"hi\"", other = 'say "hi"', empty = "", one = "x";
+const url = "http://example.com/a?b=c&d=e";
+const amp = "a&amp;b";
+const tpl = tag`hello ${name} and ${other}`;
+const key = { "effect": 1, effect: 2, ['effect']: 3 };
+call("effect", 'effect', `effect`);

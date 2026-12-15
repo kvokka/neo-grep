@@ -1,8 +1,9 @@
-//! Cuts a file into chunks of about 750 bytes along its syntax tree, exactly as semble does.
+//! Cuts a file into chunks of about 750 bytes along its syntax tree, by semble's rules.
 
 use std::ops::Range;
 use std::path::Path;
 
+use ast_grep_language::{LanguageExt, SupportLang};
 use tree_sitter::{Language, Node, Parser};
 
 /// Bytes when cut along a syntax tree, characters when cut by lines.
@@ -20,17 +21,17 @@ pub struct Span {
 }
 
 /// Code extensions without a bundled grammar: cut by lines.
-// shortcut: semble has grammars for 34 more of these languages (Dart, Vue, SQL, ...), add one when a user needs it.
+// shortcut: semble has grammars for many of these languages (CMake, ERB, Vue, SQL, ...), add one when a user needs it.
 const OTHER_CODE: &str = "4th ada adb ads agda al as asm astro awk axi axs bat bb bbappend bbclass bicep blade bq brs bsl c3 c3i c3t \
-    caddyfile cairo cbl cedar cel cfc chatito circom ck cl clar clj cljc cljs cls cmd cob cobol conf corn cr \
-    cshtml cst cu cuda cue cylc d dart dhall dl dockerfile dot dsp eds eex el elm elv enforce eps erl f f03 f08 f90 \
+    caddyfile cairo cbl cedar cel cfc chatito circom ck cl clar clj cljc cljs cls cmake cmd cob cobol conf corn cr \
+    cshtml cst cu cuda cue cylc d dhall dl dockerfile dot dsp eds eex el elm elv enforce eps erb erl f f03 f08 f90 \
     f95 fc fidl filter fir fish fnl fs fsd fsi fsx fth fun g gd gdshader gi gleam glsl gn gni gnuplot gotmpl gp gql \
-    gradle graphql gren groovy gv hack hare hbs hcl heex hlsl hoon hrl http hurl hx idr inc ino ispc j2 jai janet \
+    gradle graphql gren groovy gv hack hare hbs heex hlsl hoon hrl http hurl hx idr inc ino ispc j2 jai janet \
     jinja2 jl jq jsonnet just k lc lds lean leex less libsonnet liquid lisp ll luau m magik makefile matlab meson mk \
-    ml mli mlir mll mojo move nasm ncl nginx nim nims ninja nix nqc nu nut odin p pas pkl pl plt pm pony pp prisma \
+    ml mli mlir mll mojo move nasm ncl nginx nim nims ninja nqc nu nut odin p pas pkl pl plt pm pony pp prisma \
     pro promql prql ps ps1 psd1 psm1 pug purs ql qml r rasi razor rbs re rego res resi rkt robot roc s scad scm scss \
-    shtml sig slang smali smk sml sol sp sparql sql squirrel st stan sv svelte svh sw tact tal tape tcl td \
-    templ tera tf tfvars tl tla trigger tsconfig twig typoscript typst v vb verilog vhd vhdl vim vrl vue w wast wat \
+    shtml sig slang smali smk sml sp sparql sql squirrel st stan sv svelte svh sw tact tal tape tcl td \
+    templ tera tl tla trigger tsconfig twig typoscript typst v vb verilog vhd vhdl vim vrl vue w wast wat \
     wgsl wl yuck ziggy";
 
 fn extension(path: &Path) -> Option<String> {
@@ -41,35 +42,38 @@ pub fn is_code(path: &Path) -> bool {
     extension(path).is_some_and(|ext| grammar(&ext).is_some() || OTHER_CODE.split(' ').any(|other| other == ext))
 }
 
+/// The grammars that `ng ast` brings: two versions of a grammar export the same C symbol, and the linker keeps one.
 fn grammar(extension: &str) -> Option<Language> {
     let language = match extension {
-        "bash" | "sh" | "zsh" => tree_sitter_bash::LANGUAGE,
-        "c" | "h" => tree_sitter_c::LANGUAGE,
-        "cc" | "cpp" | "cxx" | "hpp" | "hxx" => tree_sitter_cpp::LANGUAGE,
-        "cjs" | "js" | "jsx" | "mjs" => tree_sitter_javascript::LANGUAGE,
-        "cmake" => tree_sitter_cmake::LANGUAGE,
-        "cs" => tree_sitter_c_sharp::LANGUAGE,
-        "css" => tree_sitter_css::LANGUAGE,
-        "cts" | "mts" | "ts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
-        "erb" => tree_sitter_embedded_template::LANGUAGE,
-        "ex" | "exs" => tree_sitter_elixir::LANGUAGE,
-        "go" => tree_sitter_go::LANGUAGE,
-        "hs" => tree_sitter_haskell::LANGUAGE,
-        "java" => tree_sitter_java::LANGUAGE,
-        "kt" | "kts" => tree_sitter_kotlin_ng::LANGUAGE,
-        "lua" => tree_sitter_lua::LANGUAGE,
-        "php" => tree_sitter_php::LANGUAGE_PHP,
-        "py" | "pyi" | "pyw" => tree_sitter_python::LANGUAGE,
-        "rb" => tree_sitter_ruby::LANGUAGE,
-        "rs" => tree_sitter_rust::LANGUAGE,
-        "scala" => tree_sitter_scala::LANGUAGE,
-        "bzl" | "star" => tree_sitter_starlark::LANGUAGE,
-        "swift" => tree_sitter_swift::LANGUAGE,
-        "tsx" => tree_sitter_typescript::LANGUAGE_TSX,
-        "zig" => tree_sitter_zig::LANGUAGE,
+        "bash" | "sh" | "zsh" => SupportLang::Bash,
+        "c" | "h" => SupportLang::C,
+        "cc" | "cpp" | "cxx" | "hpp" | "hxx" => SupportLang::Cpp,
+        "cjs" | "js" | "jsx" | "mjs" => SupportLang::JavaScript,
+        "cs" => SupportLang::CSharp,
+        "css" => SupportLang::Css,
+        "cts" | "mts" | "ts" => SupportLang::TypeScript,
+        "dart" => SupportLang::Dart,
+        "ex" | "exs" => SupportLang::Elixir,
+        "go" => SupportLang::Go,
+        "hcl" | "tf" | "tfvars" => SupportLang::Hcl,
+        "hs" => SupportLang::Haskell,
+        "java" => SupportLang::Java,
+        "kt" | "kts" => SupportLang::Kotlin,
+        "lua" => SupportLang::Lua,
+        "nix" => SupportLang::Nix,
+        "php" => SupportLang::Php,
+        // Starlark is a subset of Python.
+        "bzl" | "py" | "pyi" | "pyw" | "star" => SupportLang::Python,
+        "rb" => SupportLang::Ruby,
+        "rs" => SupportLang::Rust,
+        "scala" => SupportLang::Scala,
+        "sol" => SupportLang::Solidity,
+        "swift" => SupportLang::Swift,
+        "tsx" => SupportLang::Tsx,
+        "zig" => SupportLang::Zig,
         _ => return None,
     };
-    Some(language.into())
+    Some(language.get_ts_language())
 }
 
 pub fn chunks(parser: &mut Parser, path: &Path, source: &str) -> Vec<Span> {
@@ -191,7 +195,7 @@ mod tests {
 
     #[test]
     fn extensions_select_what_is_code() {
-        assert!(["a.rs", "a.PY", "a.sql", "a.vue"].iter().all(|path| is_code(Path::new(path))));
+        assert!(["a.rs", "a.PY", "a.sql", "a.vue", "a.cmake", "a.erb"].iter().all(|path| is_code(Path::new(path))));
         assert!(!["a.md", "a.json", "a.toml", "Makefile", ".rs", "a.txt"].iter().any(|path| is_code(Path::new(path))));
     }
 }

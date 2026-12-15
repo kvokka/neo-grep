@@ -1,6 +1,6 @@
 ng bundles third-party models and grammars into its binary and ports rules from another project. All of them are under
-the MIT License (text at the end), except tree-sitter-elixir, which is under the Apache License, Version 2.0
-(https://www.apache.org/licenses/LICENSE-2.0).
+the MIT License (text at the end), except tree-sitter-elixir and tree-sitter-hcl, which are under the Apache License,
+Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 
 Models, converted to flat tables by build.rs. Copyright (c) The Minish Lab.
 - minishlab/shimmer, revision 5340bba846fb05cd1f1b8f027f2659f5fdbf2f06
@@ -11,30 +11,38 @@ Models, converted to flat tables by build.rs. Copyright (c) The Minish Lab.
 src/search ports the chunking, scoring and ranking rules of semble 0.9.1 (https://github.com/MinishLab/semble).
 Copyright (c) 2026 Thomas van Dongen.
 
-Tree-sitter grammars, unmodified, from the crates and versions pinned in Cargo.toml:
+`ng ast` runs the crates of ast-grep 0.51.3 (https://github.com/ast-grep/ast-grep).
+Copyright (c) 2022 Herrington Darkholme.
+
+Tree-sitter grammars, unmodified, from the crates and versions in Cargo.lock:
 - tree-sitter-bash               Copyright (c) 2017 Max Brunsfeld
 - tree-sitter-c                  Copyright (c) 2014 Max Brunsfeld
 - tree-sitter-c-sharp            Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors
-- tree-sitter-cmake              Copyright (c) 2025 Uy Ha
 - tree-sitter-cpp                Copyright (c) 2014 Max Brunsfeld
 - tree-sitter-css                Copyright (c) 2018 Max Brunsfeld
+- tree-sitter-dart               Copyright (c) 2026 Kasper Overgård Nielsen
 - tree-sitter-elixir             generated parser: Copyright (c) 2018-2021 Max Brunsfeld (MIT)
-- tree-sitter-embedded-template  Copyright (c) 2018 Max Brunsfeld
 - tree-sitter-go                 Copyright (c) 2014 Max Brunsfeld
 - tree-sitter-haskell            Copyright (c) 2014 Max Brunsfeld
+- tree-sitter-hcl                Apache License, Version 2.0
+- tree-sitter-html               Copyright (c) 2014 Max Brunsfeld
 - tree-sitter-java               Copyright (c) 2017 Ayman Nadeem
 - tree-sitter-javascript         Copyright (c) 2014 Max Brunsfeld
-- tree-sitter-kotlin-ng          Copyright (c) 2024 Amaan Qureshi
+- tree-sitter-json               Copyright (c) 2014 Max Brunsfeld
+- tree-sitter-kotlin-sg          Copyright (c) 2019 fwcd
 - tree-sitter-lua                Copyright (c) 2021 Munif Tanjim
+- tree-sitter-md                 Copyright (c) 2021 Matthias Deiml
+- tree-sitter-nix                Copyright (c) 2019 Charles Strahan
 - tree-sitter-php                Copyright (c) 2017 Josh Vera, GitHub; Copyright (c) 2019 Max Brunsfeld, Amaan Qureshi,
                                  Christian Frøystad, Caleb White
 - tree-sitter-python             Copyright (c) 2016 Max Brunsfeld
 - tree-sitter-ruby               Copyright (c) 2016 Rob Rix
 - tree-sitter-rust               Copyright (c) 2017 Maxim Sokolov
 - tree-sitter-scala              Copyright (c) 2018 Max Brunsfeld and GitHub
-- tree-sitter-starlark           Copyright (c) 2023 Amaan Qureshi
+- tree-sitter-solidity           Copyright (c) 2020 Joran Honig
 - tree-sitter-swift              Copyright (c) 2021 alex-pinkus
 - tree-sitter-typescript         Copyright (c) 2017 Max Brunsfeld
+- tree-sitter-yaml               Copyright (c) 2019-2021 Ika; Copyright (c) 2024 tree-sitter-grammars contributors
 - tree-sitter-zig                Copyright (c) 2024 Amaan Qureshi
 
 MIT License
