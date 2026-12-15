@@ -207,8 +207,8 @@ def args(R, root, cwd):
             continue
         p = os.path.relpath(p, cwd)
         a += [R.choice(["", "./", "", ""]) + p + R.choice(["", "/", ""])]
-    # The known difference: in ripgrep the later one of these wins. Other forms of -u are then not the last one either.
-    return [x for x in a if x != "-a"] if ignored and "-uuu" in a else a
+    # The known difference: in ripgrep the later one of -a and the third -u wins.
+    return [x for x in a if x != "-a"] if ignored and sum(x.count("u") for x in a if x.startswith("-u")) > 2 else a
 
 
 idx = idx_hidden = idx_ignored = tot = with_output = 0

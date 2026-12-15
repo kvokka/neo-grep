@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use grep_matcher::{LineTerminator, Matcher};
@@ -668,7 +668,7 @@ impl FileWriter {
         if output.is_empty() {
             return Ok(());
         }
-        let _together = io::stdout().lock();
+        let _together = self.separator.as_ref().map(|_| io::stdout().lock());
         if self.has_printed.swap(true, Ordering::Relaxed)
             && !(is_message && self.is_one_printer)
             && let Some(separator) = &self.separator
@@ -678,6 +678,37 @@ impl FileWriter {
             self.writer.print(&buffer)?;
         }
         self.writer.print(output)
+    }
+}
+
+/// A thread of the walk with output that it has not printed. A `write` per file keeps the other threads waiting: they hold
+/// the lock of stdout one after the other.
+struct Pending<'a> {
+    worker: Worker<'a>,
+    /// The last time it printed.
+    since: Instant,
+}
+
+impl Pending<'_> {
+    fn is_due(&mut self) -> bool {
+        let len = self.worker.printer.buffer().len();
+        // Nobody has to wait for a result for longer than an eye can see.
+        self.worker.writer.separator.is_some()
+            || len as u64 > PIECE
+            || len > 0 && self.since.elapsed() > Duration::from_millis(10)
+    }
+
+    fn print(&mut self) -> io::Result<()> {
+        let printed = self.worker.writer.print(self.worker.printer.buffer(), self.worker.is_message);
+        self.worker.printer.buffer().clear();
+        self.since = Instant::now();
+        printed
+    }
+}
+
+impl Drop for Pending<'_> {
+    fn drop(&mut self) {
+        let _ = self.print(); // an error: stdout is closed
     }
 }
 
@@ -701,14 +732,15 @@ fn walk_and_search(
     let visitor = || {
         let mut worker = Worker::new(args, matcher, writer, with_path, &found);
         worker.in_memory = in_memory;
+        let mut pending = Pending { worker, since: Instant::now() };
         let searched = &searched;
         move |entry: &DirEntry| {
             searched.store(true, Ordering::Relaxed);
+            let worker = &mut pending.worker;
             worker.searcher.set_binary_detection(binary_detection(args, entry.depth() == 0));
-            worker.printer.buffer().clear();
             worker.search(entry.path(), shown(entry.path(), paths), false);
             // An error: stdout is closed.
-            if writer.print(worker.printer.buffer(), worker.is_message).is_err() || worker.is_done() {
+            if worker.is_done() || pending.is_due() && pending.print().is_err() {
                 return WalkState::Quit;
             }
             WalkState::Continue
@@ -1322,7 +1354,27 @@ fn search_targets(
     found.into_inner()
 }
 
-/// `--files`: the paths a search would cover, sorted.
+/// The files that one thread has found. A lock for each of them would keep the others waiting.
+struct Batch<'a, F: FnMut(&Path)> {
+    files: Vec<DirEntry>,
+    paths: &'a [PathBuf],
+    print: &'a Mutex<F>,
+}
+
+impl<F: FnMut(&Path)> Batch<'_, F> {
+    fn print(&mut self) {
+        let mut print = self.print.lock().unwrap_or_else(PoisonError::into_inner);
+        self.files.drain(..).for_each(|entry| print(shown(entry.path(), self.paths)));
+    }
+}
+
+impl<F: FnMut(&Path)> Drop for Batch<'_, F> {
+    fn drop(&mut self) {
+        self.print();
+    }
+}
+
+/// `--files`: the paths a search would cover, sorted when they come from the index.
 fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
     // Printed as they come: all the paths together are the most memory of this search.
     let mut printer = PathPrinterBuilder::new()
@@ -1343,14 +1395,22 @@ fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
         for target in &targets {
             print(Path::new(&target.path));
         }
-    } else {
-        let mut files = walk_sorted(args, &mut args.scope.walker(paths)?);
-        if !args.is_sorted() {
-            files.sort_unstable_by(|a, b| a.path().as_os_str().cmp(b.path().as_os_str())); // as the index gives them
-        }
-        for entry in &files {
+    } else if args.is_sorted() {
+        for entry in walk_sorted(args, &mut args.scope.walker(paths)?) {
             print(shown(entry.path(), paths));
         }
+    } else {
+        let print = Mutex::new(print);
+        args.scope.walker(paths)?.build_parallel().run(|| {
+            let mut batch = Batch { files: Vec::new(), paths, print: &print };
+            Box::new(move |entry| {
+                batch.files.extend(entry.map_err(report).ok().filter(is_searched));
+                if batch.files.len() == 256 {
+                    batch.print();
+                }
+                WalkState::Continue
+            })
+        });
     }
     Ok(any)
 }
