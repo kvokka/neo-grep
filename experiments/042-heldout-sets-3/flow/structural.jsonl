@@ -1,0 +1,15 @@
+{"id": "flow-st-01", "lang": "php", "pattern": "throw new InvalidArgumentException($MSG)", "path": "src/core/etl/src", "expected_matches": 334}
+{"id": "flow-st-02", "lang": "php", "pattern": "$X === null ? $A : $B", "path": "src/lib", "expected_matches": 86}
+{"id": "flow-st-03", "lang": "php", "pattern": "static::assertSame($A, $B)", "path": "src/lib/types/tests", "expected_matches": 349}
+{"id": "flow-st-04", "lang": "php", "pattern": "return new self($$$A);", "path": "src/lib/postgresql/src", "expected_matches": 947}
+{"id": "flow-st-05", "lang": "php", "pattern": "foreach ($X as $Y) { $$$BODY }", "path": "src/core/etl/src", "expected_matches": 948}
+{"id": "flow-st-06", "lang": "php", "pattern": "array_map($F, $A)", "path": ".", "expected_matches": 1431}
+{"id": "flow-st-07", "lang": "php", "pattern": "sprintf($$$A)", "path": "src/lib/parquet/src", "expected_matches": 75}
+{"id": "flow-st-08", "lang": "php", "pattern": "new Node()", "path": "src/lib/postgresql/src", "expected_matches": 367}
+{"id": "flow-st-09", "lang": "php", "pattern": "return $X;", "path": "src/lib/telemetry/src", "expected_matches": 734}
+{"id": "flow-st-10", "lang": "php", "pattern": "if ($X === null) { $$$B }", "path": ".", "expected_matches": 864}
+{"id": "flow-st-11", "lang": "rust", "pattern": "$X.unwrap()", "path": "src/extension", "expected_matches": 193}
+{"id": "flow-st-12", "lang": "rust", "pattern": "match $X { $$$ARMS }", "path": "src/extension/parquet-engine", "expected_matches": 139}
+{"id": "flow-st-13", "lang": "rust", "pattern": "pub fn $N($$$A) -> $R { $$$B }", "path": "src/extension/flow-php-ext", "expected_matches": 377}
+{"id": "flow-st-14", "lang": "js", "pattern": "document.addEventListener($$$A)", "path": "web/landing/assets", "expected_matches": 7}
+{"id": "flow-st-15", "lang": "python", "pattern": "pa.array($$$A)", "path": "src/lib/parquet/resources", "expected_matches": 15}

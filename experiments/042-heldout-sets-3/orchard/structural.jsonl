@@ -1,0 +1,15 @@
+{"id": "orchard-st-01", "lang": "csharp", "pattern": "ArgumentNullException.ThrowIfNull($X)", "path": "src/OrchardCore/OrchardCore.DisplayManagement", "expected_matches": 36}
+{"id": "orchard-st-02", "lang": "csharp", "pattern": "throw new InvalidOperationException($$$A)", "path": "src/OrchardCore", "expected_matches": 101}
+{"id": "orchard-st-03", "lang": "csharp", "pattern": "_logger.LogError($$$ARGS)", "path": "src/OrchardCore.Modules", "expected_matches": 145}
+{"id": "orchard-st-04", "lang": "csharp", "pattern": "string.IsNullOrEmpty($X)", "path": "src/OrchardCore.Modules/OrchardCore.Media", "expected_matches": 63}
+{"id": "orchard-st-05", "lang": "csharp", "pattern": "await $X", "path": "src/OrchardCore.Modules/OrchardCore.Workflows", "expected_matches": 559}
+{"id": "orchard-st-06", "lang": "csharp", "pattern": "foreach (var $V in $C) $BODY", "path": "src/OrchardCore", "expected_matches": 960}
+{"id": "orchard-st-07", "lang": "csharp", "pattern": "if ($X == null) $B", "path": ".", "expected_matches": 907}
+{"id": "orchard-st-08", "lang": "csharp", "pattern": "$X ??= $Y", "path": ".", "expected_matches": 363}
+{"id": "orchard-st-09", "lang": "csharp", "pattern": "services.AddScoped<$T, $U>()", "path": "src/OrchardCore.Modules", "expected_matches": 371}
+{"id": "orchard-st-10", "lang": "csharp", "pattern": "return Task.CompletedTask;", "path": "src/OrchardCore.Modules", "expected_matches": 149}
+{"id": "orchard-st-11", "lang": "csharp", "pattern": "Assert.Equal($A, $B)", "path": "test/OrchardCore.Tests/Modules", "expected_matches": 2327}
+{"id": "orchard-st-12", "lang": "csharp", "pattern": "new List<$T>()", "path": "src", "expected_matches": 325}
+{"id": "orchard-st-13", "lang": "ts", "pattern": "export const $N = $V", "path": "src/OrchardCore.Modules/OrchardCore.Media/Assets", "expected_matches": 16}
+{"id": "orchard-st-14", "lang": "ts", "pattern": "document.querySelector($A)", "path": "src/OrchardCore.Modules", "expected_matches": 36}
+{"id": "orchard-st-15", "lang": "js", "pattern": "$.ajax($$$A)", "path": "src/OrchardCore.Modules", "expected_matches": 18}

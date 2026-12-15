@@ -15,18 +15,24 @@ MSG = {"iggy": r'(\[error|(error|warn|info|debug|panic|bail|anyhow|unreachable|e
        "galaxy": r'(Exception|Error|log\.\w+|Invalid|Failure|Forbidden|NotFound)\b.*"[^"]*\w+ \w+ \w+[^"]*"',
        "juju": r'(errors\.\w+|fmt\.Errorf|\.(Errorf|Warningf|Infof|Debugf|Annotatef?)|ConstError)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
        "gravitino": r'(Exception|LOG\.\w+|Error|check(Argument|State)|format)\b.*"[^"]*\w+ \w+ \w+[^"]*"',
+       "orchard": r'(Exception|\bLog\w+|\b[SHT]\[|Error|Fail).*"[^"]*\w+ \w+ \w+[^"]*"',
+       "flow": r"""(Exception|Error|->(error|warning|info|debug)|because|sprintf)\b.*['"][^'"]*\w+ \w+ \w+[^'"]*['"]""",
        "velox": r'(VELOX_\w+|LOG|Status::\w+|Error)\(.*"[^"]*\w+ \w+ \w+[^"]*"',
        "otp": r'(Exception|LOG\.\w+|Error|FMT|MESSAGE|Failure)\b.*"[^"]*\w+ \w+ \w+[^"]*"'}
 KEY = {"iggy": r'#\[(arg|clap)\(|"IGGY_[A-Z_]+"|^[a-z_]+ = ',
        "galaxy": r'add_argument\(|environ|^      [a-z_]+:$',
        "juju": r'\.(String|Bool|Int|Duration|Uint\w*)?Var2?\(|"JUJU_[A-Z_]+"|^\s*\w+ += "[a-z]+(-[a-z0-9]+)+"',
        "gravitino": r'new ConfigBuilder\(|"gravitino\.[\w.-]+"|^\s+"[a-z]+([.-][a-z]+)+"|Option\(',
+       "orchard": r'^    public [\w<>\[\]?.]+ \w+ \{ get; (set|init); \}|^\s+(//\s*)?"\w+": ',
+       "flow": r"""(scalar|boolean|integer|enum|array|float|string)Node\('|addOption\(|getenv\(|^    public function \w+\(.*\): (self|static)|^    case [A-Z]\w+;""",
        "velox": r'^DEFINE_(bool|string|double|u?int\d+)\(|^      "[a-z0-9]+([_.-][a-z0-9]+)+",$',  # gflags, VELOX_QUERY_CONFIG(...)
        "otp": r'\.of\("\w+"\)|@Parameter|^  \w+\((true|false)'}
 
 
 DOCS = (".md", ".mdx", ".rst")
-OPTIONS = re.compile(r"config/schemas/(config|job_config|reports)\w*\.yml$|^core/.*config\.toml$|^velox/(?!.*/tests/).*Config\.h$")  # options that are defined outside of the code
+OPTIONS = re.compile(r"config/schemas/(config|job_config|reports)\w*\.yml$|^core/.*config\.toml$|^velox/(?!.*/tests/).*Config\.h$"
+                     r"|^src/.*(Options|Settings|Configuration)\.cs$|^src/OrchardCore\.Cms\.Web/appsettings\.json$"  # orchard
+                     r"|^src/(?!.*/tests/).*(Options?|Config(uration)?(Builder)?|Bundle|Command)\.php$")  # options that are defined outside of the code
 
 
 def draw(repo, cls, n):
