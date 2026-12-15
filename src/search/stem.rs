@@ -29,6 +29,17 @@ pub fn stem(word: &str) -> String {
     word.to_owned()
 }
 
+/// What every word with this stem starts with: a suffix leaves at most two other letters, as in `die` from `dying` and
+/// `able` from `ability`, and most often one.
+pub fn start(stem: &str) -> &str {
+    let changed = match stem.len() {
+        0..=2 => 0,
+        _ if stem.ends_with("ie") || stem.ends_with("le") => 2,
+        _ => 1,
+    };
+    if stem.is_ascii() { &stem[..stem.len() - changed] } else { "" }
+}
+
 struct Stemmer {
     /// `Y` is a consonant.
     word: String,
@@ -234,6 +245,43 @@ impl Stemmer {
         };
         if is_silent {
             self.word.truncate(at);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_begins_with_the_start_of_its_stem() {
+        const SUFFIXES: [&str; 52] = [
+            "", "able", "abli", "al", "alism", "aliti", "alize", "ally", "ance", "ate", "ation", "ational", "ative",
+            "ator", "biliti", "bility", "bly", "e", "ed", "edly", "eed", "eedly", "ement", "ence", "ent", "ently",
+            "es", "ful", "fulness", "ible", "ic", "icate", "ical", "ied", "ies", "ing", "ingly", "ism", "iti", "ity",
+            "ive", "ization", "l", "less", "ly", "ogist", "ogy", "ousness", "s", "sses", "y", "ying",
+        ];
+        let letters: Vec<String> = "abegilnorstuyz".chars().map(String::from).collect();
+        let mut roots = letters.clone();
+        for _ in 0..2 {
+            roots.extend(
+                roots
+                    .iter()
+                    .flat_map(|root| letters.iter().map(move |letter| format!("{root}{letter}")))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        let roots = roots.iter().map(String::as_str).chain(["commun", "gener", "hopp", "nation", "relat", "sensi"]);
+        for root in roots {
+            for first in SUFFIXES {
+                for second in ["", "ed", "ing", "ly", "ness", "s", "y"] {
+                    let word = format!("{root}{first}{second}");
+                    if word.len() >= 4 {
+                        let stem = stem(&word);
+                        assert!(word.starts_with(start(&stem)), "{word} {stem}");
+                    }
+                }
+            }
         }
     }
 }

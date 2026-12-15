@@ -22,6 +22,7 @@ mod words;
 
 use std::fmt::Write as _;
 use std::io::{self, Write as _};
+use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, ensure};
@@ -29,6 +30,7 @@ use clap::Args;
 
 use crate::scope::trace;
 use index::Index;
+pub use index::Kept;
 use rank::{Hit, Query};
 use segment::Chunk;
 use walk::Rules;
@@ -62,7 +64,9 @@ pub fn run(args: &SearchArgs) -> anyhow::Result<bool> {
     let out = if std::env::var_os("NG_NO_INDEX").is_some() {
         in_memory()
     } else {
-        match Index::with_stored(&rules, |index| answer(index, &query, args)) {
+        // Not freed: the process is about to end.
+        let mut kept = ManuallyDrop::new(Kept::default());
+        match Index::with_stored(&rules, &mut kept, |index| answer(index, &query, args)) {
             Ok(Some(out)) => Ok(out),
             // No index, or not a sound one: do the work here, then have the index ready for the next query.
             missing => {
@@ -80,6 +84,18 @@ pub fn run(args: &SearchArgs) -> anyhow::Result<bool> {
     let out = out.with_context(shown)?;
     io::stdout().write_all(out.as_bytes())?;
     Ok(!out.is_empty())
+}
+
+/// What `run` prints, from the index on disk. `None` when that is not all it takes: `run` has the fallbacks, and the errors
+/// to report. `kept` is for the next call.
+pub fn resident(args: &SearchArgs, kept: &mut Kept) -> Option<String> {
+    if args.query.trim().is_empty() || std::env::var_os("NG_NO_INDEX").is_some() {
+        return None;
+    }
+    trace("start");
+    let rules = Rules::new(&args.path.canonicalize().ok()?, args.hidden);
+    let query = Query::new(&args.query);
+    Index::with_stored(&rules, kept, |index| answer(index, &query, args)).ok()?
 }
 
 /// What the search prints. Complete before anything is printed: an error on the way means that all of it is wrong.

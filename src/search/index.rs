@@ -7,10 +7,12 @@ use std::fs::File as DiskFile;
 use std::io;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use super::encode::{Encoded, MAX_FILE_BYTES, clean, definer_terms, encode};
+use super::rank::Totals;
 use super::segment::{Chunk, Outline, Segment};
-use super::store::Store;
+use super::store::{Store, store_path};
 use super::walk::{Found, Rules};
 use crate::index::{Stamp, invalid, now_ns};
 use crate::scope::trace;
@@ -27,6 +29,8 @@ pub struct Index {
     /// How many files that a segment has in `definers` for a term are no longer as it says.
     pub gone: HashMap<String, usize>,
     pub root: PathBuf,
+    /// Set by the first query.
+    pub totals: OnceLock<Totals>,
 }
 
 pub struct File {
@@ -41,26 +45,41 @@ pub struct File {
 }
 
 impl Index {
+    fn new(rules: &Rules, files: Vec<File>, segments: Vec<Segment>) -> Self {
+        Self { files, segments, gone: HashMap::new(), root: rules.root.clone(), totals: OnceLock::new() }
+    }
+
     /// Everything in memory.
     pub fn in_memory(rules: &Rules) -> io::Result<Self> {
         let found = rules.walk()?;
         let (segments, places) = encode(rules, &found.iter().collect::<Vec<_>>());
-        let mut index =
-            Self { files: Vec::new(), segments: Vec::new(), gone: HashMap::new(), root: rules.root.clone() };
+        let mut index = Self::new(rules, Vec::new(), Vec::new());
         index.replace(found, &vec![None; places.len()], segments, places)?;
         Ok(index)
     }
 
     /// Runs `work` on the index on disk, with the files that have changed since in memory. `None` when there is no
-    /// index.
-    pub fn with_stored<T>(rules: &Rules, work: impl Fn(&Self) -> io::Result<T>) -> io::Result<Option<T>> {
+    /// index. `kept` is what the last call in this process has left.
+    pub fn with_stored<T>(
+        rules: &Rules,
+        kept: &mut Kept,
+        work: impl Fn(&Self) -> io::Result<T>,
+    ) -> io::Result<Option<T>> {
+        let Kept { text, opened, last_list } = kept;
         std::thread::scope(|scope| {
             // The freshness check takes as long as a search. Most often nothing has changed, so both run at once.
-            let listed = scope.spawn(|| rules.list());
-            let Some(Store { segment, built, files }) = Store::open(rules)? else { return Ok(None) };
+            let last = std::mem::take(last_list);
+            let listed = scope.spawn(move || {
+                drop(last);
+                rules.list(text)
+            });
+            // Taken out: after an error the next call starts anew.
+            let last = opened.take().filter(|last| last.is_at(&store_path(rules)));
+            let Some(mut current) = last.map_or_else(|| Opened::new(rules), |last| Ok(Some(last)))? else {
+                return Ok(None);
+            };
             trace("open the semantic index");
-            let mut index = Self { files, segments: vec![segment], gone: HashMap::new(), root: rules.root.clone() };
-            let result = work(&index);
+            let mut result = work(&current.index);
             trace("read the semantic index");
             let listed = listed.join().expect("the freshness check panicked");
             trace("wait for the list of files");
@@ -73,23 +92,27 @@ impl Index {
                 Ok,
             )?;
 
-            let reused = reusable(&index.files, &found, built);
-            let missing: Vec<&Found> = found.iter().zip(&reused).filter(|(_, r)| r.is_none()).map(|(f, _)| f).collect();
-            let overlay: u64 = missing.iter().map(|file| file.stamp.size.min(MAX_FILE_BYTES)).sum();
-            if (in_doubt || overlay > MAX_OVERLAY_BYTES) && now_ns().saturating_sub(built) > MIN_AGE_NS {
+            if current.describes(&found) {
+                *last_list = found;
+            } else {
+                if current.index.segments.len() > 1 {
+                    // It has the changed files of the last call. Those of this one go on top of the index as it is on disk.
+                    let Some(stored) = Opened::new(rules)? else { return Ok(None) };
+                    current = stored;
+                }
+                current.update(rules, found)?;
+                trace("encode files");
+                result = work(&current.index);
+            }
+            let changed = current.index.files.iter().filter(|file| file.segment > 0);
+            let overlay: u64 = changed.map(|file| file.stamp.size.min(MAX_FILE_BYTES)).sum();
+            if (in_doubt || overlay > MAX_OVERLAY_BYTES) && now_ns().saturating_sub(current.built) > MIN_AGE_NS {
                 rules.spawn_build();
             }
-            trace(&format!("chunk {} files", missing.len()));
-            let result = if missing.is_empty() && found.len() == index.files.len() {
-                result
-            } else {
-                let (segments, places) = encode(rules, &missing);
-                index.replace(found, &reused, segments, places)?;
-                trace("encode files");
-                work(&index)
-            };
-            // Not freed: the process is about to end.
-            std::mem::forget(index);
+            current.index.segments.iter_mut().for_each(Segment::forget);
+            // For the next call it is as with the index on disk: they can have changed since.
+            current.index.files.iter_mut().for_each(|file| file.is_stored = true);
+            *opened = Some(current);
             result.map(Some)
         })
     }
@@ -124,12 +147,70 @@ impl Index {
         });
         self.files = files.collect();
         self.segments.extend(segments);
+        self.totals = OnceLock::new();
         Ok(())
     }
 
     pub fn outline(&self, file: usize) -> io::Result<Outline> {
         let file = &self.files[file];
         self.segments[file.segment].outline(&file.encoded.outline)
+    }
+}
+
+/// What a process that answers many queries keeps between them. Every query compares it with the disk.
+#[derive(Default)]
+pub struct Kept {
+    /// See `Rules::list`.
+    text: Vec<crate::index::Index>,
+    // shortcut: only the directory of the last search, so one that alternates between two opens an index every time. Keep
+    // more when somebody has a use for the memory that takes.
+    opened: Option<Opened>,
+    /// Only to free it while the next query runs: that takes a while for ten thousand paths.
+    last_list: Vec<Found>,
+}
+
+/// The index of `ng search` on disk with the files that have changed since.
+struct Opened {
+    index: Index,
+    /// Of the index on disk.
+    state: Stamp,
+    built: u64,
+    /// The time before the files that have changed were read.
+    updated: u64,
+}
+
+impl Opened {
+    fn new(rules: &Rules) -> io::Result<Option<Self>> {
+        Ok(Store::open(rules)?.map(|Store { state, segment, built, files }| Self {
+            index: Index::new(rules, files, vec![segment]),
+            state,
+            built,
+            updated: built,
+        }))
+    }
+
+    /// Whether the index on disk is still the one at `path`.
+    fn is_at(&self, path: &Path) -> bool {
+        Stamp::lstat(path).is_ok_and(|now| now == self.state)
+    }
+
+    /// Whether `found` are the files in here, in the same state.
+    fn describes(&self, found: &[Found]) -> bool {
+        let same = |(file, found): (&File, &Found)| {
+            let read = if file.segment == 0 { self.built } else { self.updated };
+            file.stamp == found.stamp && file.path == found.path && !file.stamp.is_racy(read)
+        };
+        self.index.files.len() == found.len() && self.index.files.iter().zip(found).all(same)
+    }
+
+    /// Makes `found` the files in here. Only for the index as it is on disk.
+    fn update(&mut self, rules: &Rules, found: Vec<Found>) -> io::Result<()> {
+        self.updated = now_ns();
+        let reused = reusable(&self.index.files, &found, self.built);
+        let missing: Vec<&Found> = found.iter().zip(&reused).filter(|(_, r)| r.is_none()).map(|(f, _)| f).collect();
+        trace(&format!("chunk {} files", missing.len()));
+        let (segments, places) = encode(rules, &missing);
+        self.index.replace(found, &reused, segments, places)
     }
 }
 

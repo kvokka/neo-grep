@@ -3,9 +3,12 @@
 #![allow(dead_code)] // each test file uses its part
 
 use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Lines, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::time::{Duration, UNIX_EPOCH};
+
+use serde_json::{Value, json};
 
 pub struct Fixture {
     dir: PathBuf,
@@ -168,5 +171,50 @@ pub fn set_old(path: &Path) {
     // A file that its test made unreadable keeps its time.
     if let Ok(file) = File::open(path) {
         file.set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000)).unwrap();
+    }
+}
+
+/// A running `ng mcp`.
+pub struct Server {
+    process: Child,
+    answers: Lines<BufReader<ChildStdout>>,
+}
+
+impl Server {
+    pub fn start(mut command: Command) -> Self {
+        let command = command.arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut process = command.spawn().unwrap();
+        let answers = BufReader::new(process.stdout.take().unwrap()).lines();
+        Self { process, answers }
+    }
+
+    pub fn send(&mut self, line: &str) {
+        writeln!(self.process.stdin.as_mut().unwrap(), "{line}").unwrap();
+    }
+
+    pub fn read(&mut self) -> Value {
+        serde_json::from_str(&self.answers.next().expect("the server has ended").unwrap()).unwrap()
+    }
+
+    pub fn ask(&mut self, method: &str, params: &Value) -> Value {
+        self.send(&json!({ "jsonrpc": "2.0", "id": "a", "method": method, "params": params }).to_string());
+        let answer = self.read();
+        assert_eq!((&answer["jsonrpc"], &answer["id"]), (&json!("2.0"), &json!("a")), "{answer}");
+        answer
+    }
+
+    /// The text that a tool returns, and whether it is an error.
+    pub fn call(&mut self, tool: &str, arguments: &Value) -> (String, bool) {
+        let answer = self.ask("tools/call", &json!({ "name": tool, "arguments": arguments }));
+        let result = &answer["result"];
+        assert_eq!(result["content"][0]["type"], "text", "{answer}");
+        (result["content"][0]["text"].as_str().unwrap().to_owned(), result["isError"].as_bool().unwrap())
+    }
+
+    /// Ends it as a client does.
+    pub fn stop(mut self) {
+        drop(self.process.stdin.take());
+        assert!(self.process.wait().unwrap().success());
+        assert!(self.answers.next().is_none());
     }
 }

@@ -18,6 +18,7 @@ use super::recipe::{
 };
 use super::segment::{Chunk, Lists, Outline, unpack};
 use super::shimmer;
+use super::stem::start;
 use super::vector;
 use super::words::{edits, exact_term, is_stopword, parts, stems, terms, words};
 use crate::scope::{par_map, trace};
@@ -179,16 +180,21 @@ fn within(chunks: &[u32], range: Range<u32>) -> Range<usize> {
     start..start + chunks[start..].partition_point(|&chunk| chunk < range.end)
 }
 
-/// One query on one index.
-pub struct Search<'a> {
-    index: &'a Index,
-    query: &'a Query,
+/// What every query needs to know about all files of an index.
+pub struct Totals {
     live: Vec<Live>,
     /// Of the files that can be found: their number, and what they have together.
     files: f64,
     chunks: f64,
     words: f64,
     depth: f64,
+}
+
+/// One query on one index.
+pub struct Search<'a> {
+    index: &'a Index,
+    query: &'a Query,
+    totals: &'a Totals,
 }
 
 /// The candidates of a query, and what is known about them.
@@ -216,8 +222,8 @@ pub fn search(index: &Index, query: &Query, k: usize) -> io::Result<Vec<Hit>> {
     Ok(hits)
 }
 
-impl<'a> Search<'a> {
-    pub fn new(index: &'a Index, query: &'a Query) -> Self {
+impl Totals {
+    fn new(index: &Index) -> Self {
         let mut live: Vec<Live> = index.segments.iter().map(|_| Live { files: Vec::new(), gaps: Vec::new() }).collect();
         for (number, file) in index.files.iter().enumerate().filter(|(_, file)| file.encoded.count > 0) {
             live[file.segment].files.push((file.encoded.first, file.encoded.count, number));
@@ -239,12 +245,23 @@ impl<'a> Search<'a> {
             words += f64::from(file.encoded.words);
             all_depth += depth(&file.path);
         }
-        Self { index, query, live, files, chunks, words, depth: all_depth }
+        Self { live, files, chunks, words, depth: all_depth }
+    }
+}
+
+impl<'a> Search<'a> {
+    pub fn new(index: &'a Index, query: &'a Query) -> Self {
+        Self { index, query, totals: index.totals.get_or_init(|| Totals::new(index)) }
     }
 
     /// What every segment has for the term.
     fn lists(&self, term: &str) -> io::Result<Vec<(&Live, std::sync::Arc<Lists>)>> {
-        self.live.iter().zip(&self.index.segments).map(|(live, segment)| Ok((live, segment.lists(term)?))).collect()
+        self.totals
+            .live
+            .iter()
+            .zip(&self.index.segments)
+            .map(|(live, segment)| Ok((live, segment.lists(term)?)))
+            .collect()
     }
 
     /// The number of chunks with the term in their text, and of the ones that have it only in the path of their file.
@@ -305,7 +322,7 @@ impl<'a> Search<'a> {
     /// How rare a term is among the chunks.
     fn rarity(&self, term: &str) -> io::Result<f64> {
         let (in_text, in_path) = self.chunks_with(term)?;
-        Ok(rarity(self.chunks, (in_text + in_path) as f64))
+        Ok(rarity(self.totals.chunks, (in_text + in_path) as f64))
     }
 
     /// The terms of the query and their weights: the root of the count, times how rare the term is.
@@ -412,7 +429,7 @@ impl<'a> Search<'a> {
                 is_test: flag(!asks_for_tests && is_test(path)),
                 ex_func: flag(outlines[i].definitions().any(|(name, _, is_fn)| is_fn && wanted.contains(&name))),
                 extra_frac: gate * unexplained[i],
-                depth_frac: gate * depth(path) / (self.depth / self.files + 1.0),
+                depth_frac: gate * depth(path) / (self.totals.depth / self.totals.files + 1.0),
                 n_lines: gate * f64::from(outlines[i].lines).ln_1p() / LINES_SCALE,
                 path_vec: gate * of_paths[i],
                 doc75: gate * doc75,
@@ -488,7 +505,7 @@ impl<'a> Search<'a> {
     /// Per file, how much of the query it has as a whole, for its length: by how dense the terms are, and as BM25 does
     /// it for a document.
     fn density(&self, terms: &[(String, f64)], files: &[usize], in_paths: &[f32]) -> io::Result<Vec<(f64, f64)>> {
-        let mean = self.words.max(1.0) / self.files;
+        let mean = self.totals.words.max(1.0) / self.totals.files;
         let mut sums: Vec<(f64, f64)> = files.iter().map(|&file| (f64::from(in_paths[file]), 0.0)).collect();
         for (term, rarity) in terms {
             let lists = self.lists(term)?;
@@ -516,8 +533,8 @@ impl<'a> Search<'a> {
                 return Ok::<f64, io::Error>(*rarity);
             }
             let rarity = match self.definers(stem)? {
-                0 if self.is_known(stem)? => (2.0 * self.files + 2.0).ln(),
-                definers => rarity(self.files, definers as f64),
+                0 if self.is_known(stem)? => (2.0 * self.totals.files + 2.0).ln(),
+                definers => rarity(self.totals.files, definers as f64),
             };
             rarities.insert(stem.to_owned(), rarity);
             Ok(rarity)
@@ -527,14 +544,21 @@ impl<'a> Search<'a> {
             asked.push((stem, rarity_of(stem)?));
         }
         let total: f64 = asked.iter().map(|(_, rarity)| rarity).sum();
-        // A stemmer changes the last two letters at most, so a name that shares a stem has all the others.
-        let sure = |stem: &str| if stem.is_ascii() { letters(&stem[..stem.len() - 2]) } else { 0 };
-        let sure: Vec<u32> = asked.iter().map(|(stem, _)| sure(stem)).collect();
+        // A name that shares a stem has the start of it.
+        let starts: Vec<(u32, &str)> =
+            asked.iter().map(|(stem, _)| start(stem)).map(|start| (letters(start), start)).collect();
         let mut best = vec![0.0; outlines.len()];
         for (best, outline) in best.iter_mut().zip(outlines) {
-            let can_match = |name: &str| {
+            let mut lower = String::new();
+            let mut can_match = |name: &str| {
                 let letters = letters(name);
-                sure.iter().any(|sure| letters & sure == *sure)
+                // The letters alone rule out most names, and are faster to compare.
+                let mut starts = starts.iter().filter(|(start, _)| letters & start == *start).peekable();
+                starts.peek().is_some() && {
+                    name.clone_into(&mut lower);
+                    lower.make_ascii_lowercase();
+                    !name.is_ascii() || starts.any(|(_, start)| lower.contains(start))
+                }
             };
             let mut names = Vec::new();
             for (name, ..) in outline.definitions().filter(|(name, ..)| can_match(name)) {
@@ -579,7 +603,7 @@ impl<'a> Search<'a> {
                 let rarity = if let Some(rarity) = rarities.get(&stem) {
                     *rarity
                 } else {
-                    rarity(self.files, self.definers(&file_name_term(&stem))? as f64)
+                    rarity(self.totals.files, self.definers(&file_name_term(&stem))? as f64)
                 };
                 all += rarity;
                 extra += if is_explained || explained.contains(&stem) { 0.0 } else { rarity };

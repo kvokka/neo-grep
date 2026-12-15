@@ -6,7 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use common::{Fixture, age};
+use common::{Fixture, Server, age};
+use serde_json::json;
 
 const QUERIES: [&str; 14] = [
     "SessionStore",
@@ -50,9 +51,10 @@ fn search(f: &Fixture, cwd: &str, args: &[&str], env: &[(&str, &str)]) -> Run {
 }
 
 /// Compares the index with the in-memory pipeline for every query: from the root, for a directory, and with all hidden
-/// directories. Returns whether the text index gave all file lists.
+/// directories. Returns whether the text index gave all file lists. `server` was there before the files changed, and must
+/// print the same.
 #[track_caller]
-fn check(f: &Fixture, what: &str) -> bool {
+fn check(f: &Fixture, server: &mut Server, what: &str) -> bool {
     let mut listed = true;
     for (cwd, dir, scope) in [("", ".", "-k10"), ("src", ".", "-k10"), ("", ".", "--hidden")] {
         for (i, query) in QUERIES.into_iter().enumerate() {
@@ -65,6 +67,15 @@ fn check(f: &Fixture, what: &str) -> bool {
             assert!(!memory.is_from_index());
             assert_eq!((&stored.stdout, stored.code), (&memory.stdout, memory.code), "{what}: {format:?} in {cwd:?}");
             listed &= stored.listed();
+            if i % 3 == 0 {
+                let is_hidden = scope == "--hidden";
+                let arguments =
+                    json!({ "query": query, "path": cwd, "k": if is_hidden { 9 } else { 10 }, "hidden": is_hidden });
+                // With `NG_TRACE`, the text of a child process would have more.
+                let (text, _) = server.call("search", &arguments);
+                let expected = if memory.stdout.is_empty() { "No matches" } else { &memory.stdout };
+                assert_eq!(text, expected, "{what}: the server, {arguments}");
+            }
         }
     }
     listed
@@ -139,9 +150,10 @@ fn fixture(name: &str) -> Fixture {
 fn the_index_gives_the_same_results_as_memory() {
     let f = fixture("sem-parity");
     index(&f);
-    assert!(check(&f, "after the build"), "a clean tree needs no walk");
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
+    assert!(check(&f, &mut server, "after the build"), "a clean tree needs no walk");
     let clean = search(&f, "", &["class"], &[]);
-    assert!(clean.stderr.contains("chunk 0 files"), "{}", clean.stderr);
+    assert!(!clean.stderr.contains("trace: chunk"), "{}", clean.stderr);
 
     let mail = |scope: &str| search(&f, "", &["-k20", scope, "who sends the welcome mail"], &[]).stdout;
     assert!(mail("--json").contains(".claude/skills/mail.md") && !mail("--json").contains("worktrees"));
@@ -149,12 +161,12 @@ fn the_index_gives_the_same_results_as_memory() {
 
     let at = |path: &str| f.root.join(path);
     f.write("src/session_store.py", functions("load_session", 3) + "\n\nclass SessionStore:\n    changed = 1\n");
-    assert!(check(&f, "a file changed"), "an edit needs no walk");
+    assert!(check(&f, &mut server, "a file changed"), "an edit needs no walk");
     let edited = search(&f, "", &["class"], &[]);
     assert!(edited.stderr.contains("chunk 1 files"), "{}", edited.stderr);
     fs::remove_file(at("src/billing/tax.py")).unwrap();
     fs::remove_file(at(".tools/hidden_tool.py")).unwrap();
-    assert!(check(&f, "files deleted"));
+    assert!(check(&f, &mut server, "files deleted"));
     f.write("src/aaa.py", "class Invoice:\n    total = 1\n")
         .write("src/secret/new.py", "class SessionStore: pass\n")
         .write("src/fresh/deep/mail.py", "def who_sends_the_welcome_mail(): pass\n")
@@ -163,40 +175,40 @@ fn the_index_gives_the_same_results_as_memory() {
         .write("gen/more.py", "def generated_numbers(): pass\n")
         .write(".vscode/new/session.json", "{\"session\": \"store\"}\n")
         .write("new.md", "# SessionStore\n\nHow sessions are saved.\n");
-    assert!(check(&f, "files added"));
+    assert!(check(&f, &mut server, "files added"));
     fs::rename(at("src/web"), at("src/net")).unwrap();
     fs::rename(at("src/a.py"), at("src/z.py")).unwrap();
     fs::rename(at(".tools/deep/kept.py"), at(".tools/kept.py")).unwrap();
     fs::rename(at("gen/table.py"), at("gen/fields.py")).unwrap();
-    assert!(check(&f, "files renamed"));
+    assert!(check(&f, &mut server, "files renamed"));
     f.write("notes.md", "x".repeat(1_000_001));
-    check(&f, "a file became too large");
+    check(&f, &mut server, "a file became too large");
 
     // These change the rules.
     f.write(".ignore", "invoice.rs\n");
-    assert!(!check(&f, "another .ignore"));
+    assert!(!check(&f, &mut server, "another .ignore"));
     fs::remove_file(at(".ignore")).unwrap();
-    check(&f, "no .ignore");
+    check(&f, &mut server, "no .ignore");
     f.write("src/.gitignore", "http_client.ts\n");
-    check(&f, "another .gitignore");
+    check(&f, &mut server, "another .gitignore");
 
     let log = build(&f);
     assert!(log.contains(" files reused") && !log.contains(" 0 files reused"), "a rebuild uses the old index: {log}");
-    check(&f, "after a rebuild");
+    check(&f, &mut server, "after a rebuild");
     index(&f);
-    assert!(check(&f, "after a rebuild of everything"));
+    assert!(check(&f, &mut server, "after a rebuild of everything"));
     fs::remove_file(at("src/z.py")).unwrap();
     f.write("src/b.py", "class b:\n    again = 1\n");
-    assert!(check(&f, "changes after a rebuild"));
+    assert!(check(&f, &mut server, "changes after a rebuild"));
 
     // The index of the hidden directories does not know that the ignore file above them has changed. A build makes a new
     // one, so this is the case where that failed.
     let old = fs::read(f.index_file_named("hidden")).unwrap();
     f.write(".gitignore", "*.lua\nsecret/\nkept.py\n");
     f.index();
-    assert!(check(&f, "a new index of both"));
+    assert!(check(&f, &mut server, "a new index of both"));
     fs::write(f.index_file_named("hidden"), old).unwrap();
-    assert!(!check(&f, "a newer text index than that of the hidden directories"));
+    assert!(!check(&f, &mut server, "a newer text index than that of the hidden directories"));
 }
 
 /// Without a text index, and where it does not know the searched directory, the walk gives the list.
@@ -204,11 +216,12 @@ fn the_index_gives_the_same_results_as_memory() {
 fn the_index_works_without_the_text_index() {
     let f = fixture("sem-walk");
     index(&f);
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
     for extension in ["idx", "hidden"] {
         fs::remove_file(f.index_file_named(extension)).unwrap();
     }
     f.write("src/aaa.py", "class Invoice:\n    total = 1\n");
-    assert!(!check(&f, "no text index"));
+    assert!(!check(&f, &mut server, "no text index"));
     f.index();
     assert!(f.ng(&["-l", "SessionStore"]).indexed);
 

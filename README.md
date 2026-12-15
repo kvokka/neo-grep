@@ -10,7 +10,8 @@
 
 It is written for AI coding agents: every command is a short-lived process, needs no server, and answers in
 milliseconds on a repository that has an index. The index is built in the background on first use and is checked
-against the disk on every query, so a result never describes a file as it was before your last edit.
+against the disk on every query, so a result never describes a file as it was before your last edit. An agent that takes
+its tools from the Model Context Protocol (MCP) can use [`ng mcp`](#ng-mcp) instead.
 
 ## Build
 
@@ -100,6 +101,39 @@ with `-`, put `--` before it.
 | `--json` | One JSON object per result: `path`, `start_line`, `end_line`, `score` |
 
 Files larger than 1 MB and lock files are not searched.
+
+## `ng mcp`
+
+`ng mcp` is an MCP server on standard input and output. It needs no configuration: register the command `ng mcp` with
+your client. In Claude Code:
+
+```bash
+claude mcp add ng -- /path/to/ng mcp
+```
+
+Other clients take the same command in their configuration file:
+
+```json
+{ "mcpServers": { "ng": { "command": "/path/to/ng", "args": ["mcp"] } } }
+```
+
+The server searches the directory that the client starts it in. It has three tools:
+
+| Tool | Arguments | Returns |
+| --- | --- | --- |
+| `search` | `query`, `path`, `k`, `hidden` | What `ng search` prints |
+| `grep` | `pattern`, `path`, `ignore_case`, `fixed_strings`, `word`, `context`, `glob`, `type`, `files_with_matches`, `count`, `multiline`, `hidden`, `max_results` | What `ng grep` prints |
+| `ast` | `pattern`, `lang`, `path` | What `ng ast` prints |
+
+Only the first argument of each is required. `grep` and `ast` return at most 1,000 lines and 1 MB, and say so when there is
+more. `max_results` of `grep` changes the number of lines.
+
+A relative `path` starts at the directory of the server. For `grep` and `ast`, prefer it to an absolute one, which makes
+them walk the tree.
+
+`search` runs in the server, which keeps the index open between calls and takes about 50 MB of memory. Every call compares
+the index with the disk as the command does, so it sees an edit made a moment before. `grep` and `ast` run as a child
+process each.
 
 ## Indexes
 

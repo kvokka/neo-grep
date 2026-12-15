@@ -5,6 +5,7 @@ mod astquery;
 mod grep;
 mod index;
 mod litquery;
+mod mcp;
 mod scope;
 mod search;
 
@@ -32,6 +33,8 @@ enum Command {
     Index(IndexArgs),
     /// Search by meaning: ranked code chunks for a question, keywords or a symbol name
     Search(search::SearchArgs),
+    /// Serve search, grep and ast to an AI agent through the Model Context Protocol, on standard input and output
+    Mcp,
 }
 
 #[derive(Args)]
@@ -70,6 +73,7 @@ fn main() -> ExitCode {
         Command::Ast(args) => return ast::run(&args),
         Command::Index(args) => build_index(&args),
         Command::Search(args) => search::run(&args),
+        Command::Mcp => mcp::run(),
     };
     // Exit codes follow grep: 0 = match, 1 = no match, 2 = error.
     match result {

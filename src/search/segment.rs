@@ -21,6 +21,8 @@ use crate::index::{Reader, checksum, invalid, push_varint, read_varint};
 const BLOCK: usize = 4096;
 /// Longer lists are not in the block of their term.
 const MAX_INLINE: usize = 64;
+/// About a megabyte.
+const MAX_COUNTED: usize = 10_000;
 
 /// What a term leads to. Chunks are numbered in the segment, and a file stands for its first chunk.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -92,6 +94,8 @@ pub struct Segment {
     pub len: u32,
     /// The lists that the query has asked for.
     known: RefCell<HashMap<String, Arc<Lists>>>,
+    /// The results of `definers`, which every query asks for hundreds of names.
+    counted: RefCell<HashMap<String, usize>>,
 }
 
 fn damaged() -> io::Error {
@@ -194,7 +198,7 @@ impl Segment {
             at += u64::from(len);
             r = Reader(rest);
         }
-        Ok(Self { blocks, terms, lists, outlines, len, known: RefCell::default() })
+        Ok(Self { blocks, terms, lists, outlines, len, known: RefCell::default(), counted: RefCell::default() })
     }
 
     /// A cursor before the first term of a block.
@@ -224,15 +228,28 @@ impl Segment {
         Ok(found)
     }
 
+    /// Between two queries: forgets the lists, and the counts when they are many.
+    pub fn forget(&mut self) {
+        self.known.get_mut().clear();
+        if self.counted.get_mut().len() > MAX_COUNTED {
+            self.counted.get_mut().clear();
+        }
+    }
+
     /// How many files there are in `Lists::definers`.
     pub fn definers(&self, stem: &str) -> io::Result<usize> {
-        let (mut cursor, mut at) = (self.cursor(self.block_of(stem)), Vec::new());
+        if let Some(count) = self.counted.borrow().get(stem) {
+            return Ok(*count);
+        }
+        let (mut count, mut cursor, mut at) = (0, self.cursor(self.block_of(stem)), Vec::new());
         while cursor.next(&mut at)? && at.as_slice() <= stem.as_bytes() {
             if at == stem.as_bytes() {
-                return Ok(cursor.counts.definers);
+                count = cursor.counts.definers;
+                break;
             }
         }
-        Ok(0)
+        self.counted.borrow_mut().insert(stem.to_owned(), count);
+        Ok(count)
     }
 
     /// Calls `visit` with every term that starts with `start`.

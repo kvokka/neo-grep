@@ -3,6 +3,7 @@
 //!
 //! The list comes from a walk, or from the tables of the text index with what has changed since: the rules are the same.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::index::{self, Delta, FLAG_HIDDEN, FLAG_IGNORED, Index, Stamp, find};
@@ -107,14 +108,19 @@ impl Rules {
     }
 
     /// The files that `walk` would find, from the text index. `None` when there is none, or when the ignore rules may
-    /// have changed since: then a new one helps.
-    pub fn list(&self) -> Option<Vec<Found>> {
-        // A damaged index is the business of the rebuild that follows.
+    /// have changed since: then a new one helps. `parts` is the index as the last call in this process has opened it.
+    pub fn list(&self, parts: &mut Vec<Index>) -> Option<Vec<Found>> {
         let path = index::index_path(&self.repo);
         let base = self.root.strip_prefix(&self.repo).ok()?.to_str()?;
-        let mut parts = vec![Index::open(&self.repo, &path).unwrap_or_default()?];
-        if self.hidden {
-            parts.push(parts[0].open_hidden(&path).unwrap_or_default()?);
+        let paths = [path.clone(), index::hidden_path(&path)];
+        let paths = &paths[..=usize::from(self.hidden)];
+        if parts.len() != paths.len() || !parts.iter().zip(paths).all(|(part, path)| part.is_at(path)) {
+            parts.clear();
+            // A damaged index is the business of the rebuild that follows.
+            parts.push(Index::open(&self.repo, &path).unwrap_or_default()?);
+            if self.hidden {
+                parts.push(parts[0].open_hidden(&path).unwrap_or_default()?);
+            }
         }
         if parts.iter().all(|part| find(&part.dirs, base).is_none()) {
             trace("walk: the directory is hidden or ignored");
@@ -124,36 +130,50 @@ impl Rules {
         let base = if base.is_empty() { String::new() } else { format!("{base}/") };
         trace("open the text index");
 
-        let mut found = Vec::with_capacity(parts[0].files.len() as usize);
-        let (mut hidden_dirs, mut known_dirs) = (Vec::new(), None);
-        for (i, part) in parts.into_iter().enumerate() {
-            // What is not searched, such as all of `.git`, can change as it likes.
-            let is_searched = |id: &u32| {
-                part.files.flags(*id) & FLAG_IGNORED == 0 && self.selects(&part.files.path(*id)[base.len()..])
-            };
-            let files: Vec<u32> = part.files.below(root).filter(is_searched).collect();
-            let Delta { changed, gone, added, pruned } = part.delta_below(&[root], files.clone())?;
-            for id in files.into_iter().filter(|id| !gone.contains(id)) {
-                let path = part.files.path(id)[base.len()..].to_owned();
-                found.push(Found { path, stamp: changed.get(&id).copied().unwrap_or_else(|| part.files.stamp(id)) });
-            }
-            for (path, _) in added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
-                if let Some(path) = path.strip_prefix(&base).filter(|path| self.selects(path)) {
-                    let stamp = Stamp::lstat(&self.root.join(path)).ok()?;
-                    found.push(Found { path: path.to_owned(), stamp });
-                }
-            }
-            let pruned = pruned.into_iter().chain(part.pruned.iter().map(|dir| (dir.path.to_owned(), dir.flags)));
-            hidden_dirs.extend(pruned.filter(|(_, flags)| flags & FLAG_HIDDEN != 0).map(|(dir, _)| dir));
-            if i > 0 {
-                known_dirs = Some(part.dirs);
-            }
-        }
-        hidden_dirs.retain(|dir| {
-            known_dirs.as_ref().is_none_or(|dirs| find(dirs, dir).is_none())
+        // Hidden directories that are searched and that the index knows nothing about.
+        let is_unknown = |dir: &str, flags: u8| {
+            flags & FLAG_HIDDEN != 0
+                && parts.get(1).is_none_or(|hidden| find(&hidden.dirs, dir).is_none())
                 && dir.strip_prefix(&base).is_some_and(|dir| self.enters(dir))
-        });
-        found.extend(self.walk_from(&hidden_dirs.iter().map(|dir| self.repo.join(dir)).collect::<Vec<_>>()));
+        };
+        let pruned = parts.iter().flat_map(|part| part.pruned.iter());
+        let unknown: BTreeSet<&str> =
+            pruned.filter(|dir| is_unknown(dir.path, dir.flags)).map(|dir| dir.path).collect();
+        let walk = |dirs: &[&str]| self.walk_from(&dirs.iter().map(|dir| self.repo.join(dir)).collect::<Vec<_>>());
+        let mut found = Vec::with_capacity(parts[0].files.len() as usize);
+        std::thread::scope(|scope| {
+            // That walk takes as long as all the rest.
+            let walked = scope.spawn(|| walk(&unknown.iter().copied().collect::<Vec<_>>()));
+            for part in &*parts {
+                // What is not searched, such as all of `.git`, can change as it likes.
+                // The files of a directory are next to each other, and its name takes the most time.
+                let mut last = ("", self.enters(""));
+                let is_searched = |id: &u32| {
+                    let path = &part.files.path(*id)[base.len()..];
+                    if dir_of(path) != last.0 {
+                        last = (dir_of(path), self.enters(dir_of(path)));
+                    }
+                    part.files.flags(*id) & FLAG_IGNORED == 0 && last.1 && !is_noise(name_of(path))
+                };
+                let files: Vec<u32> = part.files.below(root).filter(is_searched).collect();
+                let Delta { changed, gone, added, pruned } = part.delta_below(&[root], files.clone())?;
+                for id in files.into_iter().filter(|id| !gone.contains(id)) {
+                    let path = part.files.path(id)[base.len()..].to_owned();
+                    let stamp = changed.get(&id).copied().unwrap_or_else(|| part.files.stamp(id));
+                    found.push(Found { path, stamp });
+                }
+                for (path, _) in added.iter().filter(|(_, flags)| flags & FLAG_IGNORED == 0) {
+                    if let Some(path) = path.strip_prefix(&base).filter(|path| self.selects(path)) {
+                        let stamp = Stamp::lstat(&self.root.join(path)).ok()?;
+                        found.push(Found { path: path.to_owned(), stamp });
+                    }
+                }
+                let new = pruned.iter().filter(|(dir, flags)| is_unknown(dir, *flags) && !unknown.contains(&**dir));
+                found.extend(walk(&new.map(|(dir, _)| &**dir).collect::<Vec<_>>()));
+            }
+            found.extend(walked.join().expect("the walk of the hidden directories panicked"));
+            Some(())
+        })?;
         found.sort_by(|a, b| a.path.cmp(&b.path));
         found.dedup_by(|a, b| a.path == b.path);
         Some(found)
