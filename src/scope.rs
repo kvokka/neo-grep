@@ -7,22 +7,19 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use ignore::WalkBuilder;
+use clap::{Arg, ArgAction, ArgMatches};
 use ignore::overrides::{Override, OverrideBuilder};
 use ignore::types::{Types, TypesBuilder};
+use ignore::{Match, WalkBuilder};
 
-use crate::index::{self, Index};
+use crate::index::{self, FLAG_HIDDEN, FLAG_IGNORED, Index};
 use crate::litquery::LitQuery;
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
 pub struct Scope {
-    /// Search only files of this type (e.g. ts, rust, md)
-    #[arg(short = 't', long = "type")]
-    types: Vec<String>,
-    /// Skip files of this type
-    #[arg(short = 'T', long = "type-not")]
-    types_not: Vec<String>,
+    #[command(flatten)]
+    types: TypeFlags,
     /// Include or exclude (with a leading `!`) paths by glob
     #[arg(short = 'g', long = "glob")]
     globs: Vec<String>,
@@ -33,78 +30,134 @@ pub struct Scope {
     #[arg(long)]
     no_ignore: bool,
     /// -u = --no-ignore, -uu adds --hidden, -uuu adds binary files
-    #[arg(short = 'u', long, action = clap::ArgAction::Count)]
+    #[arg(short = 'u', long, action = ArgAction::Count, value_parser = clap::value_parser!(u8).range(..=3))]
     pub unrestricted: u8,
-    /// Worker threads (default: number of cores, at most 12)
+    /// Worker threads (default and 0: number of cores, at most 12)
     #[arg(short = 'j', long)]
     threads: Option<usize>,
 }
 
-/// A file to search, relative to the current directory.
+/// `-t` (true) and `-T` (false) in the order given: the last one that matches a file decides.
+struct TypeFlags(Vec<(String, bool)>);
+
+impl clap::Args for TypeFlags {
+    fn augment_args(command: clap::Command) -> clap::Command {
+        let flag = |id, short, help| Arg::new(id).short(short).long(id).help(help).action(ArgAction::Append);
+        command
+            .arg(flag("type", 't', "Search only files of this type (e.g. ts, rust, md)").value_name("TYPE"))
+            .arg(flag("type-not", 'T', "Skip files of this type").value_name("TYPE"))
+    }
+
+    fn augment_args_for_update(command: clap::Command) -> clap::Command {
+        Self::augment_args(command)
+    }
+}
+
+impl clap::FromArgMatches for TypeFlags {
+    fn from_arg_matches(matches: &ArgMatches) -> Result<Self, clap::Error> {
+        let given = |id, select| {
+            let names = matches.get_many::<String>(id).into_iter().flatten().cloned();
+            matches.indices_of(id).into_iter().flatten().zip(names.map(move |name| (name, select)))
+        };
+        let mut flags: Vec<_> = given("type", true).chain(given("type-not", false)).collect();
+        flags.sort_unstable();
+        Ok(Self(flags.into_iter().map(|(_, flag)| flag).collect()))
+    }
+
+    fn update_from_arg_matches(&mut self, matches: &ArgMatches) -> Result<(), clap::Error> {
+        *self = Self::from_arg_matches(matches)?;
+        Ok(())
+    }
+}
+
+/// A file to search, relative to the current directory and spelled as ripgrep shows it.
 pub struct Target {
     pub path: String,
     /// 0 when unknown.
     pub size: u64,
 }
 
+/// What the index knows about a query.
+pub struct Found {
+    /// The files that can match, sorted by path.
+    pub targets: Vec<Target>,
+    /// Whether the filters select any file at all, also one that cannot match.
+    pub any: bool,
+}
+
+/// A start directory of the search.
+struct Root {
+    /// Relative to the index root.
+    dir: String,
+    /// What ripgrep prints before a path below it.
+    shown: String,
+}
+
+/// ripgrep's walk over `paths`. The index lists files with this too, so that both see the same tree.
+pub fn base_walker(paths: &[PathBuf], hidden: bool, respect_ignore: bool) -> WalkBuilder {
+    let mut builder = WalkBuilder::from_iter(paths);
+    builder
+        .hidden(!hidden)
+        .parents(respect_ignore)
+        .ignore(respect_ignore)
+        .git_ignore(respect_ignore)
+        .git_global(respect_ignore)
+        .git_exclude(respect_ignore);
+    if respect_ignore {
+        builder.add_custom_ignore_filename(".rgignore");
+    }
+    builder
+}
+
 impl Scope {
     pub fn threads(&self) -> usize {
-        self.threads.unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get().min(12)))
+        let default = || std::thread::available_parallelism().map_or(1, |n| n.get().min(12));
+        self.threads.filter(|&n| n > 0).unwrap_or_else(default)
     }
 
-    fn types(&self) -> Result<Option<Types>> {
-        if self.types.is_empty() && self.types_not.is_empty() {
-            return Ok(None);
+    fn types(&self) -> Result<Types> {
+        if self.types.0.is_empty() {
+            return Ok(Types::empty());
         }
         let mut types = TypesBuilder::new();
         types.add_defaults();
-        for name in &self.types {
-            types.select(name);
+        for (name, select) in &self.types.0 {
+            if *select {
+                types.select(name)
+            } else {
+                types.negate(name)
+            };
         }
-        for name in &self.types_not {
-            types.negate(name);
-        }
-        Ok(Some(types.build().context("unknown file type")?))
+        types.build().context("unknown file type")
     }
 
-    fn overrides(&self) -> Result<Option<Override>> {
-        if self.globs.is_empty() {
-            return Ok(None);
-        }
+    fn overrides(&self) -> Result<Override> {
         let mut overrides = OverrideBuilder::new(std::env::current_dir()?);
         for glob in &self.globs {
             overrides.add(glob)?;
         }
-        Ok(Some(overrides.build()?))
+        Ok(overrides.build()?)
     }
 
-    /// The walk over `paths` that ripgrep would do with these flags.
+    /// The walk over `paths` that ripgrep would do with these flags. No path means the current directory.
     pub fn walker(&self, paths: &[PathBuf]) -> Result<WalkBuilder> {
-        let mut builder = WalkBuilder::new(&paths[0]);
-        for path in &paths[1..] {
-            builder.add(path);
-        }
+        let here = [PathBuf::from("./")];
+        let paths = if paths.is_empty() { &here } else { paths };
         let respect_ignore = !(self.no_ignore || self.unrestricted >= 1);
-        builder
-            .threads(self.threads())
-            .hidden(!(self.hidden || self.unrestricted >= 2))
-            .parents(respect_ignore)
-            .ignore(respect_ignore)
-            .git_ignore(respect_ignore)
-            .git_global(respect_ignore)
-            .git_exclude(respect_ignore);
-        if let Some(types) = self.types()? {
-            builder.types(types);
-        }
-        if let Some(overrides) = self.overrides()? {
-            builder.overrides(overrides);
-        }
+        let mut builder = base_walker(paths, self.hidden || self.unrestricted >= 2, respect_ignore);
+        builder.threads(self.threads()).types(self.types()?).overrides(self.overrides()?);
         Ok(builder)
     }
 
     /// The files under `paths` that can satisfy `query` according to the index, sorted by path. `None` when
-    /// the index cannot answer; the caller then walks the tree as ripgrep does.
+    /// the index cannot answer; the caller then walks the tree as ripgrep does. No path means the current
+    /// directory, shown without the `./` prefix that an explicit `.` gets.
     pub fn indexed(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Vec<Target>>> {
+        Ok(self.find(paths, query)?.map(|found| found.targets))
+    }
+
+    /// `indexed`, and whether the filters select any file.
+    pub fn find(&self, paths: &[PathBuf], query: &LitQuery) -> Result<Option<Found>> {
         // The index holds what the default filters select.
         if self.hidden || self.no_ignore || self.unrestricted > 0 || std::env::var_os("NG_NO_INDEX").is_some() {
             return Ok(None);
@@ -112,63 +165,137 @@ impl Scope {
         let cwd = std::env::current_dir()?;
         let root = index::find_root(&cwd);
         let Some(base) = cwd.strip_prefix(&root).ok().and_then(Path::to_str) else { return Ok(None) };
-        // Directories below the current one, as path prefixes. An explicit file is searched even when it is
-        // ignored, which the index cannot know, so that goes the ripgrep way too.
-        let mut prefixes = Vec::new();
-        for path in paths {
-            let Some(text) = path.to_str().filter(|t| !path.is_absolute() && !t.contains("..") && path.is_dir()) else {
-                return Ok(None);
-            };
-            prefixes.push(text.trim_start_matches("./").trim_end_matches('/'));
-        }
-        // No index yet, or its file list is in doubt: walk this time and have the index ready for the next query.
-        let Some(index) = Index::open(&root, &index::index_path(&root))? else {
+        let Some(roots) = search_roots(paths, base) else { return Ok(None) };
+        let unusable = |err: &std::io::Error| {
+            eprintln!("ng: the index is not used: {err}");
             index::spawn_build(&root);
-            return Ok(None);
+        };
+        let index = match Index::open(&root, &index::index_path(&root)) {
+            Ok(Some(index)) => index,
+            // No index yet: walk this time and have the index ready for the next query.
+            Ok(None) => {
+                index::spawn_build(&root);
+                return Ok(None);
+            }
+            Err(err) => {
+                unusable(&err);
+                return Ok(None);
+            }
         };
         trace("index open");
+        if !roots.iter().all(|root| index.covers(base, &root.dir)) {
+            return Ok(None);
+        }
+        // The file list itself is in doubt.
         let Some(delta) = index.delta() else {
             index::spawn_build(&root);
             return Ok(None);
         };
         trace("freshness");
         // Changed files are searched directly, which is right but slow once there are many of them.
-        if delta.stale.len() + delta.added.len() > (index.files.len() / 20).max(256) {
+        if delta.changed.len() + delta.added.len() > (index.files.len() / 20).max(256) {
             index::spawn_build(&root);
         }
 
-        let ids: Vec<u32> = match index.candidates(query)? {
-            Some(mut ids) => {
+        let (types, overrides) = (self.types()?, self.overrides()?);
+        // A glob that selects a directory brings back all of it, and the index knows nothing below these.
+        if overrides.num_whitelists() > 0
+            && index.pruned.iter().map(|dir| &dir.path).chain(&delta.pruned).any(|dir| {
+                roots.iter().any(|root| is_below(dir, &root.dir))
+                    && overrides.matched(relative(dir, base), true).is_whitelist()
+            })
+        {
+            return Ok(None);
+        }
+        // The same decision as `ignore::dir::Ignore::matched`: globs, then ignore rules, then types, then hidden.
+        let shown = |path: &str, flags: u8| {
+            let root = roots.iter().find(|root| is_below(path, &root.dir))?;
+            let (from_cwd, below) = (relative(path, base), relative(path, &root.dir));
+            let selected = match overrides.matched(from_cwd, false) {
+                Match::Whitelist(_) => true,
+                Match::Ignore(_) => false,
+                Match::None => {
+                    flags & FLAG_IGNORED == 0
+                        && match types.matched(from_cwd, false) {
+                            Match::Whitelist(_) => true,
+                            Match::Ignore(_) => false,
+                            Match::None => flags & FLAG_HIDDEN == 0,
+                        }
+                }
+            };
+            // The walk tests a glob on each directory on the way down from the start directory; do the same.
+            let skipped = from_cwd.len() - below.len();
+            let mut dirs = below.match_indices('/').map(|(at, _)| &from_cwd[..skipped + at]);
+            (selected && dirs.all(|dir| !overrides.matched(dir, true).is_ignore()))
+                .then(|| format!("{}{below}", root.shown))
+        };
+
+        let ids = match index.candidates(query) {
+            Ok(Some(mut ids)) => {
                 ids.extend(index.always());
-                ids.extend(&delta.stale);
+                ids.extend(delta.changed.keys());
                 ids.sort_unstable();
                 ids.dedup();
                 ids
             }
-            None => index.all().collect(),
+            Ok(None) => index.all().collect(),
+            Err(err) => {
+                unusable(&err);
+                return Ok(None);
+            }
         };
-        let (types, overrides) = (self.types()?, self.overrides()?);
-        let keep = |shown: &str| {
-            prefixes.iter().any(|p| p.is_empty() || shown.strip_prefix(p).is_some_and(|rest| rest.starts_with('/')))
-                && types.as_ref().is_none_or(|t| !t.matched(shown, false).is_ignore())
-                && overrides.as_ref().is_none_or(|o| {
-                    // The walk tests a glob on each directory on the way down; do the same.
-                    let mut dirs = Path::new(shown).ancestors().skip(1).filter(|d| !d.as_os_str().is_empty());
-                    !o.matched(shown, false).is_ignore() && dirs.all(|d| !o.matched(d, true).is_ignore())
-                })
+        let known = |id: u32| {
+            let file = &index.files[id as usize];
+            if delta.gone.contains(&id) {
+                return None;
+            }
+            let size = *delta.changed.get(&id).unwrap_or(&file.stamp.size);
+            Some(Target { path: shown(&file.path, file.flags)?, size })
         };
-        let known = ids.iter().map(|&id| &index.files[id as usize]).map(|file| (file.path.as_str(), file.size));
-        let mut targets: Vec<Target> = known
-            .chain(delta.added.iter().map(|path| (path.as_str(), 0)))
-            .filter_map(|(path, size)| {
-                let shown = if base.is_empty() { path } else { path.strip_prefix(base)?.strip_prefix('/')? };
-                keep(shown).then(|| Target { path: shown.to_owned(), size })
-            })
-            .collect();
+        let added = delta.added.iter().filter_map(|(path, flags)| Some(Target { path: shown(path, *flags)?, size: 0 }));
+        let mut targets: Vec<Target> = ids.into_iter().filter_map(known).chain(added).collect();
         targets.sort_unstable_by(|a, b| a.path.cmp(&b.path));
+        let any = !targets.is_empty() || index.all().any(|id| known(id).is_some());
         trace("candidates");
-        Ok(Some(targets))
+        Ok(Some(Found { targets, any }))
     }
+}
+
+/// The start directories for `paths`, or `None` for a path that only a walk gets right: a file, a path outside the
+/// current directory, an unusual spelling, or overlapping directories, whose files ripgrep searches twice.
+fn search_roots(paths: &[PathBuf], base: &str) -> Option<Vec<Root>> {
+    if paths.is_empty() {
+        return Some(vec![Root { dir: base.to_owned(), shown: String::new() }]);
+    }
+    let mut roots: Vec<Root> = Vec::new();
+    for path in paths {
+        let text = path.to_str()?;
+        let dir = if text == "." || text == "./" {
+            base.to_owned()
+        } else {
+            let name = text.strip_prefix("./").unwrap_or(text);
+            let name = name.strip_suffix('/').unwrap_or(name);
+            if name.split('/').any(|part| matches!(part, "" | "." | "..")) {
+                return None;
+            }
+            if base.is_empty() { name.to_owned() } else { format!("{base}/{name}") }
+        };
+        if roots.iter().any(|other| other.dir == dir || is_below(&other.dir, &dir) || is_below(&dir, &other.dir)) {
+            return None;
+        }
+        roots.push(Root { dir, shown: format!("{}/", text.strip_suffix('/').unwrap_or(text)) });
+    }
+    Some(roots)
+}
+
+/// Whether `path` is inside the directory `dir`. Both are relative to the index root, which is the empty path.
+fn is_below(path: &str, dir: &str) -> bool {
+    dir.is_empty() || path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// The part of `path` below the directory `dir` that holds it.
+fn relative<'a>(path: &'a str, dir: &str) -> &'a str {
+    if dir.is_empty() { path } else { &path[dir.len() + 1..] }
 }
 
 /// Runs `work` on every target on `threads` threads and returns its results in the order of `targets`.
@@ -196,7 +323,7 @@ pub fn par_map<I: Sync, S, T: Send>(
     schedule.sort_by_key(|&i| std::cmp::Reverse(weight(&items[i])));
     let next = AtomicUsize::new(0);
     // A thread costs more to start than a handful of small files costs to search.
-    let threads = threads.min(items.len() / 16 + 1);
+    let threads = threads.clamp(1, items.len() / 16 + 1);
     let mut results: Vec<(usize, T)> = std::thread::scope(|scope| {
         let (next, schedule, init, work) = (&next, &schedule, &init, &work);
         let workers: Vec<_> = (0..threads)

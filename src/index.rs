@@ -2,66 +2,147 @@
 //! files of an exact search.
 //!
 //! Layout of the one index file (little endian):
-//! header | file, dir and ignore-file tables | dict top (every 256th trigram) | dict | postings.
+//! header | file, dir, pruned-dir and rule-file tables | dict top (first trigram and checksum of every block) | dict |
+//! postings.
 //! Only the header, the tables and the dict top are read on open; the rest is fetched with `read_at`
-//! (experiments/006: reading a whole 64 MB index costs more than the whole query budget).
+//! (experiments/006: reading a whole 64 MB index costs more than the whole query budget). Every part carries a
+//! checksum that is verified when the part is read: a damaged index must not hide a match.
 
-// File ids, table lengths and posting sizes are bounded by the format (u32), far above any real repository.
+// `build` checks the number of files against u32; the format bounds the rest.
 #![allow(clippy::cast_possible_truncation)]
 
-use std::collections::HashMap;
-use std::fs::File;
+use std::collections::HashSet;
+use std::collections::hash_map::{self, HashMap};
+use std::fs::{File, Metadata, TryLockError};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::io::{self, Write};
-use std::os::unix::fs::{FileExt, MetadataExt};
+use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use ignore::{WalkBuilder, WalkState};
 
 use crate::litquery::{LitQuery, fold};
+use crate::scope::{base_walker, trace};
 
-const MAGIC: [u8; 8] = *b"ngidx001";
-const HEADER_LEN: usize = 8 + 8 * 6;
-/// Dict entries per block; the top level holds the first trigram of each block.
+const MAGIC: [u8; 8] = *b"ngidx002";
+const HEADER_LEN: usize = 8 + 8 * 9;
+/// Dict entries per block.
 const BLOCK: usize = 256;
-/// Dict entry: trigram u32, posting bytes u32, posting offset u64.
-const DICT_ENTRY: usize = 16;
+/// Dict entry: trigram u32, posting bytes u32, posting offset u64, posting checksum u32.
+const DICT_ENTRY: usize = 20;
+/// Top entry: first trigram of a block u32, checksum of the block u64.
+const TOP_ENTRY: usize = 12;
 /// A file modified this close to the build can change again inside the same timestamp tick, so it stays dirty.
+/// shortcut: the clock of a network file system must agree with ours within this, probe its clock when one does not.
 const RACY_NS: u64 = 2_000_000_000;
-const IGNORE_FILES: [&str; 3] = [".gitignore", ".ignore", ".rgignore"];
+/// The same for the change time, which no program can set: the kernel writes it with a tick of at most 10 ms. A longer
+/// time would only make a tree dirty for no reason.
+const TICK_NS: u64 = 20_000_000;
+/// A larger file is not read into memory for the index, and is searched on every query that covers it.
+const MAX_INDEXED: u64 = 256 << 20;
+
 /// Searched on every query: its content is not what the trigrams describe (UTF-16 is transcoded before search).
 const FLAG_ALWAYS: u8 = 1;
+/// The default filters skip the file because it is hidden. A matching type or glob brings it back.
+pub const FLAG_HIDDEN: u8 = 2;
+/// An ignore rule skips the file. Only a matching glob brings it back.
+pub const FLAG_IGNORED: u8 = 4;
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Entry {
-    /// Relative to the index root; absolute for ignore files outside the root.
-    pub path: String,
-    pub mtime: u64,
+/// What in a directory can change the file list. The position is the bit in the flags of the directory.
+const RULE_INPUTS: [&str; 5] = [".gitignore", ".ignore", ".rgignore", ".git", ".jj"];
+const IGNORE_FILES: [&str; 3] = [RULE_INPUTS[0], RULE_INPUTS[1], RULE_INPUTS[2]];
+const RULES_MASK: u8 = 0x1f;
+const DIR_GIT: u8 = 1 << 3;
+/// An ignore file of this directory has an invalid line. ripgrep reports that, with exit code 2, when it starts below.
+const DIR_BAD_RULE: u8 = 1 << 5;
+/// The `info/exclude` of this directory applies only to a process started in the right directory.
+const DIR_CWD_EXCLUDE: u8 = 1 << 6;
+/// Marks git's global excludes file in the rule table.
+const RULE_GLOBAL: u8 = 1;
+
+const KIND_FILE: u8 = 1;
+const KIND_DIR: u8 = 2;
+const KIND_OTHER: u8 = 3;
+
+/// The identity and the state of a path. The default value, with kind 0, means that there is nothing at the path.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stamp {
+    kind: u8,
+    dev: u64,
+    ino: u64,
+    ctime: u64,
+    mtime: u64,
     pub size: u64,
-    pub flags: u8,
 }
 
-impl Entry {
-    fn stat(path: &Path, shown: String) -> io::Result<Self> {
-        let meta = std::fs::metadata(path)?;
-        Ok(Self { path: shown, mtime: mtime_ns(&meta), size: meta.len(), flags: 0 })
+impl Stamp {
+    fn new(meta: io::Result<Metadata>) -> io::Result<Self> {
+        let meta = match meta {
+            Ok(meta) => meta,
+            Err(err) if matches!(err.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+                return Ok(Self::default());
+            }
+            Err(err) => return Err(err),
+        };
+        let kind = match meta.file_type() {
+            t if t.is_file() => KIND_FILE,
+            t if t.is_dir() => KIND_DIR,
+            _ => KIND_OTHER,
+        };
+        let ns = |s: i64, ns: i64| s.cast_unsigned().wrapping_mul(1_000_000_000).wrapping_add(ns.cast_unsigned());
+        Ok(Self {
+            kind,
+            dev: meta.dev(),
+            ino: meta.ino(),
+            ctime: ns(meta.ctime(), meta.ctime_nsec()),
+            mtime: ns(meta.mtime(), meta.mtime_nsec()),
+            size: meta.len(),
+        })
+    }
+
+    fn lstat(path: &Path) -> io::Result<Self> {
+        Self::new(std::fs::symlink_metadata(path))
+    }
+
+    /// For rule files, which are read through a symlink.
+    fn stat(path: &Path) -> io::Result<Self> {
+        Self::new(std::fs::metadata(path))
+    }
+
+    /// Whether a later change could have left the same stamp.
+    fn is_racy(&self, built: u64) -> bool {
+        self.mtime >= built.saturating_sub(RACY_NS) || self.changed_during(built)
+    }
+
+    fn changed_during(&self, built: u64) -> bool {
+        self.ctime >= built.saturating_sub(TICK_NS)
     }
 }
 
-fn mtime_ns(meta: &std::fs::Metadata) -> u64 {
-    meta.mtime().cast_unsigned().wrapping_mul(1_000_000_000).wrapping_add(meta.mtime_nsec().cast_unsigned())
+#[derive(Clone, Debug, PartialEq)]
+pub struct Entry {
+    /// Relative to the index root; absolute for rule files.
+    pub path: String,
+    pub stamp: Stamp,
+    pub flags: u8,
 }
 
 pub struct Index {
     file: File,
-    pub root: PathBuf,
+    /// Where to `stat` the paths: the root, or `.` when that is the current directory.
+    base: PathBuf,
+    root: PathBuf,
     built: u64,
     pub files: Vec<Entry>,
     dirs: Vec<Entry>,
-    ignores: Vec<Entry>,
-    top: Vec<u32>,
-    dict_entries: u64,
+    /// Directories that the default filters skip. Nothing below them is known.
+    pub pruned: Vec<Entry>,
+    /// Every file that decides which files are ignored, also when it does not exist.
+    rules: Vec<Entry>,
+    /// First trigram and checksum of each dict block.
+    top: Vec<(u32, u64)>,
+    dict_entries: usize,
     dict_off: u64,
     post_off: u64,
 }
@@ -69,10 +150,14 @@ pub struct Index {
 /// What changed on disk since the index was built.
 #[derive(Debug, Default)]
 pub struct Delta {
-    /// Ids of indexed files that are modified or gone. Sorted.
-    pub stale: Vec<u32>,
-    /// Files that the index does not know, relative to the root.
-    pub added: Vec<String>,
+    /// Ids of indexed files that are modified, with their size now.
+    pub changed: HashMap<u32, u64>,
+    /// Ids of indexed files that no longer exist or are no longer regular files.
+    pub gone: HashSet<u32>,
+    /// Files that the index does not know, with their flags.
+    pub added: Vec<(String, u8)>,
+    /// Skipped directories that the index does not know.
+    pub pruned: Vec<String>,
 }
 
 /// The repository root above `dir` (the nearest directory with `.git`), or `dir` itself.
@@ -87,6 +172,8 @@ pub fn index_path(root: &Path) -> PathBuf {
         std::env::var_os("XDG_CACHE_HOME").map_or_else(home, PathBuf::from).join("neo-grep")
     };
     let dir = std::env::var_os("NG_INDEX_DIR").map_or_else(cache, PathBuf::from);
+    // The background build runs in another directory.
+    let dir = std::path::absolute(&dir).unwrap_or(dir);
     // FNV-1a: a stable name for the root that survives Rust upgrades, unlike `DefaultHasher`.
     let hash = root
         .as_os_str()
@@ -97,74 +184,145 @@ pub fn index_path(root: &Path) -> PathBuf {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Build
+// List
 
-/// Lists what ripgrep would search under `dir` with default filters. Paths are relative to `root`.
-fn walk(root: &Path, dir: &Path, max_depth: Option<usize>) -> (Vec<Entry>, Vec<Entry>) {
-    let found = Mutex::new((Vec::new(), Vec::new()));
-    WalkBuilder::new(dir).max_depth(max_depth).build_parallel().run(|| {
-        Box::new(|entry| {
-            let Ok(entry) = entry else { return WalkState::Continue };
-            let Some(kind) = entry.file_type() else { return WalkState::Continue };
-            // shortcut: a path that is not UTF-8 is left out of the index and so of indexed search results;
-            // store paths as bytes when a user reports one.
-            let Some(shown) = entry.path().strip_prefix(root).ok().and_then(Path::to_str) else {
-                return WalkState::Continue;
-            };
-            let Ok(item) = Entry::stat(entry.path(), shown.to_owned()) else { return WalkState::Continue };
-            let mut found = found.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            if kind.is_dir() {
-                found.1.push(item);
+/// What one listing found. Paths are relative to the index root.
+#[derive(Default)]
+struct Listing {
+    /// With `FLAG_HIDDEN` or `FLAG_IGNORED` on what the default filters skip.
+    files: Vec<(String, u8)>,
+    /// Directories that the default filters enter, with their flags.
+    dirs: Vec<(String, u8)>,
+    pruned: Vec<String>,
+    /// An ignore file above a start directory has an invalid line.
+    bad_outer_rule: bool,
+}
+
+fn utf8(path: &Path) -> io::Result<String> {
+    // shortcut: a path that is not UTF-8 makes the index unusable for the whole tree, store paths as bytes when a user
+    // has one.
+    path.to_str().map(str::to_owned).ok_or_else(|| invalid(&format!("path is not UTF-8: {}", path.display())))
+}
+
+/// Lists the trees at `starts`, or with `shallow` only the direct children of `starts`. An error means that the result
+/// would have a hole.
+fn list(root: &Path, starts: &[PathBuf], shallow: bool) -> io::Result<Listing> {
+    let depth = shallow.then_some(1);
+    let mut listing = Listing::default();
+    walk(root, base_walker(starts, false, true).max_depth(depth), &mut listing)?;
+
+    // The same walk with hidden files shows which files are skipped only for their name.
+    let dirs: Arc<HashSet<PathBuf>> = Arc::new(listing.dirs.iter().map(|(dir, _)| root.join(dir)).collect());
+    let mut all = Listing::default();
+    let enter = Arc::clone(&dirs);
+    let mut walker = base_walker(starts, true, true);
+    walker
+        .max_depth(depth)
+        .filter_entry(move |entry| !entry.file_type().is_some_and(|t| t.is_dir()) || enter.contains(entry.path()));
+    walk(root, &mut walker, &mut all)?;
+    let visible: HashSet<&str> = listing.files.iter().map(|(path, _)| path.as_str()).collect();
+    all.files.retain(|(path, _)| !visible.contains(path.as_str()));
+    listing.files.extend(all.files.into_iter().map(|(path, _)| (path, FLAG_HIDDEN)));
+
+    // What is left in each directory is ignored by a rule.
+    let known: HashSet<&str> = listing.files.iter().map(|(path, _)| path.as_str()).collect();
+    let mut ignored = Vec::new();
+    let starts: HashSet<&PathBuf> = starts.iter().collect();
+    for (dir, flags) in &mut listing.dirs {
+        let path = root.join(&*dir);
+        if shallow && !starts.contains(&path) {
+            continue;
+        }
+        for entry in std::fs::read_dir(&path)? {
+            let entry = entry?;
+            if let Some(bit) = RULE_INPUTS.iter().position(|name| entry.file_name() == *name) {
+                *flags |= 1 << bit;
+            }
+            let (kind, path) = (entry.file_type()?, path.join(entry.file_name()));
+            if kind.is_dir() && !dirs.contains(&path) {
+                listing.pruned.push(shown(root, &path)?);
             } else if kind.is_file() {
-                found.0.push(item);
+                let path = shown(root, &path)?;
+                if !known.contains(path.as_str()) {
+                    ignored.push((path, FLAG_IGNORED));
+                }
+            }
+        }
+    }
+    listing.files.extend(ignored);
+    listing.files.sort_unstable();
+    listing.files.dedup();
+    listing.dirs.sort_unstable();
+    Ok(listing)
+}
+
+/// `path` relative to `root`.
+fn shown(root: &Path, path: &Path) -> io::Result<String> {
+    utf8(path.strip_prefix(root).map_err(|_| invalid("path outside of the root"))?)
+}
+
+/// Adds the files and directories that `builder` yields to `listing`.
+fn walk(root: &Path, builder: &mut WalkBuilder, listing: &mut Listing) -> io::Result<()> {
+    let found = Mutex::new((listing, Ok(())));
+    // Global ignore rules are relative to the current directory. The index answers for the root.
+    builder.current_dir(root).build_parallel().run(|| {
+        Box::new(|entry| {
+            let item = match &entry {
+                Ok(entry) => shown(root, entry.path()),
+                Err(err) if !err.is_io() => {
+                    found.lock().unwrap_or_else(PoisonError::into_inner).0.bad_outer_rule = true;
+                    return WalkState::Continue;
+                }
+                Err(err) => Err(io::Error::other(err.to_string())),
+            };
+            let mut found = found.lock().unwrap_or_else(PoisonError::into_inner);
+            match (item, entry) {
+                (Ok(path), Ok(entry)) => match entry.file_type() {
+                    Some(kind) if kind.is_dir() => {
+                        found.0.dirs.push((path, if entry.error().is_some() { DIR_BAD_RULE } else { 0 }));
+                    }
+                    Some(kind) if kind.is_file() => found.0.files.push((path, 0)),
+                    _ => {}
+                },
+                (item, _) => {
+                    found.1 = item.map(drop);
+                    return WalkState::Quit;
+                }
             }
             WalkState::Continue
         })
     });
-    found.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner)
+    found.into_inner().unwrap_or_else(PoisonError::into_inner).1
 }
 
-/// The ignore files whose change can alter the file list.
-fn ignore_files(root: &Path, dirs: &[Entry]) -> Vec<Entry> {
-    let mut out: Vec<Entry> = dirs
-        .iter()
-        .flat_map(|dir| IGNORE_FILES.iter().map(move |name| Path::new(&dir.path).join(name)))
-        .chain(std::iter::once(PathBuf::from(".git/info/exclude")))
-        .filter_map(|rel| Entry::stat(&root.join(&rel), rel.to_str()?.to_owned()).ok())
-        .collect();
-    if let Some(global) = ignore::gitignore::gitconfig_excludes_path()
-        && let Some(shown) = global.to_str()
-        && let Ok(entry) = Entry::stat(&global, shown.to_owned())
-    {
-        out.push(entry);
+/// Git's global excludes file. Empty when there is no place for one.
+fn global_excludes() -> PathBuf {
+    ignore::gitignore::gitconfig_excludes_path().unwrap_or_default()
+}
+
+/// The files that decide which `info/exclude` applies to the repository at `dir`, the way the `ignore` crate finds it,
+/// and whether that depends on the current directory: the crate resolves a relative `gitdir:` against that.
+fn git_rules(root: &Path, dir: &Path) -> (Vec<PathBuf>, bool) {
+    let first_line = |path: &Path| Some(std::fs::read_to_string(path).ok()?.lines().next()?.to_owned());
+    let git = dir.join(".git");
+    if !git.is_file() {
+        let exclude = git.join("info/exclude");
+        return (vec![git, exclude], false);
     }
-    out
+    let Some(git_dir) = first_line(&git).and_then(|line| line.strip_prefix("gitdir: ").map(PathBuf::from)) else {
+        return (vec![git], false);
+    };
+    let link = root.join(&git_dir).join("commondir");
+    let Some(common) = first_line(&link) else { return (vec![git, link], false) };
+    let common = if common.starts_with('.') { git_dir.join(common) } else { PathBuf::from(common) };
+    let exclude = root.join(&common).join("info/exclude");
+    let has_rules = std::fs::read(&exclude)
+        .is_ok_and(|text| text.split(|&b| b == b'\n').any(|line| !line.is_empty() && !line.starts_with(b"#")));
+    (vec![git, link, exclude], common.is_relative() && has_rules)
 }
 
-/// Marks a build in progress, so that two processes do not build the same index at once.
-struct Lock(PathBuf);
-
-impl Lock {
-    /// `None` when another build holds the lock. A lock older than ten minutes was left by a crash.
-    fn take(index: &Path) -> io::Result<Option<Self>> {
-        let path = index.with_extension("lock");
-        let abandoned = |path: &Path| {
-            path.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|age| age.as_secs() > 600))
-        };
-        match File::create_new(&path) {
-            Ok(_) => Ok(Some(Self(path))),
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists && !abandoned(&path) => Ok(None),
-            Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Ok(Some(Self(path))),
-            Err(err) => Err(err),
-        }
-    }
-}
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
+// ---------------------------------------------------------------------------------------------------------------
+// Build
 
 /// Starts `ng index` for the repository `root` in the background; the next queries find the index ready.
 /// `NG_AUTO_INDEX=0` turns this off.
@@ -179,6 +337,7 @@ pub fn spawn_build(root: &Path) {
         let _ = std::process::Command::new(exe)
             .arg("index")
             .current_dir(root)
+            .env("NG_INDEX_DIR", index_path(root).with_file_name(""))
             .stdin(null())
             .stdout(null())
             .stderr(null())
@@ -190,50 +349,99 @@ pub fn spawn_build(root: &Path) {
 /// is building it right now.
 pub fn build(root: &Path, path: &Path) -> io::Result<bool> {
     std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
-    let Some(_lock) = Lock::take(path)? else { return Ok(false) };
+    let lock = File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
+    match lock.try_lock() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => return Ok(false),
+        Err(TryLockError::Error(err)) => return Err(err),
+    }
     let built = now_ns();
-    let (mut files, mut dirs) = walk(root, root, None);
-    files.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-    dirs.sort_unstable_by(|a, b| a.path.cmp(&b.path));
-    let ignores = ignore_files(root, &dirs);
+
+    let rule = |path: PathBuf, flags| Ok(Entry { stamp: Stamp::stat(&path)?, path: utf8(&path)?, flags });
+    // Stamped before the walk reads them. The walk finds the rule files below the root: an edit of one, and a change of
+    // a directory, after `built` shows in the change time.
+    let above = root
+        .ancestors()
+        .skip(1)
+        .flat_map(|dir| [IGNORE_FILES.as_slice(), &[".jj"]].concat().into_iter().map(|name| dir.join(name)));
+    let mut rules: Vec<Entry> =
+        above.chain(git_rules(root, root).0).map(|path| rule(path, 0)).collect::<io::Result<_>>()?;
+    rules.push(rule(global_excludes(), RULE_GLOBAL)?);
+
+    let mut listing = list(root, &[root.to_path_buf()], false)?;
+    if listing.bad_outer_rule {
+        return Err(invalid("an ignore file above the root has an invalid line"));
+    }
+    if u32::try_from(listing.files.len()).is_err() {
+        return Err(invalid("too many files"));
+    }
+    for (dir, flags) in &mut listing.dirs {
+        let dir = root.join(dir);
+        for (_, name) in IGNORE_FILES.iter().enumerate().filter(|(bit, _)| *flags & 1 << bit != 0) {
+            rules.push(rule(dir.join(name), 0)?);
+        }
+        if *flags & DIR_GIT != 0 {
+            let (paths, cwd_bound) = git_rules(root, &dir);
+            *flags |= if cwd_bound { DIR_CWD_EXCLUDE } else { 0 };
+            // shortcut: an exclude file of a nested repository that is deleted between the walk and this stamp goes
+            // unseen, stamp it in the walk if that ever matters.
+            if dir != root.join("") {
+                rules.extend(paths.into_iter().map(|path| rule(path, 0)).collect::<io::Result<Vec<_>>>()?);
+            }
+        }
+    }
+    let stamped = |items: &[(String, u8)]| {
+        let entry = |(path, flags): &(String, u8)| {
+            Ok(Entry { stamp: Stamp::lstat(&root.join(path))?, path: path.clone(), flags: *flags })
+        };
+        par_filter_map(items, |_, item| Some(entry(item))).into_iter().collect::<io::Result<Vec<_>>>()
+    };
+    let (mut files, dirs) = (stamped(&listing.files)?, stamped(&listing.dirs)?);
+    let pruned: Vec<Entry> =
+        listing.pruned.into_iter().map(|path| Entry { path, stamp: Stamp::default(), flags: 0 }).collect();
     let postings = build_postings(root, &mut files);
 
-    let mut tables = Vec::new();
-    for table in [&files, &dirs, &ignores] {
-        for e in table {
-            tables.extend_from_slice(&e.mtime.to_le_bytes());
-            tables.extend_from_slice(&e.size.to_le_bytes());
-            tables.push(e.flags);
-            tables.extend_from_slice(&(e.path.len() as u32).to_le_bytes());
-            tables.extend_from_slice(e.path.as_bytes());
+    let mut head = Vec::new();
+    for table in [&files, &dirs, &pruned, &rules] {
+        for Entry { path, stamp, flags } in table {
+            for n in [stamp.dev, stamp.ino, stamp.ctime, stamp.mtime, stamp.size] {
+                head.extend_from_slice(&n.to_le_bytes());
+            }
+            head.extend_from_slice(&[stamp.kind, *flags]);
+            head.extend_from_slice(&(path.len() as u32).to_le_bytes());
+            head.extend_from_slice(path.as_bytes());
         }
     }
-    let mut top = Vec::new();
+    let tables_len = head.len();
     let mut dict = Vec::with_capacity(postings.len() * DICT_ENTRY);
     let mut offset = 0u64;
-    for (i, (gram, data)) in postings.iter().enumerate() {
-        if i % BLOCK == 0 {
-            top.extend_from_slice(&gram.to_le_bytes());
-        }
+    for (gram, data) in &postings {
+        let len = u32::try_from(data.len()).map_err(|_| invalid("posting list is too long"))?;
         dict.extend_from_slice(&gram.to_le_bytes());
-        dict.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        dict.extend_from_slice(&len.to_le_bytes());
         dict.extend_from_slice(&offset.to_le_bytes());
+        dict.extend_from_slice(&(checksum(u64::from(*gram), data) as u32).to_le_bytes());
         offset += data.len() as u64;
     }
-
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    let mut out = io::BufWriter::new(File::create(&tmp)?);
-    out.write_all(&MAGIC)?;
-    for n in
-        [built, files.len() as u64, dirs.len() as u64, ignores.len() as u64, tables.len() as u64, postings.len() as u64]
-    {
-        out.write_all(&n.to_le_bytes())?;
+    for (n, block) in (0u64..).zip(dict.chunks(BLOCK * DICT_ENTRY)) {
+        head.extend_from_slice(&block[..4]);
+        head.extend_from_slice(&checksum(n, block).to_le_bytes());
     }
-    out.write_all(&tables)?;
-    out.write_all(&top)?;
-    out.write_all(&dict)?;
-    for (_, data) in &postings {
-        out.write_all(data)?;
+    let mut header = MAGIC.to_vec();
+    for n in [files.len(), dirs.len(), pruned.len(), rules.len(), tables_len, postings.len()] {
+        header.extend_from_slice(&(n as u64).to_le_bytes());
+    }
+    header.extend_from_slice(&offset.to_le_bytes());
+    header.extend_from_slice(&built.to_le_bytes());
+    let sum = checksum(checksum(0, &header), &head);
+    header.extend_from_slice(&sum.to_le_bytes());
+
+    let tmp = path.with_extension("tmp");
+    // The trigrams of a private file tell its content, so the index is as private.
+    let mut out =
+        File::options().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map(io::BufWriter::new)?;
+    for part in [&header, &head, &dict].into_iter().chain(postings.iter().map(|(_, data)| data)) {
+        out.write_all(part)?;
     }
     out.into_inner()?.sync_data()?;
     std::fs::rename(&tmp, path)?;
@@ -242,6 +450,18 @@ pub fn build(root: &Path, path: &Path) -> io::Result<bool> {
 
 fn now_ns() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
+}
+
+/// Finds damage, not attacks. Every step maps the state one to one, so data with one changed word never has the same
+/// 64-bit sum. `seed` binds the data to its place in the file.
+fn checksum(seed: u64, data: &[u8]) -> u64 {
+    let step = |state: u64, word: u64| (state ^ word).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
+    let (words, tail) = data.as_chunks::<8>();
+    let state = words.iter().fold(step(seed, data.len() as u64), |state, word| step(state, u64::from_le_bytes(*word)));
+    let mut last = [0; 8];
+    last[..tail.len()].copy_from_slice(tail);
+    let state = step(state, u64::from_le_bytes(last));
+    state ^ state >> 32
 }
 
 /// The trigrams are their own hash: three bytes of text spread well enough once multiplied.
@@ -275,17 +495,18 @@ fn push_varint(out: &mut Vec<u8>, mut n: u32) {
     out.push(n as u8);
 }
 
-fn read_varint(data: &[u8], pos: &mut usize) -> u32 {
-    let (mut n, mut shift) = (0u32, 0);
-    while let Some(&b) = data.get(*pos) {
+/// `None` when the bytes at `pos` are not a whole varint.
+fn read_varint(data: &[u8], pos: &mut usize) -> Option<u32> {
+    let mut n = 0u64;
+    for shift in (0..35).step_by(7) {
+        let byte = *data.get(*pos)?;
         *pos += 1;
-        n |= u32::from(b & 0x7f) << shift;
-        if b < 0x80 {
-            break;
+        n |= u64::from(byte & 0x7f) << shift;
+        if byte < 0x80 {
+            return u32::try_from(n).ok();
         }
-        shift += 7;
     }
-    n
+    None
 }
 
 fn trigram(w: &[u8]) -> u32 {
@@ -299,11 +520,11 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
     // Each worker takes a contiguous id range of about equal bytes, so its lists are ascending and
     // joining the workers' lists in order needs no sort.
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let per_range = files.iter().map(|f| f.size).sum::<u64>() / threads as u64 + 1;
+    let per_range = files.iter().map(|f| f.stamp.size).sum::<u64>() / threads as u64 + 1;
     let mut ranges = vec![0];
     let mut acc = 0;
     for (i, f) in files.iter().enumerate() {
-        acc += f.size;
+        acc += f.stamp.size;
         if acc >= per_range {
             ranges.push(i + 1);
             acc = 0;
@@ -322,6 +543,10 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
                     let mut seen = vec![0u64; 1 << 18]; // one bit per trigram
                     let (mut grams, mut folded) = (Vec::new(), Vec::new());
                     for (id, file) in files.iter().enumerate().take(range[1]).skip(range[0]) {
+                        if file.stamp.size > MAX_INDEXED {
+                            always.push(id as u32);
+                            continue;
+                        }
                         let Ok(mut content) = std::fs::read(root.join(&file.path)) else {
                             always.push(id as u32); // unreadable now; let the search report it
                             continue;
@@ -373,7 +598,7 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
             for part in parts.iter().filter_map(|(p, _)| p.get(&gram)) {
                 // A worker's first id is absolute; rebase it on the last id of the previous worker.
                 let mut pos = 0;
-                let first = read_varint(&part.data, &mut pos);
+                let first = read_varint(&part.data, &mut pos).expect("a posting starts with an id");
                 push_varint(&mut joined.data, first - joined.last);
                 joined.data.extend_from_slice(&part.data[pos..]);
                 joined.last = part.last;
@@ -387,33 +612,50 @@ fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<(u32, Vec<u8>)> {
 // Open and query
 
 fn invalid(what: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, format!("index: {what}"))
+    io::Error::new(io::ErrorKind::InvalidData, what)
 }
 
 struct Reader<'a>(&'a [u8]);
 
 impl Reader<'_> {
-    fn take(&mut self, n: usize) -> io::Result<&[u8]> {
-        let (head, tail) = self.0.split_at_checked(n).ok_or_else(|| invalid("truncated"))?;
+    fn take<const N: usize>(&mut self) -> io::Result<[u8; N]> {
+        let (head, tail) = self.0.split_first_chunk().ok_or_else(|| invalid("truncated index"))?;
         self.0 = tail;
-        Ok(head)
+        Ok(*head)
     }
     fn u64(&mut self) -> io::Result<u64> {
-        Ok(u64::from_le_bytes(self.take(8)?.try_into().map_err(|_| invalid("truncated"))?))
+        self.take().map(u64::from_le_bytes)
     }
     fn u32(&mut self) -> io::Result<u32> {
-        Ok(u32::from_le_bytes(self.take(4)?.try_into().map_err(|_| invalid("truncated"))?))
+        self.take().map(u32::from_le_bytes)
     }
     fn table(&mut self, n: u64) -> io::Result<Vec<Entry>> {
         (0..n)
             .map(|_| {
-                let (mtime, size, flags) = (self.u64()?, self.u64()?, self.take(1)?[0]);
-                let len = self.u32()? as usize;
-                let path = String::from_utf8(self.take(len)?.to_vec()).map_err(|_| invalid("path is not UTF-8"))?;
-                Ok(Entry { path, mtime, size, flags })
+                let (dev, ino, ctime, mtime, size) = (self.u64()?, self.u64()?, self.u64()?, self.u64()?, self.u64()?);
+                let ([kind, flags], len) = (self.take()?, self.u32()? as usize);
+                let (path, tail) = self.0.split_at_checked(len).ok_or_else(|| invalid("truncated index"))?;
+                let path = str::from_utf8(path).map_err(|_| invalid("path is not UTF-8"))?.to_owned();
+                self.0 = tail;
+                Ok(Entry { path, stamp: Stamp { kind, dev, ino, ctime, mtime, size }, flags })
             })
             .collect()
     }
+}
+
+/// What one query has read from the index.
+#[derive(Default)]
+struct Cache {
+    blocks: HashMap<usize, Vec<u8>>,
+    postings: HashMap<u32, Vec<u32>>,
+}
+
+/// Where the posting list of `gram` is.
+struct Place {
+    gram: u32,
+    len: u32,
+    offset: u64,
+    sum: u32,
 }
 
 impl Index {
@@ -430,83 +672,172 @@ impl Index {
             return Ok(None); // another format version: rebuild
         }
         let mut r = Reader(&header[8..]);
-        let (built, n_files, n_dirs, n_ignores, tables_len, dict_entries) =
-            (r.u64()?, r.u64()?, r.u64()?, r.u64()?, r.u64()?, r.u64()?);
-        let top_len = (dict_entries as usize).div_ceil(BLOCK) * 4;
-        let mut head = vec![0u8; tables_len as usize + top_len];
+        let [n_files, n_dirs, n_pruned, n_rules, tables_len, dict_entries, post_len, built, sum] = {
+            let mut fields = [0; 9];
+            for field in &mut fields {
+                *field = r.u64()?;
+            }
+            fields
+        };
+        // The lengths are checked against the file before anything is allocated for them.
+        let dict_len = dict_entries.checked_mul(DICT_ENTRY as u64);
+        let head_len = tables_len.checked_add(dict_entries.div_ceil(BLOCK as u64).saturating_mul(TOP_ENTRY as u64));
+        let sections = [Some(HEADER_LEN as u64), head_len, dict_len, Some(post_len)];
+        let total = sections.into_iter().try_fold(0u64, |total, len| total.checked_add(len?));
+        let (Some(head_len), true) = (head_len, total == Some(file.metadata()?.len())) else {
+            return Err(invalid("wrong index size"));
+        };
+        let mut head = vec![0u8; usize::try_from(head_len).map_err(|_| invalid("index is too large"))?];
         file.read_exact_at(&mut head, HEADER_LEN as u64)?;
-        let mut r = Reader(&head);
-        let (files, dirs, ignores) = (r.table(n_files)?, r.table(n_dirs)?, r.table(n_ignores)?);
-        let top = r.0.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
-        let dict_off = HEADER_LEN as u64 + head.len() as u64;
-        let post_off = dict_off + dict_entries * DICT_ENTRY as u64;
+        if sum != checksum(checksum(0, &header[..HEADER_LEN - 8]), &head) {
+            return Err(invalid("damaged index tables"));
+        }
+        let (tables, top) = head.split_at(tables_len as usize);
+        let mut r = Reader(tables);
+        let (files, dirs, pruned, rules) = (r.table(n_files)?, r.table(n_dirs)?, r.table(n_pruned)?, r.table(n_rules)?);
+        if !r.0.is_empty() || u32::try_from(files.len()).is_err() {
+            return Err(invalid("wrong index tables"));
+        }
+        let mut r = Reader(top);
+        let top =
+            (0..dict_entries.div_ceil(BLOCK as u64)).map(|_| Ok((r.u32()?, r.u64()?))).collect::<io::Result<_>>()?;
+        let dict_off = HEADER_LEN as u64 + head_len;
+        // A relative path is shorter for the kernel to resolve, and there are thousands of them.
+        let here = std::env::current_dir().is_ok_and(|cwd| cwd == root);
         Ok(Some(Self {
             file,
+            base: if here { PathBuf::from(".") } else { root.to_path_buf() },
             root: root.to_path_buf(),
             built,
             files,
             dirs,
-            ignores,
+            pruned,
+            rules,
             top,
-            dict_entries,
+            dict_entries: dict_entries as usize,
             dict_off,
-            post_off,
+            post_off: dict_off + dict_entries * DICT_ENTRY as u64,
         }))
     }
 
-    /// File ids whose folded content has `gram`, ascending.
-    fn posting(&self, gram: u32) -> io::Result<Vec<u32>> {
-        let block = self.top.partition_point(|&first| first <= gram);
-        if block == 0 {
-            return Ok(Vec::new());
-        }
-        let start = (block - 1) * BLOCK;
-        let len = BLOCK.min(self.dict_entries as usize - start);
-        let mut dict = vec![0u8; len * DICT_ENTRY];
-        self.file.read_exact_at(&mut dict, self.dict_off + (start * DICT_ENTRY) as u64)?;
-        let entry = |i: usize| &dict[i * DICT_ENTRY..(i + 1) * DICT_ENTRY];
-        let key = |i: usize| u32::from_le_bytes([entry(i)[0], entry(i)[1], entry(i)[2], entry(i)[3]]);
-        let Ok(found) = (0..len).collect::<Vec<_>>().binary_search_by_key(&gram, |&i| key(i)) else {
-            return Ok(Vec::new());
+    /// Whether ripgrep, started in `cwd`, finds the same files below `dir` as the walk from the root did. Both are
+    /// relative to the root.
+    pub fn covers(&self, cwd: &str, dir: &str) -> bool {
+        let flags = |dir: &str| find(&self.dirs, dir).map(|entry| entry.flags);
+        // ripgrep reads the rules above the start directory on their own, and fails on an invalid line there.
+        let mut above = dir.match_indices('/').map(|(at, _)| &dir[..at]).chain((!dir.is_empty()).then_some(""));
+        flags(cwd).is_some()
+            && flags(dir).is_some()
+            && !above.any(|dir| flags(dir).is_none_or(|flags| flags & DIR_BAD_RULE != 0))
+            && (cwd.is_empty()
+                || !self.dirs.iter().any(|dir| dir.flags & DIR_CWD_EXCLUDE != 0)
+                    && std::fs::read(global_excludes()).map_or(true, |rules| {
+                        let exists = |name: &str| self.root.join(cwd).join(name).symlink_metadata().is_ok();
+                        String::from_utf8_lossy(&rules).lines().all(|rule| is_cwd_free(rule, cwd, exists))
+                    }))
+    }
+
+    /// Where the posting list of `gram` is, or `None` when no file has it.
+    fn place(&self, gram: u32, cache: &mut Cache) -> io::Result<Option<Place>> {
+        let Some(block) = self.top.partition_point(|(first, _)| *first <= gram).checked_sub(1) else {
+            return Ok(None);
         };
-        let mut r = Reader(&entry(found)[4..]);
-        let (bytes, offset) = (r.u32()? as usize, r.u64()?);
-        let mut data = vec![0u8; bytes];
-        self.file.read_exact_at(&mut data, self.post_off + offset)?;
-        let (mut ids, mut pos, mut last) = (Vec::new(), 0, 0);
-        while pos < data.len() {
-            last += read_varint(&data, &mut pos);
-            ids.push(last);
+        if let hash_map::Entry::Vacant(vacant) = cache.blocks.entry(block) {
+            let start = block * BLOCK;
+            let mut dict = vec![0u8; BLOCK.min(self.dict_entries - start) * DICT_ENTRY];
+            self.file.read_exact_at(&mut dict, self.dict_off + (start * DICT_ENTRY) as u64)?;
+            if checksum(block as u64, &dict) != self.top[block].1 {
+                return Err(invalid("damaged index dictionary"));
+            }
+            vacant.insert(dict);
         }
-        Ok(ids)
+        let entries = cache.blocks[&block].as_chunks::<DICT_ENTRY>().0;
+        let key = |entry: &[u8; DICT_ENTRY]| u32::from_le_bytes([entry[0], entry[1], entry[2], entry[3]]);
+        let Ok(found) = entries.binary_search_by_key(&gram, key) else { return Ok(None) };
+        let mut r = Reader(&entries[found][4..]);
+        Ok(Some(Place { gram, len: r.u32()?, offset: r.u64()?, sum: r.u32()? }))
+    }
+
+    /// The file ids at `place`, ascending.
+    fn posting<'a>(&self, place: &Place, cache: &'a mut Cache) -> io::Result<&'a [u32]> {
+        if let hash_map::Entry::Vacant(vacant) = cache.postings.entry(place.gram) {
+            let mut data = vec![0u8; place.len as usize];
+            self.file.read_exact_at(&mut data, self.post_off.saturating_add(place.offset))?;
+            let mut ids: Vec<u32> = Vec::new();
+            let mut pos = 0;
+            let mut sound = checksum(u64::from(place.gram), &data) as u32 == place.sum;
+            while sound && pos < data.len() {
+                let id = read_varint(&data, &mut pos)
+                    .and_then(|delta| ids.last().map_or(Some(delta), |last| last.checked_add(delta)));
+                let id = id.filter(|id| (*id as usize) < self.files.len() && ids.last().is_none_or(|last| last < id));
+                sound = id.is_some();
+                ids.extend(id);
+            }
+            if !sound {
+                return Err(invalid("damaged index posting"));
+            }
+            vacant.insert(ids);
+        }
+        Ok(&cache.postings[&place.gram])
     }
 
     /// Files that can satisfy `query`, ascending. `None` means "every file".
     pub fn candidates(&self, query: &LitQuery) -> io::Result<Option<Vec<u32>>> {
-        let parts = |queries: &[LitQuery]| queries.iter().map(|q| self.candidates(q)).collect::<io::Result<Vec<_>>>();
-        Ok(match query {
-            LitQuery::All => None,
-            LitQuery::Lit(literal) => self.with_literal(literal)?,
-            LitQuery::And(queries) => parts(queries)?.into_iter().flatten().reduce(intersect),
+        self.matching(query, &mut Cache::default())
+    }
+
+    fn matching(&self, query: &LitQuery, cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
+        match query {
+            LitQuery::All => Ok(None),
+            LitQuery::Lit(literal) => self.with_literal(literal, cache),
+            LitQuery::And(queries) => {
+                let mut ids: Option<Vec<u32>> = None;
+                for query in queries {
+                    if ids.as_ref().is_some_and(Vec::is_empty) {
+                        break;
+                    }
+                    ids = match (ids, self.matching(query, cache)?) {
+                        (Some(ids), Some(more)) => Some(intersect(ids, &more)),
+                        (ids, more) => ids.or(more),
+                    };
+                }
+                Ok(ids)
+            }
             // An empty `Or` is a regex that cannot match: no candidates, not "every file".
-            LitQuery::Or(queries) => parts(queries)?.into_iter().collect::<Option<Vec<_>>>().map(|lists| {
-                let mut ids = lists.concat();
+            LitQuery::Or(queries) => {
+                let mut ids = Vec::new();
+                for query in queries {
+                    let Some(more) = self.matching(query, cache)? else { return Ok(None) };
+                    ids.extend(more);
+                }
                 ids.sort_unstable();
                 ids.dedup();
-                ids
-            }),
-        })
+                Ok(Some(ids))
+            }
+        }
     }
 
     /// Files whose folded content can contain the folded `literal`: the ones that have all its trigrams.
     /// `None` means "every file" (a literal under three bytes has no trigram).
-    fn with_literal(&self, literal: &[u8]) -> io::Result<Option<Vec<u32>>> {
+    fn with_literal(&self, literal: &[u8], cache: &mut Cache) -> io::Result<Option<Vec<u32>>> {
         let mut grams: Vec<u32> = literal.windows(3).map(trigram).collect();
         grams.sort_unstable();
         grams.dedup();
-        let mut lists = grams.into_iter().map(|g| self.posting(g)).collect::<io::Result<Vec<_>>>()?;
-        lists.sort_by_key(Vec::len);
-        Ok(lists.into_iter().reduce(intersect))
+        let mut places = Vec::new();
+        for gram in grams {
+            let Some(place) = self.place(gram, cache)? else { return Ok(Some(Vec::new())) };
+            places.push(place);
+        }
+        places.sort_unstable_by_key(|place| place.len);
+        let mut ids: Option<Vec<u32>> = None;
+        for place in &places {
+            ids = Some(match ids {
+                None => self.posting(place, cache)?.to_vec(),
+                Some(ids) if ids.is_empty() => return Ok(Some(ids)),
+                Some(ids) => intersect(ids, self.posting(place, cache)?),
+            });
+        }
+        Ok(ids)
     }
 
     pub fn all(&self) -> impl Iterator<Item = u32> {
@@ -518,66 +849,143 @@ impl Index {
         (0u32..).zip(&self.files).filter(|(_, f)| f.flags & FLAG_ALWAYS != 0).map(|(id, _)| id)
     }
 
-    /// Compares the index with the disk using `stat` only. `None`: an ignore file changed, so the file list
-    /// itself is in doubt and the index must be rebuilt.
+    /// Compares the index with the disk. `None`: a rule that selects files may have changed, or something could not be
+    /// read, so the file list itself is in doubt and the index must be rebuilt.
     pub fn delta(&self) -> Option<Delta> {
-        let same = |e: &Entry| {
-            Entry::stat(&self.root.join(&e.path), String::new())
-                .is_ok_and(|now| now.mtime == e.mtime && now.size == e.size)
-        };
-        if !self.ignores.iter().all(same) {
-            return None;
-        }
-        crate::scope::trace("stat ignore files");
-        let racy = self.built.saturating_sub(RACY_NS);
-        let stale = par_filter(&self.files, |f| f.mtime >= racy || !same(f));
-        crate::scope::trace("stat files");
-        let mut added = Vec::new();
-        for dir in par_filter(&self.dirs, |d| d.mtime >= racy || !same(d)) {
-            let dir = &self.dirs[dir as usize].path;
-            // A new entry appeared in or vanished from this directory. List it again; a new subdirectory is
-            // not in `dirs`, so walk it whole.
-            let (files, subdirs) = walk(&self.root, &self.root.join(dir), Some(1));
-            let known = |table: &[Entry], path: &str| table.binary_search_by(|e| e.path.as_str().cmp(path)).is_ok();
-            added.extend(files.into_iter().filter(|f| !known(&self.files, &f.path)).map(|f| f.path));
-            for sub in subdirs.iter().filter(|s| s.path != *dir && !known(&self.dirs, &s.path)) {
-                added.extend(walk(&self.root, &self.root.join(&sub.path), None).0.into_iter().map(|f| f.path));
+        let global = global_excludes();
+        for rule in &self.rules {
+            let path = Path::new(&rule.path);
+            let now = Stamp::stat(path).ok()?;
+            let same = now == rule.stamp && (now.kind == 0 || !now.is_racy(self.built));
+            // Of a directory like `.git` only the presence matters.
+            let same = same || now.kind == KIND_DIR && rule.stamp.kind == KIND_DIR;
+            if !same || rule.flags == RULE_GLOBAL && path != global {
+                return None;
             }
         }
-        added.sort_unstable();
-        added.dedup();
-        crate::scope::trace("stat dirs");
-        Some(Delta { stale, added })
+        trace("stat rule files");
+        let mut delta = Delta::default();
+        let files = par_filter_map(&self.files, |id, file| match Stamp::lstat(&self.base.join(&file.path)) {
+            Ok(now) if now.kind != KIND_FILE => Some(Ok((id, None))),
+            Ok(now) if now == file.stamp && !now.is_racy(self.built) => None,
+            Ok(now) => Some(Ok((id, Some(now.size)))),
+            Err(err) => Some(Err(err)),
+        });
+        for file in files {
+            match file.ok()? {
+                (id, Some(size)) => drop(delta.changed.insert(id, size)),
+                (id, None) => drop(delta.gone.insert(id)),
+            }
+        }
+        trace("stat files");
+        // `None` for a directory that puts the list in doubt.
+        let dirs = par_filter_map(&self.dirs, |id, dir| {
+            let now = Stamp::lstat(&self.base.join(&dir.path)).ok();
+            match now {
+                Some(now) if now.kind == 0 => None, // its files are gone, and the directory above it has changed
+                Some(now) if now.kind == KIND_DIR => {
+                    // A rule file can have come and gone while the build was walking.
+                    let in_doubt = dir.stamp.changed_during(self.built)
+                        || dir.stamp.is_racy(self.built) && dir.flags & RULES_MASK != 0;
+                    (in_doubt || now != dir.stamp || now.is_racy(self.built)).then_some((!in_doubt).then_some(id))
+                }
+                _ => Some(None),
+            }
+        });
+        let changed: Vec<&Entry> = dirs.into_iter().map(|id| Some(&self.dirs[id? as usize])).collect::<Option<_>>()?;
+        if !changed.is_empty() {
+            self.relist(&changed, &mut delta)?;
+        }
+        trace("stat dirs");
+        Some(delta)
+    }
+
+    /// Lists the changed directories `dirs`, sorted by path, again and adds what is new in them to `delta`.
+    fn relist(&self, dirs: &[&Entry], delta: &mut Delta) -> Option<()> {
+        let at = |dir: &str| self.root.join(dir);
+        let starts: Vec<PathBuf> = dirs.iter().map(|dir| at(&dir.path)).collect();
+        let mut children = list(&self.root, &starts, true).ok()?;
+        for (path, flags) in &children.dirs {
+            let known = dirs.binary_search_by(|dir| dir.path.as_str().cmp(path));
+            if known.is_ok_and(|at| (dirs[at].flags ^ flags) & RULES_MASK != 0) {
+                return None; // an ignore file or a repository boundary came or went
+            }
+        }
+        // A new directory is not in `dirs`, so it is listed whole.
+        children.dirs.retain(|(path, _)| find(&self.dirs, path).is_none());
+        let starts: Vec<PathBuf> = children.dirs.iter().map(|(path, _)| at(path)).collect();
+        if !starts.is_empty() {
+            let new = list(&self.root, &starts, false).ok()?;
+            children.files.extend(new.files);
+            children.pruned.extend(new.pruned);
+        }
+        for (path, flags) in children.files {
+            match find(&self.files, &path) {
+                None => delta.added.push((path, flags)),
+                Some(known) if known.flags & !FLAG_ALWAYS == flags => {}
+                Some(_) => return None,
+            }
+        }
+        delta.added.sort_unstable();
+        delta.added.dedup();
+        delta.pruned = children.pruned;
+        Some(())
+    }
+}
+
+/// The entry for `path` in a table, which is sorted by path.
+fn find<'a>(table: &'a [Entry], path: &str) -> Option<&'a Entry> {
+    table.binary_search_by(|entry| entry.path.as_str().cmp(path)).ok().map(|at| &table[at])
+}
+
+/// Whether a global ignore rule selects the same files for a process in `cwd`, a path relative to the root, as for one
+/// in the root. A rule with a slash is relative to the current directory. `exists` looks for a name in `cwd`.
+fn is_cwd_free(rule: &str, cwd: &str, exists: impl Fn(&str) -> bool) -> bool {
+    let rule = rule.strip_prefix('!').unwrap_or(rule).trim_end().trim_end_matches('/');
+    if rule.starts_with('#') || !rule.contains('/') {
+        return true;
+    }
+    let anywhere = rule.strip_prefix("**/");
+    let rest = anywhere.unwrap_or(rule.strip_prefix('/').unwrap_or(rule));
+    let first = rest.split('/').next().unwrap_or(rest);
+    if anywhere.is_some() && first == rest {
+        return true;
+    }
+    if first.contains(['*', '?', '[', '{', '\\']) {
+        return false;
+    }
+    if anywhere.is_some() {
+        // `**/a/b` can only tell the difference when the current directory is inside an `a`.
+        cwd.split('/').all(|dir| dir != first)
+    } else {
+        // `a/b` is about the `a` of the root for one, and about the `a` of the current directory for the other.
+        cwd.split('/').next() != Some(first) && !exists(first)
     }
 }
 
 /// The ids in both ascending lists.
-fn intersect(mut ids: Vec<u32>, other: Vec<u32>) -> Vec<u32> {
-    let mut other = other.into_iter().peekable();
+fn intersect(mut ids: Vec<u32>, other: &[u32]) -> Vec<u32> {
+    let mut other = other.iter().peekable();
     ids.retain(|id| {
-        while other.next_if(|o| o < id).is_some() {}
-        other.peek() == Some(id)
+        while other.next_if(|o| *o < id).is_some() {}
+        other.peek() == Some(&id)
     });
     ids
 }
 
-/// Indexes of the items that pass `keep`, ascending. `stat`-bound, so it runs on all cores.
-fn par_filter<T: Sync>(items: &[T], keep: impl Fn(&T) -> bool + Sync) -> Vec<u32> {
+/// Calls `work` with the index and the value of each item, and keeps the results in order. `stat`-bound, so it runs on
+/// all cores.
+fn par_filter_map<T: Sync, R: Send>(items: &[T], work: impl Fn(u32, &T) -> Option<R> + Sync) -> Vec<R> {
     let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let chunk = items.len().div_ceil(threads).max(512);
     std::thread::scope(|scope| {
-        let keep = &keep;
+        let work = &work;
         let workers: Vec<_> = items
             .chunks(chunk)
             .enumerate()
             .map(|(n, part)| {
-                scope.spawn(move || {
-                    (0u32..)
-                        .zip(part)
-                        .filter(|(_, item)| keep(item))
-                        .map(|(i, _)| (n * chunk) as u32 + i)
-                        .collect::<Vec<_>>()
-                })
+                let ids = (n * chunk) as u32..;
+                scope.spawn(move || ids.zip(part).filter_map(|(id, item)| work(id, item)).collect::<Vec<_>>())
             })
             .collect();
         workers.into_iter().flat_map(|w| w.join().expect("stat worker panicked")).collect()
@@ -588,6 +996,8 @@ fn par_filter<T: Sync>(items: &[T], keep: impl Fn(&T) -> bool + Sync) -> Vec<u32
 mod tests {
     use super::*;
 
+    /// Files with an old modification time: a file written now counts as changed, and the search would find it even if
+    /// the index had lost it.
     fn temp_repo(name: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("ng-index-test-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -596,57 +1006,181 @@ mod tests {
         std::fs::write(root.join("src/deep/b.rs"), "const KELVIN: &str = \"\u{212A}iss\";\n").unwrap();
         std::fs::write(root.join("c.txt"), "nothing here\0useEffect after a NUL byte\n").unwrap();
         std::fs::write(root.join("utf16.txt"), [0xFF, 0xFE, b'u', 0, b's', 0, b'e', 0]).unwrap();
+        for path in ["src/a.rs", "src/deep/b.rs", "c.txt", "utf16.txt", "src/deep", "src", ""] {
+            age(&root.join(path));
+        }
         root
     }
 
+    fn age(path: &Path) {
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+        File::open(path).unwrap().set_modified(old).unwrap();
+    }
+
     fn open(root: &Path) -> Index {
+        // The change time cannot be set, only outwaited.
+        std::thread::sleep(std::time::Duration::from_nanos(2 * TICK_NS));
         let at = root.with_extension("idx");
-        build(root, &at).unwrap();
+        assert!(build(root, &at).unwrap());
         let index = Index::open(root, &at).unwrap().unwrap();
-        std::fs::remove_file(at).unwrap();
+        std::fs::remove_file(&at).unwrap();
+        std::fs::remove_file(at.with_extension("lock")).unwrap();
         index
     }
 
-    fn names(index: &Index, ids: &[u32]) -> Vec<String> {
-        ids.iter().map(|&id| index.files[id as usize].path.clone()).collect()
+    fn names(index: &Index, ids: impl IntoIterator<Item = u32>) -> Vec<String> {
+        let mut names: Vec<_> = ids.into_iter().map(|id| index.files[id as usize].path.clone()).collect();
+        names.sort_unstable();
+        names
+    }
+
+    fn literal(index: &Index, literal: &str) -> Option<Vec<String>> {
+        let ids = index.candidates(&LitQuery::Lit(literal.into())).unwrap();
+        ids.map(|ids| names(index, ids))
     }
 
     #[test]
     fn literal_candidates_fold_case_and_stop_at_nul() {
         let root = temp_repo("literal");
         let index = open(&root);
-        assert_eq!(names(&index, &index.with_literal(b"useeffect").unwrap().unwrap()), ["src/a.rs"]);
-        assert_eq!(names(&index, &index.with_literal(b"kiss").unwrap().unwrap()), ["src/deep/b.rs"]);
-        assert_eq!(index.with_literal(b"zzzz").unwrap(), Some(Vec::new()));
-        assert_eq!(index.with_literal(b"ab").unwrap(), None);
-        assert_eq!(names(&index, &index.always().collect::<Vec<_>>()), ["utf16.txt"]);
+        assert_eq!(literal(&index, "useeffect").unwrap(), ["src/a.rs"]);
+        assert_eq!(literal(&index, "kiss").unwrap(), ["src/deep/b.rs"]);
+        assert_eq!(literal(&index, "zzzz").unwrap(), [""; 0]);
+        assert_eq!(literal(&index, "ab"), None);
+        assert_eq!(names(&index, index.always()), ["utf16.txt"]);
         std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
     fn delta_sees_modified_removed_and_added_files() {
         let root = temp_repo("delta");
-        let mut index = open(&root);
-        // Pretend the index is old, or every file counts as racy and so as stale.
-        index.built += 10 * RACY_NS;
+        let index = open(&root);
         let delta = index.delta().unwrap();
-        assert_eq!((delta.stale.len(), delta.added.len()), (0, 0), "{delta:?}");
+        assert!(delta.changed.is_empty() && delta.gone.is_empty() && delta.added.is_empty(), "{delta:?}");
 
         std::fs::write(root.join("src/a.rs"), "fn changed_and_longer() {}\n").unwrap();
         std::fs::remove_file(root.join("c.txt")).unwrap();
         std::fs::write(root.join("src/deep/new.rs"), "new\n").unwrap();
-        std::fs::create_dir(root.join("fresh")).unwrap();
+        std::fs::write(root.join("src/deep/.hidden.rs"), "new\n").unwrap();
+        std::fs::create_dir_all(root.join("fresh/.hidden")).unwrap();
         std::fs::write(root.join("fresh/x.rs"), "x\n").unwrap();
         let delta = index.delta().unwrap();
-        assert_eq!(names(&index, &delta.stale), ["c.txt", "src/a.rs"]);
-        assert_eq!(delta.added, ["fresh/x.rs", "src/deep/new.rs"]);
+        assert_eq!(names(&index, delta.changed.into_keys()), ["src/a.rs"]);
+        assert_eq!(names(&index, delta.gone), ["c.txt"]);
+        let added = [("fresh/x.rs", 0), ("src/deep/.hidden.rs", FLAG_HIDDEN), ("src/deep/new.rs", 0)];
+        assert_eq!(delta.added, added.map(|(path, flags)| (path.to_owned(), flags)));
+        assert_eq!(delta.pruned, ["fresh/.hidden"]);
 
         std::fs::write(root.join(".ignore"), "fresh/\n").unwrap();
-        // A new ignore file shows as a changed directory, not as an ignore-file change: the walk applies it.
-        assert_eq!(index.delta().unwrap().added, ["src/deep/new.rs"]);
-        let index = open(&root);
-        std::fs::write(root.join(".ignore"), "fresh/\nsrc/deep/\n").unwrap();
-        assert!(index.delta().is_none());
+        assert!(index.delta().is_none(), "a new ignore file can hide any file below it");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn records_why_a_file_is_skipped() {
+        let root = temp_repo("flags");
+        std::fs::write(root.join(".ignore"), "c.txt\n/src/deep/\n").unwrap();
+        std::fs::write(root.join(".hidden.rs"), "").unwrap();
+        let index = open(&root);
+        let flags: Vec<_> = index.files.iter().map(|file| (file.path.as_str(), file.flags & !FLAG_ALWAYS)).collect();
+        let expected = [
+            (".hidden.rs", FLAG_HIDDEN),
+            (".ignore", FLAG_HIDDEN),
+            ("c.txt", FLAG_IGNORED),
+            ("src/a.rs", 0),
+            ("utf16.txt", 0),
+        ];
+        assert_eq!(flags, expected);
+        assert_eq!(index.pruned.iter().map(|dir| dir.path.as_str()).collect::<Vec<_>>(), ["src/deep"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// A damaged index must give the right answer or none. Every byte is damaged once, and every length is tried.
+    #[test]
+    fn damage_never_changes_an_answer() {
+        let root = temp_repo("damage");
+        std::fs::remove_file(root.join("src/a.rs")).unwrap();
+        std::fs::write(root.join("src/a.rs"), "abc abd\n").unwrap();
+        let sound = open(&root);
+        let at = root.with_extension("idx");
+        build(&root, &at).unwrap();
+        let bytes = std::fs::read(&at).unwrap();
+        let answers = |index: &Index| {
+            ["abc", "abd", "kiss", "zzz", "nothing here"]
+                .map(|text| index.candidates(&LitQuery::Lit(text.into())).map_err(|err| err.to_string()))
+        };
+        let expected = answers(&sound);
+        let mut used = 0;
+        let mut check = |bytes: &[u8], what: &str| {
+            std::fs::write(&at, bytes).unwrap();
+            let Ok(Some(index)) = Index::open(&root, &at) else { return };
+            used += 1;
+            let paths = |index: &Index| index.files.iter().map(|file| file.path.clone()).collect::<Vec<_>>();
+            assert_eq!(paths(&index), paths(&sound), "{what}");
+            for (answer, expected) in answers(&index).iter().zip(&expected) {
+                assert!(answer.is_err() || answer == expected, "{what}: {answer:?} instead of {expected:?}");
+            }
+        };
+        for at in 0..bytes.len() {
+            let mut damaged = bytes.clone();
+            damaged[at] ^= 1 << (at % 8);
+            check(&damaged, &format!("bit flip in byte {at}"));
+            damaged[at] = !bytes[at];
+            check(&damaged, &format!("byte {at} inverted"));
+        }
+        for len in 0..bytes.len() {
+            check(&bytes[..len], &format!("cut to {len} bytes"));
+        }
+        assert!(used > 0, "damage in the dictionary or the postings shows only when they are read");
+        std::fs::remove_file(&at).unwrap();
+        std::fs::remove_file(at.with_extension("lock")).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_wrong_posting_is_not_trusted() {
+        let mut pos = 0;
+        assert_eq!(read_varint(&[0xff, 0xff, 0xff, 0xff, 0x0f], &mut pos), Some(u32::MAX));
+        assert_eq!(read_varint(&[0xff, 0xff, 0xff, 0xff, 0x1f], &mut 0), None, "more than 32 bits");
+        assert_eq!(read_varint(&[0x80; 6], &mut 0), None, "more than 5 bytes");
+        assert_eq!(read_varint(&[0x80], &mut 0), None, "cut short");
+    }
+
+    #[test]
+    fn one_build_at_a_time() {
+        let root = temp_repo("lock");
+        let at = root.with_extension("idx");
+        let lock = File::create(at.with_extension("lock")).unwrap();
+        lock.lock().unwrap();
+        assert!(!build(&root, &at).unwrap());
+        drop(lock);
+        assert!(build(&root, &at).unwrap(), "a lock file without an owner does not block");
+        std::fs::remove_file(&at).unwrap();
+        std::fs::remove_file(at.with_extension("lock")).unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn global_rules_that_depend_on_the_current_directory() {
+        for (rule, cwd, expected) in [
+            ("*.log", "src", true),
+            ("# a/b", "src", true),
+            ("tmp/", "src", true),
+            ("**/node_modules/", "src", true),
+            ("**/.claude/settings.json", "src", true),
+            ("**/a/b", "x/a", false),
+            ("**/*/b", "src", false),
+            ("**/a/", "x/a", true),
+            ("/tmp", "src", true),
+            ("/there", "src", false),
+            ("a/b", "src", true),
+            ("a/b", "a/src", false),
+            ("a/b", "src/a", true),
+            ("!there/b", "src", false),
+            (".claude/worktrees/", "src", true),
+            ("a*/b", "src", false),
+        ] {
+            assert_eq!(is_cwd_free(rule, cwd, |name| name == "there"), expected, "{rule} in {cwd}");
+        }
     }
 }
