@@ -1,0 +1,32 @@
+t3code files 10083 documentation 134 chunks 297450 of documentation 1847
+juju files 9595 documentation 432 chunks 172267 of documentation 5917
+otp files 5480 documentation 162 chunks 60152 of documentation 3883
+gravitino files 10518 documentation 242 chunks 156815 of documentation 11264
+velox files 7137 documentation 262 chunks 190444 of documentation 5075
+{'prose': 102, 'code': 15}
+| class | signal | @1 | @5 | @10 | @32 | @64 | @128 | @256 | of |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| nl-code | BM25F | 8 | 16 | 19 | 23 | 28 | 33 | 44 | 119 |
+| nl-code | Shimmer | 5 | 12 | 15 | 25 | 36 | 40 | 48 | 119 |
+| nl-code | vector per chunk | 2 | 6 | 14 | 28 | 36 | 47 | 55 | 119 |
+| nl-code | vector per file | 3 | 10 | 20 | 30 | 40 | 51 | 66 | 119 |
+| config-error | BM25F | 54 | 72 | 75 | 79 | 85 | 94 | 99 | 117 |
+| config-error | Shimmer | 52 | 71 | 76 | 85 | 93 | 98 | 104 | 117 |
+| config-error | vector per chunk | 33 | 54 | 60 | 76 | 82 | 87 | 98 | 117 |
+| config-error | vector per file | 20 | 35 | 45 | 58 | 70 | 79 | 88 | 117 |
+| docs | BM25F | 23 | 39 | 50 | 62 | 73 | 83 | 91 | 117 |
+| docs, target is documentation | BM25F | 20 | 33 | 42 | 52 | 63 | 72 | 80 | 102 |
+| the same, among documentation | BM25F | 35 | 56 | 62 | 77 | 90 | 96 | 100 | 102 |
+| docs | Shimmer | 32 | 55 | 65 | 77 | 87 | 93 | 98 | 117 |
+| docs, target is documentation | Shimmer | 27 | 47 | 54 | 67 | 76 | 81 | 86 | 102 |
+| the same, among documentation | Shimmer | 36 | 58 | 75 | 83 | 92 | 96 | 99 | 102 |
+| docs | vector per chunk | 20 | 44 | 52 | 70 | 75 | 86 | 93 | 117 |
+| docs, target is documentation | vector per chunk | 18 | 41 | 47 | 62 | 67 | 78 | 83 | 102 |
+| the same, among documentation | vector per chunk | 36 | 63 | 70 | 85 | 93 | 100 | 102 | 102 |
+| docs | vector per file | 27 | 41 | 54 | 66 | 76 | 84 | 91 | 117 |
+| docs, target is documentation | vector per file | 24 | 38 | 49 | 61 | 70 | 76 | 80 | 102 |
+| the same, among documentation | vector per file | 40 | 62 | 71 | 81 | 92 | 99 | 102 | 102 |
+| cross-lang-misc | BM25F | 16 | 34 | 41 | 53 | 58 | 60 | 65 | 118 |
+| cross-lang-misc | Shimmer | 20 | 34 | 42 | 49 | 59 | 62 | 66 | 118 |
+| cross-lang-misc | vector per chunk | 10 | 27 | 36 | 51 | 63 | 72 | 80 | 118 |
+| cross-lang-misc | vector per file | 22 | 42 | 48 | 57 | 65 | 72 | 84 | 118 |

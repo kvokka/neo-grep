@@ -1,5 +1,5 @@
 """Binaries on the tuning data: semble's dev half, the dev half of t3code, juju, otp, gravitino, velox. From experiments/bench:
-    $P/compare.py BEFORE AFTER [SETS]     SETS: e.g. velox,semble. The hits of every binary are kept in _cache/043/hits
+    $P/compare.py BEFORE AFTER [SETS] [-v]     SETS: e.g. velox,semble. -v: the queries that move. The hits of every binary are kept in _cache/043/hits
 """
 import hashlib
 import json
@@ -89,10 +89,11 @@ def report(a, b, asked):
 
 
 if __name__ == "__main__":
-    which = sys.argv[3].split(",") if len(sys.argv) > 3 else ("semble", *BIG)
+    args = [a for a in sys.argv[1:] if a != "-v"]
+    which = args[2].split(",") if len(args) > 2 else ("semble", *BIG)
     asked = [t for s in which for t in tasks((s,))]
     rows = []
-    for exe in sys.argv[1:3]:
+    for exe in args[:2]:
         found = hits(exe, which)
         rows.append(np.array([measure(t[0], h, t[4]) for t, h in zip(asked, [h for s in which for h in found[s]])]))
     report(*rows, asked)

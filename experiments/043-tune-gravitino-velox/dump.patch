@@ -1,7 +1,6 @@
-diff --color -ru src/search/parity.rs src/search/parity.rs
---- a/src/search/parity.rs	2026-12-16 03:37:52.296886295 +0700
-+++ b/src/search/parity.rs	2026-12-16 04:33:34.124377018 +0700
-@@ -211,3 +211,197 @@
+--- a/src/search/parity.rs
++++ b/src/search/parity.rs
+@@ -213,3 +213,197 @@
          }
      }
  }
@@ -199,10 +198,9 @@ diff --color -ru src/search/parity.rs src/search/parity.rs
 +        fs::write(dir.join(std::env::var("DUMP").unwrap()).join(path.file_stem().unwrap()).join("said.json"), json!(all).to_string()).unwrap();
 +    }
 +}
-diff --color -ru src/search/rank.rs src/search/rank.rs
---- a/src/search/rank.rs	2026-12-16 04:32:02.839438328 +0700
-+++ b/src/search/rank.rs	2026-12-16 04:33:34.123904433 +0700
-@@ -971,3 +971,94 @@
+--- a/src/search/rank.rs
++++ b/src/search/rank.rs
+@@ -1109,3 +1109,92 @@
          }
      }
  }
@@ -243,11 +241,9 @@ diff --color -ru src/search/rank.rs src/search/rank.rs
 +            .collect();
 +        let candidates = self.candidates().unwrap();
 +        let content = self.query.content_stems(&corrections);
-+        let parts = self.weighted_parts().unwrap();
-+        let near: Vec<Place> = candidates.pool.iter().take(TEXT_POOL).map(|(place, _)| *place).collect();
-+        let said = self.texts(&near, near.len(), &files, outlines, &parts, (true, false)).unwrap().said;
++        let said = self.said_of(outlines).iter().take(TEXT_POOL).map(|found| found.2).fold(0.0, f64::max);
 +        let density = self.density(&terms, &files, &in_paths).unwrap();
-+        let names = self.names(&content, outlines).unwrap();
++        let names: Vec<_> = outlines.iter().map(|outline| self.best_name(&content, outline).unwrap()).collect();
 +        let paths: Vec<&str> = files.iter().map(|&file| self.index.files[file].path.as_str()).collect();
 +        let unexplained = self.unexplained(&content, &paths).unwrap();
 +        let wanted = self.query.wanted();
@@ -288,7 +284,7 @@ diff --color -ru src/search/rank.rs src/search/rank.rs
 +    /// Of the best chunks: file, chunk, the share of the query that it says word for word.
 +    pub fn said_of(&self, outlines: &[Outline]) -> Vec<(u32, u32, f64, f64)> {
 +        let candidates = self.candidates().unwrap();
-+        let parts = self.weighted_parts().unwrap();
++        let parts = self.parts().unwrap();
 +        let texts = candidates.pool.iter().map(|&((file, chunk), _)| {
 +            let of = &self.index.files[file as usize];
 +            let text = text(&self.index.root, of, &outlines[file as usize].chunks[chunk as usize]).unwrap();
@@ -297,9 +293,8 @@ diff --color -ru src/search/rank.rs src/search/rank.rs
 +        texts.collect()
 +    }
 +}
-diff --color -ru src/search/shimmer.rs src/search/shimmer.rs
---- a/src/search/shimmer.rs	2026-12-16 03:37:52.296886295 +0700
-+++ b/src/search/shimmer.rs	2026-12-16 04:33:34.041472950 +0700
+--- a/src/search/shimmer.rs
++++ b/src/search/shimmer.rs
 @@ -30,7 +30,7 @@
  }
 
@@ -318,9 +313,8 @@ diff --color -ru src/search/shimmer.rs src/search/shimmer.rs
 +pub fn ids(text: &str) -> Vec<u32> {
 +    tokens(VOCAB, text)
 +}
-diff --color -ru src/search/vector.rs src/search/vector.rs
---- a/src/search/vector.rs	2026-12-16 03:37:52.297886229 +0700
-+++ b/src/search/vector.rs	2026-12-16 04:33:34.041515867 +0700
+--- a/src/search/vector.rs
++++ b/src/search/vector.rs
 @@ -54,3 +54,8 @@
      let product: f32 = query.iter().zip(file).map(|(a, b)| a * f32::from(*b)).sum();
      f64::from(product / length(file.iter().map(|x| f32::from(*x))))

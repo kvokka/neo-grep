@@ -1,6 +1,6 @@
 # 036: a third pair of held-out sets, `gravitino` (Java) and `velox` (C++)
 
-**Held out. Do not open the queries, the pools or the verdicts of this directory to design, tune or debug a feature, and do not look up single failures. A frozen recipe gets one run.** This page names no query, only classes and ids.
+**Tuning sets since [043](../043-tune-gravitino-velox/README.md): `gravitino` and `velox` have had their run, and their queries, labels and failures may be read.** Until then they were held out. This page names no query, only classes and ids.
 
 150 labeled queries each, 25 per class, with the method, the classes, the grades and the format of [025](../025-fair-labels/README.md). The pool was blind and had `ng`, semble default, semble with all content and zvec-grep in it from the start.
 

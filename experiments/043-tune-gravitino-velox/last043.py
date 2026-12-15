@@ -111,5 +111,8 @@ if __name__ == "__main__":
     attach_said(P)
     old = run(P)
     assert np.array_equal(old, run(P, step=step))
-    for kw in [dict(says=w, says_from=f, least=n, prose=p) for w, f in ((3, 0.3), (4, 0.3), (6, 0.3)) for n in (2, 3, 4) for p in (True, False)]:
-        line(str(kw), run(P, step=step, **kw), old)
+    for kw in (dict(pair=2), dict(pair="only"), dict(pair="only", pair_any=True), dict(body=True)):
+        line(f"member {kw}", run(P, step=step, **kw), old)
+    for by in ("quotes", "says"):  # in string literals; in the whole text, as 037 tried it
+        for kw in (*(dict(says=w, says_from=f) for f in (0.3, 0.5, 0.7) for w in (2, 3, 4, 6)), dict(says=3, says_from=0.3, least=3), dict(says_in=3, says_from=0.5), dict(says_in=3, says_from=0.7)):
+            line(f"{by} {kw}", run(P, step=step, by=by, **kw), old)

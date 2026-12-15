@@ -250,18 +250,27 @@ impl Segment {
         if let Some(count) = lock(&self.counted).get(stem) {
             return Ok(*count);
         }
-        let (mut count, mut cursor, mut at) = (0, self.cursor(self.block_of(stem)), Vec::new());
-        while cursor.next(&mut at)? && at.as_slice() <= stem.as_bytes() {
-            if at == stem.as_bytes() {
-                count = cursor.counts.definers;
-                break;
-            }
-        }
+        let count = self.counts(stem)?.definers;
         // A query can be megabytes of letters, and ten thousand of those would stay.
         if stem.len() <= 64 {
             lock(&self.counted).insert(stem.to_owned(), count);
         }
         Ok(count)
+    }
+
+    /// The length of `Lists::chunks`.
+    pub fn count(&self, term: &str) -> io::Result<usize> {
+        Ok(self.counts(term)?.chunks)
+    }
+
+    fn counts(&self, term: &str) -> io::Result<Counts> {
+        let (mut cursor, mut at) = (self.cursor(self.block_of(term)), Vec::new());
+        while cursor.next(&mut at)? && at.as_slice() <= term.as_bytes() {
+            if at == term.as_bytes() {
+                return Ok(cursor.counts);
+            }
+        }
+        Ok(Counts::default())
     }
 
     /// Calls `visit` with every term that starts with `start`.

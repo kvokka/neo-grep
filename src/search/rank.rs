@@ -10,6 +10,8 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::ops::Range;
 
+use memchr::{memchr2, memchr3, memmem};
+
 use super::encode::{Encoded, file_name_stems, file_name_term, path_names};
 use super::index::{Index, text};
 use super::lang;
@@ -223,6 +225,20 @@ fn within(chunks: &[u32], range: Range<u32>) -> Range<usize> {
     start..start + chunks[start..].partition_point(|&chunk| chunk < range.end)
 }
 
+/// A part of a word of the query.
+struct Part<'a> {
+    text: &'a str,
+    finder: memmem::Finder<'a>,
+    /// How rare its stem is.
+    weight: f64,
+}
+
+impl<'a> Part<'a> {
+    fn new(text: &'a str, weight: f64) -> Self {
+        Self { text, finder: memmem::Finder::new(text), weight }
+    }
+}
+
 /// What every query needs to know about all files of an index.
 pub struct Totals {
     live: Vec<Live>,
@@ -410,10 +426,24 @@ impl<'a> Search<'a> {
         Ok(((shut - said) / (shut - open)).clamp(0.0, 1.0))
     }
 
-    /// The parts of the query, and how rare the stem of each is.
-    fn weighted_parts(&self) -> io::Result<Vec<(&str, f64)>> {
-        let stems = self.query.words.iter().flat_map(|(_, stems)| stems);
-        self.query.parts.iter().zip(stems).map(|(part, stem)| Ok((part.as_str(), self.rarity(stem)?))).collect()
+    fn parts(&self) -> io::Result<Vec<Part<'_>>> {
+        let stems =
+            self.query.words.iter().flat_map(|(word, stems)| stems.iter().map(|stem| (is_stopword(word), stem)));
+        let rarity =
+            |(is_stop, stem): (bool, &String)| if is_stop { self.rarity_in_text(stem) } else { self.rarity(stem) };
+        self.query.parts.iter().zip(stems).map(|(part, stem)| Ok(Part::new(part, rarity(stem)?))).collect()
+    }
+
+    /// `rarity`, but for a stopword: it is in few paths, and has the longest lists of all. The number of its chunks is in
+    /// the dictionary.
+    fn rarity_in_text(&self, term: &str) -> io::Result<f64> {
+        let mut chunks = 0;
+        for (live, segment) in self.totals.live.iter().zip(&self.index.segments) {
+            // Some chunks can be of files that have changed.
+            chunks +=
+                if live.gaps.is_empty() { segment.count(term)? } else { live.count(&segment.lists(term)?.chunks) };
+        }
+        Ok(rarity(self.totals.chunks, chunks as f64))
     }
 
     pub fn candidates(&self) -> io::Result<Candidates> {
@@ -451,7 +481,7 @@ impl<'a> Search<'a> {
         let scores: Vec<Vec<f32>> = files.iter().map(|&file| scores_of(file).collect()).collect();
         let content = self.query.content_stems(&corrections);
         let mut gate = self.gate(&content)?;
-        let parts = self.weighted_parts()?;
+        let parts = self.parts()?;
         // Only an open gate can be shut by the texts, and a symbol is no message.
         let uses = (gate > 0.0, self.query.symbol.is_none());
         let mut wanted = self.query.wanted();
@@ -551,7 +581,7 @@ impl<'a> Search<'a> {
         files: &[usize],
         texts: &[(Vec<usize>, usize)],
         content: &[String],
-        parts: &[(&str, f64)],
+        parts: &[Part],
         uses: (bool, bool),
     ) -> io::Result<Looked> {
         let near: Vec<(usize, &(Vec<usize>, usize))> = files.iter().copied().zip(texts).collect();
@@ -617,7 +647,7 @@ impl<'a> Search<'a> {
         file: usize,
         (near, count): &(Vec<usize>, usize),
         outline: &Outline,
-        parts: &[(&str, f64)],
+        parts: &[Part],
         uses: (bool, bool),
     ) -> io::Result<(f64, f64, f64)> {
         let file = &self.index.files[file];
@@ -625,11 +655,15 @@ impl<'a> Search<'a> {
         let (mut best, mut most_said, mut most_quoted) = (0.0, 0.0, 0.0);
         for (i, chunk) in near.iter().enumerate().filter_map(|(i, chunk)| Some((i, outline.chunks.get(*chunk)?))) {
             let text = text(&self.index.root, file, chunk)?;
-            if uses.0 && i < *count {
+            let has = if i < *count { had(parts, &text) } else { 0.0 };
+            if uses.0 && has >= SAID {
                 most_said = f64::max(most_said, said(parts, &text));
             }
-            if uses.1 && i < *count {
-                most_quoted = f64::max(most_quoted, said(parts, &strings(&text)));
+            if uses.1 && has > QUOTED {
+                let strings = strings(&text);
+                if had(parts, &strings) > QUOTED {
+                    most_quoted = f64::max(most_quoted, said(parts, &strings));
+                }
             }
             let text = format!("{}\n{text}", outline.header(chunk));
             let score = self.query.shimmer.score(&format!("{} {stem} {stem} {stem} {dirs}", text.trim()));
@@ -877,35 +911,44 @@ fn rarity(all: f64, count: f64) -> f64 {
     if count > 0.0 { (1.0 + (all - count + 0.5) / (count + 0.5)).ln() } else { 0.0 }
 }
 
+/// The share of the parts of a query, by their weight, that a text has at all. `said` is not more, and takes much longer.
+fn had(query: &[Part], text: &str) -> f64 {
+    let lower = text.to_lowercase();
+    share(query, query.iter().map(|part| part.finder.find(lower.as_bytes()).is_some()))
+}
+
 /// The share of the parts of a query, by their weight, that a text has next to the same neighbour.
-fn said(query: &[(&str, f64)], text: &str) -> f64 {
-    if query.len() < 2 {
-        return 0.0;
-    }
+fn said(query: &[Part], text: &str) -> f64 {
     let text: Vec<String> = words(text).flat_map(|(_, word)| parts(word)).collect();
-    let is_said = |pair: &[(&str, f64)]| text.windows(2).any(|there| there[0] == pair[0].0 && there[1] == pair[1].0);
+    let is_said = |pair: &[Part]| text.windows(2).any(|there| there[0] == pair[0].text && there[1] == pair[1].text);
     let pairs: Vec<bool> = query.windows(2).map(is_said).collect();
-    let said = |i: usize| (i > 0 && pairs[i - 1]) || pairs.get(i).is_some_and(|said| *said);
-    let total: f64 = query.iter().map(|(_, weight)| weight).sum();
-    let sum: f64 = query.iter().enumerate().filter(|(i, _)| said(*i)).map(|(_, (_, weight))| weight).sum();
+    share(query, (0..query.len()).map(|i| (i > 0 && pairs[i - 1]) || pairs.get(i).is_some_and(|said| *said)))
+}
+
+/// The weight of the parts that count, as a share of all.
+fn share(query: &[Part], counts: impl Iterator<Item = bool>) -> f64 {
+    let total: f64 = query.iter().map(|part| part.weight).sum();
+    let sum: f64 = query.iter().zip(counts).filter(|(_, counts)| *counts).map(|(part, _)| part.weight).sum();
     if total > 0.0 { sum / total } else { 0.0 }
 }
 
 /// What a text has between quotes. A string ends with its line, so an apostrophe spoils no more than that.
 fn strings(text: &str) -> String {
     let mut strings = String::new();
-    for line in text.lines() {
-        let (mut quote, mut is_escaped) = (None, false);
-        for c in line.chars() {
-            match quote {
-                None => quote = Some(c).filter(|c| matches!(c, '"' | '\'' | '`')),
-                Some(open) if !is_escaped && c == open => {
-                    quote = None;
-                    strings.push(' ');
-                }
-                Some(_) => {
-                    is_escaped = !is_escaped && c == '\\';
-                    strings.push(if is_escaped { ' ' } else { c });
+    for mut line in text.lines() {
+        while let Some(open) = memchr3(b'"', b'\'', b'`', line.as_bytes()) {
+            let quote = line.as_bytes()[open];
+            line = &line[open + 1..];
+            loop {
+                let end = memchr2(quote, b'\\', line.as_bytes()).unwrap_or(line.len());
+                strings.extend([&line[..end], " "]);
+                let is_escape = line.as_bytes().get(end) == Some(&b'\\');
+                let mut rest = line.get(end + 1..).unwrap_or_default().chars();
+                // An escaped quote does not end it.
+                strings.extend(is_escape.then(|| rest.next()).flatten());
+                line = rest.as_str();
+                if !is_escape {
+                    break;
                 }
             }
         }
@@ -1023,7 +1066,7 @@ mod tests {
 
     #[test]
     fn a_part_is_said_next_to_a_neighbour_of_the_query() {
-        let query = [("a", 1.0), ("b", 2.0), ("c", 3.0), ("d", 4.0)];
+        let query = [("a", 1.0), ("b", 2.0), ("c", 3.0), ("d", 4.0)].map(|(text, weight)| Part::new(text, weight));
         assert_eq!(said(&query, "x cD, a (c) b"), 0.7);
         assert_eq!(said(&query, "a-b_cD"), 1.0);
         assert_eq!(said(&query[..1], "a"), 0.0);
@@ -1036,7 +1079,8 @@ mod tests {
             strings(text).split_whitespace().collect::<Vec<_>>(),
             ["no", "\"user", "\"", "given", "to", "t", "a", "nb"]
         );
-        let query = [("no", 1.0), ("user", 3.0), ("given", 1.0), ("fail", 5.0)];
+        let query =
+            [("no", 1.0), ("user", 3.0), ("given", 1.0), ("fail", 5.0)].map(|(text, weight)| Part::new(text, weight));
         assert_eq!(said(&query, &strings(text)), 0.5);
     }
 
