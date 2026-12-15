@@ -571,3 +571,10 @@ Rules:
 - Lesson: the rarity of a stopword costs as much as it is useless: its list is the longest. Take the count from the dictionary.
 - Open: 31 of the 1,500 results in the held-out top 5 were never judged (043/unjudged.jsonl). The sets of 042 were not opened and not run.
 - Details: experiments/043-tune-gravitino-velox/README.md
+
+## 044-recipe-043-heldout-3 — BASELINE
+- Question: does recipe 043, frozen without sight of them, hold on the 420 held-out queries of 042 (`orchard`, C#, and `flow`, PHP)? One run.
+- Result, NDCG@10, 043 minus the best other tool: both sets file +.055 [+.033, +.077], span +.109 [+.080, +.139]; `orchard` +.067 / +.124, `flow` +.043 [+.011, +.076] / +.069 [+.028, +.112]. All six won. Against 040: file +.010 [+.005, +.016], span +.017 [+.008, +.027], with 86.7 lines in the top 5 instead of 87.6.
+- By class: nl-ident and symbol won at both levels, config-error won at file level; docs, nl-code and cross-lang-misc are ties. No class of either set is lost (040 lost nl-code on `orchard` at file level).
+- Limit: the new results of 043 were not judged and count as wrong, so this is a lower bound.
+- Details: experiments/044-recipe-043-heldout-3/README.md
