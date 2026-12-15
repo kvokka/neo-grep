@@ -1,6 +1,87 @@
 # 043: `gravitino` and `velox` as tuning sets
 
-The held-out results follow after the run of the frozen recipe.
+`gravitino` and `velox` may be read from now on. With `juju`, `otp` and the dev half of t3code that is 707 labelled queries on five large trees. Five changes were kept. None needs more output, and only the first changes the index.
+
+1. **`.h` is read with the grammar of C++.** It was read as C, so every class, namespace and template in a C++ header was invisible.
+2. **`Type member: …` in a sentence shows the member**, as the symbol `Type.member` does since 037.
+3. **A message that stands word for word in a string literal** lifts its file.
+4. **Documentation among the candidates is read**: two sections of each document are scored by their text. Code had taken those places.
+5. **For the symbol `Type::member`, a file that has only the type is not the place.**
+
+Frozen as commit `f0a6ac4`, then one run per set. `main` is recipe 040. Paired bootstrap, 200,000 draws, 95%; on semble's benchmark repositories are drawn first. "Best other" is the best mean of semble, semble with all content, zvec-grep (whole entities) and zvec-grep (printed lines).
+Every class of every set: [decision.txt](results/decision.txt). The sets of 042 were not opened and not run.
+
+| NDCG@10 | | 040 | 043 | 043 − 040 | 043 − the best other | |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| **`iggy` + `galaxy`, held out**, 300 | file | .492 | **.500** | **+.008 [+.003, +.015]** | +.082 [+.050, +.116] zvec-grep | won |
+| | span | .441 | **.450** | **+.009 [+.004, +.016]** | +.087 [+.055, +.120] zvec-grep | won |
+| `iggy` | file / span | .465 / .421 | .477 / .434 | +.012 [+.003, +.023] / +.014 [+.004, +.026] | +.054 [+.016, +.095] / +.058 [+.019, +.100] | won |
+| `galaxy` | file / span | .518 / .461 | .523 / .466 | +.005 [−.001, +.012] / +.005 [−.000, +.013] | +.111 [+.060, +.163] / +.115 [+.066, +.167] | won |
+| **t3code, test half**, 133 | file | .789 | .793 | +.003 [+.000, +.010] | +.146 [+.100, +.193] semble, all content | won |
+| | span | .700 | .706 | +.005 [−.000, +.013] | +.135 [+.078, +.194] zvec-grep | won |
+| **semble's benchmark, test**, 22 repositories | file | .8758 | .8725 | −.003 [−.010, +.000], a tie | +.036 [+.005, +.070] semble | won |
+| semble's benchmark, all 63 | file | .8873 | .8853 | −.002 [−.005, +.000], a tie | +.030 [+.013, +.048] semble | won |
+| *`gravitino` + `velox`, tuning*, 300 | file | .459 | .480 | +.020 [+.012, +.030] | +.043 [+.018, +.068] zvec-grep | won, in-sample |
+| | span | .399 | .427 | +.028 [+.016, +.041] | +.050 [+.023, +.077] zvec-grep | won, in-sample |
+
+**The gain is real and smaller on sets that nobody read**: .008 and .009 there against .013 and .016 on the five tuning trees. It comes almost alone from `config-error`, +.044 [+.014, +.080] at both levels, 8 queries better and at most 1 worse.
+
+**A new loss.** On semble's benchmark two classes are lower over all 63 repositories, with intervals below zero: semantic .8924 → .8899, −.003 [−.005, −.000], and architecture .8323 → .8290, −.003 [−.007, −.001]. 16 of 1,047 queries fell, 5 rose. Both stay won against semble. On the dev half it is mostly the
+third change that costs this ("JSON Schema to Zod schema conversion" stands in a string), and the test half was not looked into. The recipe was frozen when this showed.
+
+## What is not won
+
+Held out, `iggy` + `galaxy`, 50 queries per class:
+
+| class | | 040 | 043 | 043 − the best other | |
+| --- | --- | ---: | ---: | --- | --- |
+| `config-error` | file / span | .501 / .421 | **.545 / .465** | +.106 [+.012, +.199] / +.133 [+.047, +.223] semble, all content | **won at both levels**, the file level was a tie |
+| `docs` | file / span | .289 / .205 | .289 / .205 | +.031 [−.057, +.126] / +.030 [−.051, +.117] zvec-grep | **tie, nothing gained** |
+| `nl-code` | file / span | .037 / .025 | .037 / .025 | −.007 [−.060, +.034] / −.004 [−.045, +.028] zvec-grep | **tie, not one query changed** |
+| `symbol` | file | .993 | .993 | +.050 [+.000, +.111] zvec-grep | **tie**, near the ceiling; the span level is won |
+
+`gravitino` + `velox`, tuning data, 50 queries per class:
+
+| class | | 040 | 043 | 043 − 040 | 043 − the best other | |
+| --- | --- | ---: | ---: | --- | --- | --- |
+| `docs` | file | .251 | .297 | +.047 [+.018, +.081] | −.013 [−.100, +.074] semble, all content | **tie** |
+| | span | .158 | .187 | +.029 [+.007, +.057] | −.043 [−.133, +.045] semble, all content | **tie** |
+| `docs` of `velox` alone | span | .101 | .144 | +.043 [+.009, +.086] | **−.117 [−.231, −.016]** semble, all content, was −.160 | **still lost** |
+| `nl-code` | file / span | .036 / .026 | .034 / .024 | −.001 [−.004, +.000], both | −.013 [−.060, +.028] / −.002 [−.032, +.029] semble, all content | **tie** |
+| `symbol` | file / span | .964 / .931 | .973 / .933 | +.008 [+.000, +.021] / +.002 [−.008, +.015] | +.019 [−.002, +.043] / +.023 [−.011, +.062] zvec-grep | **tie** |
+| `cross-lang-misc` | file | .124 | .124 | .000 | +.039 [−.006, +.085] semble, all content | **tie**; the span level is won |
+| `config-error` | file / span | .453 / .355 | .513 / .420 | +.060 / +.065 | +.080 [+.018, +.141] / +.091 [+.017, +.171] | won, was a tie |
+| `nl-ident` | file / span | .928 / .803 | .936 / .873 | +.008 / +.071 | +.047 [+.002, +.103] / +.069 [+.003, +.141] zvec-grep | won, was a tie |
+
+Also ties: `velox` at file level, +.020 [−.017, +.056], and `otp` at span level, +.035 [−.001, +.072].
+
+**31 of the 1,500 results in the held-out top 5 were never judged** (`iggy` 13, `galaxy` 18; 040 has none left). They count as wrong. They are in [unjudged.jsonl](unjudged.jsonl), not labelled. `gravitino` has 28 and `velox` 54, not listed: these are tuning sets.
+
+## Cost
+
+t3code, 1,440 queries in random order, each binary with its own index, next to a second copy of `main` at `63c0f4d`, which has the faster search of 032 ([cost.txt](results/cost.txt)):
+
+| median (p95) | `main` | `main`, copy | 043 |
+| --- | ---: | ---: | ---: |
+| wall, warm | 5.92 ms (9.57) | 5.90 ms (9.56) | 5.92 ms (9.23) |
+| median difference of the pairs, wall / CPU | | −.03 / −.05 ms | **+.03 / +.18 ms** |
+| CPU | 20.06 ms | 19.98 ms | 20.14 ms |
+| peak RSS | 32.0 MB | 32.1 MB | 31.4 MB |
+| output, `-k 10` | 7.5 KB | 7.5 KB | 7.6 KB |
+| index build, wall / CPU, 5 builds | 3.19 / 22.4 s | 3.10 / 21.9 s | 3.44 / 23.2 s |
+| index on disk | 52.2 MB | 52.2 MB | 52.2 MB |
+
+The build of t3code has next to no C or C++, so its time is the noise of the machine: two earlier rounds had 3.00 against 3.07 s and 3.02 against 2.98 s. The first version of this recipe took .24 ms more per query. The shares of the query need the rarity of its stopwords, and these have the longest lists of the index;
+now the number of their chunks is taken from the dictionary.
+
+Build where the grammar matters, 5 builds ([build.txt](results/build.txt)): `velox` 9.05 → 8.46 s wall, 30.8 → 28.3 s CPU, and the index grows from 35.6 to **37.2 MB (+4%)**, because the classes of the headers are in it now. `gravitino`: the same. The format has a new version, so every index is rebuilt once.
+
+| | lines in the top 5 | `r100L` |
+| --- | --- | --- |
+| `iggy` + `galaxy`, held out | 90 → 90 | +.006 [+.000, +.015] |
+| t3code, test half | 90 → 90 | +.004 [+.000, +.011] |
+| `gravitino` + `velox` | 92 → 91 | +.016 [+.003, +.031] |
+| `juju` / `otp` | 93 → 93 / 92 → 91 | +.007 / +.004 |
 
 ## Causes
 
@@ -19,7 +100,7 @@ Recipe 040 is behind the best other tool at file or span level on 88 of the 300 
 | other files before | 1 / 4 | 2 / 6 | 1 / 1 | 2 / 1 | 0 / 1 | | 19 |
 | all | 2 / 5 | 8 / 13 | 11 / 10 | 13 / 14 | 1 / 2 | 6 / 3 | 88 |
 
-**`docs` of `velox`.** Nothing is missing from the index: every target of grade 2 is in it. They are 16 `.rst`, 5 `.md`, 3 `.mdx` and 6 C++ comments. `.rst` and `.mdx` are cut by size, 12 lines in the median, and 040 found that sections would earn nothing.
+**`docs` of `velox`.** Nothing is missing from the index: every target of grade 2 is in it. They are 16 places in `.rst`, 5 in `.md`, 3 in `.mdx` and 6 in C++ comments. `.rst` and `.mdx` are cut by size, 12 lines in the median, and 040 found that sections would earn nothing.
 The text itself is the difference. `ng` scores the 64 best chunks by their text (Shimmer), and in a tree with 3,120 chunks of `.rst` among 190,000 code takes nearly all of these places, because it repeats the words of a query in names. A document whose chunks are not read gets no Shimmer score at all,
 and that is the strongest feature. Over all chunks of the five large trees Shimmer has a target document among its first 10 files for 65 of 117 `docs` queries, BM25F for 50 ([signals.txt](results/signals.txt)).
 12 of the 25 queries still have no target among the candidates ([stages.txt](results/stages.txt)), because the words differ.
@@ -83,3 +164,27 @@ The sources are [last.txt](results/last.txt), [docs.txt](results/docs.txt) and [
 Sources: [nlcode.txt](results/nlcode.txt), [refit.txt](results/refit.txt), [docs.txt](results/docs.txt), [last.txt](results/last.txt). In `nlcode.txt` symbols and semble count as 0 on both sides. `nlcode.txt` and `refit.txt` ran on a version that also brought 32 documents by BM25F, and that counted `.txt` as documentation.
 
 **`nl-code` is closed for this kind of method.** 119 queries show a change of about .01, and there is one at file level: files that are found by meaning do appear among the first ten. They do not get the right lines, and other lists pay for them. 84 of the 100 targets of the four large sets never enter the pool.
+
+## Limits
+
+- **Everything on semble's dev half and the five large trees is in-sample.** About a hundred variants were compared there. Quote `iggy` + `galaxy`.
+- **The change for documentation moved nothing on the held-out pair**, though it gained +.03 on 117 tuning queries. All four sets with room gain from it, `velox` most (+.008 / +.006 of it). It was frozen by then, so it stays, but it is not confirmed.
+- `iggy` and `galaxy` have had four runs of frozen recipes. Nothing was changed after this one.
+- The words of C++ headers are one language in two sets: no held-out set has C++, so the first change rests on `velox`, and on semble's C and C++ repositories, where it is neutral.
+- A `.h` of plain C is read with the grammar of C++ too. The two C repositories of the dev half do not change.
+- The prototype gives the top 10 of the binary on 1,519 of 1,524 tuning queries ([same.txt](results/same.txt)). The rest are equal scores, at the border of the pool or in the list. `cargo test` checks the fixture (`tests/recipe/reference-043.json`, `results-043.json`).
+- While this was measured, a run of the dump overwrote `_cache/037/dump`, which 037 and 040 read. It was made again from 037's own commit, and 317 of 317 checked queries have the candidates that 040 had stored.
+
+## Files
+
+From `experiments/bench`, with `P="mise x -- uv run --with numpy --with scipy --with snowballstemmer python ../043-tune-gravitino-velox"` and `HF_HUB_OFFLINE=1`. Caches: `_cache/043`.
+
+| file | what |
+| --- | --- |
+| `dump.patch` on `f0a6ac4`, then `ASK=askall DUMP=dump cargo test --release dump_wide -- --ignored`, also `dump_said` | every signal of every file and chunk, for the queries in `_cache/043/askall` |
+| `$P/final043.py same`, `golden DIR` | recipe 043 from the dump against the binary (`NG_BIN`); the fixture |
+| `$P/compare.py BEFORE AFTER [SETS] [-v]` | two binaries on all tuning sets, by class: [tuning.txt](results/tuning.txt) |
+| `$P/decide.py` | [decision.txt](results/decision.txt) and [unjudged.jsonl](unjudged.jsonl) from the stored runs |
+| `$P/behind.py [CLASS] [file\|span]`, `causes.py`, `stage.py`, `signals.py` | the queries where 040 is behind, why, at which stage, and which signal knows the answer |
+| `$P/last043.py`, `wide043.py`, `nlcode.py`, `refit.py`, `probes.py` | the methods |
+| `lab043.py` | shared: the candidates of 040 on this dump |
