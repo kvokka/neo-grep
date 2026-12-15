@@ -64,13 +64,18 @@ def folds(qs, k=8):
     return np.array(out)
 
 
+# `bm_max*raw` is the BM25F score itself, / 10: unlike the share of the best score it grows with the idf, so with the size of the repo
+GATE = {"": lambda t: 1, "sym": lambda t: t["symbol"], "prose": lambda t: not t["want"], "ident": lambda t: bool(t["want"]),
+        "raw": lambda t: t["smax"] / 10, "ideal": lambda t: t["ideal"] / 10, "idf": lambda t: t["idf_sum"] / 10}
+
+
 def design(t, feats):
-    """Feature matrix of one query; `a*sym` and `a*nl` gate a feature by the kind of query."""
+    """Feature matrix of one query; `a*sym` gates or scales a feature by the query, see GATE."""
     cols = []
     for f in feats:
         n, _, gate = f.partition("*")
         x = t["X"][:, t["names"].index(n)] if len(t["X"]) else np.zeros(0)
-        cols.append(x * (t["symbol"] if gate == "sym" else (not t["want"]) if gate == "prose" else 1))
+        cols.append(x * GATE[gate](t))
     return np.stack(cols, 1) if cols else np.zeros((len(t["files"]), 0))
 
 
@@ -111,7 +116,7 @@ def order(t, s, cw=CHUNK, gap=10.0, k=10, second=None):
         v = sum(w * c[n] for n, w in cw.items())
         o = np.argsort(-v, kind="stable")[:k]
         for n, j in enumerate(o):
-            out.append((s[i] - (gap * n if second is None else second(c, v[o], n)), -len(out), int(c["id"][j])))
+            out.append((s[i] - (gap * n if second is None else second(v[o], n)), -len(out), int(c["id"][j])))
     out.sort(key=lambda x: (-x[0], -x[1]))
     return [j for *_, j in out[:k]]
 
@@ -121,13 +126,22 @@ def evaluate(d, qs, score, **kw):
     return {(r, q): d.j[r].score(q, order(d.r[r][0][q], score(d.r[r][0][q]), **kw)) for r, q, _ in qs}
 
 
-def cv(d, qs, feats, l2=1.0, **kw):
-    """Held-out metrics of every tuning query."""
+def cv_scores(d, qs, feats, l2=1.0):
+    """{(repo, q): held-out score of every candidate file}"""
     f, out = folds(qs), {}
     for k in range(f.max() + 1):
         b = train(d, [x for x, i in zip(qs, f) if i != k], feats, l2)
-        out |= evaluate(d, [x for x, i in zip(qs, f) if i == k], lambda t, b=b: design(t, feats) @ b, **kw)
+        out |= {(r, q): design(d.r[r][0][q], feats) @ b for (r, q, _), i in zip(qs, f) if i == k}
     return out
+
+
+def cv(d, qs, feats, l2=1.0, **kw):
+    """Held-out metrics of every tuning query."""
+    return rank(d, cv_scores(d, qs, feats, l2), **kw)
+
+
+def rank(d, scores, **kw):
+    return {(r, q): d.j[r].score(q, order(d.r[r][0][q], s, **kw)) for (r, q), s in scores.items()}
 
 
 def summary(res):

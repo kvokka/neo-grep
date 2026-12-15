@@ -29,7 +29,7 @@ _s = importlib.util.spec_from_file_location("lab008", EXP / "008-lexical" / "lab
 L8 = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(L8)
 CACHE = EXP / "_cache" / "017"
-VERSION = "v2"  # of the cached feature tables: raise it when featurize changes
+VERSION = "v5"  # of the cached feature tables: raise it when featurize changes
 SPLITS = json.loads((EXP / "bench" / "splits.json").read_text())
 DEV, TEST = SPLITS["dev"], SPLITS["test"]
 TOKEN, STOP, terms, parts, stem = L8.TOKEN, L8.STOP, L8.terms, L8.parts, L8.stem
@@ -218,6 +218,24 @@ def wanted(q):
     return {w for w in out if len(w) > 1}
 
 
+def literals(q):
+    """Strings that a trigram index can look up as they stand: wanted names, quoted text, and words with - . / : inside."""
+    out = {w for w in wanted(q) if " " not in w} | set(re.findall(r'"([^"]{5,})"', q))
+    return out | {w for w in (re.sub(r"^\W+|\W+$", "", x) for x in q.split()) if len(w) >= 5 and re.search(r"\w[-./:]+\w", w)}
+
+
+def longest_run(a, b):
+    """Length of the longest run of words of `a` that stands in `b`."""
+    best, prev = 0, {}
+    at = defaultdict(list)
+    for i, w in enumerate(a):
+        at[w].append(i)
+    for w in b:
+        cur = {i: prev.get(i - 1, 0) + 1 for i in at.get(w, ())}
+        best, prev = max(best, max(cur.values(), default=0)), cur
+    return best
+
+
 def priors(path, q):
     from semble.ranking import penalties as P
     test = bool(P._TEST_FILE_RE.search(path) or P._TEST_DIR_RE.search(path) or re.search(r"(^|[/_.])(test|tests|testing|spec)s?([_./]|$)", path.lower()))
@@ -268,9 +286,14 @@ def featurize(v, o=BM, depth=500, extra=()):
     by_file = defaultdict(list)
     for j, f in enumerate(v.file):
         by_file[f].append(j)
-    by_file = {f: np.array(x) for f, x in by_file.items()}
-    texts = None
+    by_sorted = by_file = {f: np.array(x) for f, x in by_file.items()}
+    texts = {f: c.files[f][3] for f in np.flatnonzero(v.keep)}
+    cpos = c.cuts[v.chunker]["pos"][v.sel]
+    span_len = np.append(np.where(v.file[1:] == v.file[:-1], cpos[1:] - cpos[:-1], 4000), 4000)
     T, Sr, Pr = v.T.tocsr(), v.S.tocsr(), v.P.tocsr()
+    G = sp.csr_matrix((np.ones(v.n, np.float32), (v.file, np.arange(v.n))), (len(v.paths), v.n))
+    FT = (G @ T).tocsr()  # the file as one document, fields weighted as in the chunks
+    flen = G @ sum(v.x[f] @ v.npart for f in ("name", "comment", "code"))
     for qi, task in enumerate(c.tasks):
         q, s = task["query"], S[qi]
         hit = np.flatnonzero(s > 0)
@@ -278,6 +301,11 @@ def featurize(v, o=BM, depth=500, extra=()):
         rank = {int(j): i + 1 for i, j in enumerate(order[:500])}
         top, smax = order[:depth], float(s[order[0]]) if len(order) else 1.0
         want = wanted(q)
+        lits, qwords = [], [w.lower() for w in TOKEN.findall(q)]
+        for w in literals(q):
+            hit_files = {f for f, x in texts.items() if w in x or w in v.paths[f]}
+            if hit_files:
+                lits.append((w, math.log((v.nf + 1) / (len(hit_files) + 0.5)) / math.log(v.nf + 1), hit_files))
         qw = [(v.tv[w], math.sqrt(x) * v.idf[v.tv[w]]) for w, x in v.qt[qi].items()]
         ideal = sum(g for _, g in qw) * (o["k1"] + 1) or 1.0  # what a chunk with every query term would get, path aside
         qc, qg = [t for t, _ in qw], np.array([g for _, g in qw], np.float32)
@@ -298,12 +326,8 @@ def featurize(v, o=BM, depth=500, extra=()):
         pools["sh"], pools["de"] = {int(v.file[j]) for j, _ in sh[:128]}, {int(v.file[j]) for j, _ in de[:128]}
         if ms:
             ms.query(q)
-        if "lit" in extra and want:
-            texts = texts or {f: c.files[f][3] for f in np.flatnonzero(v.keep)}
-            pools["lit"] = {f for f, t in texts.items() if any(w in t for w in want)}
-            if len(pools["lit"]) > 200:
-                pools["lit"] = set()
-        files = sorted(set().union(*(p for k, p in pools.items() if k != "lit" or "lit" in extra)))
+        pools["lit"] = set().union(*(h for _, _, h in lits if len(h) <= 50))
+        files = sorted(set().union(*pools.values()))
         shr, der = {j: i + 1 for i, (j, _) in enumerate(sh)}, {j: i + 1 for i, (j, _) in enumerate(de)}
         shs, shm = dict(sh), sh[0][1] if sh else 1.0
         rows, chunks = [], []
@@ -321,6 +345,10 @@ def featurize(v, o=BM, depth=500, extra=()):
             best_t = np.asarray(Sr[js][:, qc].max(0).todense()).ravel() if len(js) and qc else np.zeros(len(qc))  # best chunk of the file per term
             path_t = o["path_w"] * np.asarray(Pr[f][:, qc].todense()).ravel() if qc else np.zeros(0)
             x["bm_file"] = float((best_t + path_t) @ qg) / ideal
+            ft = np.asarray(FT[f][:, qc].todense()).ravel() if qc else np.zeros(0)
+            for tag, b, k in (("bm_doc", 0.5, 2), ("bm_dens", 1.0, 2), ("bm_dens8", 1.0, 8)):
+                u = ft / (1 - b + b * flen[f] / 1000)
+                x[tag] = float((u / (u + k) + path_t) @ qg) / ideal
             x["bm_path"] = float(path_t @ qg) / ideal
             x["cov_chunk"] = float(cov[:24].max()) if len(js) else 0.0
             x["cov_top"] = float(cov[0]) if len(js) else 0.0
@@ -342,6 +370,8 @@ def featurize(v, o=BM, depth=500, extra=()):
                     best = max(best, val)
                     dval[line] = max(dval.get(line, 0), val)
             x["d_best"] = best
+            got_d = {t for ws, _ in v.fdef.get(f, ()) for t in ws if known.get(t)}
+            x["d_cov"] = sum(map(didf, got_d)) / dtotal
             e = exact.get(f, ())
             x["ex_func"], x["ex_type"] = float(any(k == "func" and z for k, _, z in e)), float(any(k == "type" and z for k, _, z in e))
             x["ex_any"] = float(any(k in ("func", "type") and z for k, _, z in e))
@@ -352,7 +382,8 @@ def featurize(v, o=BM, depth=500, extra=()):
             x |= priors(v.paths[f], q)
             for k in ("docs", "config", "data"):
                 x["is_" + k] = float(c.files[f][2] == k)
-            x["in_lit"] = float(f in pools.get("lit", ()))
+            x["lit"] = max((r for _, r, h in lits if f in h), default=0.0)
+            x["lang"] = float(bool({c.files[f][1], Path(v.paths[f]).suffix[1:].lower()} & set(qwords)))
             rows.append(x)
             # every chunk of the file that matches anything or defines something asked for, best 40
             st, en = v.start[js], v.end[js]
@@ -367,14 +398,26 @@ def featurize(v, o=BM, depth=500, extra=()):
                 m = (st <= line) & (line <= en)
                 db[m] = np.maximum(db[m], val)
             x["ex_start"] = float(dx.any())
-            keep = np.argsort(-(sc / smax + 10 * dx + 5 * dany + db), kind="stable")[:40] if len(js) > 40 else np.arange(len(js))
-            chunks.append({"id": js[keep], "bm": sc[keep] / smax, "cov": cov[keep], "dx": dx[keep], "dv": dany[keep], "db": db[keep], "sh": np.array([shs.get(int(j), 0) / shm for j in js[keep]]), "der": np.array([61 / (60 + der[int(j)]) if int(j) in der else 0 for j in js[keep]]), "len": (en - st + 1)[keep]})
+            dl = np.zeros(len(js))
+            for w, r, h in lits:
+                if f in h:
+                    for m in re.finditer(re.escape(w), texts[f]):
+                        own = js == by_sorted[f][max(np.searchsorted(cpos[by_sorted[f]], m.start(), "right") - 1, 0)]
+                        dl[own] = np.maximum(dl[own], r)
+            ph = np.zeros(len(js))
+            for k in range(min(len(js), 5)):
+                if rank.get(int(js[k]), 999) <= 100 and len(qwords) > 2:
+                    n = longest_run(qwords, [w.lower() for w in TOKEN.findall(texts[f][cpos[js[k]]:][:span_len[js[k]]])])
+                    ph[k] = n / len(qwords) if n > 2 else 0
+            x["phrase"] = float(ph.max()) if len(js) else 0.0
+            keep = np.argsort(-(sc / smax + 10 * dx + 5 * dany + db + dl), kind="stable")[:40] if len(js) > 40 else np.arange(len(js))
+            chunks.append({"lit": dl[keep], "phrase": ph[keep], "id": js[keep], "bm": sc[keep] / smax, "cov": cov[keep], "dx": dx[keep], "dv": dany[keep], "db": db[keep], "sh": np.array([shs.get(int(j), 0) / shm for j in js[keep]]), "der": np.array([61 / (60 + der[int(j)]) if int(j) in der else 0 for j in js[keep]]), "len": (en - st + 1)[keep]})
             chunks[-1]["ms"] = ms.score(js[keep]) if ms else np.zeros(len(keep))
             x["ms_max"] = float(chunks[-1]["ms"].max()) if len(keep) else 0.0
             x["best_rank"] = rank.get(int(js[0]), 9999) if len(js) else 9999
         names = list(rows[0]) if rows else []
         out.append({"files": files, "names": names, "X": np.array([[r[k] for k in names] for r in rows], np.float32), "chunks": chunks, "pools": pools,
-                    "symbol": symbol_query(q), "want": want, "order": order[:500].astype(np.int32), "sh": [j for j, _ in sh], "de": [j for j, _ in de], "touched": v.touched[qi]})
+                    "smax": smax, "ideal": ideal, "idf_sum": float(idf.sum()), "symbol": symbol_query(q), "want": want, "order": order[:500].astype(np.int32), "sh": [j for j, _ in sh], "de": [j for j, _ in de], "touched": v.touched[qi]})
     return out
 
 

@@ -30,6 +30,7 @@ CONTAINER = re.compile(r"class|struct|enum|union|interface|trait|type|module|mod
 FUNC = re.compile(r"func|method|macro|constructor|fn|def|signature")
 CUTS = {  # chunker -> settings of 012's chunker; None = semble's own
     "semble": None, "sym750-pack0": dict(max=750, pack=0, header="sym"), "sym750": dict(max=750, header="sym"),
+    "final200": dict(max=750, header="sym", md_max=500), "final500": dict(max=500, header="sym", md_max=500), "final1000": dict(max=1000, header="sym", md_max=500),
     "sym1000": dict(max=1000, header="sym"), "sym1500": dict(max=1500, header="sym"), "sym500": dict(max=500, header="sym"),
 }
 
@@ -144,10 +145,25 @@ def top(s, k, mask, positive):
     return o.astype(np.int32), s[o].astype(np.float32)
 
 
+def cut_all(files, cn):
+    params = CUTS[cn]
+    rows = [(fi, *c) for fi, (rel, lang, _, text) in enumerate(files) for c in cut(text, lang, rel, params)]
+    heads = {}
+    return rows, {"file": np.array([r[0] for r in rows], np.int32), "pos": np.array([r[1] for r in rows], np.int32),
+                  "start": np.array([r[2] for r in rows], np.int32), "end": np.array([r[3] for r in rows], np.int32),
+                  "head": [heads.setdefault(r[4], len(heads)) for r in rows], "heads": list(heads)}
+
+
 def build(name, root, tasks):
     out = CACHE / f"{name}.pkl"
-    if out.exists():
-        return f"cached {name}"
+    if out.exists():  # only the cuts that are new in CUTS
+        d = pickle.load(out.open("rb"))
+        new = [c for c in CUTS if c not in d["cuts"]]
+        for cn in new:
+            d["cuts"][cn] = cut_all(d["files"], cn)[1]
+        if new:
+            pickle.dump(d, out.open("wb"), protocol=5)
+        return f"cached {name}, added {new}"
     t0 = time.time()
     from semble.index.dense import load_model
     from semble.index.sparse import enrich_for_sparse
@@ -165,14 +181,10 @@ def build(name, root, tasks):
             pos.append(m.start())
         fstart.append(len(tok))
     cuts, texts = {}, None
-    for cn, params in CUTS.items():
-        rows = [(fi, *c) for fi, (rel, lang, _, text) in enumerate(files) for c in cut(text, lang, rel, params)]
-        if params is None:
+    for cn in CUTS:
+        rows, cuts[cn] = cut_all(files, cn)
+        if cn == "semble":
             texts = [r[5] for r in rows]
-        heads = {}
-        cuts[cn] = {"file": np.array([r[0] for r in rows], np.int32), "pos": np.array([r[1] for r in rows], np.int32),
-                    "start": np.array([r[2] for r in rows], np.int32), "end": np.array([r[3] for r in rows], np.int32),
-                    "head": [heads.setdefault(r[4], len(heads)) for r in rows], "heads": list(heads)}
     # semble's models on semble's chunks, over all kinds and over code alone (neither model knows corpus statistics)
     cf, queries = cuts["semble"]["file"], [t["query"] for t in tasks]
     code = np.array([f[2] == "code" for f in files])[cf]
