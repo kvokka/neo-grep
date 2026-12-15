@@ -15,6 +15,11 @@ fn main() {
         std::env::var("CFLAGS").is_ok_and(|flags| flags.contains("-fno-strict-aliasing")),
         "CFLAGS must contain -fno-strict-aliasing, or the grammars corrupt memory (see .cargo/config.toml)"
     );
+    if std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "linux" {
+        // The loader reads 28,000 relocations of the grammars at every start: 677 KB, or 7 KB in this form. The binary then
+        // needs glibc 2.36 or later.
+        println!("cargo::rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
+    }
     let out = std::env::var("OUT_DIR").unwrap();
     let write = |name: &str, bytes: &[u8]| fs::write(Path::new(&out).join(name), bytes).unwrap();
 
