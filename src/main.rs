@@ -68,6 +68,10 @@ fn main() -> ExitCode {
         }
         std::process::exit(err.exit_code())
     });
+    // glibc asks for a huge page for the heap of each thread, at least on aarch64: 2 MB for a few hundred bytes. The flag
+    // goes to child processes too, and a build of the index is faster without it.
+    #[cfg(target_os = "linux")]
+    let _ = nix::sys::prctl::set_thp_disable(matches!(cli.command, Command::Grep(_) | Command::Ast(_)));
     let result = match cli.command {
         Command::Grep(args) => return grep::run(&args).unwrap_or_else(|err| fail(&err)),
         Command::Ast(args) => return ast::run(&args),
