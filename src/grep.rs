@@ -413,11 +413,15 @@ struct Split {
     matched: AtomicBool,
 }
 
-struct SplitFile {
-    /// Opened by the first piece and closed by the last one. `Some(None)` is a file that must be searched whole.
-    open: Option<Option<Arc<File>>>,
-    /// Pieces that have not asked for the file yet.
-    left: u64,
+/// The first piece opens the file, and the last one closes it.
+enum SplitFile {
+    Closed,
+    Open {
+        file: Arc<File>,
+        /// Pieces that have not asked for the file yet.
+        left: u64,
+    },
+    Unsuitable,
 }
 
 impl Split {
@@ -431,13 +435,17 @@ impl Split {
             let unchanged = Stamp::new(file.metadata()).ok()? == self.stamp;
             (unchanged && start != [0xEF, 0xBB, 0xBF]).then(|| Arc::new(file))
         };
-        let mut shared = self.file.lock().unwrap_or_else(PoisonError::into_inner);
-        let file = shared.open.get_or_insert_with(open).clone();
-        shared.left -= 1;
-        if shared.left == 0 {
-            shared.open = None;
+        let mut state = self.file.lock().unwrap_or_else(PoisonError::into_inner);
+        if matches!(*state, SplitFile::Closed) {
+            *state = open().map_or(SplitFile::Unsuitable, |file| SplitFile::Open { file, left: self.pieces });
         }
-        file
+        let SplitFile::Open { file, left } = &mut *state else { return None };
+        let file = file.clone();
+        *left -= 1;
+        if *left == 0 {
+            *state = SplitFile::Closed;
+        }
+        Some(file)
     }
 }
 
@@ -553,10 +561,10 @@ impl Output<'_> {
         }
         let was_full = state.early_bytes > MAX_EARLY;
         self.print(&mut state, &tasks[order], buffer, piece);
-        for next in order + 1.. {
+        for (next, task) in tasks.iter().enumerate().skip(order + 1) {
             let Some((mut buffer, piece)) = state.early.remove(&next) else { break };
             state.early_bytes -= bytes(&buffer, &piece);
-            self.print(&mut state, &tasks[next], &mut buffer, piece);
+            self.print(&mut state, task, &mut buffer, piece);
         }
         if was_full || self.closed.load(Ordering::Relaxed) {
             self.room.notify_all();
@@ -615,7 +623,7 @@ fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter
     for (target, file) in targets.iter().enumerate() {
         if let Some(stamp) = file.text.as_deref().filter(|_| plain) {
             let pieces = stamp.size.div_ceil(PIECE);
-            let file = Mutex::new(SplitFile { open: None, left: pieces });
+            let file = Mutex::new(SplitFile::Closed);
             let split = Arc::new(Split { stamp: *stamp, pieces, file, matched: AtomicBool::new(false) });
             tasks.extend((0..pieces).map(|piece| Task { target, piece, split: Some(split.clone()) }));
         } else {

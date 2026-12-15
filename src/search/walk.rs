@@ -195,15 +195,12 @@ impl Tables {
 
     pub fn place(&self, path: &str) -> Option<Place> {
         let path = format!("{}{path}", self.base);
-        self.parts.iter().enumerate().find_map(|(part, index)| {
-            let id = index.files.binary_search_by(|file| file.path.as_str().cmp(&path)).ok()?;
-            Some((part, u32::try_from(id).ok()?))
-        })
+        self.parts.iter().enumerate().find_map(|(part, index)| Some((part, index.files.position(&path)?)))
     }
 
     /// The directories that the text index leaves out and the search does not, relative to the searched directory.
     pub fn entered(&self, rules: &Rules) -> Vec<String> {
-        let pruned = self.parts.iter().flat_map(|part| &part.pruned).filter(|dir| dir.flags & FLAG_HIDDEN == 0);
+        let pruned = self.parts.iter().flat_map(|part| part.pruned.iter()).filter(|dir| dir.flags & FLAG_HIDDEN == 0);
         let below = pruned.filter_map(|dir| dir.path.strip_prefix(&self.base));
         below.filter(|dir| rules.enters(dir)).map(str::to_owned).collect()
     }
@@ -226,8 +223,8 @@ impl Tables {
     ) -> Option<Vec<Found>> {
         let is_rules = |path: &str| path.rsplit('/').next() == Some(SEMBLE_IGNORE);
         if self.parts.iter().zip(&deltas).any(|(part, delta)| {
-            delta.gone.iter().any(|id| is_rules(&part.files[*id as usize].path))
-                || delta.changed.keys().any(|id| is_rules(&part.files[*id as usize].path))
+            delta.gone.iter().any(|id| is_rules(part.files.path(*id)))
+                || delta.changed.keys().any(|id| is_rules(part.files.path(*id)))
                 || delta.added.iter().any(|(path, _)| is_rules(path))
         }) {
             return None;
@@ -236,7 +233,7 @@ impl Tables {
         for (record, known) in known.enumerate() {
             let Some((path, (part, id))) = known else { continue };
             if !deltas[part].gone.contains(&id) {
-                let then = || self.parts[part].files.get(id as usize).map_or_else(Stamp::default, |file| file.stamp);
+                let then = || self.parts[part].files.get(id).map_or_else(Stamp::default, |file| file.stamp);
                 let stamp = deltas[part].changed.remove(&id).unwrap_or_else(then);
                 found.push(Found { path: path.into(), stamp, record: Some(record) });
             }
@@ -244,9 +241,11 @@ impl Tables {
 
         // What the rules have not judged yet: new files, and changed files that were not selected or not there.
         let before = found.len();
-        let changed = self.parts.iter().zip(&deltas).flat_map(|(part, delta)| {
-            delta.changed.keys().map(|id| part.files[*id as usize].path.as_str()).collect::<Vec<_>>()
-        });
+        let changed = self
+            .parts
+            .iter()
+            .zip(&deltas)
+            .flat_map(|(part, delta)| delta.changed.keys().map(|id| part.files.path(*id)).collect::<Vec<_>>());
         let added = deltas.iter().flat_map(|delta| &delta.added).map(|(path, _)| path.as_str());
         let mut new: Vec<&str> = changed.chain(added).filter_map(|path| path.strip_prefix(&self.base)).collect();
         new.sort_unstable();
