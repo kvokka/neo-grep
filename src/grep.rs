@@ -804,16 +804,18 @@ fn search_targets(args: &GrepArgs, matcher: &RegexMatcher, writer: &BufferWriter
 
 /// `--files`: the paths a search would cover, sorted.
 fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
-    let mut files: Vec<PathBuf> = if let Some(targets) = args.scope.indexed(paths, &LitQuery::All)? {
+    let files: Vec<OsString> = if let Some(targets) = args.scope.indexed(paths, &LitQuery::All)? {
         targets.into_iter().map(|target| target.path.into()).collect()
     } else {
         let entries = args.scope.walker(paths)?.build().filter_map(|entry| entry.map_err(report).ok());
-        entries.filter(is_searched).map(|entry| shown(entry.path(), paths).to_owned()).collect()
+        let mut files: Vec<_> =
+            entries.filter(is_searched).map(|entry| shown(entry.path(), paths).as_os_str().to_owned()).collect();
+        files.sort_unstable();
+        files
     };
-    files.sort_unstable();
     let mut out = io::BufWriter::new(io::stdout().lock());
     for file in &files {
-        if out.write_all(&[file.as_os_str().as_encoded_bytes(), b"\n"].concat()).is_err() {
+        if out.write_all(file.as_encoded_bytes()).and_then(|()| out.write_all(b"\n")).is_err() {
             break; // stdout is closed
         }
     }
