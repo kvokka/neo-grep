@@ -116,6 +116,10 @@ def run(p, a, cwd, **more):
     out = re.sub(rb'"elapsed":{[^}]*}', b"", re.sub(rb'{[^\n]*"elapsed_total":[^\n]*\n', b"", r.stdout))
     lines = re.split(rb"(?<=[\n\0])", out)
     sort = [x for x, y in zip(a[1:], a) if y in ("--sort", "--sortr")]
+    # One printer for all files puts no separator in front of a line about binary data. How many there are then depends on
+    # which file comes first, and only --sort path defines that.
+    if sum(x.count("u") for x in a if x.startswith("-u")) > 2 and sort[-1:] != ["path"]:
+        lines = [x for x in lines if x.strip() not in (b"", b"--")]
     return lines if sort[-1:] == ["path"] else sorted(lines), r.returncode, r.stderr
 
 
