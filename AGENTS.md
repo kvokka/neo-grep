@@ -22,6 +22,7 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | `src/grep.rs` | `ng grep`: ripgrep's flags and results, on ripgrep's library crates |
 | `src/ast.rs` | `ng ast`: ast-grep's `run` and `scan` with its results, on ast-grep's library crates |
 | `src/astquery.rs` | ast-grep pattern or rule to a literal condition that every matching file meets |
+| `src/mcp.rs` | `ng mcp`: the Model Context Protocol on stdio. `search` runs in the server with what `search::Kept` holds, `grep` and `ast` run as child processes |
 | `src/index.rs` | On-disk index: file table for a stat-only freshness check (also for `ng search`), trigram postings |
 | `src/litquery.rs` | Regex to a literal condition that every matching file meets |
 | `src/scope.rs` | Which files a query covers: the index when it can answer, a walk otherwise |

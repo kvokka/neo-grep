@@ -24,7 +24,7 @@ use super::encode::{CHUNKING, EMBEDDING, Encoded, PARSING, SORTING, WEIGHING, en
 use super::index::{File, reusable};
 use super::segment::{Data, Lists, Outlined, Segment, Writer};
 use super::walk::{Found, Rules};
-use crate::index::{Entry, Reader, checksum, create_private, index_path, invalid, now_ns};
+use crate::index::{Entry, Reader, Stamp, checksum, create_private, index_path, invalid, now_ns};
 use crate::scope::trace;
 
 /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
@@ -47,6 +47,8 @@ const DIR_ENTRY: usize = 4 + 8 * 3;
 const MAX_SECTIONS: u32 = 64;
 
 pub struct Store {
+    /// Of the file that it is in.
+    pub state: Stamp,
     pub segment: Segment,
     pub built: u64,
     /// In the order of their paths.
@@ -54,7 +56,7 @@ pub struct Store {
 }
 
 /// Where the index for `rules` is.
-fn store_path(rules: &Rules) -> PathBuf {
+pub fn store_path(rules: &Rules) -> PathBuf {
     // shortcut: every searched directory gets an index, also one inside another, because the directory names that a file
     // is found by start at the searched directory. Share them when the ranking stops depending on that.
     index_path(&rules.root).with_extension(if rules.hidden { "hidden.sem" } else { "sem" })
@@ -68,7 +70,7 @@ impl Store {
             Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(err),
         };
-        let len = file.metadata()?.len();
+        let state = Stamp::new(file.metadata())?;
         let mut head = [0; 12];
         file.read_exact_at(&mut head, 0)?;
         if head[..8] != MAGIC {
@@ -91,7 +93,8 @@ impl Store {
         let find = |id| {
             let &(_, at, size, sum) =
                 sections.iter().find(|section| section.0 == id).ok_or_else(|| invalid("no section"))?;
-            let end = at.checked_add(size).filter(|end| *end <= len).ok_or_else(|| invalid("wrong index size"))?;
+            let end =
+                at.checked_add(size).filter(|end| *end <= state.size).ok_or_else(|| invalid("wrong index size"))?;
             Ok::<_, io::Error>((at..end, sum))
         };
         let whole = |id| {
@@ -118,7 +121,7 @@ impl Store {
             stored.push(File { path, stamp, segment: 0, encoded, is_stored: true });
         }
         let segment = Segment::new(&whole(TOP)?, part(TERMS)?, part(LISTS)?, part(OUTLINES)?, chunks)?;
-        Ok(Some(Self { segment, built, files: stored }))
+        Ok(Some(Self { state, segment, built, files: stored }))
     }
 }
 

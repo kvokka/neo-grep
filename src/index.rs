@@ -268,6 +268,8 @@ fn read_section(file: &File, at: &mut u64, sum: &mut u64, len: u64) -> io::Resul
 
 pub struct Index {
     file: File,
+    /// Of that file.
+    state: Stamp,
     /// The current directory as a prefix of the paths below it, if it is in the root.
     here: Option<String>,
     root: PathBuf,
@@ -509,8 +511,11 @@ pub fn spawn_build(root: &Path, args: &[&OsStr]) {
         // From here: the current directory decides which ignore files above a directory in `args` count.
         let mut command = std::process::Command::new(exe);
         command.arg("index").args(args).env("NG_INDEX_DIR", index_path(root).with_file_name(""));
-        // Not waited for: the build outlives this query. A failure only means the next query walks again.
-        let _ = command.stdin(null()).stdout(null()).stderr(null()).spawn();
+        // The build outlives this query. A failure only means the next query walks again.
+        if let Ok(mut build) = command.stdin(null()).stdout(null()).stderr(null()).spawn() {
+            // Only for `ng mcp`, where it would stay a zombie.
+            std::thread::spawn(move || build.wait());
+        }
     }
 }
 
@@ -902,6 +907,11 @@ impl Index {
         Self::open_part(root, path, false)
     }
 
+    /// Whether this is the index that is at `path` now. A build puts a new file there.
+    pub fn is_at(&self, path: &Path) -> bool {
+        Stamp::lstat(path).is_ok_and(|now| now == self.state)
+    }
+
     /// Opens the index of the hidden directories, next to the index at `path`. An older one than that index does not
     /// count: only the index knows the ignore rules above these directories, and it has seen them change.
     pub fn open_hidden(&self, path: &Path) -> io::Result<Option<Self>> {
@@ -914,6 +924,7 @@ impl Index {
             Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(err),
         };
+        let state = Stamp::new(file.metadata())?;
         let mut header = [0u8; HEADER_LEN];
         file.read_exact_at(&mut header, 0)?;
         if header[..8] != MAGIC {
@@ -936,7 +947,7 @@ impl Index {
         let sections = [Some(HEADER_LEN as u64), Some(top_len), dict_len, Some(post_len)].into_iter().chain(tables);
         let total = sections.into_iter().try_fold(0u64, |total, len| total.checked_add(len?));
         let too_many = |[rows, _]: &[u64; 2]| u32::try_from(*rows).is_err();
-        if total != Some(file.metadata()?.len()) || fields[..8].as_chunks().0.iter().any(too_many) {
+        if total != Some(state.size) || fields[..8].as_chunks().0.iter().any(too_many) {
             return Err(invalid("wrong index size"));
         }
         let (mut at, mut found) = (HEADER_LEN as u64, checksum(0, &header[..HEADER_LEN - 8]));
@@ -955,6 +966,7 @@ impl Index {
         let here = cwd.as_deref().and_then(|cwd| cwd.strip_prefix(root).ok()?.to_str());
         Ok(Some(Self {
             file,
+            state,
             here: here.map(|here| if here.is_empty() { String::new() } else { format!("{here}/") }),
             root: root.to_path_buf(),
             hidden,

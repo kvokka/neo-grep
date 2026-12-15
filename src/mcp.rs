@@ -1,0 +1,284 @@
+//! `ng mcp`: the three searches as tools of a Model Context Protocol server, one JSON-RPC message per line on standard
+//! input and output. `search` runs in here and keeps the opened index. `grep` and `ast` run as a child process, which
+//! costs a few milliseconds: an answer can be large, and its memory goes with the process.
+
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::process::{Command, Stdio};
+
+use anyhow::{Context, Result, bail, ensure};
+use clap::Parser;
+use serde_json::{Value, json};
+
+use crate::search::{self, Kept, SearchArgs};
+
+/// The newest one has no handshake: every request says its version. In the others `initialize` comes first.
+// Not 2025-03-26: it wants several messages in one array.
+const VERSIONS: [&str; 4] = ["2026-07-28", "2025-11-25", "2025-06-18", "2024-11-05"];
+const MODERN: usize = 1;
+
+/// Lines of an answer, unless the call says otherwise.
+const MAX_LINES: u64 = 1000;
+/// Of an answer. No model reads that much, and one line can be a file of megabytes.
+const MAX_BYTES: u64 = 1 << 20;
+
+struct Tool {
+    name: &'static str,
+    description: &'static str,
+    /// The first one is required.
+    params: &'static [Param],
+}
+
+struct Param {
+    name: &'static str,
+    kind: Kind,
+    /// What comes right before the value on the command line. Nothing for a positional argument.
+    flag: &'static str,
+    description: &'static str,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Text,
+    Number,
+    Switch,
+}
+
+const fn param(name: &'static str, kind: Kind, flag: &'static str, description: &'static str) -> Param {
+    Param { name, kind, flag, description }
+}
+
+const PATH: &str = "Directory or file, relative to the working directory of the server. Default: all of it";
+const HIDDEN: &str = "Also search hidden directories";
+/// Not for the command line.
+const LIMIT: &str = "max_results";
+
+const TOOLS: [Tool; 3] = [
+    Tool {
+        name: "search",
+        description: "Find code, comments and documentation by meaning. Use it first when you do not know the exact \
+                      words: ask a question, or give keywords or a symbol name. Returns the best chunks, each as \
+                      `path:start-end` (the path is relative to the searched directory) and its numbered lines.",
+        params: &[
+            param("query", Kind::Text, "", "A question, keywords or a symbol name"),
+            param("path", Kind::Text, "", "Directory to search. Default: the working directory of the server"),
+            param("k", Kind::Number, "-k", "Number of chunks. Default: 5"),
+            param("hidden", Kind::Switch, "--hidden", HIDDEN),
+        ],
+    },
+    Tool {
+        name: "grep",
+        description: "Find every line that matches a regular expression, with the results of ripgrep. Use it when you \
+                      know the text: all uses of a name, an error message, a setting. Returns `path:line:text`, or \
+                      only paths or counts.",
+        params: &[
+            param("pattern", Kind::Text, "--regexp=", "Regular expression in the syntax of ripgrep"),
+            param("path", Kind::Text, "", PATH),
+            param("ignore_case", Kind::Switch, "--ignore-case", "Ignore upper and lower case"),
+            param("fixed_strings", Kind::Switch, "--fixed-strings", "The pattern is plain text"),
+            param("word", Kind::Switch, "--word-regexp", "Match whole words only"),
+            param("context", Kind::Number, "--context=", "Lines to show before and after each match"),
+            param("glob", Kind::Text, "--glob=", "Only files like this: `*.ts`, `src/**/*.{c,h}`, `!*.test.ts`"),
+            param("type", Kind::Text, "--type=", "Only files of this type: `rust`, `py`, `ts`, `go`"),
+            param("files_with_matches", Kind::Switch, "--files-with-matches", "Return only the paths"),
+            param("count", Kind::Switch, "--count", "Return only the number of matching lines per file"),
+            param("multiline", Kind::Switch, "--multiline", "A match can span lines"),
+            param("hidden", Kind::Switch, "--hidden", "Also search hidden files and directories"),
+            param(LIMIT, Kind::Number, "", "Lines to return at most. Default: 1000"),
+        ],
+    },
+    Tool {
+        name: "ast",
+        description: "Find code by its syntax, with the results of ast-grep: the pattern is code in which `$A` stands \
+                      for one node and `$$$` for any number of them, like `foo($A, $$$)`. Use it when line breaks, \
+                      spaces or nesting make a regular expression wrong. Returns `path:line:column: code`.",
+        params: &[
+            param("pattern", Kind::Text, "--pattern=", "Code that parses on its own, with `$A` and `$$$` as wildcards"),
+            param("lang", Kind::Text, "--lang=", "Language of the pattern: `rust`, `python`, `ts`, `tsx`, `go`"),
+            param("path", Kind::Text, "", PATH),
+        ],
+    },
+];
+
+impl Tool {
+    fn schema(&self) -> Value {
+        let property = |param: &Param| {
+            let kind = match param.kind {
+                Kind::Text => json!({ "type": "string" }),
+                Kind::Number => json!({ "type": "integer", "minimum": 0 }),
+                Kind::Switch => json!({ "type": "boolean" }),
+            };
+            let mut property = kind;
+            property["description"] = param.description.into();
+            (param.name.to_owned(), property)
+        };
+        json!({
+            "name": self.name,
+            "description": self.description,
+            "inputSchema": {
+                "type": "object",
+                "properties": self.params.iter().map(property).collect::<serde_json::Map<_, _>>(),
+                "required": [self.params[0].name],
+                "additionalProperties": false,
+            },
+            "annotations": { "readOnlyHint": true, "openWorldHint": false },
+        })
+    }
+
+    /// The call as a command line of `ng`.
+    fn command(&self, arguments: &Value) -> Result<Vec<String>> {
+        let none = serde_json::Map::new();
+        let given =
+            if arguments.is_null() { &none } else { arguments.as_object().context("arguments: not an object")? };
+        if let Some(name) = given.keys().find(|name| self.params.iter().all(|param| param.name != *name)) {
+            let names: Vec<&str> = self.params.iter().map(|param| param.name).collect();
+            bail!("there is no argument `{name}`, only {}", names.join(", "));
+        }
+        let required = self.params[0].name;
+        ensure!(given.get(required).is_some_and(|value| !value.is_null()), "the argument `{required}` is missing");
+        let (mut command, mut positional) = (vec![self.name.to_owned()], vec!["--".to_owned()]);
+        for Param { name, kind, flag, .. } in self.params {
+            let value = match (kind, given.get(*name).unwrap_or(&Value::Null)) {
+                // Models like to fill in what they leave out.
+                (_, Value::Null) | (Kind::Switch, Value::Bool(false)) => continue,
+                (Kind::Text, Value::String(text)) if text.is_empty() && *name != required => continue,
+                (Kind::Switch, Value::Bool(true)) => String::new(),
+                (Kind::Text, Value::String(text)) => text.clone(),
+                (Kind::Number, value) if value.is_u64() => value.to_string(),
+                (Kind::Text, _) => bail!("`{name}` must be a string"),
+                (Kind::Number, _) => bail!("`{name}` must be a whole number"),
+                (Kind::Switch, _) => bail!("`{name}` must be true or false"),
+            };
+            if !flag.is_empty() {
+                command.push(format!("{flag}{value}"));
+            } else if *name != LIMIT {
+                positional.push(value);
+            }
+        }
+        command.append(&mut positional);
+        Ok(command)
+    }
+
+    /// The text of the answer, and whether it is an error.
+    fn call(&self, arguments: &Value, kept: &mut Kept) -> Result<(String, bool)> {
+        let command = self.command(arguments)?;
+        if self.name == "search"
+            && let Ok(args) = SearchCommand::try_parse_from(&command)
+            && let Some(answer) = search::resident(&args.search, kept)
+        {
+            return Ok((answer, false));
+        }
+        run_child(&command, arguments[LIMIT].as_u64().unwrap_or(MAX_LINES))
+    }
+}
+
+#[derive(Parser)]
+struct SearchCommand {
+    #[command(flatten)]
+    search: SearchArgs,
+}
+
+/// What `ng` prints for this command line, but no more than `max_lines`. Then its messages.
+fn run_child(command: &[String], max_lines: u64) -> Result<(String, bool)> {
+    let mut child = Command::new(std::env::current_exe()?)
+        .args(command)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut messages = child.stderr.take().context("no stderr")?;
+    let messages = std::thread::spawn(move || {
+        let mut text = Vec::new();
+        messages.read_to_end(&mut text).map(|_| text)
+    });
+    let mut output = BufReader::new(child.stdout.take().context("no stdout")?);
+    let (mut text, mut lines) = (Vec::new(), 0);
+    while lines < max_lines && (&mut output).take(MAX_BYTES - text.len() as u64).read_until(b'\n', &mut text)? > 0 {
+        lines += 1;
+    }
+    let is_cut = !output.fill_buf()?.is_empty();
+    if is_cut {
+        child.kill()?;
+    }
+    let failed = child.wait()?.code().is_some_and(|code| code > 1);
+    if is_cut {
+        writeln!(text, "\n[cut after {lines} lines: there is more, narrow the search]")?;
+    }
+    text.extend(messages.join().expect("the reader of stderr panicked")?);
+    Ok((String::from_utf8_lossy(&text).into_owned(), failed))
+}
+
+/// Answers every message until standard input ends.
+pub fn run() -> Result<bool> {
+    let mut kept = Kept::default();
+    // shortcut: one message at a time, so a call waits for the one before it. Answer on threads when a client is seen to
+    // send several calls at once and a slow one among them hurts.
+    for line in io::stdin().lock().split(b'\n') {
+        if let Some(mut answer) = answer(&line?, &mut kept) {
+            answer["jsonrpc"] = "2.0".into();
+            let mut stdout = io::stdout().lock();
+            stdout.write_all(format!("{answer}\n").as_bytes())?;
+            stdout.flush()?;
+        }
+    }
+    Ok(true)
+}
+
+/// The answer to one message. A notification, which has no id, gets none.
+fn answer(line: &[u8], kept: &mut Kept) -> Option<Value> {
+    if line.trim_ascii().is_empty() {
+        return None;
+    }
+    let error =
+        |id: &Value, code: i32, message: &str| json!({ "id": id, "error": { "code": code, "message": message } });
+    let Ok(message) = serde_json::from_slice::<Value>(line) else {
+        return Some(error(&Value::Null, -32700, "the line is not valid JSON"));
+    };
+    let (id, params) = (&message["id"], &message["params"]);
+    let Some(method) = message["method"].as_str() else {
+        return Some(error(id, -32600, "not a request: no method"));
+    };
+    message.get("id")?;
+    let version = &params["_meta"]["io.modelcontextprotocol/protocolVersion"];
+    if !version.is_null() && !VERSIONS.iter().any(|known| version == known) {
+        let mut refusal = error(id, -32022, "Unsupported protocol version");
+        refusal["error"]["data"] = json!({ "supported": VERSIONS, "requested": version });
+        return Some(refusal);
+    }
+    let (capabilities, info) = (json!({ "tools": {} }), json!({ "name": "ng", "version": env!("CARGO_PKG_VERSION") }));
+    let result = match method {
+        "initialize" => {
+            let asked = VERSIONS[MODERN..].iter().find(|known| params["protocolVersion"] == **known);
+            let version = asked.unwrap_or(&VERSIONS[MODERN]);
+            json!({ "protocolVersion": version, "capabilities": capabilities, "serverInfo": info })
+        }
+        "ping" => json!({}),
+        "server/discover" => json!({
+            "resultType": "complete",
+            "supportedVersions": VERSIONS,
+            "capabilities": capabilities,
+            "ttlMs": 3_600_000,
+            "cacheScope": "public",
+            "_meta": { "io.modelcontextprotocol/serverInfo": info },
+        }),
+        "tools/list" => json!({
+            "resultType": "complete",
+            "tools": TOOLS.iter().map(Tool::schema).collect::<Vec<_>>(),
+            "ttlMs": 3_600_000,
+            "cacheScope": "public",
+        }),
+        "tools/call" => {
+            let Some(tool) = TOOLS.iter().find(|tool| params["name"] == tool.name) else {
+                return Some(error(id, -32602, &format!("Unknown tool: {}", params["name"])));
+            };
+            // An error is for the model, which can do better in the next call.
+            let (mut text, failed) =
+                tool.call(&params["arguments"], kept).unwrap_or_else(|err| (format!("ng: {err:#}"), true));
+            if text.is_empty() {
+                "No matches".clone_into(&mut text);
+            }
+            json!({ "resultType": "complete", "content": [{ "type": "text", "text": text }], "isError": failed })
+        }
+        _ => return Some(error(id, -32601, &format!("Method not found: {method}"))),
+    };
+    Some(json!({ "id": id, "result": result }))
+}

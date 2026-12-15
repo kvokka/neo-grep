@@ -387,3 +387,14 @@ Rules:
 - Tried and rejected on the way (all measured back to back): thread cap 12 in place of 8 (no wall gain, more memory); a reorder budget of 64 MiB in place of 1 MiB (66.9 against 75.1 ms on one query, +19 MiB, nothing elsewhere); leaving the index for the walk when the trigrams keep over half of the files of a `--hidden` search (no gain: the walk path is itself 3 ms behind ripgrep on such queries).
 - Adopted: a long line (512 KiB and more) no longer waits up to 30 ms for the one shared buffer (`\b[A-Z][a-z]+Service\b`: 74.6 to 43.7 ms, ripgrep 130 ms, RSS still below ripgrep); a `--hidden` search whose prefilter keeps every file walks (127 to 111 ms, ripgrep 111 ms).
 - Details: experiments/003-exact-structural-baselines/results/final-quiet/summary.tsv
+## 030-resident-mode — ADOPTED
+- Question: does `ng search` also win when the competitor stays in memory? `ng mcp`, an MCP server on stdio, against a resident semble 0.9.1 and the daemon of zvec-grep 0.3.1 on t3code, juju and galaxy.
+- Result, median of 150 calls, t3code / juju / galaxy: `ng mcp` 4.8 / 4.5 / 4.4 ms with 39 / 41 / 37 MB; semble default 11.9 / 8.4 / 5.0 ms with 760 / 584 / 445 MB; zvec-grep 27 / 24 / 35 ms with 914 / 616 / 1,154 MB. CPU per call
+  18 / 16 / 15 ms against 360 / 215 / 102 and 36 / 36 / 143. After a pause of one second, as with an agent: 19 / 18 / 15 ms against 33 / 26 / 26 and 81 / 65 / 177. galaxy without a pause is a tie (16 of 30 queries, -0.3 ms [-1.2, +0.3]).
+- Every answer is compared with the disk: 3 ms next to the ranking, 0.2 to 0.7 ms of waiting. An edit shows in the next call, 30 of 30; semble needs 1.9 to 3.7 s. Memory 48 to 53 MB after 100 and after 1,100 calls.
+- Also for the command: 11.1 to 12.2 -> 9.5 to 9.9 ms. Names are stemmed only if they contain the start of a stem of the query; unknown hidden directories are walked next to the `stat` calls. 540 queries, 0 different.
+- Decision: the server and the command share one function, the server only starts with what the last call has left. `grep` and `ast` are child processes: 0.5 ms for the start, and their memory goes with them.
+- Rejected: reading the outlines of the candidates on several threads (no gain).
+- Lesson: measure a resident tool with pauses too. After 50 ms without work the cores of this VM sleep, and the same call takes 2.5x to 5x the time, for every tool.
+- Lesson: the MCP specification of 2026-07-28 has no `initialize`. Support both: clients still send it.
+- Details: experiments/030-resident-mode/README.md
