@@ -1,4 +1,5 @@
-"""NDCG@10 of the runs in results/ with the labels of this round, and neo-grep minus the others with the paired bootstrap of 025 and 034 (10,000 draws, seed 0).
+"""NDCG@10 of the runs in results/ with the labels of this round, and neo-grep minus the others with the paired bootstrap of 025 and 034, but 100,000 draws:
+10,000 put the lower bound of `gravitino` at file level on the wrong side of zero.
 
     mise x -- uv run --project ../bench --with numpy python scores.py > results/scores.txt
 """
@@ -16,7 +17,7 @@ from repos import set_dir  # noqa: E402
 
 SETS, MINE, OTHERS = ("gravitino", "velox"), "neo-grep", ("semble", "semble-all", "zvec-grep", "zvec-grep-short")
 METRICS = (("file", "ndcg10"), ("span", "ndcg10"), ("file", "s1"), ("span", "s1"))
-POOLED = [json.loads(t) for t in (HERE / "pooled.jsonl").read_text().splitlines()]
+POOLED = [json.loads(t) for s in SETS for t in (HERE / f"pooled_{s}.jsonl").read_text().splitlines()]
 number = lambda v: f"{v:.3f}".replace("0.", ".", 1)  # noqa: E731
 
 
@@ -55,7 +56,8 @@ def best_of(x, keep, level, metric="ndcg10"):
 
 def against(x, keep, other, level, metric="ndcg10"):
     d = x[MINE, level, metric][keep] - x[other, level, metric][keep]
-    lo, hi = np.percentile(np.random.default_rng(0).choice(d, (10000, len(d))).mean(1), (2.5, 97.5))
+    rng = np.random.default_rng(0)
+    lo, hi = np.percentile(np.concatenate([rng.choice(d, (10_000, len(d))).mean(1) for _ in range(10)]), (2.5, 97.5))
     return f"{d.mean():+.3f} [{lo:+.3f}, {hi:+.3f}]", "won" if lo > 0 else "lost" if hi < 0 else "tie"
 
 

@@ -1,0 +1,37 @@
+| set | candidates | hold a first label | others | new labels | grade 2 | queries with a new label |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| gravitino | 1874 | 104 | 1770 | 40 | 10 | 34 |
+| velox | 1837 | 118 | 1719 | 45 | 17 | 30 |
+| both | 3711 | 222 | 3489 | 85 | 27 | 64 |
+
+| set | system | candidates | hold a first label | new, grade 2 | new, grade 1 | only it |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| gravitino | neo-grep | 710 | 91 | 6 | 19 | 11 |
+| gravitino | semble | 748 | 68 | 1 | 11 | 2 |
+| gravitino | semble-all | 748 | 73 | 2 | 10 | 2 |
+| gravitino | zvec-grep | 707 | 82 | 5 | 14 | 9 |
+| gravitino | zvec-grep-short | 707 | 83 | 5 | 15 | 10 |
+| velox | neo-grep | 711 | 100 | 8 | 19 | 6 |
+| velox | semble | 750 | 77 | 7 | 9 | 4 |
+| velox | semble-all | 750 | 87 | 12 | 16 | 7 |
+| velox | zvec-grep | 717 | 92 | 12 | 11 | 6 |
+| velox | zvec-grep-short | 717 | 92 | 12 | 12 | 7 |
+
+| first label in the candidate | now 0 | now 1 | now 2 |
+| --- | ---: | ---: | ---: |
+| none | 3405 | 58 | 26 |
+| 1 | 8 | 18 | 15 |
+| 2 | 6 | 8 | 167 |
+
+| accepted or not, first labels against the judge | the same | kappa | same grade |
+| --- | ---: | ---: | ---: |
+| all, 3711 | 97.4% | 0.80 | 96.7% |
+| gravitino, 1874 | 97.5% | 0.79 | 97.0% |
+| velox, 1837 | 97.2% | 0.80 | 96.5% |
+| neo-grep, 1421 | 95.6% | 0.83 | 94.8% |
+| semble, 1498 | 97.9% | 0.89 | 97.2% |
+| semble-all, 1498 | 97.1% | 0.86 | 96.1% |
+| zvec-grep, 1424 | 96.7% | 0.86 | 95.9% |
+| zvec-grep-short, 1424 | 96.4% | 0.85 | 95.6% |
+
+A second judge for 210 candidates: accepted or not the same 100.0%, kappa 1.00, same grade 100.0%; Counter({(0, 0): 198, (2, 2): 9, (1, 1): 3})

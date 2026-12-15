@@ -2,7 +2,7 @@
 
     P="mise x -- uv run --project ../bench python"     # from this directory
     $P pool.py build       # _cache/036/judge/<part>.md (all that a judge gets) and _cache/036/sources.json (not shown)
-    $P pool.py join        # verdicts/<part>.txt -> <set>/queries-fair.jsonl, pooled.jsonl, statistics
+    $P pool.py join        # verdicts/<part>.txt -> <set>/queries-fair.jsonl, pooled_<set>.jsonl, statistics
     $P pool.py selftest
 A verdict is a line `<candidate> <grade 0|1|2> [first-last]  # why`, one for every candidate.
 034 cut a new candidate where an earlier label began, which left half an answer in view. Here a candidate is always the whole definition or section. Only an
@@ -18,6 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / d) for d in ("025-fair-labels", "021-heldout-sets", "bench")]
+import t3  # noqa: E402
 from jev import MAX_LINES, window  # noqa: E402
 from pool import queries, ranges, touch  # noqa: E402  (025; this file is run as a script, so the name is free)
 from repos import HELDOUT, REPOS, block_end, files, lines, rst_heads, set_dir, units  # noqa: E402
@@ -143,7 +144,14 @@ def join():
         for q in qs:
             q["relevant"] += added.get(q["id"], [])
         (set_dir(repo) / "queries-fair.jsonl").write_text("".join(json.dumps(q, ensure_ascii=False) + "\n" for q in qs))
-    (HERE / "pooled.jsonl").write_text("".join(json.dumps(c) + "\n" for c in rows))
+        (HERE / f"pooled_{repo}.jsonl").write_text("".join(json.dumps({k: v for k, v in c.items() if k != "why" and (k != "label" or c["grade"])}) + "\n" for c in rows if c["part"].startswith(repo)))  # the reasons are in verdicts/
+        for t in TOOLS:  # the stored scores with all labels
+            f = HERE / f"results/{t}-{repo}.json"
+            run = json.loads(f.read_text())
+            for x, q in zip(run["queries"], qs, strict=True):
+                x.update(t3.score(x["hits"], q["relevant"]))
+            run["summary"] = t3.summarize(run["queries"])
+            f.write_text(json.dumps(run, indent=1) + "\n")
     print("| set | candidates | hold a first label | others | new labels | grade 2 | queries with a new label |\n| --- |" + " ---: |" * 6)
     for repo in (*SETS, ""):
         mine = [c for c in rows if c["part"].startswith(repo)]

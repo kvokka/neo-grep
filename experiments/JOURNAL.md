@@ -450,3 +450,14 @@ Rules:
 - Decision: no change in `ng`, and no held-out run: `iggy` and `galaxy` keep their one run. Next for this class is data, 100 or more labelled `nl-code` queries on large dev repositories, before another method.
 - Lesson: semble's dev trees are too small to lose a file (recall@64 .97 to 1.00). Test recall on their repositories from the root. Further training of a static table needs no GPU, contrary to 004: one pass over 1.3 million pairs takes 2 minutes.
 - Details: experiments/035-nl-code-recall/README.md
+## 036-heldout-sets-2 — MEASURED: two new held-out sets, `gravitino` (Java) and `velox` (C++); recipe 031 only ties there
+- Why: `otp` and `juju` became tuning sets. The next recipe needs sets that nobody has read. **Held out: do not open queries, pools or verdicts of `036-heldout-sets-2/`. One run per frozen recipe**, `t3.py run neo-grep --scope gravitino` and `velox`.
+- 150 queries each with the method of 025, committed before any tool ran. Blind pool of 3,711 candidates: the top 5 of `ng`, semble default, semble all content and zvec-grep, always the whole definition, with the labeled places hidden among them. 36 judges, 85 new labels.
+- Result, 300 queries, `ng` (031) minus the best other tool (zvec-grep): file NDCG@10 .461, +.023 [-.002, +.048], span .400, +.021 [-.008, +.050]: **ties**, where the four earlier sets gave +.066 and +.068. `gravitino` file +.031 [-.000, +.063] span +.016 [-.022, +.054];
+  `velox` file -.008 [-.047, +.030] (against semble all content) span +.026 [-.017, +.069].
+- Won: cross-lang-misc at span level, +.055 [+.004, +.107]. Lost, on `velox` against semble with all content: docs at span level -.160 [-.282, -.047], config-error at file level -.081 [-.170, -.001]. All other classes are ties, symbols included.
+- Calibration: 175 of 181 places with a first grade 2 accepted again, accepted or not the same for 97.4%, kappa .80; a second judge gave the same grade to 210 of 210. The outcome for the 300 queries is the same with the first labels alone.
+- Exact and structural: 90 of 90 checks with the same output. `ng grep` 723 to 240 ms wall, 2,065 to 521 ms CPU. `ng ast` 2,224 to 883 ms on `gravitino`, but 4,944 to 4,863 ms on `velox` with 16% more CPU than ast-grep: C++ is the first language without a gain.
+- Lesson: 10,000 bootstrap draws move a bound by .0005, enough to call `gravitino` at file level won. Draw 100,000 or more when a bound is near zero.
+- Lesson: showing the whole definition and counting only answers that touch no label removed the artefact of 034.
+- Details: experiments/036-heldout-sets-2/README.md
