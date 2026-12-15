@@ -398,3 +398,12 @@ Rules:
 - Lesson: measure a resident tool with pauses too. After 50 ms without work the cores of this VM sleep, and the same call takes 2.5x to 5x the time, for every tool.
 - Lesson: the MCP specification of 2026-07-28 has no `initialize`. Support both: clients still send it.
 - Details: experiments/030-resident-mode/README.md
+## 031-exact-ties — ADOPTED
+- Question: what keeps `ng grep` level with ripgrep when nearly every file matches, why does it take more memory on 15 rows of 003, and can an absolute path use the index?
+- Result: the five ties are gone, two repeats of 40 rounds, wall against ripgrep: `import` 1.03 to 0.63 [0.58, 0.67], `--hidden import` 0.54, `--hidden -F 'yield*'` 0.57, `--hidden '\p{Cyrillic}+'` 0.55, `--hidden -F Effect.gen` 0.50, CPU 0.42 to 0.74. The 15 rows have less memory than the competitor (rgh02 45.5 to 19.0 MiB, broad `ng ast` queries 174 to 130-147 against 166-176). Suite (results/031-exact-ties, load 11 to 15): output identical and CPU lower on 79 of 79, wall on 78 (sg13 1.01 under load, 0.36 in a repeat), RSS on 77.
+- What did it: the thread that printed held the lock of the output during its `write`, 8,700 times, and seven others slept; now it holds a token instead, and 16 small files are one task. A posting list of the files with a byte outside of ASCII (format 006). No huge pages (`prctl` through `nix`). A line of megabytes is read in parts and left out when it lacks the literal. `ng ast`: one thread starts with the largest files, not all eight.
+- Absolute paths use the index of the repository that holds them, from any directory: 22.9 ms ripgrep, 24.2 before, 9.9 now. A global ignore rule with a slash that names something there leads to the walk. 105,600 fuzzed comparisons, half of them in a new mode `absolute`, 16,225 from the index, 0 different.
+- Lesson: ripgrep's peak memory is 14 or 30 MiB, with or without huge pages to be had at that moment. Against its best case `ng` is lower on 42 of 62 rows, else 0.1 to 4.5 MiB above. Turn huge pages off for the competitor before a claim about memory.
+- Lesson: more threads and a larger reorder budget gained nothing in 003 because the lock was the limit. Look for the time in which all threads wait at once before changing their number.
+- Walk: one clone of the regex per thread there too. CPU 6 to 13% below ripgrep, wall 0.94 to 1.02: a tie. Open: `-u`, `-uu`, `--no-ignore` and a path in a hidden directory without `--hidden` still walk; `--hidden --files` takes 17.0 MiB against 14.0 to 25.4.
+- Details: experiments/031-exact-ties/README.md
