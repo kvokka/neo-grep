@@ -359,7 +359,8 @@ impl Scope {
             for (dir, flags) in index.pruned.iter().map(|dir| (dir.path, dir.flags)).chain(now) {
                 let Some(root) = dirs.iter().find(|root| is_below(dir, root)) else { continue };
                 let glob = filters.overrides.matched(relative(dir, base), true);
-                let is_entered = if self.hidden && flags == FLAG_HIDDEN {
+                let is_hidden = self.hidden && flags == FLAG_HIDDEN;
+                let is_entered = if is_hidden {
                     // Newer than the index of the hidden directories, or else that has its files.
                     !glob.is_ignore() && parts.iter().all(|part| part.dirs.position(dir).is_none())
                 } else {
@@ -368,12 +369,12 @@ impl Scope {
                 };
                 if is_entered && filters.enters_parent(dir, root) {
                     to_walk.extend(shown(dir).map(PathBuf::from));
-                    has_new_hidden |= flags == FLAG_HIDDEN;
+                    has_new_hidden |= is_hidden;
                 }
             }
         }
         let walked = self.walk_below(to_walk, types)?;
-        if is_outdated || walked.is_none() && has_new_hidden && self.hidden {
+        if is_outdated || walked.is_none() && has_new_hidden {
             rebuild(&root, self.hidden);
         }
         let Some(walked) = walked else { return Ok(None) };
