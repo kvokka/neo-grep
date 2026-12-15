@@ -65,7 +65,7 @@ def main():
     x, groups = data("fair")
     classes = sorted(set(groups[:, 1]))
     everything = np.ones(len(groups), bool)
-    cuts = [*((r, groups[:, 0] == r) for r in SETS), ("both, 300", everything), *((c, groups[:, 1] == c) for c in classes),
+    cuts = [*((r, groups[:, 0] == r) for r in SETS), (f"both, {len(groups)}", everything), *((c, groups[:, 1] == c) for c in classes),
             *((f"{r} {c}", (groups[:, 0] == r) & (groups[:, 1] == c)) for r in SETS for c in classes)]
     tools = (MINE, *OTHERS)
     for level in ("file", "span"):

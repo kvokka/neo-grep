@@ -1,0 +1,54 @@
+neo-grep minus the best other, 200,000 draws, three seeds; queries better / worse / equal; a bound reaches zero without one query: in how many cases
+orchard all, file, semble-all: +0.0515 [+0.0222, +0.0823] [+0.0223, +0.0822] [+0.0224, +0.0822] 61 / 33 / 116
+orchard all, span, semble-all: +0.1117 [+0.0723, +0.1532] [+0.0727, +0.1531] [+0.0724, +0.1533] 67 / 29 / 114
+flow all, file, semble-all: +0.0378 [+0.0056, +0.0696] [+0.0056, +0.0698] [+0.0057, +0.0699] 66 / 39 / 105
+flow all, span, zvec-grep: +0.0482 [+0.0044, +0.0923] [+0.0047, +0.0924] [+0.0043, +0.0923] 60 / 43 / 107
+both all, file, semble-all: +0.0446 [+0.0228, +0.0667] [+0.0229, +0.0667] [+0.0228, +0.0667] 127 / 72 / 221
+both all, span, semble-all: +0.0924 [+0.0656, +0.1202] [+0.0656, +0.1202] [+0.0655, +0.1202] 134 / 62 / 224
+both config-error, file, zvec-grep: +0.0572 [+0.0022, +0.1133] [+0.0021, +0.1132] [+0.0020, +0.1132] 29 / 21 / 20 ; 19 of 70
+both nl-ident, file, semble-all: +0.0890 [+0.0298, +0.1527] [+0.0298, +0.1527] [+0.0297, +0.1525] 27 / 13 / 30 ; 0 of 70
+both nl-ident, span, semble-all: +0.2037 [+0.1156, +0.2957] [+0.1159, +0.2957] [+0.1156, +0.2959] 36 / 13 / 21 ; 0 of 70
+both symbol, file, semble-all: +0.0802 [+0.0313, +0.1370] [+0.0311, +0.1365] [+0.0313, +0.1367] 20 / 4 / 46 ; 0 of 70
+both symbol, span, zvec-grep: +0.1220 [+0.0565, +0.1937] [+0.0565, +0.1932] [+0.0565, +0.1934] 23 / 8 / 39 ; 0 of 70
+orchard nl-code, file, semble-all: -0.0252 [-0.0561, -0.0010] [-0.0557, -0.0007] [-0.0560, -0.0010] 2 / 5 / 28 ; 5 of 35
+orchard cross-lang-misc, file, zvec-grep: +0.0658 [+0.0020, +0.1395] [+0.0018, +0.1399] [+0.0013, +0.1394] 7 / 3 / 25 ; 7 of 35
+orchard cross-lang-misc, span, semble-all: +0.0684 [+0.0006, +0.1499] [+0.0002, +0.1500] [+0.0002, +0.1497] 7 / 3 / 25 ; 10 of 35
+orchard nl-ident, file, semble-all: +0.0953 [+0.0202, +0.1828] [+0.0204, +0.1837] [+0.0199, +0.1834] 12 / 5 / 18 ; 0 of 35
+orchard nl-ident, span, semble-all: +0.2876 [+0.1432, +0.4380] [+0.1442, +0.4385] [+0.1432, +0.4385] 19 / 7 / 9 ; 0 of 35
+orchard symbol, file, semble-all: +0.1128 [+0.0324, +0.2107] [+0.0325, +0.2117] [+0.0327, +0.2118] 9 / 1 / 25 ; 0 of 35
+orchard symbol, span, zvec-grep: +0.1413 [+0.0596, +0.2343] [+0.0596, +0.2338] [+0.0595, +0.2335] 12 / 2 / 21 ; 0 of 35
+flow symbol, span, zvec-grep: +0.1027 [+0.0042, +0.2135] [+0.0044, +0.2135] [+0.0042, +0.2140] 11 / 6 / 18 ; 8 of 35
+
+second judge, (first, second) grade, of the candidates that brought a new label: {(1, 0): 8, (1, 1): 25, (1, 2): 2, (2, 1): 5, (2, 2): 36}
+queries with a new label, 48: 571 candidates, accepted or not the same 96.8%, same grade 95.6%
+other queries, 24: 294 candidates, accepted or not the same 99.7%, same grade 99.7%
+
+first labels that the judge gave 0, with the size of the passage
+112 orchard-docs-03 first grade 2 data-sources.md:92-107
+386 orchard-nl-ident-27 first grade 2 QueryContext.cs:1-10
+670 orchard-cross-13 first grade 1 Breadcrumb.cshtml:1-38
+1350 orchard-nl-code-09 first grade 1 SetupTenantTask.cs:112-227
+2339 orchard-config-16 first grade 1 AzureADSettingsViewModel.cs:1-20
+2354 orchard-nl-ident-29 first grade 1 IndexingPermissions.cs:1-27
+3366 flow-nl-ident-17 first grade 1 HostDetector.php:9-113
+3442 flow-symbol-20 first grade 2 TraceState.php:203-212
+4075 flow-config-06 first grade 2 DeleteQueryBuilder.php:30-61
+4187 flow-cross-30 first grade 2 description.md:1-3
+4741 flow-config-31 first grade 2 FlowPostgreSqlBundle.php:592-604
+
+grades of the candidates by rank of the best result: {1: {0: 796, 2: 220, 1: 34}, 2: {0: 981, 1: 36, 2: 58}, 3: {2: 30, 0: 1001, 1: 16}, 4: {0: 984, 2: 23, 1: 17}, 5: {0: 991, 2: 22, 1: 20}}
+orchard: 428 spans with the pool, 284 of grade 2, in 356 files; 51% of the queries have more than one; no tool has a labeled file in its top 10 for 56: {'nl-code': 24, 'docs': 6, 'config-error': 2, 'cross-lang-misc': 24}
+  first labels: 34% more than one
+  queries with a new label by class: {'nl-code': 9, 'nl-ident': 13, 'symbol': 7, 'docs': 16, 'config-error': 13, 'cross-lang-misc': 7}
+flow: 372 spans with the pool, 292 of grade 2, in 344 files; 50% of the queries have more than one; no tool has a labeled file in its top 10 for 57: {'nl-code': 26, 'docs': 7, 'config-error': 5, 'cross-lang-misc': 19}
+  first labels: 22% more than one
+  queries with a new label by class: {'nl-code': 6, 'nl-ident': 16, 'symbol': 12, 'docs': 17, 'config-error': 18, 'cross-lang-misc': 7}
+
+neo-grep minus the best other with fewer labels of the pool
+without tests of an asked name (symbol, nl-ident), orchard: file +0.049 [+0.020, +0.080] won semble-all; span +0.109 [+0.070, +0.151] won semble-all
+without tests of an asked name (symbol, nl-ident), flow: file +0.026 [-0.006, +0.059] tie semble-all; span +0.044 [-0.001, +0.089] tie zvec-grep
+without tests of an asked name (symbol, nl-ident), both: file +0.038 [+0.016, +0.060] won semble-all; span +0.087 [+0.060, +0.116] won semble-all
+without the labels that only neo-grep brought, orchard: file +0.045 [+0.015, +0.076] won semble-all; span +0.102 [+0.062, +0.145] won semble-all
+without the labels that only neo-grep brought, flow: file +0.013 [-0.017, +0.044] tie semble-all; span +0.026 [-0.017, +0.070] tie zvec-grep
+without the labels that only neo-grep brought, both: file +0.029 [+0.008, +0.051] won semble-all; span +0.078 [+0.050, +0.106] won semble-all
+new labels in test files: 32 {'neo-grep': 24, 'semble': 4, 'semble-all': 3, 'zvec-grep': 20, 'zvec-grep-short': 20}
