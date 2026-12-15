@@ -1,6 +1,7 @@
 //! From a query to ranked chunks: BM25F over the fields of every chunk finds the files, a few features order them, and
 //! BM25F picks the chunks of each. The specification is experiments/017-consolidation/README.md, sections 7 to 10, with
-//! what experiments/020-semble-gap/recipe.py, experiments/024-one-recipe/README.md and experiments/031-accuracy-ties add.
+//! what experiments/020-semble-gap/recipe.py, experiments/024-one-recipe/README.md, experiments/031-accuracy-ties and
+//! experiments/037-tune-otp-juju add.
 
 // Counts are far below 2^52, and chunks and files far below 2^32.
 #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -23,12 +24,19 @@ use super::vector;
 use super::words::{edits, exact_term, is_stopword, parts, stems, terms, words};
 use crate::scope::{par_map, trace};
 
+/// What ends every part of a qualified name but the last.
+const SEPARATORS: [char; 4] = ['.', ':', '>', '\\'];
+/// Words that say what kind of definition a symbol is.
+const KINDS: &str = "class interface struct enum record trait type function method func def fn object module";
+
 pub struct Query {
     text: String,
     /// With their stems.
     words: Vec<(String, Vec<String>)>,
     /// The parts of all words, one for every stem.
     parts: Vec<String>,
+    /// See `symbol_of`.
+    symbol: Option<String>,
     /// The joints of neighbours that have at most one character between them.
     joints: Vec<String>,
     shimmer: shimmer::Query,
@@ -76,7 +84,8 @@ impl Query {
         };
         let joints = (1..found.len()).filter_map(|i| joint(i - 1)).collect();
         let parts = found.iter().flat_map(|(_, word)| parts(word)).collect();
-        Self { joints, words, parts, shimmer: shimmer::Query::new(&text), text }
+        let symbol = symbol_of(&text).map(str::to_owned);
+        Self { joints, words, parts, symbol, shimmer: shimmer::Query::new(&text), text }
     }
 
     /// The words that say what the query is about.
@@ -129,11 +138,14 @@ impl Query {
         };
         let mut wanted: Vec<&str> =
             self.words.iter().map(|(word, _)| word.as_str()).filter(|word| is_name(word)).collect();
-        if is_symbol(&self.text) {
-            wanted.extend(self.text.rsplit(['.', ':', '>', '\\']).next());
-        }
+        wanted.extend(self.symbol.iter().filter_map(|symbol| symbol.rsplit(SEPARATORS).next()));
         wanted.retain(|name| name.chars().count() > 1);
         wanted
+    }
+
+    /// What `Type.member` asks for.
+    fn member(&self) -> Option<&str> {
+        self.symbol.as_ref()?.rsplit_once(SEPARATORS).map(|(_, member)| member)
     }
 }
 
@@ -143,6 +155,16 @@ fn count_of(counts: &mut Vec<(String, f64)>, term: String) -> &mut f64 {
         counts.len() - 1
     });
     &mut counts[at].1
+}
+
+/// The one symbol that is the whole query, but for words like `class`.
+fn symbol_of(query: &str) -> Option<&str> {
+    if is_symbol(query) {
+        return Some(query);
+    }
+    let is_kind = |word: &str| KINDS.split(' ').any(|kind| kind.eq_ignore_ascii_case(word));
+    let mut names = query.split_whitespace().filter(|word| !is_kind(word));
+    names.next().filter(|name| names.next().is_none() && is_symbol(name))
 }
 
 /// A qualified name, or one identifier that is not a plain lowercase word.
@@ -350,7 +372,7 @@ impl<'a> Search<'a> {
     /// Whether the whole query is one symbol that exactly one of the candidates defines.
     fn is_defined_once(&self, wanted: &[&str], outlines: &[Outline]) -> bool {
         let defines = |outline: &&Outline| outline.definitions().any(|(name, ..)| wanted.contains(&name));
-        is_symbol(&self.query.text) && outlines.iter().filter(defines).count() == 1
+        self.query.symbol.is_some() && outlines.iter().filter(defines).count() == 1
     }
 
     pub fn candidates(&self) -> io::Result<Candidates> {
@@ -615,14 +637,28 @@ impl<'a> Search<'a> {
         Ok(shares)
     }
 
+    /// Name and line of the definitions in a file that the query asks for, the best first.
+    fn asked<'b>(&self, wanted: &[&str], outline: &'b Outline) -> Vec<(&'b str, u32)> {
+        let definitions = outline.definitions().filter(|(name, ..)| wanted.contains(name));
+        let mut asked: Vec<(&str, u32)> = definitions.map(|(name, line, _)| (name, line)).collect();
+        if let Some(member) = self.query.member()
+            && asked.iter().any(|(name, _)| *name == member)
+        {
+            // Not the type itself, and what comes after its start before what comes before.
+            let start = asked.iter().find(|(name, _)| *name != member).map_or(0, |(_, line)| *line);
+            asked.retain(|(name, _)| *name == member);
+            asked.sort_by_key(|(_, line)| *line < start);
+        }
+        asked
+    }
+
     /// The best chunks of the best files. Every further chunk of a file loses `GAP`.
     pub fn rank(&self, candidates: Candidates, k: usize) -> Vec<Hit> {
         let Candidates { files, outlines, scores, features, .. } = candidates;
         let wanted = self.query.wanted();
-        let is_symbol = is_symbol(&self.query.text);
         // What the file gains, and what its best chunk gains on top.
         let gain = |file: usize| {
-            if !is_symbol || !outlines[file].definitions().any(|(name, ..)| wanted.contains(&name)) {
+            if self.query.symbol.is_none() || !outlines[file].definitions().any(|(name, ..)| wanted.contains(&name)) {
                 return (0.0, 0.0);
             }
             let stem = path_names(&self.index.files[files[file]].path).0;
@@ -642,7 +678,7 @@ impl<'a> Search<'a> {
             let in_text: Vec<f32> = scores[file].iter().map(|score| score / best).collect();
             let mut shares = in_text.clone();
             let mut seen = Vec::new();
-            for (name, line, _) in outlines[file].definitions().filter(|(name, ..)| wanted.contains(name)) {
+            for (name, line) in self.asked(&wanted, &outlines[file]) {
                 // A class comes before its constructors, which have the same name.
                 let step = if seen.contains(&name) { 1.0 } else { 2.0 };
                 seen.push(name);
@@ -783,6 +819,13 @@ mod tests {
             ["StateManager", "getUser", "_x", "my_foo"]
         );
         assert_eq!(Query::new("auth::Session").wanted(), ["Session"]);
+        assert_eq!(Query::new("auth::Session").member(), Some("Session"));
+        for query in ["Layer", "Layer record", "class Layer", "Struct Layer type"] {
+            assert_eq!(Query::new(query).symbol.as_deref(), Some("Layer"), "{query}");
+        }
+        for query in ["layer class", "Layer service", "Layer Stack class", "class"] {
+            assert_eq!(Query::new(query).symbol, None, "{query}");
+        }
     }
 
     #[test]

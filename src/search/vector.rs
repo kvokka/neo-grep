@@ -28,11 +28,20 @@ fn length(vector: impl Iterator<Item = f32>) -> f32 {
     vector.map(|x| x * x).sum::<f32>().sqrt().max(1e-9)
 }
 
-/// The direction of a file as the index keeps it: the largest value is 127.
+/// The direction of a file as the index keeps it: the largest value is 127. A token counts with the root of how often the
+/// file has it, or the few that are everywhere would decide.
 pub fn of_file(text: &str) -> Vec<i8> {
-    let vector = direction(text);
-    let max = vector.iter().fold(1e-9, |max: f32, x| max.max(x.abs()));
-    vector.iter().map(|x| (x * 127.0 / max).round_ties_even() as i8).collect()
+    let mut tokens = tokens(VOCAB, text);
+    tokens.sort_unstable();
+    let mut sums = [0.0_f32; DIM];
+    for same in tokens.chunk_by(PartialEq::eq) {
+        let weight = (same.len() as f32).sqrt();
+        for (sum, &value) in sums.iter_mut().zip(&ROWS[same[0] as usize]) {
+            *sum += weight * f32::from(value.cast_signed());
+        }
+    }
+    let max = sums.iter().fold(1e-9, |max: f32, x| max.max(x.abs()));
+    sums.iter().map(|x| (x * 127.0 / max).round_ties_even() as i8).collect()
 }
 
 /// The cosine of two directions.

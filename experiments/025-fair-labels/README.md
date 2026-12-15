@@ -5,7 +5,7 @@ neo-grep finds counted as wrong. Part 1 repairs that for `juju` and `otp` with a
 and `galaxy` (Python), with the blind pool from the start.
 
 **`iggy` and `galaxy` must stay unseen by anyone who tunes. Run them once per future recipe, for the decision, and do not read the failures.**
-`juju` and `otp` are used up: 022 decided on them and their failures were read.
+`juju` and `otp` are used up: 022 decided on them and their failures were read. **Since [037](../037-tune-otp-juju/README.md) they are tuning sets.**
 
 The judge did not change, tune or debug neo-grep. Of 007, 008, 012, 017, 020 and 024 only the journal entries were read. Binary: `main` at `2e4e2ba`.
 `neo-grep` is its default, recipe 017; `neo-grep-020` is the same binary with `NG_RECIPE=020`.
