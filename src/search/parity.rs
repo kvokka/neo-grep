@@ -1,0 +1,130 @@
+//! Differential tests against semble itself, stage by stage: on the small repo in tests/search, and on the benchmark
+//! repos if there is a dump of them. experiments/011-rust-semble-port/dump_semble.py writes the expected values.
+
+use std::fs;
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use super::index::{self, Index};
+use super::model::Tokens;
+use super::query;
+
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/search");
+/// Rounding differs: numpy adds and raises to powers in another order and width.
+const ROUNDING: f64 = 1e-5;
+
+fn read_json(path: &Path) -> Value {
+    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+}
+
+/// Whether the chunk tables are equal; prints the first differences.
+fn same_chunks(index: &Index, expected: &Value) -> bool {
+    let expected = expected["chunks"].as_array().unwrap();
+    let ours: Vec<Value> = index
+        .chunks
+        .iter()
+        .map(|c| json!([index.files[c.file as usize].path, c.start_line, c.end_line, c.end - c.start]))
+        .collect();
+    ours.iter().zip(expected).filter(|(a, b)| a != b).take(3).for_each(|(a, b)| println!("  ours {a}, semble {b}"));
+    ours == *expected
+}
+
+/// The number of queries where both retrievers rank exactly as semble's do, all scores checked on the way. Chunks with
+/// equal scores come out of numpy in no particular order, so for the other queries the final ranking may differ.
+fn check_rankings(index: &Index, expected: &Value) -> usize {
+    let hits = |list: &Value| -> Vec<(u64, f64)> {
+        list.as_array().unwrap().iter().map(|hit| (hit[0].as_u64().unwrap(), hit[1].as_f64().unwrap())).collect()
+    };
+    let same_scores = |ours: &[(u64, f64)], expected: &[(u64, f64)], tolerance: f64| {
+        ours.len() == expected.len() && ours.iter().zip(expected).all(|(a, b)| (a.1 - b.1).abs() <= tolerance)
+    };
+    let mut identical = 0;
+    for q in expected["queries"].as_array().unwrap() {
+        let text = q["query"].as_str().unwrap();
+        let tokens = Tokens::of(text);
+        let mut same_order = true;
+        for (stage, ours) in
+            [("sparse", query::sparse(index, &tokens, 50)), ("dense", query::dense(index, &tokens, 50))]
+        {
+            let ours: Vec<_> = ours.into_iter().map(|(chunk, score)| (u64::from(chunk), f64::from(score))).collect();
+            let expected = hits(&q[stage]);
+            assert!(same_scores(&ours, &expected, ROUNDING), "{text}: {stage}\n{ours:?}\n{expected:?}");
+            same_order &= ours.iter().zip(&expected).all(|(a, b)| a.0 == b.0);
+        }
+        if same_order {
+            let ours: Vec<_> =
+                query::search(index, text, 10).into_iter().map(|(chunk, score)| (chunk.into(), score)).collect();
+            let expected = hits(&q["final"]);
+            assert!(same_scores(&ours, &expected, 1e-12), "{text}: final\n{ours:?}\n{expected:?}");
+            identical += 1;
+        }
+    }
+    identical
+}
+
+#[test]
+fn every_stage_matches_semble_on_the_fixture() {
+    let index = index::build(&Path::new(FIXTURE).join("repo").canonicalize().unwrap()).unwrap();
+    let expected = read_json(&Path::new(FIXTURE).join("semble.json"));
+    assert!(same_chunks(&index, &expected));
+    assert_eq!(check_rankings(&index, &expected), expected["queries"].as_array().unwrap().len());
+}
+
+#[test]
+fn tokens_match_the_reference_tokenizer() {
+    for case in read_json(&Path::new(FIXTURE).join("tokenizer.json")).as_array().unwrap() {
+        let tokens = Tokens::of(case["text"].as_str().unwrap());
+        assert_eq!(json!(tokens.dense), case["dense"], "{}", case["text"]);
+        assert_eq!(json!(tokens.sparse), case["sparse"], "{}", case["text"]);
+    }
+}
+
+/// `SEMBLE_DUMP=DIR cargo test --release benchmark_repos -- --ignored --nocapture`
+#[test]
+#[ignore = "needs a dump of semble's results on the benchmark repos"]
+fn every_stage_matches_semble_on_the_benchmark_repos() {
+    let dump = std::env::var("SEMBLE_DUMP").expect("SEMBLE_DUMP");
+    let mut names: Vec<_> = fs::read_dir(&dump).unwrap().map(|entry| entry.unwrap().path()).collect();
+    names.retain(|path| path.extension().is_some_and(|extension| extension == "json"));
+    names.sort();
+    let mut other_chunks = Vec::new();
+    for path in names {
+        let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+        let expected = read_json(&path);
+        let index = index::build(Path::new(expected["root"].as_str().unwrap())).unwrap();
+        if !same_chunks(&index, &expected) {
+            println!("{name}: other chunks");
+            other_chunks.push(name);
+            continue;
+        }
+        check_tokens(&index, &path);
+        let queries = expected["queries"].as_array().unwrap().len();
+        println!(
+            "{name}: {} chunks, {}/{queries} queries without ties",
+            index.chunks.len(),
+            check_rankings(&index, &expected)
+        );
+    }
+    // One .bat and one .pl file: we have no grammar for them and cut them by lines.
+    assert_eq!(other_chunks, ["bash-it", "curl"]);
+}
+
+fn check_tokens(index: &Index, dump: &Path) {
+    let ids = |extension: &str| {
+        let bytes = fs::read(dump.with_extension(extension)).unwrap();
+        let ids: Vec<u32> = bytes.as_chunks::<4>().0.iter().map(|b| u32::from_le_bytes(*b)).collect();
+        ids.into_iter()
+    };
+    let (mut dense, mut sparse) = (ids("dense.ids"), ids("sparse.ids"));
+    let next = |ids: &mut std::vec::IntoIter<u32>| -> Vec<u32> {
+        let count = ids.next().unwrap() as usize;
+        ids.take(count).collect()
+    };
+    for chunk in &index.chunks {
+        let mut tokens = Tokens::of(index.text(chunk));
+        assert_eq!(tokens.dense, next(&mut dense));
+        tokens.add(&index::path_text(Path::new(&index.files[chunk.file as usize].path)));
+        assert_eq!(tokens.sparse, next(&mut sparse));
+    }
+}

@@ -3,6 +3,7 @@
 mod grep;
 mod index;
 mod litquery;
+mod search;
 
 use std::process::ExitCode;
 
@@ -21,12 +22,15 @@ enum Command {
     Grep(Box<grep::GrepArgs>),
     /// Build or rebuild the index of the repository around the current directory
     Index,
+    /// Search by meaning: ranked code chunks for a question, keywords or a symbol name
+    Search(search::SearchArgs),
 }
 
 fn main() -> ExitCode {
     let result = match Cli::parse().command {
         Command::Grep(args) => grep::run(&args),
         Command::Index => build_index(),
+        Command::Search(args) => search::run(&args),
     };
     // Exit codes follow grep: 0 = match, 1 = no match, 2 = error.
     match result {

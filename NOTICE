@@ -1,0 +1,58 @@
+ng bundles third-party models and grammars into its binary and ports rules from another project. All of them are under
+the MIT License (text at the end), except tree-sitter-elixir, which is under the Apache License, Version 2.0
+(https://www.apache.org/licenses/LICENSE-2.0).
+
+Models, converted to flat tables by build.rs. Copyright (c) The Minish Lab.
+- minishlab/shimmer, revision 5340bba846fb05cd1f1b8f027f2659f5fdbf2f06
+  https://huggingface.co/minishlab/shimmer
+- minishlab/blink-code-16M-int8, revision fab6ed20c9564d7c2b285cabcb977b21544bcd2c
+  https://huggingface.co/minishlab/blink-code-16M-int8
+
+src/search ports the chunking, scoring and ranking rules of semble 0.9.1 (https://github.com/MinishLab/semble).
+Copyright (c) 2026 Thomas van Dongen.
+
+Tree-sitter grammars, unmodified, from the crates and versions pinned in Cargo.toml:
+- tree-sitter-bash               Copyright (c) 2017 Max Brunsfeld
+- tree-sitter-c                  Copyright (c) 2014 Max Brunsfeld
+- tree-sitter-c-sharp            Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard, Amaan Qureshi, and contributors
+- tree-sitter-cmake              Copyright (c) 2025 Uy Ha
+- tree-sitter-cpp                Copyright (c) 2014 Max Brunsfeld
+- tree-sitter-css                Copyright (c) 2018 Max Brunsfeld
+- tree-sitter-elixir             generated parser: Copyright (c) 2018-2021 Max Brunsfeld (MIT)
+- tree-sitter-embedded-template  Copyright (c) 2018 Max Brunsfeld
+- tree-sitter-go                 Copyright (c) 2014 Max Brunsfeld
+- tree-sitter-haskell            Copyright (c) 2014 Max Brunsfeld
+- tree-sitter-java               Copyright (c) 2017 Ayman Nadeem
+- tree-sitter-javascript         Copyright (c) 2014 Max Brunsfeld
+- tree-sitter-kotlin-ng          Copyright (c) 2024 Amaan Qureshi
+- tree-sitter-lua                Copyright (c) 2021 Munif Tanjim
+- tree-sitter-php                Copyright (c) 2017 Josh Vera, GitHub; Copyright (c) 2019 Max Brunsfeld, Amaan Qureshi,
+                                 Christian Frøystad, Caleb White
+- tree-sitter-python             Copyright (c) 2016 Max Brunsfeld
+- tree-sitter-ruby               Copyright (c) 2016 Rob Rix
+- tree-sitter-rust               Copyright (c) 2017 Maxim Sokolov
+- tree-sitter-scala              Copyright (c) 2018 Max Brunsfeld and GitHub
+- tree-sitter-starlark           Copyright (c) 2023 Amaan Qureshi
+- tree-sitter-swift              Copyright (c) 2021 alex-pinkus
+- tree-sitter-typescript         Copyright (c) 2017 Max Brunsfeld
+- tree-sitter-zig                Copyright (c) 2024 Amaan Qureshi
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
