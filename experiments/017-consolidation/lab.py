@@ -17,6 +17,7 @@ from pathlib import Path
 
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import numpy as np  # noqa: E402
+np.seterr(divide="ignore")  # a field without a word, only with b = 1
 import scipy.sparse as sp  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -263,6 +264,13 @@ class MaxSim:
 
     def __init__(self, v):
         ids, off = v.c.blink
+        if v.chunker != "semble":  # the cache has the tokens of semble's chunks only
+            c, cut, tok = v.c, v.c.cuts[v.chunker], token_table()[0]
+            f, pos = cut["file"], cut["pos"]
+            end = np.where(np.append(f[1:] == f[:-1], False), np.append(pos[1:], 0), 10**9)
+            txt = [c.files[a][3][b:e] for a, b, e in zip(f, pos, end)]
+            got = [np.unique(np.array(x.ids, np.uint32)).astype(np.uint16) for i in range(0, len(txt), 4096) for x in tok.encode_batch_fast(txt[i:i + 4096], add_special_tokens=False)]
+            ids, off = np.concatenate(got), np.concatenate([[0], np.cumsum([len(x) for x in got])])
         self.ids, self.lo, self.hi = ids, off[v.sel], off[v.sel + 1]
         df = np.bincount(np.concatenate([ids[a:b] for a, b in zip(self.lo, self.hi)]), minlength=len(token_table()[1]))
         self.idf = np.log(1 + (v.n - df + 0.5) / (df + 0.5)).astype(np.float32)
@@ -277,11 +285,29 @@ class MaxSim:
         return np.array([float(self.w @ self.sim[:, self.ids[self.lo[j]:self.hi[j]]].max(1)) if self.hi[j] > self.lo[j] else 0.0 for j in js], np.float32)
 
 
+def shimmer_scores(v):
+    """semble's sparse score of every chunk for every query: text, header and path, as semble feeds it. No corpus statistics."""
+    from semble.index.sparse import enrich_for_sparse
+    from semble.index.sparse_index import load_sparse_model
+    from semble.types import Chunk
+    c, cut, m = v.c, v.c.cuts[v.chunker], load_sparse_model()
+    f, pos = cut["file"], cut["pos"]
+    end = np.where(np.append(f[1:] == f[:-1], False), np.append(pos[1:], 0), 10**9)
+    qs = sp.vstack([m.encode_query(t["query"], max_length=None).reshape(1, -1) for t in c.tasks]).T.tocsc()
+    out = np.zeros((len(c.tasks), v.n), np.float32)
+    for i in range(0, v.n, 8192):
+        ids = v.sel[i:i + 8192]
+        txt = [enrich_for_sparse(Chunk(content=f"{cut['heads'][cut['head'][j]]}\n{c.files[f[j]][3][pos[j]:end[j]]}".strip(), file_path=v.paths[f[j]], start_line=1, end_line=1)) for j in ids]
+        out[:, i:i + 8192] = np.asarray((m.encode_document(txt, max_length=None) @ qs).todense()).T
+    return out
+
+
 def featurize(v, o=BM, depth=500, extra=()):
     """Per query: files (candidates), X (features), chunks of each candidate with their own features.
     Files come from the top `depth` chunks of BM25F, the top 128 of semble's two lists, and the definitions of wanted names."""
     c, out = v.c, []
     ms = MaxSim(v) if "ms" in extra else None
+    SH = shimmer_scores(v) if "shim" in extra else None
     S = v.bm25f(o)
     by_file = defaultdict(list)
     for j, f in enumerate(v.file):
@@ -322,6 +348,10 @@ def featurize(v, o=BM, depth=500, extra=()):
         dtotal = sum(map(didf, ts)) or 1.0
         pools = {"bm": set(map(int, v.file[top])), "def": set(exact)}
         sh = [(int(v.back[j]), float(x)) for j, x in zip(*c.shimmer["all" if v.scope == "all" else v.scope][qi])] if v.chunker == "semble" else []
+        if SH is not None:
+            w_ = np.argsort(-SH[qi], kind="stable")[:500]
+            sh = [(int(j), float(SH[qi][j])) for j in w_ if SH[qi][j] > 0]
+            in_pool = {n: max((float(SH[qi][j]) for j in order[:n]), default=1.0) or 1.0 for n in (32, 64, 128)}
         de = [(int(v.back[j]), float(x)) for j, x in zip(*c.dense["all" if v.scope == "all" else v.scope][qi])] if v.chunker == "semble" else []
         pools["sh"], pools["de"] = {int(v.file[j]) for j, _ in sh[:128]}, {int(v.file[j]) for j, _ in de[:128]}
         if ms:
@@ -355,6 +385,9 @@ def featurize(v, o=BM, depth=500, extra=()):
             x["cov_file"] = float(got.any(0) @ idf / (idf.sum() or 1)) if len(js) else 0.0
             shl = sorted((shs[j] for j in map(int, js) if j in shs), reverse=True)
             x["sh_max"], x["sh_sum3"] = (shl[0] / shm if shl else 0.0), sum(shl[:3]) / 3 / shm
+            for n in (32, 64, 128):  # Shimmer only where BM25F already found something: no postings, computed from the text
+                got_ = sorted((float(SH[qi][j]) / in_pool[n] for j in map(int, js) if rank.get(j, 999) <= n), reverse=True) if SH is not None else []
+                x[f"shp{n}"], x[f"shp{n}_3"] = (got_[0] if got_ else 0.0), sum(got_[:3]) / 3
             x["sh_rrf"] = max((61 / (60 + shr[j]) for j in map(int, js) if j in shr), default=0.0)
             x["de_rrf"] = max((61 / (60 + der[j]) for j in map(int, js) if j in der), default=0.0)
             x["de_file"], x["de_path"] = float(c.fv[f] @ c.qv[qi]), float(c.pv[f] @ c.qv[qi])

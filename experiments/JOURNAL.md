@@ -221,3 +221,18 @@ Rules:
   directories. Any doubt or damage means the in-memory pipeline and a rebuild. `NG_EXACT=1` is the reference for parity.
   Dropping the dense branch would remove 40% of the index.
 - Details: experiments/016-semantic-index/README.md
+
+## 017-consolidation — ADOPTED (the recipe to port; the file vector last, behind a check on fresh queries)
+- Question: which single recipe do 007 (ranker), 008 (BM25F), 009 (dense, MaxSim) and 012 (chunks) add up to, tuned on semble dev and t3code together?
+- Result (held-out halves, opened once; NDCG@10, recipe vs semble default / semble all content): semble test .828 vs .836 / .829 = a tie
+  (-.008 [-.052, +.038] / -.001 [-.045, +.044]); t3code file .784 vs .513 / .647 (+.137 [+.096, +.178] over semble all), span .677 vs .427 / .535
+  (+.142 [+.089, +.195]), 58 lines in the top 5 instead of 75. Recipe: 012's chunks over all text files, BM25F of 008 + a header field, files of the
+  top 128 chunks, 7 features (BM25F best chunk, file-level density, Shimmer on the text of the top 64, file vector, definition name, language named in
+  the query, test path), n-th chunk of a file pays 3 n. 47 MB on t3code, 76k postings read per query; Rust times are not measured.
+  Best of 512 feature subsets; the best 6 features lose .006. Without both models: t3code file -.026 [-.046, -.006], semble -.016 [-.037, +.005].
+  The file vector (17.6 MB in the binary) helped on the tuning halves (-.014 / -.017 without it) but not on the held-out ones (+.006 / -.008).
+- No gain: definition and literal-substring candidate pools (+.001), dense list, Shimmer postings over Shimmer on 64 chunks, MaxSim on symbol-aware chunks,
+  pseudo-relevance feedback (hurts), neighbour expansion, flatter idf, 007's file-name words (+.006 semble, -.009 t3code), new BM25F constants.
+- Decision: port experiments/017-consolidation/README.md step by step against golden.json: BM25F, ranker and Shimmer first, the file vector last.
+  Weak: symbol (.929 vs .956) and architecture queries of semble's set, Go, Rust, PHP, Java there; 18 of 40 nl-code queries find no target file.
+- Details: experiments/017-consolidation/README.md

@@ -18,7 +18,7 @@ if __name__ == "__main__":
                 o[f][g] = float(x)
             else:
                 o["w"][k] = float(x)
-        if e not in ("lit", "ms"):
+        if e != "lit" and (e != "ms" or ch != "semble"):
             tag += "+" + e
     ex = tuple(e for e in ex if "=" not in e)
     load(f"se-{scope}-{tag}", chunker=ch, scope=scope, extra=ex, o=o)

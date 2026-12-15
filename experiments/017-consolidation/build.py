@@ -20,14 +20,13 @@ EXP = HERE.parent
 for p in ("bench", "012-chunking", "008-lexical", "007-ranking"):
     sys.path.append(str(EXP / p))
 sys.path.insert(0, str(EXP / "bench"))
+sys.path.insert(0, str(HERE))
 import bench  # noqa: E402
 import t3  # noqa: E402
 
 CACHE = EXP / "_cache" / "017"
 DEPTH = 500
 TOKEN = re.compile(r"\w+")
-CONTAINER = re.compile(r"class|struct|enum|union|interface|trait|type|module|mod_|namespace|object|protocol|record|data|newtype|impl|extension")
-FUNC = re.compile(r"func|method|macro|constructor|fn|def|signature")
 CUTS = {  # chunker -> settings of 012's chunker; None = semble's own
     "semble": None, "sym750-pack0": dict(max=750, pack=0, header="sym"), "sym750": dict(max=750, header="sym"),
     "final200": dict(max=750, header="sym", md_max=500), "final500": dict(max=500, header="sym", md_max=500), "final1000": dict(max=1000, header="sym", md_max=500),
@@ -35,57 +34,12 @@ CUTS = {  # chunker -> settings of 012's chunker; None = semble's own
 }
 
 
-def own_kind(node, data):
-    """007's kinds on 008's definitions, so that one extractor can serve both: func, type, value, or None for a mere use."""
-    t, body = node.type, data[node.start_byte:node.start_byte + 300]
-    if t == "call":
-        return "type" if body.startswith((b"defmodule", b"defprotocol", b"defimpl")) else "func"
-    if t in ("struct_specifier", "union_specifier", "enum_specifier", "class_specifier") and node.child_by_field_name("body") is None:
-        return None
-    if t == "function_declarator":
-        p = node.parent
-        while p is not None and p.type.endswith("declarator"):
-            p = p.parent
-        return "func" if p is not None and p.type == "function_definition" else "decl"
-    if CONTAINER.search(t) and "variable" not in t:
-        return "type"
-    if FUNC.search(t):
-        return "func"
-    if re.search(rb"=\s*(async\s+)?(function\b|\([^()]*\)\s*(:[^=]+)?=>|\w+\s*=>)", body):
-        return "func"
-    if re.search(rb"=\s*(extern |packed )?(struct|enum|union|class|opaque)\b", body):
-        return "type"
-    return "value"
-
-
 def syntax(text, lang):
-    """(class per char, 008's definitions as (name, kind, line), 007's definitions as (name, kind, line))"""
+    """(class per char as in 008, the definitions of syntax.py, 007's definitions)"""
     from build_007 import definitions
-    from prep import classify
-    from semble.chunking.core import _cached_get_parser
-    parser = _cached_get_parser(lang) if lang else None
-    if parser is None:
-        return np.zeros(len(text) + 1, np.uint8), [], []
-    data = text.encode("utf-8")
-    root = parser.parse(data).root_node
-    cls, defs = classify(data, root)
-    own = {}
-    for s, e, ns, ne in defs:
-        node = root.descendant_for_byte_range(s, e - 1 if e > s else e)
-        while node.parent is not None and (node.start_byte, node.end_byte) != (s, e):
-            node = node.parent
-        while node.parent is not None and (node.parent.start_byte, node.parent.end_byte) == (s, e) and own_kind(node, data) == "value":
-            node = node.parent
-        k = own_kind(node, data)
-        name = re.split(r"[.:\\]+", data[ns:ne].decode("utf-8", "replace").strip("\"'"))[-1]
-        if k and name:
-            old = own.get(ns)
-            if old is None or (old[1] in ("value", "decl") and k in ("func", "type")):
-                own[ns] = (name, k, data.count(b"\n", 0, s) + 1)
-    if len(data) != len(text):
-        starts = np.flatnonzero((np.frombuffer(data, np.uint8) & 0xC0) != 0x80)
-        cls = np.append(cls[starts], 0)
-    return cls, list(own.values()), [(re.split(r"[.:\\]+", n)[-1], k, s) for n, k, s, _, _ in definitions(lang, data)]
+    from prep import file_tokens
+    import syntax as own
+    return file_tokens(text, lang)[0], own.syntax(text, lang)[1], [(re.split(r"[.:\\\\]+", n)[-1], k, s) for n, k, s, _, _ in definitions(lang, text.encode("utf-8"))]
 
 
 def collect(root):
