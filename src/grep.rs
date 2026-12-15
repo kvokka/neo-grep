@@ -411,7 +411,9 @@ fn has_nul(mut file: &File) -> io::Result<bool> {
 /// One thread's searcher and printer. `search` adds the output of a file to the buffer.
 struct Worker<'a> {
     args: &'a GrepArgs,
-    matcher: &'a RegexMatcher,
+    /// A regex has one pool of caches for its threads, and the first of them writes to it on every search. What shares a
+    /// cache line with that is slow for all of them, so each thread has a pool of its own.
+    matcher: RegexMatcher,
     /// Whether anything matched, in any thread.
     found: &'a AtomicBool,
     searcher: Searcher,
@@ -430,11 +432,12 @@ struct Worker<'a> {
 impl<'a> Worker<'a> {
     fn new(
         args: &'a GrepArgs,
-        matcher: &'a RegexMatcher,
+        matcher: &RegexMatcher,
         writer: &'a BufferWriter,
         with_path: bool,
         found: &'a AtomicBool,
     ) -> Self {
+        let matcher = matcher.clone();
         // The lazy DFA uses its literal prefilter only in states that it first met as a start state. For `^literal` the one
         // it is in most of the time, inside of a line, is met as that here, and else in few trees.
         let _ = matcher.shortest_match_at(&[b'x'; 1 << 10], 1);
@@ -475,7 +478,7 @@ impl<'a> Worker<'a> {
         let mut search = || {
             let (lines, _guard) = read_piece(&file, split.stamp.size, task.piece, &mut self.content)?;
             let mut sink = Collect { piece: &mut piece, args: self.args, start: lines.start };
-            self.piece_searcher.search_slice(self.matcher, &self.content[lines.clone()], &mut sink)?;
+            self.piece_searcher.search_slice(&self.matcher, &self.content[lines.clone()], &mut sink)?;
             if self.args.has_line_numbers() {
                 let (before, from) = piece.lines.last().map_or((0, lines.start), |(line, text)| (*line, text.end));
                 let rest = memchr::memchr_iter(b'\n', &self.content[from..lines.end]).count();
@@ -520,7 +523,7 @@ impl<'a> Worker<'a> {
             if self.output.is_some() && self.output == Some(identity(&file.metadata()?)) {
                 return Ok(false);
             }
-            let matched = self.printer.search(&mut self.searcher, self.matcher, &file, shown, self.in_memory)?;
+            let matched = self.printer.search(&mut self.searcher, &self.matcher, &file, shown, self.in_memory)?;
             if (&file).stream_position()? > MAX_KEPT as u64 {
                 self.searcher = build_searcher(self.args, true); // its buffer grows with the longest line
             }
@@ -1107,9 +1110,6 @@ fn search_targets(
     std::thread::scope(|scope| {
         let (output, tasks, next, found) = (&output, &tasks, &next, &found);
         let work = move |ahead: bool| {
-            // A regex has one pool of caches for its threads, and the first of them writes to it on every search. What
-            // shares a cache line with that is slow for all of them, so each thread has a pool of its own.
-            let matcher = &matcher.clone();
             let mut worker = Worker::new(args, matcher, writer, with_path, found);
             worker.output = stdout;
             let mut run = |order: usize, ahead| {
