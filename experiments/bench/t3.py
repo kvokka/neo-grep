@@ -1,12 +1,12 @@
 """Score a code-search tool on the t3code query set (experiments/005-t3code-evalset) or on one of the held-out sets
-(experiments/021-heldout-sets) at file and at span level.
+(experiments/021-heldout-sets, 025-fair-labels, 036-heldout-sets-2) at file and at span level.
 
 Usage (from experiments/bench):
     uv run t3.py sync                          # once: clone of t3code without .repos/ -> experiments/_data/t3code-fair
     uv run t3.py run neo-grep                  # fair scope (no vendored .repos/); see ADAPTERS for the other tools
     uv run t3.py run semble --scope default    # the checkout as it is, with .repos/
-    uv run t3.py sync --scope juju             # held-out repository -> experiments/_data/heldout; also: otp
-    uv run t3.py run neo-grep --scope juju     # score on a held-out set; also: otp
+    uv run t3.py sync --scope juju             # held-out repository -> experiments/_data/heldout; also: otp, iggy, galaxy, gravitino, velox
+    uv run t3.py run neo-grep --scope juju     # score on a held-out set
     uv run t3.py table results/t3-*.json       # markdown tables from result files
     uv run t3.py selftest
 
@@ -41,7 +41,7 @@ ZG_TREE = EXP / "_data" / "t3code-zg"  # zvec-grep writes its index into the tre
 def scope_of(name):
     """(checkout, pinned commit, query file) of a scope."""
     if name in REPOS:
-        fair = set_dir(name) / "queries-fair.jsonl"  # the first labels and those of 025's blind pool
+        fair = set_dir(name) / "queries-fair.jsonl"  # the first labels and those of the blind pools
         return HELDOUT / REPOS[name]["dir"], REPOS[name]["commit"], fair if fair.exists() else set_dir(name) / "queries.jsonl"
     return (FAIR if name == "fair" else SOURCE), COMMIT, QUERIES
 

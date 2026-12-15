@@ -1,0 +1,412 @@
+## nl-code
+c | how many children do all parents have together, skipping absent ones, many at a time with vector instructions
+2 velox/dwio/common/SelectiveRepeatedColumnReader.cpp@sumLengths
+c | measure how fast a moment is turned into text
+2 velox/benchmarks/basic/FormatDateTimeBenchmark.cpp@main
+c | dimensions of a tensor if we know them symbolically, otherwise nothing
+2 velox/experimental/torchwave/AtenShapeRules.cpp@shapeOfValue
+c | meta's own layout: state needed to go through one attribute, tallies kept solely on demand
+2 velox/dwio/nimble/selective/NimbleData.cpp@toFormatData
+1 velox/dwio/nimble/selective/NimbleData.h@toFormatData
+c | debugging: rebuild the step that keeps the best few of each group with their position
+2 velox/tool/trace/TopNRowNumberReplayer.cpp@createPlanNode
+1 velox/tool/trace/TopNRowNumberReplayer.h@createPlanNode
+c | choosing by one operand that must not be computed again for each alternative, think of dice
+2 velox/expression/CaseExpr.h:24-101
+1 velox/expression/CaseExpr.cpp:46-77
+c | handwritten variant for a speed test: is this number in the list, unknown if undecidable
+2 velox/functions/prestosql/benchmarks/ArrayContainsBenchmark.cpp:32-65
+c | read back from json where and how a warehouse write goes: place, codec, buckets
+2 velox/connectors/hive/HiveInsertTableHandle.cpp:282-338
+1 velox/connectors/hive/HiveInsertTableHandle.cpp:240-280
+c | gpu: one flavour of picking the n-th item tolerates counting from the back, the other complains
+2 velox/experimental/cudf/expression/PrestoFunctions.cpp@registerPrestoArrayAccessFunctions
+1 velox/experimental/cudf/expression/SparkFunctions.cpp@registerSparkArrayAccessFunctions
+c | split a folder like ds=2024 in its two halves, undoing the percent signs
+2 velox/exec/fuzzer/FuzzerUtil.cpp@extractPartition
+c | build a struct out of selected whole number entries of a dictionary: complaints about bad arguments
+2 velox/functions/lib/MakeRowFromMap.h:145-168
+1 velox/functions/lib/MakeRowFromMap.h@MakeRowFromMapOptions
+c | storage says slow down: note one more complaint per folder, for the whole region, or for the wire
+2 velox/dwio/common/Throttler.cpp@updateThrottleCacheLocked
+1 velox/dwio/common/Throttler.h@updateThrottleCacheLocked
+c | loop until nothing changes: the others wait to hear from the first one whether another round follows
+2 velox/exec/fixedpoint/FixedPointVerdicts.cpp:42-63
+1 velox/exec/fixedpoint/FixedPointVerdicts.h@FixedPointVerdicts
+c* | combine a list of noisy privacy preserving distinct counters into one, nothing for an emty list
+2 velox/functions/prestosql/SfmSketchFunctions.h@mergeSfmSketchArray
+1 velox/functions/prestosql/tests/SfmSketchFunctionsTest.cpp@mergeSfmSketchArray
+c | put bytes on the disk of this machine, opt out of cow on btrfs
+2 velox/common/file/LocalFile.h@LocalWriteFile
+1 velox/common/file/LocalFile.cpp:354-405
+c | macro for timing both directions of squeezing repeated numbers
+2 velox/dwio/nimble/encodings/benchmarks/RLEBenchmark.cpp@RLE_BENCH
+c | gpu pipeline fed with constants: is there more to hand out, also when it starts over
+2 velox/experimental/wave/exec/Values.cpp@canAdvance
+1 velox/experimental/wave/exec/Values.h@canAdvance
+c | model calls: go on in the same thread so whatever needs no network is done at once
+2 velox/exec/rpc/DeferredRpcPhaseFunction.cpp@startPhaseFuture
+c | find out from finished bytes which nested schemes were chosen, to reuse the choice next time
+2 velox/dwio/nimble/encodings/common/EncodingLayout.cpp:173-510
+1 velox/dwio/nimble/encodings/common/EncodingLayout.h@EncodingLayoutCapture
+c | random test data for the privacy preserving distinct counter, all of one size so they can be united
+2 velox/functions/prestosql/types/fuzzer_utils/SfmSketchInputGenerator.h@SfmSketchInputGenerator
+1 velox/functions/prestosql/types/fuzzer_utils/SfmSketchInputGenerator.cpp:35-53
+c | decode a message into an object that belongs to somebody else, because of the memory region it lives in
+2 velox/dwio/dwrf/utils/ProtoUtils.h@readProtoInto
+1 velox/dwio/dwrf/utils/ProtoUtils.h@readProto
+c | remember the largest text or list so far while grouping
+2 velox/functions/lib/aggregates/SingleValueAccumulator.h@SingleValueAccumulator
+1 velox/functions/lib/aggregates/SingleValueAccumulator.cpp:20-70
+c | fake source with an index for checks: copy the matches into what is handed back, recycling the old one
+2 velox/exec/tests/utils/TestIndexStorageConnector.cpp@extractLookupColumns
+1 velox/exec/tests/utils/TestIndexStorageConnector.h@extractLookupColumns
+c | check the labels of the stages the smaller join side goes through, also for a nonsense number
+2 velox/exec/tests/ProbeOperatorStateTest.cpp@basic
+1 velox/exec/ProbeOperatorState.cpp:18-35
+c* | chek that absent identifiers are left out when pairs are collected per customer
+2 velox/functions/prestosql/aggregates/tests/MapAggTest.cpp@groupByNullKeys
+
+## nl-ident
+i | MapZipWithBenchmark test: what makes sure the timed variants agree
+2 velox/functions/prestosql/benchmarks/MapZipWithBenchmark.cpp:57-63
+i | TextWriter getDelimiterForDepth: nested too deep, what then
+2 velox/dwio/text/writer/TextWriter.cpp@getDelimiterForDepth
+1 velox/dwio/text/writer/TextWriter.h@getDelimiterForDepth
+i | EncodingView decompressPayload: who owns the bytes afterwards, and may I call it twice
+2 velox/dwio/nimble/encodings/views/EncodingView.cpp@decompressPayload
+1 velox/dwio/nimble/encodings/views/EncodingView.h@decompressPayload
+i | BiasVector hashAll: outcome for nothing at all
+2 velox/vector/BiasVector-inl.h@hashAll
+1 velox/vector/BiasVector.h@hashAll
+i | registerSplitToMultiMap: why so many signatures for one name
+2 velox/functions/prestosql/registration/StringFunctionsRegistration.cpp@registerSplitToMultiMap
+i | VoidDwioMetricsLogFactory: does anything reach the disk
+2 velox/dwio/common/MetricsLog.cpp@VoidDwioMetricsLogFactory
+1 velox/dwio/common/MetricsLog.h@voidLog
+i | EncryptionHandlerBase: is one single secret attribute enough for a yes
+2 velox/dwio/dwrf/common/EncryptionCommon.h:25-81
+i | dispatchElemType: why not simply the existing bigger macro
+2 velox/dwio/nimble/encodings/benchmarks/ml_id_compression/ElemType.h:91-121
+1 velox/dwio/nimble/common/DataTypeDispatch.h@NIMBLE_RETURN_BY_NUMERIC_DATA_TYPE_OR
+i | ExtremeValueFunction: where does something that is not a number end up
+2 velox/functions/prestosql/GreatestLeast.h@ExtremeValueFunction
+1 velox/docs/functions/presto/comparison.rst:26-60
+i | VectorIndexCardinalityFunction: what exactly is counted
+2 velox/functions/prestosql/VectorIndexFunctions.h@VectorIndexCardinalityFunction
+i | MemorySink: can the same one be used again
+2 velox/dwio/common/FileSink.h:201-223
+1 velox/dwio/common/FileSink.cpp:178-187
+i | HandshakeMsg: how does the other end notice that we are neighbours
+2 velox/experimental/ucx-exchange/UcxExchangeProtocol.h@HandshakeMsg
+i | HashTableBenchmark insertGroups: when must everything be put in anew
+2 velox/exec/benchmarks/HashTableBenchmark.cpp:250-283
+2 velox/exec/tests/HashTableTest.cpp:255-288
+i | CudfRowNumber: can it go to disk when the card is full
+2 velox/experimental/cudf/exec/CudfRowNumber.h@CudfRowNumber
+1 velox/experimental/cudf/exec/CudfRowNumber.cpp:47-75
+i | GeometryTypeFactory: may I convert to and from text, may I pass arguments
+2 velox/functions/prestosql/types/GeometryRegistration.cpp@GeometryTypeFactory
+i | QueryConfigProvider: a name nobody knows in the file, is that fatal
+2 velox/core/QueryConfigProvider.cpp@properties
+1 velox/core/QueryConfigProvider.h@QueryConfigProvider
+i | registerKHyperLogLogAgg: which kinds of columns may I combine
+2 velox/functions/prestosql/aggregates/KHyperLogLogAggregate.cpp@registerKHyperLogLogAgg
+i | RegrAccumulator: one more point, what beyond the parent is tracked
+2 velox/functions/lib/aggregates/CovarianceAggregatesBase.cpp:77-82
+1 velox/functions/lib/aggregates/CovarianceAggregatesBase.h@RegrAccumulator
+i | createBloomFilterBuilder: asked for a kind that nobody provides
+2 velox/dwio/nimble/index/BloomFilter.cpp@createBloomFilterBuilder
+1 velox/dwio/nimble/index/BloomFilter.h@createBloomFilterBuilder
+i* | DirectBufferedInput coalescedLoad: do i get teh same thing twice
+2 velox/dwio/common/DirectBufferedInput.cpp@coalescedLoad
+1 velox/dwio/common/DirectBufferedInput.h@coalescedLoad
+1 velox/dwio/common/CachedBufferedInput.cpp@coalescedLoad
+i | FuzzerRunner: start it from a check or as a program of its own
+2 velox/expression/fuzzer/FuzzerRunner.h@FuzzerRunner
+1 velox/expression/fuzzer/FuzzerRunner.cpp:242-290
+i | StringStatisticsBuilder: what if the smallest one is awfully long
+2 velox/dwio/common/StatisticsBuilder.cpp:400-421
+i | MockDataLakeFileClient: where do the bytes really go
+2 velox/connectors/hive/storage_adapters/abfs/tests/MockDataLakeFileClient.cpp@append
+1 velox/connectors/hive/storage_adapters/abfs/tests/MockDataLakeFileClient.h@append
+i | QueryCtx setTokenProvider: may it be changed later on
+2 velox/core/tests/QueryCtxTest.cpp@setTokenProvider
+2 velox/core/QueryCtx.h@setTokenProvider
+i | assertEmptySelectUseColumnNames: helper for which situation
+2 velox/dwio/parquet/tests/reader/ParquetSchemaEvolutionTest.cpp@assertEmptySelectUseColumnNames
+
+## symbol
+s | DeltaUpdateColumnLoader::loadInternal
+2 velox/dwio/common/ColumnLoader.cpp:142-170
+1 velox/dwio/common/ColumnLoader.h:95-99
+s | registerVectorFunctionListenerFactory
+2 velox/expression/VectorFunctionListener.cpp@registerVectorFunctionListenerFactory
+1 velox/expression/VectorFunctionListener.h@registerVectorFunctionListenerFactory
+s | class FunctionCallToSpecialForm
+2 velox/expression/FunctionCallToSpecialForm.h@FunctionCallToSpecialForm
+s | registerIntegerFunctions
+2 velox/functions/prestosql/registration/IntegerFunctionsRegistration.cpp@registerIntegerFunctions
+2 velox/functions/prestosql/registration/RegistrationFunctions.cpp:186-190
+1 velox/functions/prestosql/registration/RegistrationFunctions.cpp:73-75
+s | runNimbleWriterFuzzer
+2 velox/dwio/nimble/fuzzer/encoding_selection/NimbleWriterFuzzerRunner.cpp@runNimbleWriterFuzzer
+1 velox/dwio/nimble/fuzzer/encoding_selection/NimbleWriterFuzzerRunner.h@runNimbleWriterFuzzer
+s | combineBroadcast
+2 velox/experimental/torchwave/Reserve.cpp@combineBroadcast
+s | FileIoContext
+2 velox/common/file/FileIoContext.h@FileIoContext
+s | HadoopCompressionFormat tryDecompressHadoop
+2 velox/common/compression/HadoopCompressionFormat.cpp@tryDecompressHadoop
+1 velox/common/compression/HadoopCompressionFormat.h@tryDecompressHadoop
+s | CudfJoinOutputLayout
+2 velox/experimental/cudf/exec/CudfJoin.h:39-122
+2 velox/experimental/cudf/exec/CudfJoin.cpp:83-131
+s | struct YearMonthDay
+2 velox/type/FastDate.h@YearMonthDay
+s | registerAverageAggregate
+2 velox/functions/prestosql/aggregates/AverageAggregate.cpp@registerAverageAggregate
+1 velox/functions/prestosql/aggregates/AverageAggregate.h@registerAverageAggregate
+s | memoryArbitrationFuzzer
+2 velox/exec/fuzzer/MemoryArbitrationFuzzer.cpp@memoryArbitrationFuzzer
+1 velox/exec/fuzzer/MemoryArbitrationFuzzer.h@memoryArbitrationFuzzer
+s | filterToSql
+2 velox/exec/fuzzer/PrestoSql.cpp@filterToSql
+s* | SparseBoolEncodignView
+2 velox/dwio/nimble/encodings/views/SparseBoolEncodingView.h@SparseBoolEncodingView
+s | SpillFileMergeParams
+2 velox/exec/Spill.cpp:422-445
+s | CardinalitySetDigestFunction
+2 velox/functions/prestosql/SetDigestFunctions.h@CardinalitySetDigestFunction
+s | PropertyRange
+2 velox/core/QueryConfig.cpp@PropertyRange
+s | registerFromUnixtime
+2 velox/functions/prestosql/registration/DateTimeFunctionsRegistration.cpp@registerFromUnixtime
+s | MersenneTwisterRandomizationStrategy
+2 velox/functions/lib/sfm/MersenneTwisterRandomizationStrategy.h@MersenneTwisterRandomizationStrategy
+s | registerReduceAgg
+2 velox/functions/prestosql/aggregates/ReduceAgg.cpp@registerReduceAgg
+1 velox/functions/prestosql/aggregates/ReduceAgg.h@registerReduceAgg
+s | isDefaultAccuracy
+2 velox/functions/sparksql/aggregates/ApproxPercentileAggregate.cpp@isDefaultAccuracy
+2 velox/functions/prestosql/aggregates/ApproxPercentileAggregate.cpp@isDefaultAccuracy
+s | RawSizeUtils getRawSizeFromVector
+2 velox/dwio/nimble/writer/RawSizeUtils.cpp:932-941
+2 velox/dwio/nimble/writer/RawSizeUtils.cpp:943-949
+2 velox/dwio/nimble/writer/RawSizeUtils.cpp:979-985
+1 velox/dwio/nimble/writer/RawSizeUtils.h:35-66
+s | OneWayStatusFlagTest basicCorrectnessTest
+2 velox/exec/tests/OneWayStatusFlagTest.cpp@basicCorrectnessTest
+s | TEST_F(ModeAggregateTest, rows)
+2 velox/functions/sparksql/aggregates/tests/ModeAggregateTest.cpp@rows
+s | CursorTest
+2 velox/exec/tests/CursorTest.cpp@CursorTest
+
+## docs
+d | knobs for running on nvidia cards
+2 velox/docs/configs.rst:1680-1756
+1 velox/experimental/cudf/CudfConfig.h@CudfConfig
+d | start the random checker for joins by hand, how long does it go on, how do I repeat a failure
+2 velox/docs/develop/testing/join-fuzzer.rst:37-73
+d | reading one file: which object holds the figures per attribute, who owns it, when are they collected
+2 velox/dwio/nimble/docs/develop/dwio_statistics_architecture.rst:199-287
+d | what does one piece in the in-memory copy of what lies on disk know about itself
+2 velox/dwio/nimble/docs/develop/velox_cache_and_nimble_datapath.rst:355-379
+1 velox/common/caching/AsyncDataCache.h@class AsyncDataCacheEntry {
+d | what happened in the summer of 2023
+2 velox/docs/monthly-updates/2023/july-2023.rst#July 2023 Update
+1 velox/docs/monthly-updates/2023/june-2023.rst#June 2023 Update
+1 velox/docs/monthly-updates/2023/august-2023.rst#August 2023 Update
+d | does collecting min and max while writing natively pay off compared to plain spark, numbers
+2 website/blog/2026-08-25-native-delta-statistics.mdx### Performance
+d | spark flavour: everything for handling text, and what comes out for a missing argument
+2 velox/docs/functions/spark/string.rst#String Functions
+1 velox/docs/functions/presto/string.rst#String Functions
+d | cut a piece out of compressed numbers without unpacking the blocks at either end
+2 website/blog/2026-09-08-nimble-stream-slicing.mdx### Row-offset mode: avoiding boundary re-encoding
+d | where do I begin reading if I want to contribute to the engine
+2 velox/docs/develop.rst#Developer Guide
+d | squeezing data with a graph of small reversible steps instead of one fixed algorithm, explained
+2 website/blog/2026-07-05-openzl-in-nimble-oss.mdx### How it Works: The Graph Model
+d | which steps must the assistant go through when it judges a change, and which guide is binding
+2 .claude/skills/pr-review/SKILL.md### Review Workflow
+1 .github/workflows/claude.yml:14-60
+d* | were do i get the retail tables for the gpu speed tests and how must the folder look
+2 velox/experimental/cudf/benchmarks/README.md#### 2. Get TPC-DS Data
+1 velox/experimental/cudf/benchmarks/README.md### Data Generation
+d | my own function gets a list or a dictionary: cheap access without copying, and how do I fill the result
+2 velox/docs/develop/view-and-writer-types.rst#View and Writer Types
+d | how is numbering within groups tested with random plans, which other plan must agree
+2 velox/docs/develop/testing/row-number-fuzzer.rst:2-80
+d | pattern matching gives something else than in java: what is not supported
+2 velox/docs/functions/spark/regexp.rst#Regular Expression Functions
+d | is this position among the removed ones: helper for skipping dropped records
+2 velox/docs/functions/delta/functions.rst#Delta Lake Functions
+d | how do I build and publish this manual
+2 velox/docs/README.md# Velox Documentation
+d | spark's row layout: how many bytes does a list of ten big numbers need, worked through
+2 velox/docs/develop/serde/unsaferow.rst#Examples
+d* | allocator that hands out litle pieces of big chunks and joins freed neigbours
+2 velox/docs/develop/arena.rst#Arena Allocation
+1 velox/common/memory/HashStringAllocator.h:20-120
+d | looking for a free slot: which bits pick the group of sixteen, which become the fingerprint
+2 velox/docs/develop/hash-table.rst:40-115
+d | why are files in the new layout smaller than before, what did they change about how numbers are stored
+2 velox/dwio/nimble/docs/develop/nimble_for_interactive.rst:244-681
+d | mark first occurrences: what survives on disk if memory runs out, so nothing is reported as new twice
+2 velox/exec/MarkDistinct.h:27-35
+2 velox/docs/develop/operators.rst:1098-1111
+d | file that was closed only to be continued later: how can a reader tell
+2 velox/dwio/nimble/tablet/Checkpoint.h:27-41
+d | numbers that rise, fall back and rise again: how are the pieces laid out compactly
+2 velox/dwio/nimble/encodings/PartitionedEliasFanoEncoding.h:236-277
+d | a query asks for more memory: when is its limit doubled, when raised by a fraction only
+2 velox/common/memory/ArbitrationParticipant.h:74-91
+1 velox/common/memory/SharedArbitrator.h:175-201
+
+## config-error
+e | VeloxRuntimeError: Unknown transform type
+2 velox/connectors/hive/iceberg/PartitionSpec.cpp#"Unknown transform type" ~1
+2 velox/connectors/hive/iceberg/PartitionSpec.h#"Unknown transform type" ~1
+e | toIntermediate not supported
+2 velox/exec/Aggregate.h#"toIntermediate not supported" ~1
+1 velox/docs/develop/aggregations.rst#"toIntermediate not supported" ~1
+1 velox/docs/develop/aggregate-functions.rst#"toIntermediate not supported" ~1
+e | Reader::createIndexReader() is not supported
+2 velox/dwio/common/Reader.h#createIndexReader() is not supported ~1
+e | No closing single quote for literal
+2 velox/functions/lib/DateTimeFormatter.cpp:1864-1864
+2 velox/functions/lib/DateTimeFormatter.cpp:2002-2002
+1 velox/functions/sparksql/tests/DateTimeFunctionsTest.cpp:343-343
+1 velox/functions/sparksql/tests/DateTimeFunctionsTest.cpp:486-489
+e | cuDF GPU capabilities:
+2 velox/experimental/cudf/exec/GpuCapabilities.cpp#"cuDF GPU capabilities: " ~2
+e | Wrote external dictionary artifact out.bin
+2 velox/dwio/nimble/tools/ExternalDictionaryBuilderMain.cpp#"Wrote external dictionary artifact " ~2
+e | isDirectory not implemented
+2 velox/common/file/FileSystems.h#"isDirectory not implemented" ~1
+e | Unknown data type: Int128
+2 velox/dwio/nimble/tools/EncodingSelectionLogger.cpp#"Unknown data type: " ~1
+2 velox/dwio/nimble/common/Types.cpp:147-147
+2 velox/dwio/nimble/common/Types.cpp:173-173
+2 velox/dwio/nimble/fuzzer/encoding_selection/NimbleWriterFuzzer.cpp:667-667
+2 velox/dwio/nimble/fuzzer/encoding_selection/NimbleWriterFuzzer.cpp:879-879
+e | Window function not registered: my_rank
+2 velox/exec/WindowFunction.cpp:90-90
+2 velox/exec/WindowFunction.cpp:114-114
+2 velox/exec/WindowFunction.cpp:155-155
+1 velox/exec/tests/WindowFunctionRegistryTest.cpp:187-187
+1 velox/exec/tests/WindowFunctionRegistryTest.cpp:203-203
+e* | Unsuported update mode
+2 velox/experimental/cudf/connectors/hive/CudfHiveDataSink.h#"Unsupported update mode." ~1
+2 velox/connectors/hive/FileDataSink.h#"Unsupported update mode." ~1
+e | Failed to allocateBytes 64.00MB with 64 alignment
+2 velox/common/memory/MallocAllocator.cpp:313-314
+1 velox/common/memory/MmapAllocator.cpp#"Failed to allocateBytes " ~2
+1 velox/common/memory/MallocAllocator.cpp:294-297
+e | testInt64() is not supported.
+2 velox/type/Filter.h#testInt64() is not supported. ~1
+e | estimateQuantiles called on empty sketch
+2 velox/functions/lib/KllSketch-inl.h#estimateQuantiles called on empty sketch ~1
+e | keep the ready made lookup structures from ever being thrown out of memory
+2 velox/connectors/common/FileConfig.h:251-258
+2 velox/docs/configs.rst:1046-1051
+e | collecting into a list: leave out the missing ones
+2 velox/functions/prestosql/PrestoQueryConfig.h:68-75
+2 velox/docs/configs.rst:1548-1551
+1 velox/docs/functions/presto/aggregate.rst:28-32
+e | user code for lists is run in portions, how large are they
+2 velox/core/QueryConfig.h:1240-1247
+2 velox/docs/configs.rst:439-442
+e | switch off replacing repeated text by numbers when producing hive's columnar files
+2 velox/dwio/dwrf/common/Config.h:134-143
+2 velox/docs/configs.rst:1102-1106
+e | meta's format: let the filter work on codes rather than on the decoded values
+2 velox/connectors/common/FileConfig.h:127-135
+1 velox/connectors/common/FileConfig.h:113-126
+e | opening a parquet: how much is fetched blindly from the end
+2 velox/dwio/parquet/common/ParquetConfig.h:34-42
+2 velox/docs/configs.rst:1139-1144
+1 velox/dwio/dwrf/common/Config.h:88-96
+1 velox/docs/configs.rst:1082-1088
+e | do not care about capital letters in what the data calls its attributes
+2 velox/connectors/common/FileConfig.h:165-173
+2 velox/docs/configs.rst:900-904
+e | troubleshooting: do not reuse what was computed for the previous portion
+2 velox/core/QueryConfig.h:1197-1205
+2 velox/docs/configs.rst:431-434
+e | too many open handles when sorted runs come back from disk: cap them
+2 velox/core/QueryConfig.h:810-818
+2 velox/docs/configs.rst:628-633
+e | random writer checks: force rollover at a certain size
+2 velox/exec/fuzzer/WriterFuzzer.cpp:62-67
+1 velox/exec/fuzzer/WriterFuzzer.cpp:360-375
+e* | random checks under memory presure: only run joins, not the other kinds
+2 velox/exec/fuzzer/MemoryArbitrationFuzzer.cpp:105-109
+e | flag for fetching many regions of warm storage in one request
+2 velox/dwio/common/BufferedInput.cpp:26-26
+1 velox/dwio/common/BufferedInput.h:27-27
+
+## cross-lang-misc
+x | code layout rules for the gpu algorithm collection
+2 velox/experimental/breeze/.clang-format:1-3
+1 .clang-format:1-124
+x | python: talk to the process that runs user code the way the engine does, checks for handshake and crashes
+2 velox/exec/python/tests/test_worker.py:14-1358
+x | keep the preinstalled c++ utility collection from sneaking in, we have our own
+2 CMake/resolve_dependency_modules/boost.cmake:14-22
+x | pytorch: examples where one looked up position is needed by two later steps
+2 velox/experimental/torchwave/tests/index_listpack_reuse_test_run_pt2.py:14-66
+1 velox/experimental/torchwave/tests/index_listpack_reuse_test.py:14-56
+x | shell helpers for installing what we depend on: fetch a tagged source, pick processor flags
+2 scripts/setup-helper-functions.sh:14-333
+x | python that writes cuda, sycl and metal wrappers from one parsed header
+2 velox/experimental/breeze/test/kernel_generator.py:1-437
+1 velox/experimental/breeze/test/test_fixture_generator.py:1-200
+x | fetch the sources of the asynchronous dns resolver and compile it ourselves
+2 CMake/resolve_dependency_modules/c-ares.cmake:14-48
+1 CMake/Findc-ares.cmake:13-38
+x | pytorch: ranges, zeros and casts kept so the gpu engine can replay them
+2 velox/experimental/torchwave/tests/element_test2_run_pt2.py:14-75
+1 velox/experimental/torchwave/tests/element_test2.py:14-77
+x | what the container executes by default: first the binaries, then all checks in parallel
+2 scripts/docker/docker-command.sh:1-19
+x | pytorch: glue tables side by side twice in a row, kept for replay
+2 velox/experimental/torchwave/tests/cat_2d_view_test_run_pt2.py:14-53
+1 velox/experimental/torchwave/tests/cat_2d_view_test.py:14-39
+x | how are the python bindings packaged, which interpreter versions get a wheel
+2 pyproject.toml:14-146
+x* | pytorch: adding something with no elemnts at all
+2 velox/experimental/torchwave/tests/broadcast_empty_test.py:14-30
+1 velox/experimental/torchwave/tests/broadcast_empty_test_run_pt2.py:14-60
+x | flatbuffers: how big was everything before compression, as kept on disk
+2 velox/dwio/nimble/common/Stats.fbs:1-22
+x | css for the three advertising boxes on the front page
+2 website/src/components/HomepageFeatures/styles.module.css:1-11
+x | bash: move the nvidia dataframe library to a newer commit, checksums included
+2 scripts/update-cudf-deps.sh:1-308
+1 CMake/resolve_dependency_modules/cudf.cmake:14-120
+x | github workflow: explain on the pull request why the build broke, written by an ai
+2 .github/workflows/ci-failure-comment.yml:14-203
+1 .claude/skills/ci-failure-analysis/SKILL.md:1-100
+x | cuda check: comparing and hashing text gives the same on the card as on the host
+2 velox/experimental/wave/common/tests/StringFunctionsTest.cu:14-333
+x | older github workflow: maintainer summons the ai reviewer with a comment, for forks without secrets
+2 .github/workflows/claude-review.yml:14-643
+1 .github/workflows/claude.yml:14-198
+x | flatbuffers: lookup by key inside a file, buckets split into parts that load on demand
+2 velox/dwio/nimble/tablet/HashIndex.fbs:1-99
+x | pytorch: positions of everything that is not false
+2 velox/experimental/torchwave/tests/nonzero_test.py:14-26
+1 velox/experimental/torchwave/tests/nonzero_test_run_pt2.py:14-60
+x | pytorch: examples for several scattered stores one after another
+2 velox/experimental/torchwave/tests/index_put_chain_test_run_pt2.py:14-71
+1 velox/experimental/torchwave/tests/index_put_chain_test.py:14-47
+x | locate the asynchronous dns resolver that is preinstalled on this machine
+2 CMake/Findc-ares.cmake:13-38
+x | python bindings: go through a query stage by stage and look at what comes out
+2 python/test/test_debugger_runner.py:14-313
+x* | cuda templates for unpacking colums on the card, included by kernels that are compiled at run time
+2 velox/experimental/wave/dwio/decode/DecodeOps.cuh:14-1139
+x | cmake function that compiles a check with intel's heterogeneous compiler and registers it
+2 velox/experimental/breeze/cmake/sycl.cmake:14-49

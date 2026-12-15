@@ -1,0 +1,15 @@
+{"id": "velox-st-01", "lang": "cpp", "pattern": "VELOX_CHECK_EQ($A, $B)", "path": "velox/exec", "expected_matches": 262}
+{"id": "velox-st-02", "lang": "cpp", "pattern": "std::make_unique<$T>($$$A)", "path": "velox/connectors", "expected_matches": 314}
+{"id": "velox-st-03", "lang": "cpp", "pattern": "$V.push_back($X)", "path": "velox/expression", "expected_matches": 260}
+{"id": "velox-st-04", "lang": "cpp", "pattern": "static_cast<$T>($X)", "path": "velox/common", "expected_matches": 361}
+{"id": "velox-st-05", "lang": "cpp", "pattern": "if ($X == nullptr) { $$$B }", "path": ".", "expected_matches": 993}
+{"id": "velox-st-06", "lang": "cpp", "pattern": "for (auto $I = 0; $I < $N; ++$I) { $$$BODY }", "path": "velox/vector", "expected_matches": 149}
+{"id": "velox-st-07", "lang": "cpp", "pattern": "return $X->size();", "path": "velox", "expected_matches": 38}
+{"id": "velox-st-08", "lang": "cpp", "pattern": "reinterpret_cast<$T>($X)", "path": "velox/dwio/dwrf", "expected_matches": 54}
+{"id": "velox-st-09", "lang": "cpp", "pattern": "std::optional<$T>", "path": "velox/core", "expected_matches": 55}
+{"id": "velox-st-10", "lang": "cpp", "pattern": "while ($C) { $$$BODY }", "path": "velox/functions", "expected_matches": 123}
+{"id": "velox-st-11", "lang": "cpp", "pattern": "EXPECT_EQ($A, $B)", "path": "velox/type", "expected_matches": 848}
+{"id": "velox-st-12", "lang": "cpp", "pattern": "switch ($X) { $$$CASES }", "path": "velox/exec", "expected_matches": 90}
+{"id": "velox-st-13", "lang": "cpp", "pattern": "$X.emplace_back($$$A)", "path": "velox/connectors", "expected_matches": 207}
+{"id": "velox-st-14", "lang": "python", "pattern": "def $NAME($$$ARGS): $$$BODY", "path": ".", "expected_matches": 289}
+{"id": "velox-st-15", "lang": "bash", "pattern": "local $X", "path": "scripts", "expected_matches": 82}

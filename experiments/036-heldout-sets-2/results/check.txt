@@ -1,0 +1,26 @@
+neo-grep minus the best other, 200,000 draws, three seeds; queries better / worse / equal; a bound reaches zero without one query: in how many cases
+gravitino all, file, zvec-grep: +0.0307 [-0.0004, +0.0630] [-0.0005, +0.0630] [-0.0004, +0.0630] 33 / 22 / 95; 99 of 150
+velox all, file, semble-all: -0.0082 [-0.0471, +0.0301] [-0.0472, +0.0302] [-0.0469, +0.0303] 35 / 33 / 82; 150 of 150
+velox config-error, file, semble-all: -0.0813 [-0.1693, -0.0017] [-0.1696, -0.0011] [-0.1694, -0.0013] 6 / 8 / 11; 7 of 25
+velox docs, span, semble-all: -0.1601 [-0.2817, -0.0473] [-0.2812, -0.0474] [-0.2820, -0.0475] 1 / 10 / 14; 0 of 25
+gravitino cross-lang-misc, file, semble-all: +0.0740 [+0.0127, +0.1538] [+0.0129, +0.1542] [+0.0129, +0.1544] 6 / 1 / 18; 0 of 25
+gravitino cross-lang-misc, span, zvec-grep: +0.0766 [+0.0217, +0.1444] [+0.0217, +0.1448] [+0.0220, +0.1446] 7 / 0 / 18; 0 of 25
+both cross-lang-misc, span, semble-all: +0.0548 [+0.0045, +0.1077] [+0.0046, +0.1077] [+0.0046, +0.1076] 11 / 2 / 37; 6 of 50
+
+first labels that the judge gave 0, with the size of the passage
+231 gravitino-config-10 first grade 1 namespace.py:55-77
+364 gravitino-symbol-12 first grade 2 PolicyTagRelService.java:299-327
+372 gravitino-symbol-12 first grade 2 PolicyTagRelService.java:269-297
+634 gravitino-config-04 first grade 1 NameValidationUtils.java:27-86
+652 gravitino-symbol-24 first grade 2 OwnerAuthorizationIT.java:374-389
+659 gravitino-symbol-24 first grade 2 OwnerAuthorizationIT.java:482-497
+661 gravitino-symbol-24 first grade 2 OwnerAuthorizationIT.java:297-322
+2019 velox-cross-18 first grade 1 claude.yml:161-170
+2437 velox-nl-ident-11 first grade 1 FileSink.cpp:162-195
+2644 velox-config-11 first grade 1 MmapAllocator.cpp:537-579
+2745 velox-nl-ident-20 first grade 1 CachedBufferedInput.cpp:639-654
+3230 velox-nl-ident-16 first grade 1 QueryConfigProvider.h:22-56
+3394 velox-nl-ident-14 first grade 1 CudfRowNumber.cpp:45-80
+3491 velox-docs-07 first grade 2 string.rst:417-425
+
+grades of the candidates by rank of the best result: {1: {0: 578, 2: 141, 1: 29}, 2: {1: 22, 0: 673, 2: 25}, 3: {0: 704, 2: 21, 1: 16}, 4: {0: 735, 1: 9, 2: 15}, 5: {0: 729, 2: 6, 1: 8}}

@@ -1,0 +1,406 @@
+## nl-code
+c | read only snapshot must pin its parent, else the storage handle dies when nobody references it
+2 catalogs/catalog-glue/src/main/java/org/apache/gravitino/catalog/glue/GravitinoGlueCatalog.java@CatalogStaticTableOperations
+c | query engine plugin: derive how to sign in at the lakehouse endpoint from the login already given
+2 trino-connector/src/common/main/java/org/apache/gravitino/trino/connector/GravitinoConfig.java@getIcebergRestCatalogConfig
+1 docs/trino-connector/authentication.md:198-213
+c | only the boss may touch accounts, everybody else just their own
+2 plugins/idp-basic/src/main/java/org/apache/gravitino/idp/web/rest/IdpAuthorizationFilter.java:70-78
+1 plugins/idp-basic/src/main/java/org/apache/gravitino/idp/web/rest/IdpAuthorizationFilter.java@isServiceAdmin
+1 plugins/idp-basic/src/main/java/org/apache/gravitino/idp/web/rest/IdpAuthorizationFilter.java@isSelfUserAccess
+c | notification ahead of reading out all labels of a tenant
+2 core/src/main/java/org/apache/gravitino/listener/api/event/ListTagsPreEvent.java@ListTagsPreEvent
+1 core/src/main/java/org/apache/gravitino/listener/api/event/ListTagsInfoPreEvent.java@ListTagsInfoPreEvent
+c | refuse text whose emoji got cut in half, or with a zero byte
+2 core/src/main/java/org/apache/gravitino/policy/sql/RestrictedSqlSourceParser.java@validateUnicode
+1 design-docs/tag-based-read-restrictions-for-iceberg-rest.md#Backslashes are literal characters. Unicode is not normalized ~1
+c | contract: remember single objects, forget one, without asking the database
+2 core/src/main/java/org/apache/gravitino/cache/SupportsEntityStoreCache.java@SupportsEntityStoreCache
+1 core/src/main/java/org/apache/gravitino/cache/EntityCache.java@EntityCache
+1 core/src/main/java/org/apache/gravitino/cache/GravitinoCache.java@GravitinoCache
+c | somebody read out the kafka queues of a container, how many came back
+2 core/src/main/java/org/apache/gravitino/listener/api/event/ListTopicEvent.java@ListTopicEvent
+c | assemble a machine learning artifact step by step: label, remark, newest revision
+2 core/src/main/java/org/apache/gravitino/connector/BaseModel.java@BaseModelBuilder
+1 core/src/main/java/org/apache/gravitino/meta/ModelEntity.java#public static class Builder {
+c | which knobs does the source in the upsert format from Uber take, which are mandatory
+2 catalogs/catalog-lakehouse-hudi/src/main/java/org/apache/gravitino/catalog/lakehouse/hudi/HudiCatalogPropertiesMetadata.java@PROPERTIES_METADATA
+1 docs/lakehouse-hudi-catalog.md#### Catalog Properties
+c | terminal: who made the top level container and when was it touched last
+2 clients/cli/src/main/java/org/apache/gravitino/cli/commands/MetalakeAudit.java@MetalakeAudit
+1 clients/cli/src/main/java/org/apache/gravitino/cli/commands/AuditCommand.java@AuditCommand
+c | postgres dialect: take a reader's lock on a business area's row and mark it as gone
+2 core/src/main/java/org/apache/gravitino/storage/relational/mapper/provider/postgresql/DomainMetaPostgreSQLProvider.java@DomainMetaPostgreSQLProvider
+1 core/src/main/java/org/apache/gravitino/storage/relational/mapper/provider/base/DomainMetaBaseSQLProvider.java@DomainMetaBaseSQLProvider
+c | looking up an account went wrong: tell the listeners, with its login
+2 core/src/main/java/org/apache/gravitino/listener/api/event/GetUserFailureEvent.java@GetUserFailureEvent
+c | amazon: in which part of the world does the bucket live, must not be left empty
+2 iceberg/iceberg-common/src/main/java/org/apache/gravitino/iceberg/common/IcebergConfig.java@S3_REGION
+1 catalogs/catalog-common/src/main/java/org/apache/gravitino/credential/config/S3CredentialConfig.java@S3_REGION
+1 docs/security/credential-vending.md:181-181
+c | web endpoint that makes a team of people, only for those entitled
+2 server/src/main/java/org/apache/gravitino/server/web/rest/GroupOperations.java@addGroup
+1 plugins/idp-basic/src/main/java/org/apache/gravitino/idp/web/rest/IdpGroupOperations.java@addGroup
+1 docs/open-api/groups.yaml#operationId: addGroup ~1
+c | does a shipped task blueprint carry a proper label and a readable revision
+2 core/src/main/java/org/apache/gravitino/job/BuiltInJobTemplateEventListener.java@isValidBuiltInJobTemplate
+1 core/src/main/java/org/apache/gravitino/job/BuiltInJobTemplateEventListener.java@isValidBuiltInName
+c | engines whose flavour of query language is known from the start
+2 api/src/main/java/org/apache/gravitino/rel/Dialects.java@Dialects
+2 clients/client-python/gravitino/api/rel/dialects.py@Dialects
+1 api/src/main/java/org/apache/gravitino/semantic/Dialects.java@Dialects
+1 clients/client-python/gravitino/api/semantic/dialects.py@Dialects
+c | try whether altered passwords would work, leaving nothing behind in the vault
+2 core/src/main/java/org/apache/gravitino/secret/SecretAlterChanges.java@prepareCatalogChangesForTest
+1 core/src/main/java/org/apache/gravitino/secret/SecretAlterChanges.java@prepareCatalogChanges
+c | a data source was switched on again, message for subscribers
+2 core/src/main/java/org/apache/gravitino/listener/api/event/EnableCatalogEvent.java@EnableCatalogEvent
+1 core/src/main/java/org/apache/gravitino/listener/api/event/EnableCatalogPreEvent.java@EnableCatalogPreEvent
+c* | hadoop side: rember what was fetched about folders so the server isnt asked over and ovr again
+2 clients/filesystem-hadoop3/src/main/java/org/apache/gravitino/filesystem/hadoop/FilesetMetadataCache.java@FilesetMetadataCache
+c | postgres lists of moments, zoned or not: take whatever the driver really returns
+2 spark-connector/spark-common/src/main/java/org/apache/gravitino/spark/connector/jdbc/SparkJdbcTable.java@alignTimestampArrays
+c | what outsiders see of a background run: state, begin, end, console output
+2 server/src/main/java/org/apache/gravitino/server/web/rest/JobOperations.java#static JobDTO toDTO(JobEntity jobEntity) {
+1 common/src/main/java/org/apache/gravitino/dto/job/JobDTO.java@JobDTO
+c | how much may be held in memory, guessed from ten tenants with lots of children, then doubled
+2 core/src/main/java/org/apache/gravitino/cache/EntityCacheWeigher.java:68-109
+c | dummy machine learning artifact for the unit checks
+2 core/src/test/java/org/apache/gravitino/TestModel.java@TestModel
+c | browser check: open one sheet of the doris warehouse, its attribute shows up, then the second pane
+2 web/integration-test/src/test/java/org/apache/gravitino/integration/test/web/ui/CatalogsPageDorisTest.java@testDorisTableDetail
+1 web-v2/integration-test/src/test/java/org/apache/gravitino/integration/test/web/ui/CatalogsPageDorisTest.java@testDorisTableDetail
+c* | stream engin: if nobody asks for temporary sources, you get the ordinary keeper, check
+2 flink-connector/flink-common/src/test/java/org/apache/gravitino/flink/connector/store/TestGravitinoCatalogStoreFactory.java@testEndToEnd_sessionCatalogAbsent_returnsPlainGravitinoCatalogStore
+
+## nl-ident
+i | MetalakeSetRequest: consequence of leaving the flag out of the body
+2 common/src/main/java/org/apache/gravitino/dto/requests/MetalakeSetRequest.java@MetalakeSetRequest
+1 clients/client-python/gravitino/dto/requests/metalake_set_request.py@MetalakeSetRequest
+i | JobEvent: good or bad ending by default
+2 core/src/main/java/org/apache/gravitino/listener/api/event/job/JobEvent.java@JobEvent
+i | RemoveTopicProperty handle: what the terminal says if the queue does not exist
+2 clients/cli/src/main/java/org/apache/gravitino/cli/commands/RemoveTopicProperty.java@handle
+i | ListTagsInfoEvent: amount unknown, which figure do I see then
+2 core/src/main/java/org/apache/gravitino/listener/api/event/ListTagsInfoEvent.java@ListTagsInfoEvent
+i | AzureAccountKeyCredential initialize: is the moment it runs out respected
+2 api/src/main/java/org/apache/gravitino/credential/AzureAccountKeyCredential.java:76-83
+1 clients/client-python/gravitino/api/credential/azure_account_key_credential.py@__init__
+i | TableColumnSQLProviderFactory: which engines need statements of their own
+2 core/src/main/java/org/apache/gravitino/storage/relational/mapper/TableColumnSQLProviderFactory.java@TableColumnSQLProviderFactory
+i | SupportsCalculateTableStatistics: figures for the whole thing only, or also for each slice
+2 maintenance/optimizer-api/src/main/java/org/apache/gravitino/maintenance/optimizer/api/updater/SupportsCalculateTableStatistics.java@SupportsCalculateTableStatistics
+i | LineUtil getCharWidth: how many cells does a chinese letter take
+2 clients/cli/src/main/java/org/apache/gravitino/cli/outputs/LineUtil.java@getCharWidth
+1 clients/cli/src/main/java/org/apache/gravitino/cli/outputs/LineUtil.java#FULL_WIDTH_PATTERN =
+i | FileLocationResponse: is an empty path let through
+2 common/src/main/java/org/apache/gravitino/dto/responses/FileLocationResponse.java@FileLocationResponse
+1 clients/client-python/gravitino/dto/responses/file_location_response.py@FileLocationResponse
+i | ListGroupsEvent: how many teams came back, and which constructor is on its way out
+2 core/src/main/java/org/apache/gravitino/listener/api/event/ListGroupsEvent.java@ListGroupsEvent
+i | GrantGroupRolesEvent: may the caller alter his collection afterwards without harm
+2 core/src/main/java/org/apache/gravitino/listener/api/event/GrantGroupRolesEvent.java@GrantGroupRolesEvent
+i | DomainCreateRequest BackingTag: reuse an old label or make a fresh one
+2 common/src/main/java/org/apache/gravitino/dto/requests/DomainCreateRequest.java:95-117
+1 clients/client-python/gravitino/dto/requests/domain_create_request.py@BackingTagCreate
+i | BuiltinRESTCatalogProviders: what comes without an extra jar
+2 spark-connector/spark-common/src/main/java/org/apache/gravitino/spark/connector/plugin/restcatalog/BuiltinRESTCatalogProviders.java@BuiltinRESTCatalogProviders
+i | LoadViewAuthzHandler process: why is a second kind of object looked at under the same label
+2 iceberg/iceberg-rest-server/src/main/java/org/apache/gravitino/server/web/filter/LoadViewAuthzHandler.java@process
+i | ManifestRewriteJobContext jobOptions: what is sent if nobody decided about keeping things in memory
+2 maintenance/optimizer/src/main/java/org/apache/gravitino/maintenance/optimizer/recommender/handler/ManifestRewriteJobContext.java@jobOptions
+i | JsonDateSerializer: how does a moment look on the wire, and who invented it
+2 authorizations/authorization-ranger/src/main/java/org/apache/gravitino/authorization/ranger/reference/JsonDateSerializer.java@JsonDateSerializer
+i | JobExecutor submitJob: reply got lost on the way, did it start or not
+2 core/src/main/java/org/apache/gravitino/connector/job/JobExecutor.java:48-99
+1 docs/development/custom-job-executor.md#### Recover Unrecorded Submissions
+i | GravitinoHandle: turn it into text and back, and peel off the wrapper
+2 trino-connector/src/common/main/java/org/apache/gravitino/trino/connector/GravitinoHandle.java@GravitinoHandle
+i | MonitorMetricsCommand: can I look at one slice of several tables in a single go
+2 maintenance/optimizer/src/main/java/org/apache/gravitino/maintenance/optimizer/command/MonitorMetricsCommand.java@execute
+i | IcebergNamespaceHookDispatcher importSchema: outcome when nobody is there to take it over
+2 iceberg/iceberg-rest-server/src/main/java/org/apache/gravitino/iceberg/service/dispatcher/IcebergNamespaceHookDispatcher.java@importSchema
+i | FilesetVersionPostgreSQLProvider: mark the revisions below many parents as gone in one go
+2 core/src/main/java/org/apache/gravitino/storage/relational/mapper/provider/postgresql/FilesetVersionPostgreSQLProvider.java@softDeleteFilesetVersionsBySchemaIds
+1 core/src/main/java/org/apache/gravitino/storage/relational/mapper/provider/base/FilesetVersionBaseSQLProvider.java@softDeleteFilesetVersionsBySchemaIds
+i* | ArticleAssetBindingsResponse: what if teh server forgets to say wether another page follows
+2 common/src/main/java/org/apache/gravitino/dto/responses/ArticleAssetBindingsResponse.java:48-55
+i | testDynamicConnectorDoesNotStartTheManager: what must the failure not mention
+2 trino-connector/src/common/test/java/org/apache/gravitino/trino/connector/TestGravitinoConnectorFactoryStart.java@testDynamicConnectorDoesNotStartTheManager
+i | testSetPropertyRotatesWriteThroughSecret: from which moment on is the fresh password visible
+2 core/src/test/java/org/apache/gravitino/secret/TestSecretManagerAlter.java@testSetPropertyRotatesWriteThroughSecret
+i | TestPaimonCatalogBinding: why would nobody else notice a wrong spelling
+2 spark-connector/v3.5/spark/src/test/java/org/apache/gravitino/spark/connector/paimon/TestPaimonCatalogBinding.java@TestPaimonCatalogBinding
+
+## symbol
+s | GravitinoIcebergCatalogSpark35
+2 spark-connector/v3.5/spark/src/main/java/org/apache/gravitino/spark/connector/iceberg/GravitinoIcebergCatalogSpark35.java@GravitinoIcebergCatalogSpark35
+s | class ExceptionUtils
+2 core/src/main/java/org/apache/gravitino/storage/relational/utils/ExceptionUtils.java@ExceptionUtils
+s | GravitinoTableInfoHelper
+2 spark-connector/spark-common/src/main/java/org/apache/gravitino/spark/connector/utils/GravitinoTableInfoHelper.java@GravitinoTableInfoHelper
+s | NO_TRUSTED_PROXIES
+2 server-common/src/main/java/org/apache/gravitino/server/web/ClientAddressResolver.java@NO_TRUSTED_PROXIES
+s | sanitizeMalformedPercentEscapes
+2 common/src/main/java/org/apache/gravitino/utils/JdbcUrlUtils.java@sanitizeMalformedPercentEscapes
+s | ViewRelationQualifier.qualifyExpression
+2 spark-connector/spark-common/src/main/java/org/apache/gravitino/spark/connector/hive/ViewRelationQualifier.java@qualifyExpression
+s | HiveTableHandle
+2 catalogs/catalog-hive/src/main/java/org/apache/gravitino/catalog/hive/HiveTableHandle.java@HiveTableHandle
+s | GenericEntity.Builder
+2 core/src/main/java/org/apache/gravitino/meta/GenericEntity.java@Builder
+s | SetTagProperty
+2 clients/cli/src/main/java/org/apache/gravitino/cli/commands/SetTagProperty.java@SetTagProperty
+s | COSTokenProvider getGeneratorClassName
+2 bundles/tencent/src/main/java/org/apache/gravitino/cos/credential/COSTokenProvider.java@getGeneratorClassName
+s | interface RelationalBackend
+2 core/src/main/java/org/apache/gravitino/storage/relational/RelationalBackend.java@RelationalBackend
+s | PolicyTagRelService
+2 core/src/main/java/org/apache/gravitino/storage/relational/service/PolicyTagRelService.java@PolicyTagRelService
+s | EnableMetalakeFailureEvent
+2 core/src/main/java/org/apache/gravitino/listener/api/event/EnableMetalakeFailureEvent.java@EnableMetalakeFailureEvent
+s | FunctionImpls.ofPython
+2 api/src/main/java/org/apache/gravitino/function/FunctionImpls.java:96-105
+2 api/src/main/java/org/apache/gravitino/function/FunctionImpls.java:107-124
+s | DeleteModelEvent
+2 core/src/main/java/org/apache/gravitino/listener/api/event/DeleteModelEvent.java@DeleteModelEvent
+s* | ListModelVersionFailuerEvent
+2 core/src/main/java/org/apache/gravitino/listener/api/event/ListModelVersionFailureEvent.java@ListModelVersionFailureEvent
+s | metadataLocationCandidates
+2 iceberg/iceberg-common/src/main/java/org/apache/gravitino/iceberg/common/cache/SupportsMetadataLocation.java:40-48
+2 iceberg/iceberg-common/src/main/java/org/apache/gravitino/iceberg/common/cache/SupportsMetadataLocation.java:50-60
+2 iceberg/iceberg-common/src/main/java/org/apache/iceberg/jdbc/JdbcCatalogWithMetadataLocationSupport.java:81-85
+2 iceberg/iceberg-common/src/main/java/org/apache/iceberg/jdbc/JdbcCatalogWithMetadataLocationSupport.java:87-157
+s | INVALID_POLICY_NAME
+2 authorizations/authorization-common/src/main/java/org/apache/gravitino/authorization/common/ErrorMessages.java@INVALID_POLICY_NAME
+s | DisablePolicyPreEvent
+2 core/src/main/java/org/apache/gravitino/listener/api/event/policy/DisablePolicyPreEvent.java@DisablePolicyPreEvent
+s | DomainHookDispatcher setOwners
+2 core/src/main/java/org/apache/gravitino/hook/DomainHookDispatcher.java@setOwners
+s | softDeleteFunctionVersionMetasBySchemaIds
+2 core/src/main/java/org/apache/gravitino/storage/relational/mapper/provider/base/FunctionVersionMetaBaseSQLProvider.java@softDeleteFunctionVersionMetasBySchemaIds
+2 core/src/main/java/org/apache/gravitino/storage/relational/mapper/provider/postgresql/FunctionVersionMetaPostgreSQLProvider.java@softDeleteFunctionVersionMetasBySchemaIds
+2 core/src/main/java/org/apache/gravitino/storage/relational/mapper/FunctionVersionMetaSQLProviderFactory.java@softDeleteFunctionVersionMetasBySchemaIds
+1 core/src/main/java/org/apache/gravitino/storage/relational/mapper/FunctionVersionMetaMapper.java@softDeleteFunctionVersionMetasBySchemaIds
+s | EntityCombinedView
+2 core/src/main/java/org/apache/gravitino/catalog/EntityCombinedView.java@EntityCombinedView
+s | TestAliyunBundleConnectorLinkage
+2 bundles/aliyun-bundle/src/test/java/org/apache/gravitino/bundles/TestAliyunBundleConnectorLinkage.java@TestAliyunBundleConnectorLinkage
+s | OwnerAuthorizationIT
+2 clients/client-java/src/test/java/org/apache/gravitino/client/integration/test/authorization/OwnerAuthorizationIT.java@OwnerAuthorizationIT
+s | mockLoggedInClient
+2 catalogs/hadoop-common/src/test/java/org/apache/gravitino/catalog/hadoop/fs/TestHDFSFileSystemProxy.java@mockLoggedInClient
+
+## docs
+d | starrocks: first statements against the lakehouse, from a new container to reading a row back
+2 docs/iceberg-rest-engine/starrocks.md### Examples
+d | origin tracking: down to which granularity, for which engines
+2 docs/lineage/lineage.md### Capabilities
+1 docs/lineage/gravitino-flink-lineage.md### Capabilities
+1 docs/lineage/gravitino-spark-lineage.md### Capabilities
+d | removing big datasets in the background: which alternatives were rejected, and why no plugin mechanism
+2 design-docs/async-iceberg-rest-hard-deletion.md### 4. Solution Investigations
+d | stored query: how do I make, change and get rid of one over http, java and python
+2 docs/manage-view-metadata-using-gravitino.md### View Operations
+1 docs/open-api/views.yaml:20-200
+d | hand origin events over to marquez, with an api key
+2 docs/lineage/gravitino-server-lineage.md### Lineage HTTP Sink
+d | business areas: in which order are rows frozen so that two writers do not get stuck, per action
+2 design-docs/domain-design.md#### Locking
+d | automatic upkeep of tables: what works today without writing my own extension, what is missing
+2 docs/table-maintenance-service/optimizer.md### Alpha Scope
+d | which legal texts must go into the jars we publish, and how are they put together
+2 dev/release/maven/README.md# Legal documents for Maven artifacts
+d | does the overview of a label also show things that got it from their parent
+2 docs/tags.md#### Finding Where a Tag Is Used
+d | spark's byte, short and friends: what do they turn into here
+2 docs/spark-connector/spark-connector.md### Datatype Mapping
+1 docs/flink-connector/flink-connector.md### Datatype Mapping
+d* | temporarly act with less rigths: can it ever give me more than i have
+2 design-docs/gravitino-role-assumption.md#### 3.3 Semantics
+1 docs/security/access-control.md### Narrowing Access with Active Roles
+d | who is allowed to start background work, and who may change its blueprint
+2 docs/jobs.md### Permissions
+1 docs/security/access-control.md:248-250
+d | figures per slice of a big table: why bother
+2 docs/statistics.md#### Partition Statistics
+1 docs/manage-statistics-in-gravitino.md### Partition Statistics
+d | oldest cluster version on which the lance server can be deployed
+2 docs/lance-rest-server-chart.md### Prerequisites
+1 docs/chart.md### Prerequisites
+1 docs/iceberg-rest-catalog-chart.md### Prerequisites
+d | first proposal: which fields say who made something and who touched it last
+2 rfc/rfc-1/rfc-1.md##### AuditInfo
+d | check that our S3 substitute written in rust still works with us
+2 integration-test-common/README-rustfs.md### Run the compatibility checks
+d | how does trino get to know my sources, and how long until a change arrives
+2 docs/trino-connector/trino-connector.md### Introduction
+d | throw away old versions of an iceberg table but always keep the last few: which parameter wins
+2 docs/table-maintenance-service/optimizer-cli-reference.md:624-639
+1 docs/table-maintenance-service/optimizer.md#### Snapshot expiry
+d | what was demanded of the way keys are built in the embedded store
+2 rfc/rfc-2/Entity-key-encoding-for-kv-store.md#### Target
+d | add, drop, rename through trino on a hive source, examples
+2 docs/trino-connector/catalog-hive.md#### Modify a Table
+1 docs/trino-connector/catalog-hive.md#### Alter Table
+d | ask one cluster for what lies in another region without dragging everything over the wire
+2 docs/trino-connector/trino-cascading-query.md### Background
+d | shared loader of classes: where may the counter be touched, and why is it no atomic
+2 core/src/main/java/org/apache/gravitino/utils/PooledClassLoaderEntry.java:23-33
+d | planner writes would get lost because the pool does not save by itself: how is that avoided
+2 plugins/maintenance/src/main/java/org/apache/gravitino/maintenance/scheduler/policy/expand/PolicyExpandClient.java:88-97
+1 plugins/maintenance/src/main/java/org/apache/gravitino/maintenance/scheduler/AutocommitDataSources.java@AutocommitDataSources
+d | ship support for another lakehouse format to the spark plugin in a jar of my own
+2 spark-connector/spark-common/src/main/java/org/apache/gravitino/spark/connector/plugin/SparkCatalogExtension.java:21-31
+d* | why is the query engine pinged evry time insted of remembering that it was up
+2 trino-connector/src/common/main/java/org/apache/gravitino/trino/connector/catalog/CatalogRegister.java:90-100
+
+## config-error
+e | IllegalArgumentException: metadataObjectType cannot be null
+2 core/src/main/java/org/apache/gravitino/storage/relational/service/OrphanedMetadataObjectRelationService.java#metadataObjectType cannot be null ~1
+e | Scope cannot be null.
+2 catalogs/catalog-fileset/src/main/java/org/apache/gravitino/catalog/fileset/FilesetCatalogCapability.java#"Scope cannot be null." ~1
+2 catalogs/catalog-model/src/main/java/org/apache/gravitino/catalog/model/ModelCatalogCapability.java#"Scope cannot be null." ~1
+2 catalogs/catalog-lakehouse-generic/src/main/java/org/apache/gravitino/catalog/lakehouse/generic/GenericCatalogCapability.java#"Scope cannot be null." ~1
+e | "partitionName" must not be null or empty
+2 common/src/main/java/org/apache/gravitino/dto/stats/PartitionStatisticsDTO.java#must not be null or empty ~1
+2 common/src/main/java/org/apache/gravitino/dto/stats/PartitionStatisticsUpdateDTO.java:72-73
+2 common/src/main/java/org/apache/gravitino/dto/stats/PartitionStatisticsDropDTO.java:65-66
+e | The metalake name 'system' is reserved.
+2 core/src/main/java/org/apache/gravitino/metalake/MetalakeNormalizeDispatcher.java#"The metalake name '" ~1
+1 core/src/test/java/org/apache/gravitino/metalake/TestMetalakeNormalizeDispatcher.java#The metalake name 'system' is reserved. ~1
+1 core/src/main/java/org/apache/gravitino/utils/NameValidationUtils.java#"' is reserved." ~1
+e | pollIntervalMs must be positive
+2 core/src/main/java/org/apache/gravitino/storage/relational/EntityChangeLogCleaner.java#pollIntervalMs must be positive ~1
+e | IllegalStateException: Entity store data source is not available
+2 plugins/maintenance/src/main/java/org/apache/gravitino/maintenance/scheduler/AutocommitDataSources.java#Entity store data source is not available ~1
+e | No forwarded user token found in session extra-credentials
+2 trino-connector/src/common/main/java/org/apache/gravitino/trino/connector/security/GravitinoAuthProvider.java#No forwarded user token found in session ~1
+1 trino-connector/src/common/test/java/org/apache/gravitino/trino/connector/TestGravitinoConnectorForwardUser.java:282-282
+1 trino-connector/src/common/test/java/org/apache/gravitino/trino/connector/TestGravitinoConnectorForwardUser.java:304-304
+e | MetricsSystem is not initialized, MethodMonitorAspect is disabled.
+2 core/src/main/java/org/apache/gravitino/metrics/MethodMonitorAspect.java#MethodMonitorAspect is disabled. ~1
+e | providers must not be null
+2 common/src/main/java/org/apache/gravitino/dto/responses/SecretProviderListResponse.java#"providers must not be null" ~1
+e* | canot create namespace with null input
+2 api/src/main/java/org/apache/gravitino/Namespace.java#Cannot create a namespace with null input ~1
+1 api/src/main/java/org/apache/gravitino/Namespace.java#Cannot create a namespace with null levels ~1
+1 clients/client-python/gravitino/namespace.py#Cannot create a namespace with null levels ~1
+e | code must be > 0
+2 common/src/main/java/org/apache/gravitino/dto/responses/BulkError.java#"code must be > 0" ~1
+e | Invalid temporal literal for DATE
+2 core/src/main/java/org/apache/gravitino/policy/sql/SqlTypeValidator.java#"Invalid temporal literal for " ~1
+1 core/src/test/resources/restricted-sql-v1-cases.golden:222-222
+e | Unsupported JDBC type: ORACLE
+2 plugins/idp-basic/src/main/java/org/apache/gravitino/idp/storage/relational/converters/IdpSQLExceptionConverter.java#"Unsupported JDBC type: " ~1
+e | get my own code informed about everything that happens on the server
+2 core/src/main/java/org/apache/gravitino/listener/EventListenerManager.java:51-53
+2 docs/gravitino-server-config.md#| `gravitino.eventListener.names` ~2
+1 docs/table-maintenance-service/service.md#gravitino.eventListener.names = post ~1
+e | plug in my own runner for background work instead of the shipped ones
+2 core/src/main/java/org/apache/gravitino/Configs.java@JOB_EXECUTOR
+2 docs/development/custom-job-executor.md#### Register the Job Executor
+1 core/src/main/java/org/apache/gravitino/job/JobExecutorFactory.java:53-56
+1 docs/gravitino-server-config.md#`gravitino.jobExecutor. ~1
+e | vector format: limit of what is held in memory for lookups, per connection
+2 lance/lance-common/src/main/java/org/apache/gravitino/lance/common/utils/LanceConstants.java@LANCE_SESSION_INDEX_CACHE_SIZE_BYTES
+2 docs/lakehouse-generic-catalog.md#`lance.session.index-cache-size-bytes` ~1
+e | folders on remote storage: hand an option to hadoop that the product itself does not know
+2 catalogs/hadoop-common/src/main/java/org/apache/gravitino/catalog/hadoop/fs/FileSystemProvider.java@GRAVITINO_BYPASS
+1 core/src/main/java/org/apache/gravitino/connector/BaseCatalog.java@CATALOG_BYPASS_PREFIX
+e | hologres: which attributes are worth showing to people
+2 catalogs-contrib/catalog-jdbc-hologres/src/main/java/org/apache/gravitino/catalog/hologres/operation/HologresTableOperations.java@USER_RELEVANT_PROPERTIES
+1 docs/jdbc-hologres-catalog.md#### Table Properties
+e | alibaba storage: public half of the fixed login pair
+2 catalogs/catalog-common/src/main/java/org/apache/gravitino/credential/config/OSSCredentialConfig.java@OSS_ACCESS_KEY_ID
+2 iceberg/iceberg-common/src/main/java/org/apache/gravitino/iceberg/common/IcebergConfig.java@OSS_ACCESS_KEY_ID
+e | trino: under which extra credential does the forwarded login of the person arrive
+2 trino-connector/src/common/main/java/org/apache/gravitino/trino/connector/security/GravitinoAuthProvider.java@USER_TOKEN_CREDENTIAL_KEY
+2 docs/trino-connector/authentication.md:189-189
+1 dev/docker/trino-connectors/README.md#| `gravitino.client.session.userTokenCredentialKey` ~1
+e* | aws: which identity is asumed to hand out short lived keys
+2 catalogs/catalog-common/src/main/java/org/apache/gravitino/credential/config/S3CredentialConfig.java@S3_ROLE_ARN
+1 docs/security/credential-vending.md#| `s3-role-arn`               | ARN of the role Gravitino assumes ~1
+1 docs/security/credential-vending.md#| `s3-role-arn`               | ARN of the role to assume ~1
+e | spark 3.5 with doris: settings a reader is forbidden to override
+2 spark-connector/v3.5/spark/src/main/java/org/apache/gravitino/spark/connector/jdbc/doris/DorisPropertiesConverter35.java@PROTECTED_OPTIONS
+e | hive: how long to wait until the login file for the ticket server has been downloaded
+2 catalogs/hive-metastore-common/src/main/java/org/apache/gravitino/hive/kerberos/KerberosConfig.java@FETCH_TIMEOUT_SEC_ENTRY
+1 iceberg/iceberg-common/src/main/java/org/apache/gravitino/iceberg/common/authentication/kerberos/KerberosConfig.java@FETCH_TIMEOUT_SEC_ENTRY
+1 catalogs/hadoop-common/src/main/java/org/apache/gravitino/catalog/hadoop/fs/kerberos/KerberosConfig.java@FETCH_TIMEOUT_SEC_ENTRY
+e | where does the record of who did what go, and which name connects code and logging setup
+2 core/src/main/java/org/apache/gravitino/audit/FileAuditWriter.java@AUDIT_LOGGER_NAME
+2 conf/log4j2.properties.template:124-127
+e | upkeep recommendations: choose where the figures about a table come from
+2 maintenance/optimizer-api/src/main/java/org/apache/gravitino/maintenance/optimizer/common/conf/OptimizerConfig.java@STATISTICS_PROVIDER_CONFIG
+1 conf/gravitino-optimizer.conf.template#gravitino.optimizer.recommender.statisticsProvider ~1
+
+## cross-lang-misc
+x | python checks: a stored query survives the trip through json, also without a remark
+2 clients/client-python/tests/unittests/dto/rel/test_view_dto.py:29-293
+1 common/src/test/java/org/apache/gravitino/dto/rel/TestViewDTO.java@TestViewDTO
+x | rust: attach the remote folder to a local directory and detach it, faked or for real
+2 clients/filesystem-fuse/src/gvfs_fuse.rs:19-148
+1 clients/filesystem-fuse/src/lib.rs:19-62
+x | sql that gives the query engine's account every right in mysql, for two chained clusters
+2 trino-connector/integration-test/trino-test-tools/trino-cascading-env/init/mysql/init.sql:1-20
+2 integration-test-common/docker-script/init/mysql/init.sql:1-20
+x | build script: keep the fat metastore jar small, put the optional s3 jars next to it for checks only
+2 catalogs/catalog-lakehouse-paimon/build.gradle.kts:19-335
+x | python checks: list, fetch, add and drop slices of a table against a faked server
+2 clients/client-python/tests/unittests/test_relational_table.py:19-227
+1 clients/client-java/src/test/java/org/apache/gravitino/client/TestRelationalTable.java@TestRelationalTable
+x | react: show the children only in the browser, not while rendering on the server
+2 web/web/src/lib/provider/client.js:20-34
+2 web-v2/web/src/lib/provider/client.js:20-34
+x | javascript: which heading and which panes the right side shows, depending on how deep one has clicked
+2 web/web/src/app/metalakes/metalake/rightContent/tabsContent/TabsContent.js:20-330
+x | python assistant: make, change and link formal vocabularies over http
+2 mcp-server/mcp_server/client/plain/plain_rest_client_ontology_operation.py:18-185
+1 mcp-server/mcp_server/client/ontology_operation.py@OntologyOperation
+x | python: body for a new stored query, the same engine must not occur twice
+2 clients/client-python/gravitino/dto/requests/view_create_request.py:18-96
+1 common/src/main/java/org/apache/gravitino/dto/requests/ViewCreateRequest.java@ViewCreateRequest
+x | editor settings of the new browser interface: short import paths, no type strictness
+2 web-v2/web/jsconfig.json:1-33
+2 web/web/jsconfig.json:1-26
+x* | python: do passwords of parent and child end up in the same bag of setings, and who wins, checks
+2 clients/client-python/tests/unittests/test_gvfs_merge_secrets.py:18-705
+x | python: slice a table by the plain value of a column
+2 clients/client-python/gravitino/dto/rel/partitioning/identity_partitioning_dto.py:18-36
+1 common/src/main/java/org/apache/gravitino/dto/rel/partitioning/IdentityPartitioningDTO.java@IdentityPartitioningDTO
+x | python against a live server: from a table to all models built on it, in which order
+2 clients/client-python/tests/integration/test_semantic_model_source_lookup.py:18-226
+1 core/src/test/java/org/apache/gravitino/catalog/TestSemanticModelSourceLookup.java@TestSemanticModelSourceLookup
+x | api description: ask the main server where the lakehouse endpoint listens
+2 docs/open-api/system.yaml:18-95
+1 common/src/main/java/org/apache/gravitino/dto/responses/IcebergRESTServiceResponse.java@IcebergRESTServiceResponse
+x | python: to which business areas does a table or topic belong
+2 clients/client-python/gravitino/client/metadata_object_domain_operations.py:18-69
+1 clients/client-java/src/main/java/org/apache/gravitino/client/MetadataObjectDomainOperations.java@MetadataObjectDomainOperations
+x | trino image: look at the inside of the java process through sql
+2 dev/docker/trino/conf/catalog/jmx.properties:1-19
+x | python: answer with the place where a given revision of a machine learning artifact lies
+2 clients/client-python/gravitino/dto/responses/model_version_uri_response.py:18-42
+1 common/src/main/java/org/apache/gravitino/dto/responses/ModelVersionUriResponse.java@ModelVersionUriResponse
+x | javascript: colours and breakpoints for the utility css classes
+2 web-v2/web/src/lib/theme/tailwind.js:20-32
+2 web/web/src/lib/theme/tailwind.js:20-32
+x | python: send new figures about an object, unnamed ones are refused
+2 clients/client-python/gravitino/dto/requests/statistics_update_request.py:18-64
+1 common/src/main/java/org/apache/gravitino/dto/requests/StatisticsUpdateRequest.java@StatisticsUpdateRequest
+x | python: turn every element into another type, holes stay holes
+2 clients/client-python/gravitino/dto/semantic/semantic_dto_utils.py:18-47
+x | unittest: a rule that applies to several labels, repeats dropped, order does not matter
+2 clients/client-python/tests/unittests/api/policy/test_tag_values_selector.py:18-70
+1 api/src/test/java/org/apache/gravitino/policy/TestTagValuesSelector.java@TestTagValuesSelector
+x | kotlin script: two old metastore generations must be ready ahead of the checks for upsert tables
+2 catalogs/catalog-lakehouse-hudi/build.gradle.kts:19-207
+x | python: which models are built on this table, request path and answer
+2 clients/client-python/gravitino/client/metadata_object_semantic_model_operations.py:18-47
+1 clients/client-java/src/main/java/org/apache/gravitino/client/MetadataObjectSemanticModelOperations.java@MetadataObjectSemanticModelOperations
+x* | pyhton checks: extra headers of one call must not show up in the nxt one
+2 clients/client-python/tests/unittests/test_http_client_headers.py:18-174
+x | shell: entry point of the lakehouse container, skip rewriting the settings inside kubernetes
+2 dev/docker/iceberg-rest-server/start-iceberg-rest-server.sh:19-35
+1 dev/docker/lance-rest-server/start-lance-rest-server.sh:19-35

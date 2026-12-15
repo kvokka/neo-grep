@@ -83,14 +83,14 @@ whole entity) and `zvec-grep-short` (a hit is the lines the CLI prints). The zve
 vendored `.repos/`. semble needs 2.6 GB (fair) or 5 GB (default): prefix it with `flock ../_cache/heavy.lock`.
 To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns the per-query rows and the summary.
 
-### Held-out sets (`--scope juju`, `otp`, `iggy`, `galaxy`)
+### Held-out sets (`--scope juju`, `otp`, `iggy`, `galaxy`, `gravitino`, `velox`)
 
 150 queries each on juju/juju (Go) and OpenTripPlanner (Java), from [021-heldout-sets](../021-heldout-sets/README.md), and on apache/iggy (Rust) and galaxyproject/galaxy
-(Python), from [025-fair-labels](../025-fair-labels/README.md). Same metrics, tools and result format.
-Never tune on them and do not read the failures. **`iggy` and `galaxy` may be run once per future recipe**; `juju` and `otp` are used up.
+(Python), from [025-fair-labels](../025-fair-labels/README.md), and on apache/gravitino (Java) and velox (C++), from [036-heldout-sets-2](../036-heldout-sets-2/README.md). Same metrics, tools and result format.
+Never tune on them and do not read the failures. **`iggy` and `galaxy` may be run once per future recipe**; `juju` and `otp` are used up. **`gravitino` and `velox` get one run of a frozen recipe**, their queries are not to be read before it.
 
-A scope uses `queries-fair.jsonl`, the first labels plus those of the blind pools of 025 and [034](../034-blind-judging/README.md) (`by: pool-025`, `pool-034`). `queries.jsonl` next to it has the first labels only. The stored runs `neo-grep`
-and `neo-grep-020` are of recipes 017 and 020, which [028](../028-recipe-024-port/README.md) replaced; those of recipe 024 are in its `results/`, those of the present recipe in [031](../031-accuracy-ties/README.md)'s.
+A scope uses `queries-fair.jsonl`, the first labels plus those of the blind pools of 025 and [034](../034-blind-judging/README.md) (`by: pool-025`, `pool-034`; `gravitino` and `velox`: `pool-036`). `queries.jsonl` next to it has the first labels only. The stored runs `neo-grep`
+and `neo-grep-020` are of recipes 017 and 020, which [028](../028-recipe-024-port/README.md) replaced; those of recipe 024 are in its `results/`, those of the present recipe in [031](../031-accuracy-ties/README.md)'s. All runs on `gravitino` and `velox` are in 036's `results/`.
 
 ```bash
 mise x -- uv run t3.py sync --scope iggy                                # pinned checkout in _data/heldout/

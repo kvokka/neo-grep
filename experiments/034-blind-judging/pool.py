@@ -18,6 +18,7 @@ from jev import MAX_LINES, definition, window  # noqa: E402
 from pool import queries, ranges, touch  # noqa: E402  (025; this file is run as a script, so the name is free)
 from repos import HELDOUT, REPOS, files, lines, set_dir  # noqa: E402
 
+REPOS = {r: REPOS[r] for r in ("juju", "otp", "iggy", "galaxy")}  # the sets of this round, there are more now
 CACHE = HERE.parent / "_cache" / "034"
 TOOLS = ("neo-grep", "semble", "semble-all", "zvec-grep", "zvec-grep-short")
 KNOWN_FROM = ("semble", "semble-all", "zvec-grep")  # whose judged results go along, for the queries where neo-grep has an unjudged one

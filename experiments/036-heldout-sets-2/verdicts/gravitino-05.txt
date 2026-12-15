@@ -1,0 +1,97 @@
+431 0
+432 1 35-41  # says the per-key count is guarded by compute(), not why it is a plain int
+433 0
+434 0
+435 0
+436 0
+437 2 28-32  # threading contract: only inside compute(), why int instead of AtomicInteger
+438 0
+439 0
+440 0
+441 0
+442 0
+443 0
+444 0
+445 0
+446 0
+447 0
+448 0
+449 0
+450 0
+451 0
+452 0
+453 0
+454 0
+455 0
+456 0
+457 0
+458 0
+459 0
+460 0
+461 0
+462 0
+463 0
+464 0
+465 0
+466 0
+467 0
+468 0
+469 0
+470 1 64-72  # lock order of domain rows for parent and status changes only, not every operation
+471 0
+472 2 34-156  # the class itself
+473 0
+474 0
+475 0
+476 0
+477 0
+478 0
+479 0
+480 0
+481 0
+482 0
+483 0
+484 0
+485 0
+486 0
+487 0
+488 0
+489 0
+490 0
+491 0
+492 0
+493 0
+494 0
+495 0
+496 0
+497 0
+498 0
+499 0
+500 0
+501 0
+502 0
+503 2 34-41  # Python twin: validate raises ValueError when the flag is None
+504 0
+505 0
+506 0
+507 0
+508 2 53-61  # validate throws IllegalArgumentException when inUse is null
+509 1 222-226  # server turns the failed validation into an error response
+510 0
+511 2 22-41  # which legal documents go into which JARs and how they are assembled
+512 0
+513 0
+514 0
+515 0
+516 0
+517 0
+518 0
+519 1 229-265  # second half of the task that assembles LICENSE and NOTICE
+520 0
+521 0
+522 0
+523 0
+524 2 25-63  # the class itself
+525 1 366-374  # test of exactly this event after deleteModel
+526 0
+527 0
