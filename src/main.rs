@@ -16,6 +16,8 @@ use anyhow::Context as _;
 use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use crate::index::Part;
+
 #[derive(Parser)]
 #[command(name = "ng", version, about, args_override_self = true)]
 struct Cli {
@@ -124,18 +126,23 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
         return Ok(true);
     };
     let (mut text, mut hidden, mut ignored) = (Ok(()), args.hidden, args.no_ignore);
-    let keeps_text = args.dir.is_some() && index::is_current(&root, &path);
     if args.only != Some(Only::Semantic) {
+        let keeps_text = args.dir.is_some() && index::is_current(&root, &path);
         // Some ignore rules are relative to the current directory. The index is the answer for the root.
         std::env::set_current_dir(&root)?;
-    }
-    if args.only != Some(Only::Semantic) && !keeps_text {
-        // Where `--hidden` was used once it will be again, and the old one does not fit a new index. The same for `-u`.
-        hidden |= index::hidden_path(&path).exists();
-        ignored |= index::ignored_path(&path).exists();
-        text = index::build(&root, &path).with_context(fails);
-        if text.is_ok() {
-            eprintln!("ng: index written to {}", path.display());
+        let (hidden_at, ignored_at) = (index::hidden_path(&path), index::ignored_path(&path));
+        if keeps_text {
+            // A query that meets damage asks for a build, but does not say of what.
+            hidden |= index::is_damaged(&root, &hidden_at, Part::Hidden);
+            ignored |= !index::is_refused(&path) && index::is_damaged(&root, &ignored_at, Part::Ignored);
+        } else {
+            // Where `--hidden` was used once it will be again, and the old one does not fit a new index. The same for `-u`.
+            hidden |= hidden_at.exists();
+            ignored |= ignored_at.exists();
+            text = index::build(&root, &path).with_context(fails);
+            if text.is_ok() {
+                eprintln!("ng: index written to {}", path.display());
+            }
         }
     }
     if hidden && args.only != Some(Only::Semantic) && text.is_ok() {

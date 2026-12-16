@@ -24,7 +24,7 @@ use super::encode::{CHUNKING, EMBEDDING, Encoded, PARSING, SORTING, WEIGHING, en
 use super::index::{File, reusable};
 use super::segment::{Data, Lists, Outlined, Segment, Writer};
 use super::walk::{Found, Rules};
-use crate::index::{Entry, Reader, Stamp, checksum, create_private, index_path, invalid, now_ns};
+use crate::index::{Entry, Reader, Stamp, checksum, create_private, index_path, invalid, now_ns, read_range};
 use crate::scope::trace;
 
 /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
@@ -100,8 +100,7 @@ impl Store {
         };
         let whole = |id| {
             let (range, sum) = find(id)?;
-            let mut data = vec![0; (range.end - range.start) as usize];
-            file.read_exact_at(&mut data, range.start)?;
+            let data = read_range(&file, range.start, range.end - range.start, range.end)?;
             if checksum(u64::from(id), &data) == sum { Ok(data) } else { Err(invalid("damaged index section")) }
         };
         let part = |id| Ok::<_, io::Error>(Data::Disk { file: Arc::clone(&file), range: find(id)?.0 });
@@ -109,6 +108,11 @@ impl Store {
         let meta = whole(META)?;
         let mut r = Reader(&meta);
         let (built, chunks) = (r.u64()?, r.u32()?);
+        let outlines = find(OUTLINES)?.0;
+        // The outline of a chunk takes more than a byte, and a query allocates a number for every chunk.
+        if u64::from(chunks) > outlines.end - outlines.start {
+            return Err(invalid("wrong index tables"));
+        }
         let segment = || {
             let segment = Segment::new(&whole(TOP)?, part(TERMS)?, part(LISTS)?, part(OUTLINES)?, chunks)?;
             warm_up(&segment);

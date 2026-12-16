@@ -7,7 +7,8 @@
 //! Layout of an index file (little endian):
 //! header | file, file-block, dir, pruned-dir and rule-file tables, each one as rows of a fixed width and then the
 //! paths | postings | dict top (first trigram and checksum of every block) | dict.
-//! Only the header, the tables but the first, and the dict top are read on open; the rest is fetched with `read_at`
+//! Only the header, the tables but the first, and the dict top are read on open, the header with a checksum of its own:
+//! a length in it decides how much memory the others get. The rest is fetched with `read_at`
 //! (experiments/006: reading a whole 64 MB index costs more than the whole query budget). A query passes over the file
 //! table a block at a time: whole, it was a third of the memory of most queries (experiments/038). Every part carries a
 //! checksum that is verified when the part is read: a damaged index must not hide a match.
@@ -32,9 +33,10 @@ use ignore::{WalkBuilder, WalkState};
 use crate::litquery::{LitQuery, fold};
 use crate::scope::{base_walker, is_below, trace};
 
-const MAGIC: [u8; 8] = *b"ngidx008";
-/// Magic, the rows and the path bytes of each table, dict entries, posting bytes, build time, checksum.
-const HEADER_LEN: usize = 8 + 8 * 14;
+const MAGIC: [u8; 8] = *b"ngidx009";
+/// Magic, the rows and the path bytes of each table, dict entries, posting bytes, build time, the checksum of what is read
+/// on open, the checksum of the header.
+const HEADER_LEN: usize = 8 + 8 * 15;
 /// Table row: device, inode, change time, modification time, size, all u64, then kind u8, flags u8 and the end of the
 /// path in the path bytes u32.
 const ROW: usize = 8 * 5 + 2 + 4;
@@ -80,8 +82,6 @@ const RULES_MASK: u8 = 0x1f;
 const DIR_GIT: u8 = 1 << 3;
 /// An ignore file of this directory has an invalid line. ripgrep reports that, with exit code 2, when it starts below.
 const DIR_BAD_RULE: u8 = 1 << 5;
-/// The `info/exclude` of this directory applies only to a process started in the right directory.
-const DIR_CWD_EXCLUDE: u8 = 1 << 6;
 /// The filters skip this directory because it is hidden, unless the search starts there.
 const DIR_HIDDEN: u8 = 1 << 7;
 /// Marks git's global excludes file in the rule table.
@@ -312,10 +312,23 @@ impl Files<'_> {
     }
 }
 
-/// Reads the `len` bytes at `at`, a range that is inside of the file.
+/// Reads the `len` bytes at `at`, which must end before `end`. The numbers can come from a damaged file, so a lack of
+/// memory is an error here and does not end the process.
+pub fn read_range(file: &File, at: u64, len: u64, end: u64) -> io::Result<Vec<u8>> {
+    if at.checked_add(len).is_none_or(|last| last > end) {
+        return Err(invalid("a range outside of the index"));
+    }
+    let len = usize::try_from(len).map_err(io::Error::other)?;
+    let mut data = Vec::new();
+    data.try_reserve_exact(len)?;
+    data.resize(len, 0);
+    file.read_exact_at(&mut data, at)?;
+    Ok(data)
+}
+
+/// Reads the next `len` bytes, a range that is inside of the file.
 fn read_section(file: &File, at: &mut u64, sum: &mut u64, len: u64) -> io::Result<Vec<u8>> {
-    let mut data = vec![0; usize::try_from(len).map_err(|_| invalid("index is too large"))?];
-    file.read_exact_at(&mut data, *at)?;
+    let data = read_range(file, *at, len, *at + len)?;
     *at += len;
     *sum = checksum(*sum, &data);
     Ok(data)
@@ -608,25 +621,34 @@ fn global_excludes() -> PathBuf {
     ignore::gitignore::gitconfig_excludes_path().unwrap_or_default()
 }
 
-/// The files that decide which `info/exclude` applies to the repository at `dir`, the way the `ignore` crate finds it,
-/// and whether that depends on the current directory: the crate resolves a relative `gitdir:` against that.
-fn git_rules(root: &Path, dir: &Path) -> (Vec<PathBuf>, bool) {
+/// The files that decide which `info/exclude` applies to the repository at `dir`, the way the `ignore` crate finds it in
+/// a process that runs in `cwd`: the crate resolves a relative `gitdir:` against that. The exclude file is the last one.
+fn git_rules(cwd: &Path, dir: &Path) -> Vec<PathBuf> {
     let first_line = |path: &Path| Some(std::fs::read_to_string(path).ok()?.lines().next()?.to_owned());
     let git = dir.join(".git");
     if !git.is_file() {
         let exclude = git.join("info/exclude");
-        return (vec![git, exclude], false);
+        return vec![git, exclude];
     }
     let Some(git_dir) = first_line(&git).and_then(|line| line.strip_prefix("gitdir: ").map(PathBuf::from)) else {
-        return (vec![git], false);
+        return vec![git];
     };
-    let link = root.join(&git_dir).join("commondir");
-    let Some(common) = first_line(&link) else { return (vec![git, link], false) };
+    let link = cwd.join(&git_dir).join("commondir");
+    let Some(common) = first_line(&link) else { return vec![git, link] };
     let common = if common.starts_with('.') { git_dir.join(common) } else { PathBuf::from(common) };
-    let exclude = root.join(&common).join("info/exclude");
-    let has_rules = std::fs::read(&exclude)
-        .is_ok_and(|text| text.split(|&b| b == b'\n').any(|line| !line.is_empty() && !line.starts_with(b"#")));
-    (vec![git, link, exclude], common.is_relative() && has_rules)
+    let exclude = cwd.join(common).join("info/exclude");
+    vec![git, link, exclude]
+}
+
+/// Whether the same `info/exclude` rules apply to the repository at `dir` for a process in `a` and for one in `b`.
+fn has_same_excludes(dir: &Path, a: &Path, b: &Path) -> bool {
+    let (a, b) = (git_rules(a, dir), git_rules(b, dir));
+    let rules = |paths: &[PathBuf]| {
+        let text = paths.get(2).and_then(|exclude| std::fs::read(exclude).ok()).unwrap_or_default();
+        let lines = text.split(|&b| b == b'\n').filter(|line| !line.is_empty() && !line.starts_with(b"#"));
+        lines.map(<[u8]>::to_vec).collect::<Vec<_>>()
+    };
+    a == b || rules(&a) == rules(&b)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -664,16 +686,29 @@ pub fn lock(path: &Path) -> io::Result<Option<File>> {
     }
 }
 
-/// Opens a file to write that only the user can read: the index of a private file tells its content.
+/// Creates a file to write that only the user can read: the index of a private file tells its content. Never writes to
+/// what is at `path` already: that can have another mode, or be a link to somewhere else.
 pub fn create_private(path: &Path) -> io::Result<File> {
-    File::options().create(true).read(true).write(true).truncate(true).mode(0o600).open(path)
+    if let Err(err) = std::fs::remove_file(path)
+        && err.kind() != io::ErrorKind::NotFound
+    {
+        return Err(err);
+    }
+    File::options().create_new(true).read(true).write(true).mode(0o600).open(path)
 }
 
 /// Whether the index of `root` at `path` still serves well enough to keep. The semantic indexes of the repository are
 /// bound to it, so a new one makes all of them slower until they are built again.
 pub fn is_current(root: &Path, path: &Path) -> bool {
     let index = Index::open_lean(root, path).unwrap_or_default();
-    index.is_some_and(|index| index.delta().is_some_and(|delta| !index.is_outdated(&delta)))
+    index.is_some_and(|index| {
+        index.delta().is_some_and(|delta| !index.is_outdated(&delta)) && index.check_postings().is_ok()
+    })
+}
+
+/// Whether the index at `path` is there and damaged, so that each query that needs it walks the tree.
+pub fn is_damaged(root: &Path, path: &Path, part: Part) -> bool {
+    Index::open_part(root, path, part).and_then(|index| index.map_or(Ok(()), |index| index.check())).is_err()
 }
 
 /// Builds the index of `root` at `path` and replaces the old one. The caller holds the lock.
@@ -727,7 +762,7 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], part: Part) -> io::R
         .flat_map(|dir| [IGNORE_FILES.as_slice(), &[".jj"]].concat().into_iter().map(|name| dir.join(name)));
     let mut rules: Vec<Entry> = Vec::new();
     if part != Part::Ignored {
-        rules = above.chain(git_rules(root, root).0).map(|path| rule(path, 0)).collect::<io::Result<_>>()?;
+        rules = above.chain(git_rules(root, root)).map(|path| rule(path, 0)).collect::<io::Result<_>>()?;
         rules.push(rule(global_excludes(), RULE_GLOBAL)?);
     }
 
@@ -751,12 +786,12 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], part: Part) -> io::R
             rules.push(rule(dir.join(name), RULE_LOCAL)?);
         }
         if *flags & DIR_GIT != 0 {
-            let (paths, cwd_bound) = git_rules(root, &dir);
-            *flags |= if cwd_bound { DIR_CWD_EXCLUDE } else { 0 };
             // shortcut: an exclude file of a nested repository that is deleted between the walk and this stamp goes
             // unseen, stamp it in the walk if that ever matters.
             if dir != root.join("") {
-                rules.extend(paths.into_iter().map(|path| rule(path, 0)).collect::<io::Result<Vec<_>>>()?);
+                rules.extend(
+                    git_rules(root, &dir).into_iter().map(|path| rule(path, 0)).collect::<io::Result<Vec<_>>>()?,
+                );
             }
         }
     }
@@ -767,7 +802,7 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], part: Part) -> io::R
         par_filter_map(items, || (), |(), item| Some(entry(item))).into_iter().collect::<io::Result<Vec<_>>>()
     };
     let (mut files, dirs) = (stamped(&listing.files)?, stamped(&listing.dirs)?);
-    if part == Part::Ignored && files.iter().map(weight).sum::<u64>() > MAX_IGNORED_BYTES {
+    if part == Part::Ignored && files.iter().map(|file| file.stamp.size).sum::<u64>() > MAX_IGNORED_BYTES {
         return Err(too_large());
     }
     let pruned: Vec<Entry> =
@@ -806,8 +841,8 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], part: Part) -> io::R
     for n in lens.chain([(dict.len() / DICT_ENTRY) as u64, offset, built]) {
         header.extend_from_slice(&n.to_le_bytes());
     }
-    let sum = sections().chain([&*top]).fold(checksum(0, &header), checksum);
-    header.extend_from_slice(&sum.to_le_bytes());
+    header.extend_from_slice(&sections().chain([&*top]).fold(0, checksum).to_le_bytes());
+    header.extend_from_slice(&checksum(0, &header).to_le_bytes());
     let out = out.into_inner()?;
     out.write_all_at(&header, 0)?;
     out.sync_data()?;
@@ -1067,6 +1102,13 @@ struct Place {
     sum: u32,
 }
 
+impl Place {
+    fn read(entry: &[u8; DICT_ENTRY]) -> io::Result<Self> {
+        let mut r = Reader(entry);
+        Ok(Self { gram: r.u32()?, len: r.u32()?, offset: r.u64()?, sum: r.u32()? })
+    }
+}
+
 impl Index {
     /// Opens the index of `root` stored at `path`, for a process that asks it more than once. `Ok(None)` when there is
     /// none yet.
@@ -1103,13 +1145,14 @@ impl Index {
         let first = block * BLOCK as u32;
         let len = (self.len - first).min(BLOCK as u32) as usize;
         // With the end of the row in front: there the paths of this block start.
-        let mut rows = vec![0; 4 + len * ROW];
-        self.file.read_exact_at(&mut rows, self.files_off + u64::from(first) * ROW as u64 - 4)?;
+        let at = self.files_off + u64::from(first) * ROW as u64 - 4;
+        let mut rows = read_range(&self.file, at, (4 + len * ROW) as u64, self.state.size)?;
         let end = |at: usize| u32::from_le_bytes([rows[at], rows[at + 1], rows[at + 2], rows[at + 3]]);
         let (base, end) = (if first == 0 { 0 } else { end(0) }, end(len * ROW));
         let paths = end.checked_sub(base).filter(|_| u64::from(end) <= self.paths_len);
-        let mut paths = vec![0; paths.ok_or_else(|| invalid("damaged index tables"))? as usize];
-        self.file.read_exact_at(&mut paths, self.files_off + u64::from(self.len) * ROW as u64 + u64::from(base))?;
+        let paths = paths.ok_or_else(|| invalid("damaged index tables"))?;
+        let at = self.files_off + u64::from(self.len) * ROW as u64 + u64::from(base);
+        let paths = read_range(&self.file, at, u64::from(paths), self.state.size)?;
         rows.drain(..4);
         if checksum(checksum(u64::from(first), &rows), &paths) != self.blocks.stamp(block).size {
             return Err(invalid("damaged index tables"));
@@ -1179,11 +1222,14 @@ impl Index {
             return Ok(None); // another format version: rebuild
         }
         let mut r = Reader(&header[8..]);
-        let mut fields = [0; 14];
+        let mut fields = [0; 15];
         for field in &mut fields {
             *field = r.u64()?;
         }
-        let [.., dict_entries, post_len, built, sum] = fields;
+        let [.., dict_entries, post_len, built, sum, header_sum] = fields;
+        if checksum(0, &header[..HEADER_LEN - 8]) != header_sum {
+            return Err(invalid("damaged index header"));
+        }
         let top_len = dict_entries.div_ceil(BLOCK as u64).saturating_mul(TOP_ENTRY as u64);
         // The lengths are checked against the file before anything is allocated for them.
         let tables = fields[..10]
@@ -1200,7 +1246,7 @@ impl Index {
         }
         let files_off = HEADER_LEN as u64;
         let mut at = files_off + fields[0] * ROW as u64 + fields[1];
-        let mut found = checksum(0, &header[..HEADER_LEN - 8]);
+        let mut found = 0;
         let mut table = |n: usize| Table::read(&file, &mut at, &mut found, fields[2 * n], fields[2 * n + 1]);
         let (blocks, dirs, pruned, rules) = (table(1)?, table(2)?, table(3)?, table(4)?);
         if fields[0].div_ceil(BLOCK as u64) != fields[2] {
@@ -1241,7 +1287,6 @@ impl Index {
     /// index and maybe that of the hidden directories. `dir` is relative to the root.
     pub fn covers(parts: &[Self], cwd: &Path, dir: &str) -> bool {
         let flags = |dir: &str| parts.iter().find_map(|part| Some(part.dirs.flags(part.dirs.position(dir)?)));
-        let is_cwd_bound = |part: &Self| (0..part.dirs.len()).any(|id| part.dirs.flags(id) & DIR_CWD_EXCLUDE != 0);
         // ripgrep reads the rules above the start directory on their own, and fails on an invalid line there.
         let mut above = dir.match_indices('/').map(|(at, _)| &dir[..at]).chain((!dir.is_empty()).then_some(""));
         if flags(dir).is_none() || above.any(|dir| flags(dir).is_none_or(|flags| flags & DIR_BAD_RULE != 0)) {
@@ -1261,7 +1306,11 @@ impl Index {
         };
         let rules = std::fs::read(global_excludes()).unwrap_or_default();
         let rules = String::from_utf8_lossy(&rules);
-        !parts.iter().any(is_cwd_bound)
+        let has_same_excludes = |part: &Self| {
+            let mut repositories = (0..part.dirs.len()).filter(|id| part.dirs.flags(*id) & DIR_GIT != 0);
+            repositories.all(|id| has_same_excludes(&root.join(part.dirs.path(id)), root, cwd))
+        };
+        parts.iter().all(has_same_excludes)
             && from.iter().all(|from| {
                 let Some(from) = from.to_str() else { return false };
                 let from = from.strip_prefix('/').unwrap_or(from);
@@ -1275,25 +1324,44 @@ impl Index {
             return Ok(None);
         };
         if let hash_map::Entry::Vacant(vacant) = cache.entry(block) {
-            let start = block * BLOCK;
-            let mut dict = vec![0u8; BLOCK.min(self.dict_entries - start) * DICT_ENTRY];
-            self.file.read_exact_at(&mut dict, self.dict_off + (start * DICT_ENTRY) as u64)?;
-            if checksum(block as u64, &dict) != self.top[block].1 {
-                return Err(invalid("damaged index dictionary"));
-            }
-            vacant.insert(dict);
+            vacant.insert(self.read_dict(block)?);
         }
         let entries = cache[&block].as_chunks::<DICT_ENTRY>().0;
         let key = |entry: &[u8; DICT_ENTRY]| u32::from_le_bytes([entry[0], entry[1], entry[2], entry[3]]);
         let Ok(found) = entries.binary_search_by_key(&gram, key) else { return Ok(None) };
-        let mut r = Reader(&entries[found][4..]);
-        Ok(Some(Place { gram, len: r.u32()?, offset: r.u64()?, sum: r.u32()? }))
+        Place::read(&entries[found]).map(Some)
+    }
+
+    fn read_dict(&self, block: usize) -> io::Result<Vec<u8>> {
+        let start = block * BLOCK;
+        let len = BLOCK.min(self.dict_entries - start) * DICT_ENTRY;
+        let dict = read_range(&self.file, self.dict_off + (start * DICT_ENTRY) as u64, len as u64, self.state.size)?;
+        if checksum(block as u64, &dict) == self.top[block].1 {
+            Ok(dict)
+        } else {
+            Err(invalid("damaged index dictionary"))
+        }
+    }
+
+    /// Reads everything that a query reads only when it needs it.
+    fn check(&self) -> io::Result<()> {
+        (0..self.blocks.len()).try_for_each(|block| self.read_block(block).map(drop))?;
+        self.check_postings()
+    }
+
+    fn check_postings(&self) -> io::Result<()> {
+        for block in 0..self.top.len() {
+            for entry in self.read_dict(block)?.as_chunks().0 {
+                self.posting(&Place::read(entry)?, Some(Vec::new()))?;
+            }
+        }
+        Ok(())
     }
 
     /// The file ids at `place`, ascending, or the ones of `among` that are there too: a list can be long and leave little.
     fn posting(&self, place: &Place, among: Option<Vec<u32>>) -> io::Result<Vec<u32>> {
-        let mut data = vec![0u8; place.len as usize];
-        self.file.read_exact_at(&mut data, self.post_off.saturating_add(place.offset))?;
+        let at = self.post_off.saturating_add(place.offset);
+        let data = read_range(&self.file, at, u64::from(place.len), self.dict_off)?;
         if checksum(u64::from(place.gram), &data) as u32 != place.sum {
             return Err(invalid("damaged index posting"));
         }
@@ -1784,6 +1852,17 @@ mod tests {
         }
         for len in 0..bytes.len() {
             check(&bytes[..len], &format!("cut to {len} bytes"));
+        }
+        // A wrong length in a header whose own sum is right.
+        for field in (8..HEADER_LEN - 8).step_by(8) {
+            let old = u64::from_le_bytes(bytes[field..field + 8].try_into().unwrap());
+            for value in [0, old.wrapping_sub(1), old + 1, old + (1 << 30), u64::MAX / ROW as u64, u64::MAX] {
+                let mut damaged = bytes.clone();
+                damaged[field..field + 8].copy_from_slice(&value.to_le_bytes());
+                let sum = checksum(0, &damaged[..HEADER_LEN - 8]);
+                damaged[HEADER_LEN - 8..HEADER_LEN].copy_from_slice(&sum.to_le_bytes());
+                check(&damaged, &format!("{value} at {field}"));
+            }
         }
         assert!(used > 0, "damage in the dictionary or the postings shows only when they are read");
         std::fs::remove_file(&at).unwrap();
