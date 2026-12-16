@@ -27,6 +27,7 @@ beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each
 | `src/litquery.rs` | Regex to a literal condition that every matching file meets |
 | `src/scope.rs` | Which files a query covers: the index when it can answer, a walk otherwise |
 | `src/search/` | `ng search`: files and chunks as in experiments/017, the ranking of experiments/024, the results of 031, the vector of a file of 037, the names of 040. `recipe.rs` has every weight and constant, `walk.rs` the scope, `segment.rs` the format of terms and files, `store.rs` the index on disk |
+| `BENCHMARKS.md` | The baseline: method, results against the four tools, what `ng` pays, where it is worse, known defects. Update it when a measurement replaces 049 |
 | `experiments/JOURNAL.md` | One entry per tried method. Read it before any experiment |
 | `experiments/NNN-topic/` | Details, scripts and numbers of one experiment |
 | `experiments/bench/` | Retrieval-quality harness: semble's public benchmark and the t3code query set |
