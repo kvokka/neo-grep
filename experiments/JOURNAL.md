@@ -586,3 +586,8 @@ Rules:
 - Lesson: one `-u` in a repository with data sets started a build of 180 s of CPU and 674 MB. An index that is built unasked needs a limit: 100,000 files or 1 GB, then it walks.
 - Rejected: a static glibc (0.9 MiB less, but the binary moves out of target/release), no position independence, a search for the literal with all threads before `-uuu` reads a git pack.
 - Details: experiments/038-exact-memory/README.md
+
+## 038 follow-up: the linker flag only where glibc has it — ADOPTED
+- 038 packed the relocations of the grammars (`-z pack-relative-relocs`, 677 KB less at every start) for every Linux build. Such a binary needs glibc 2.36, so a build on Ubuntu 22.04 or RHEL 9 would not start there. `build.rs` now asks `getconf GNU_LIBC_VERSION` and sets the flag from 2.36 on.
+- Without the flag two rows of the suite lose their lead over ripgrep's best case (no huge pages): rg24 7.8 against 8.3 MiB and rgh27 40.9 against 41.2.
+- Merge of 038 with 032: the freshness check reads the file table in blocks (038) and checks directories and files at the same time (032). 540 search queries against the binary before the merge: 0 different.
