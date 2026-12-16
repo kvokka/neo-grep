@@ -291,7 +291,8 @@ def reproduce(case):
         put(".gitignore", "gen/\n")
         put("gen/giant")
         os.truncate("gen/giant", (1 << 30) + 1)
-        build("--only", "text", "--no-ignore")
+        # Refused since the fix, with exit code 2.
+        print(run(NG, "index", "--only", "text", "--no-ignore").stderr)
         print("ignored index bytes", next(cache.glob("*.ignored")).stat().st_size)
         grep("-u", "--files", ".")
     elif case == 16:

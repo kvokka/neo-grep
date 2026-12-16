@@ -11,11 +11,10 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::ops::Range;
-use std::os::unix::fs::FileExt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::vector::DIM;
-use crate::index::{Reader, checksum, invalid, push_varint, read_varint};
+use crate::index::{Reader, checksum, invalid, push_varint, read_range, read_varint};
 
 const BLOCK: usize = 4096;
 /// Longer lists are not in the block of their term.
@@ -58,14 +57,7 @@ impl Data {
             Self::Memory(data) => {
                 data.get(at as usize..end as usize).map(<[u8]>::to_vec).ok_or_else(|| invalid("no such range"))
             }
-            Self::Disk { file, range } => {
-                if end > range.end - range.start {
-                    return Err(invalid("a range outside of its index section"));
-                }
-                let mut data = vec![0; len];
-                file.read_exact_at(&mut data, range.start + at)?;
-                Ok(data)
-            }
+            Self::Disk { file, range } => read_range(file, range.start.saturating_add(at), len as u64, range.end),
         }
     }
 }

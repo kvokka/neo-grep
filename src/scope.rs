@@ -627,7 +627,7 @@ impl Filters<'_> {
 }
 
 /// The start directories in the index root for `paths`, or `None` for a path that only a walk gets right: a file, a path
-/// outside the root, an unusual spelling, or overlapping directories, whose files ripgrep searches twice.
+/// outside the root, one that is gone, an unusual spelling, or overlapping directories, whose files ripgrep searches twice.
 fn search_roots(paths: &[PathBuf], cwd: &Path, root: &Path) -> Option<Vec<Root>> {
     let in_root = |path: &Path| Some(path.strip_prefix(root).ok()?.to_str()?.to_owned());
     if paths.is_empty() {
@@ -635,7 +635,7 @@ fn search_roots(paths: &[PathBuf], cwd: &Path, root: &Path) -> Option<Vec<Root>>
     }
     let mut roots: Vec<Root> = Vec::new();
     for path in paths {
-        let text = path.to_str()?;
+        let text = path.to_str().filter(|_| path.is_dir())?;
         let dir = if text == "." || text == "./" {
             in_root(cwd)?
         } else {

@@ -23,6 +23,7 @@ use grep_printer::{
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder, Sink, SinkMatch};
 use ignore::{DirEntry, WalkBuilder, WalkState};
+use regex_syntax::hir::Look;
 use termcolor::{Buffer, BufferWriter, BufferedStandardStream, ColorChoice};
 
 use crate::index::Stamp;
@@ -353,12 +354,12 @@ impl Printer {
         matcher: &RegexMatcher,
         mut file: &File,
         shown: &Path,
-        in_memory: bool,
+        stream_min: u64,
     ) -> io::Result<(bool, bool)> {
-        // A big file is read whole only when that can make a difference, which takes a NUL byte.
+        // A big file is read whole only when that can make a difference, which takes a NUL byte, or `sees_file_ends`.
         // shortcut: a file with one takes as much memory as it is long, map it once there is a safe way.
-        let size = if in_memory { file.metadata()?.len() } else { 0 };
-        let in_memory = size > 0 && (size < STREAM_MIN || has_nul(file)?);
+        let size = if stream_min > 0 { file.metadata()?.len() } else { 0 };
+        let in_memory = size > 0 && (size < stream_min || has_nul(file)?);
         let content = if in_memory {
             let mut content = Vec::new();
             file.read_to_end(&mut content)?;
@@ -432,8 +433,9 @@ struct Worker<'a> {
     printer: Printer,
     /// Whether the output of the last file is only the line about a match in binary data.
     is_message: bool,
-    /// ripgrep maps files into memory when all its arguments are files, and then looks for NUL bytes in fewer places.
-    in_memory: bool,
+    /// ripgrep maps files into memory when all its arguments are files, and then looks for NUL bytes in fewer places. A
+    /// file below this size is read whole for that, and no file with 0.
+    stream_min: u64,
     /// Device and inode of the file that the output goes to, which must not become input. The walk sees to it itself.
     output: Option<(u64, u64)>,
 }
@@ -462,7 +464,7 @@ impl<'a> Worker<'a> {
             writer,
             printer: Printer::new(args, writer.buffer(), with_path),
             is_message: false,
-            in_memory: false,
+            stream_min: 0,
             output: None,
         }
     }
@@ -547,13 +549,14 @@ impl<'a> Worker<'a> {
                 return Ok(false);
             }
             let (matched, is_binary) =
-                self.printer.search(&mut self.searcher, &self.matcher, &file, shown, self.in_memory)?;
+                self.printer.search(&mut self.searcher, &self.matcher, &file, shown, self.stream_min)?;
             let lines = |text: &[u8]| memchr::memchr_iter(b'\n', text).count();
             self.is_message = matched
                 && is_binary
                 && self.writer.separator.is_some()
                 && lines(self.printer.buffer().as_slice()) == 1 + lines(shown.as_os_str().as_encoded_bytes());
-            if (&file).stream_position()? > MAX_KEPT as u64 {
+            // A pipe has no position.
+            if (&file).stream_position().unwrap_or(u64::MAX) > MAX_KEPT as u64 {
                 self.searcher = build_searcher(self.args, true); // its buffer grows with the longest line
             }
             Ok(matched)
@@ -593,16 +596,16 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     // These search past a NUL byte, where the index did not look.
     let past_nul = args.multiline || args.text || args.scope.unrestricted >= 3;
     // The regex compiles while the index picks the candidate files: both cost milliseconds.
-    let (matcher, query, in_scope) = std::thread::scope(|scope| {
+    let (matcher, query, sees_ends, in_scope) = std::thread::scope(|scope| {
         let matcher = scope.spawn(|| build_matcher(args, patterns));
         // Named files are searched whatever the index says, so it is not even opened.
         let only_files = !paths.is_empty() && paths.iter().all(|path| path.is_file());
-        let query = prefilter(args, patterns);
+        let (query, sees_ends) = (prefilter(args, patterns), sees_file_ends(args, patterns));
         // With `--hidden` and nothing to narrow, two indexes are opened and compared with the disk to list every
         // file: 127 ms on t3code, where the walk takes 111.
         let no_gain = args.scope.hidden() && query.is_all();
         let in_scope = if only_files || no_gain { Ok(None) } else { args.scope.find(paths, &query, past_nul) };
-        (matcher.join().expect("regex thread panicked"), query, in_scope)
+        (matcher.join().expect("regex thread panicked"), query, sees_ends, in_scope)
     });
     let (matcher, in_scope) = (matcher?, in_scope?);
     // ripgrep prints no path when the only target is one file.
@@ -613,9 +616,9 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     let (found, searched) = match in_scope {
         Some(InScope { mut targets, any }) => {
             sort_targets(args, paths, &mut targets);
-            (search_targets(args, &matcher, &query, &writer, &targets, with_path), any)
+            (search_targets(args, &matcher, &query, &writer, &targets, with_path, sees_ends), any)
         }
-        None => walk_and_search(args, paths, &matcher, &writer, with_path)?,
+        None => walk_and_search(args, paths, &matcher, &writer, with_path, sees_ends)?,
     };
     if paths.is_empty() && !searched {
         report("no file was searched, the filters or the ignore files exclude everything");
@@ -721,10 +724,19 @@ fn walk_and_search(
     matcher: &RegexMatcher,
     writer: &FileWriter,
     with_path: bool,
+    sees_ends: bool,
 ) -> Result<(bool, bool)> {
     let (found, searched) = (AtomicBool::new(false), AtomicBool::new(false));
     let in_memory =
         !cfg!(target_os = "macos") && (1..=10).contains(&paths.len()) && paths.iter().all(|path| path.is_file());
+    // The buffers of a stream have a start and an end of their own.
+    let stream_min = if !in_memory {
+        0
+    } else if sees_ends {
+        u64::MAX
+    } else {
+        STREAM_MIN
+    };
     let mut walker = args.scope.walker(paths)?;
     if !paths.is_empty() && paths.iter().all(|path| path.is_file()) {
         // A thread per core costs more to start than a few files cost to search.
@@ -733,7 +745,7 @@ fn walk_and_search(
     walker.skip_stdout(true);
     let visitor = || {
         let mut worker = Worker::new(args, matcher, writer, with_path, &found);
-        worker.in_memory = in_memory;
+        worker.stream_min = stream_min;
         let mut pending = Pending { worker, since: Instant::now() };
         let searched = &searched;
         move |entry: &DirEntry| {
@@ -1050,7 +1062,6 @@ fn read_piece(
 }
 
 struct LineScan {
-    /// Where the next line starts.
     end: u64,
     /// At the end of the line: 0 in the last one of some files, else 1.
     newlines: u64,
@@ -1260,8 +1271,9 @@ fn search_targets(
     writer: &FileWriter,
     targets: &[Target],
     with_path: bool,
+    sees_ends: bool,
 ) -> bool {
-    let plain = args.is_plain() && std::env::var_os("NG_NO_SPLIT").is_none();
+    let plain = args.is_plain() && !sees_ends && std::env::var_os("NG_NO_SPLIT").is_none();
     // ripgrep prints something between two files, and so does the writer between two buffers.
     let max_group = if writer.separator.is_some() { 1 } else { MAX_GROUP };
     let mut tasks: Vec<Task> = Vec::new();
@@ -1437,6 +1449,19 @@ fn prefilter(args: &GrepArgs, patterns: &[String]) -> LitQuery {
     queries.sort_unstable();
     queries.dedup();
     LitQuery::Or(queries)
+}
+
+/// Whether a pattern tells the start or the end of the file from those of its lines, as `\A`, `\z` and `(?-m)$` do. A
+/// piece of the file has both elsewhere.
+fn sees_file_ends(args: &GrepArgs, patterns: &[String]) -> bool {
+    let sees = |pattern: &String| {
+        let hir = regex_syntax::ParserBuilder::new().utf8(false).multi_line(true).build().parse(pattern);
+        hir.is_ok_and(|hir| {
+            let looks = hir.properties().look_set();
+            looks.contains(Look::Start) || looks.contains(Look::End)
+        })
+    };
+    !args.fixed_strings && patterns.iter().any(sees)
 }
 
 /// The patterns and the paths. No path means the current directory.

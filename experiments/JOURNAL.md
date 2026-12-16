@@ -610,3 +610,16 @@ Rules:
 - Open: a pipe named `.gitignore` still blocks every walk, as it blocks ripgrep: the `ignore` crate opens it.
 - Lesson: a rule that exists as a filter of the walk and as a filter of a table is two rules. Let the walk call the one of the table.
 - Details: experiments/046-astra-review-2/README.md, compare.py
+## 046-astra-review-2 — REVIEW, the 9 findings in the exact path FIXED (1, 2, 3, 11 to 16; 4 to 10 are handled apart)
+- Question: what is wrong in the indexed search (`c977967..5967817`)? Review by Astra with a reproduction for every finding (`repro.py N`). Each of these now gives the expected answer, and each but 15 has a test `review_2_finding_NN` that fails with the code of before.
+- Fixed: (1) the index remembered that the `info/exclude` behind a relative `gitdir:` depends on the directory of the caller only when it had rules at the build; now a query compares the rules found from the root with the ones found from its own directory, and walks when they differ;
+  (2) a named directory that is gone was taken for one that has been emptied; now it goes to the walk, which reports it; (3) a piece of a file has a start and an end of its own, so `\A`, `\z`, `(?-m)^` and `(?-m)$` matched there; a pattern with one of them is searched in whole files.
+  The same held for a named file of 256 MB or more, which ripgrep maps and `ng` read through a buffer; (11) a temporary file that was there kept its mode, or led elsewhere as a symlink; now it is removed and created exclusively;
+  (12) a rebuild kept an index with a sound file table; now it reads the dictionary and the postings of all parts first, and replaces a damaged part; (13) the lengths in the header were believed before any checksum; now the header has its own (format 009), every read is bounded by its part, and a lack of memory is an error that leads to the walk;
+  (14) the limit of 1 GB for ignored directories counted 4 MiB per file at most, now it counts sizes, as the README says; (15) the comment is gone; (16) a pipe has no position, and asking for it was reported as an error.
+- Checks: 125,998 fuzzed comparisons with ripgrep in all modes and a new one, `ends` (patterns of finding 3, a `.git` file with a relative path), 19,004 from the index, 0 different. Seeds 700000 to 830000 in steps of 10000, 150 rounds each. The code of before fails in `ends` at seed 620034. About 650 damaged files of all four kinds in the test: the answer of a walk each time, under a limit of 768 MB of address space.
+- Cost: rg01, rg04, rg14, rg20, rg31 and an absolute path against ripgrep and the binary of before, 60 rounds, twice: the same within the noise (rg01 20.4 ms ripgrep, 8.8 before, 8.8 after). A background build that keeps the text index takes .15 to .19 s more on t3code. Format 009 rebuilds every text index once.
+- Not a defect of `ng` alone: ripgrep 16 panics on `-m 1 -C 2 -v` in a file larger than its buffer (`start <= end` in grep-matcher), and `ng` with it, also before. Open.
+- Lesson: a fact that depends on the caller cannot be stored in an index. Store what to look at, and look at query time.
+- Lesson: a checksum over lengths and data together comes too late, the lengths are used to read the data.
+- Details: experiments/046-astra-review-2/README.md
