@@ -591,3 +591,14 @@ Rules:
 - 038 packed the relocations of the grammars (`-z pack-relative-relocs`, 677 KB less at every start) for every Linux build. Such a binary needs glibc 2.36, so a build on Ubuntu 22.04 or RHEL 9 would not start there. `build.rs` now asks `getconf GNU_LIBC_VERSION` and sets the flag from 2.36 on.
 - Without the flag two rows of the suite lose their lead over ripgrep's best case (no huge pages): rg24 7.8 against 8.3 MiB and rgh27 40.9 against 41.2.
 - Merge of 038 with 032: the freshness check reads the file table in blocks (038) and checks directories and files at the same time (032). 540 search queries against the binary before the merge: 0 different.
+
+## 046 follow-up: findings 4, 5 and 6 closed — FIXED
+- Question: how can the indexed and the resident search leave the tree, search other files than a fresh walk, or block? Each `repro.py N` now gives the expected side.
+- (4) A walk starts at the hidden directories that the index remembers, and the walker follows a link at its start without asking the filter. Every start must now be a directory itself (`walk_from`), so what became a link or anything else is gone.
+- (5) `.claude/worktrees` was a rule of the walk only, and `!.claude/` in an ignore file puts that directory into the text index. `Rules::enters` alone now decides on directories: for the walk, the file table, added files and new hidden directories. The other default rules (hidden directories, version control, lock files and other output, 1 MB) were shared already and have a test with ignore rules that show them.
+- (6) The text of a chunk and a changed file were opened before anything looked at what is there. One function opens the files of the tree now (`encode::open`): it checks the kind, opens without blocking and without following a link, and checks again what it got. New direct dependency `libc` for the two flags; it was in the binary already.
+- Not found in 23,910 comparisons with a search without an index (11,955 of the server, 11,955 of a new `ng search`; 100 seeds of `compare.py`: edits, renames, ignore rules, links, pipes, files and directories in place of each other, rebuilds, five directories in turns): any difference. The binary before: 323 different and 5 of 10 seeds blocked, in 1,671.
+- Results: 540 queries (t3code, juju, otp) against the binary before, 0 different, with scores, and from the server. Time on t3code, 600 pairs: `ng mcp` 2.92 -> 2.92 ms, +.02 [+.00, +.04]; `ng search` 6.08 -> 6.04, +.03 [-.07, +.09]; CPU the same.
+- Open: a pipe named `.gitignore` still blocks every walk, as it blocks ripgrep: the `ignore` crate opens it.
+- Lesson: a rule that exists as a filter of the walk and as a filter of a table is two rules. Let the walk call the one of the table.
+- Details: experiments/046-astra-review-2/README.md, compare.py
