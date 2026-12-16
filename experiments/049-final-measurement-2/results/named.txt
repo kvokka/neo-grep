@@ -1,0 +1,17 @@
+5 bytes        same True True  n=60  wall 0.56 [0.54 0.58]  cpu 0.55 [0.53 0.57]  rss 0.89 [0.88 0.89]  rss plain 0.90 [0.89 0.90]
+three small files same True True  n=60  wall 0.20 [0.18 0.22]  cpu 0.41 [0.34 0.46]  rss 0.19 [0.18 0.19]  rss plain 0.73 [0.73 0.73]
+2 MB, no match same True True  n=60  wall 0.70 [0.69 0.72]  cpu 0.97 [0.96 0.98]  rss 0.73 [0.73 0.74]  rss plain 0.74 [0.73 0.74]
+20 MB, no match same True True  n=60  wall 0.76 [0.73 0.83]  cpu 2.37 [2.29 2.46] LOST  rss 0.23 [0.23 0.24]  rss plain 0.23 [0.23 0.24]
+20 MB, some matches same True True  n=60  wall 0.56 [0.52 0.60]  cpu 1.79 [1.76 1.89] LOST  rss 0.23 [0.23 0.24]  rss plain 0.23 [0.23 0.24]
+20 MB, -c, many matches same True True  n=60  wall 0.25 [0.24 0.27]  cpu 0.93 [0.92 0.95]  rss 0.23 [0.23 0.24]  rss plain 0.23 [0.23 0.24]
+20 MB, many matches same True True  n=60  wall 0.64 [0.60 0.67]  cpu 1.61 [1.58 1.66] LOST  rss 0.42 [0.41 0.42]  rss plain 0.42 [0.41 0.42]
+200 MB, no match same True True  n=60  wall 0.83 [0.77 0.88]  cpu 3.53 [3.44 3.60] LOST  rss 0.03 [0.03 0.03]  rss plain 0.03 [0.03 0.03]
+one line of 13 MB, no match same True True  n=60  wall 1.71 [1.68 1.77] LOST  cpu 2.97 [2.87 3.07] LOST  rss 0.31 [0.31 0.32]  rss plain 0.32 [0.31 0.32]
+one line of 13 MB, printed same True True  n=60  wall 3.24 [3.14 3.31] LOST  cpu 4.32 [4.18 4.43] LOST  rss 1.04 [1.04 1.04] LOST  rss plain 1.04 [1.04 1.04] LOST
+binary 4 MB, no match same True True  n=60  wall 1.74 [1.67 1.78] LOST  cpu 2.03 [1.97 2.08] LOST  rss 0.96 [0.96 0.97]  rss plain 0.96 [0.96 0.97]
+binary 4 MB, match same True True  n=60  wall 1.74 [1.70 1.78] LOST  cpu 2.06 [2.03 2.12] LOST  rss 1.10 [1.10 1.12] LOST  rss plain 1.10 [1.10 1.12] LOST
+binary 20 MB, no match same True True  n=60  wall 3.29 [3.20 3.37] LOST  cpu 3.67 [3.59 3.76] LOST  rss 1.00 [1.00 1.00] TIE  rss plain 1.00 [1.00 1.00] TIE
+binary 20 MB, regex, no match same True True  n=60  wall 1.99 [1.95 2.04] LOST  cpu 2.16 [2.11 2.20] LOST  rss 1.00 [1.00 1.00] TIE  rss plain 1.00 [1.00 1.01] TIE
+binary 20 MB, match same True True  n=60  wall 5.54 [5.40 5.73] LOST  cpu 6.21 [6.09 6.47] LOST  rss 4.62 [4.60 4.62] LOST  rss plain 4.63 [4.61 4.69] LOST
+binary 20 MB, -a -c same True True  n=60  wall 0.55 [0.51 0.58]  cpu 1.63 [1.53 1.68] LOST  rss 0.23 [0.23 0.24]  rss plain 0.23 [0.23 0.24]
+binary 67 MB, no match same True True  n=60  wall 4.96 [4.91 5.06] LOST  cpu 5.25 [5.19 5.37] LOST  rss 1.01 [1.00 1.01] LOST  rss plain 1.01 [1.00 1.01] LOST
