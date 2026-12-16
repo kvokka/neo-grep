@@ -77,7 +77,7 @@ fn a_client_gets_its_answers() {
 #[test]
 fn every_tool_prints_what_its_command_prints() {
     let f = fixture("mcp-tools");
-    f.index_hidden(); // the order of the files of a walk is not defined
+    f.index_all(); // the order of the files of a walk is not defined
     let mut server = Server::start(command(&f));
     let calls = [
         (json!({ "query": "tax of a price" }), vec!["search", "tax of a price"]),

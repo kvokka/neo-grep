@@ -578,3 +578,11 @@ Rules:
 - By class: nl-ident and symbol won at both levels, config-error won at file level; docs, nl-code and cross-lang-misc are ties. No class of either set is lost (040 lost nl-code on `orchard` at file level).
 - Limit: the new results of 043 were not judged and count as wrong, so this is a lower bound.
 - Details: experiments/044-recipe-043-heldout-3/README.md
+## 038-exact-memory — ADOPTED
+- Question: is `ng grep` below ripgrep in peak memory also in ripgrep's best case, without huge pages, can `-u` and a path in a hidden directory use an index, and is anything left to gain in the walk?
+- Result: the 79 queries of 003, output identical, and wall, CPU and peak RSS below the competitor on 79 of 79, with huge pages off for it (results/038-no-huge-pages; 42 of 62 `rg` rows before) and on (results/038). `--hidden --files` 17.0 to 7.2 MiB against 13.4. Ties in memory: the two `-C2` rows. `-u`, `-uu`, `--no-ignore`: wall 0.48 to 0.72 of ripgrep (before 1.00 to 1.07), a path in a hidden directory 0.36 to 0.48. `-uuu`: 0.90 to 1.02, a tie. Without an index `import` 1.04 to 0.67, `--files` 1.85 to 1.04; a search with nothing to print stays a tie (1.07 [0.98, 1.13]).
+- What did it: the file table is read 256 rows at a time; `--files` prints while the parts are merged; packed relocations (0.7 MiB on every query, needs glibc 2.36); a buffer for a long line is made once in its size and held until the line is printed; `-o` and `--count-matches` in pieces; the walk prints in batches and not once per file. `ng ast`: two threads start with the largest files (sg09 0.90 of before, memory lower).
+- Price: format 008 rebuilds every index once. Wall time of queries that match lines of megabytes 0 to 18% above before (rg19 33.5 to 39.6 ms, ripgrep 55.4). `*.ignored`, built at the first `-u`: +6.4 MB and +0.24 s of CPU on t3code.
+- Lesson: one `-u` in a repository with data sets started a build of 180 s of CPU and 674 MB. An index that is built unasked needs a limit: 100,000 files or 1 GB, then it walks.
+- Rejected: a static glibc (0.9 MiB less, but the binary moves out of target/release), no position independence, a search for the literal with all threads before `-uuu` reads a git pack.
+- Details: experiments/038-exact-memory/README.md
