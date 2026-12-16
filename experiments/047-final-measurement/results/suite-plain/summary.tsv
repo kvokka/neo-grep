@@ -1,0 +1,159 @@
+id	label	lines	sha256	wall_med_ms	wall_min_ms	cpu_med_ms	rss_med_mb	category	command
+rg01	base	5	e1a3f3af0e72d81e	23.8	19.2	104.2	13.7	rare literal	rg -n -F ProviderService
+rg01	cand	5	e1a3f3af0e72d81e	7.7	7.2	31.4	9.2	rare literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -F ProviderService
+rg02	base	7	2eeb29843f739ff8	23.5	20.3	96.1	14.0	rare literal, dotted	rg -n -F Effect.runPromiseExit
+rg02	cand	7	2eeb29843f739ff8	5.2	5.1	19.3	7.9	rare literal, dotted	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -F Effect.runPromiseExit
+rg03	base	11739	069a7e6bd715b0b0	23.8	20.8	101.7	14.0	common literal	rg -n -F Effect.gen
+rg03	cand	11739	069a7e6bd715b0b0	7.7	7.5	34.3	8.3	common literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -F Effect.gen
+rg04	base	84247	e0c383ee7ec0fc78	37.6	30.5	126.3	32.9	very common token	rg -n import
+rg04	cand	84247	e0c383ee7ec0fc78	22.2	19.0	81.3	23.4	very common token	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep import
+rg05	base	105834	8b09a6dd42bba9bb	27.0	22.7	112.7	33.5	very common token	rg -n -F 'yield*'
+rg05	cand	105834	8b09a6dd42bba9bb	15.3	13.9	49.0	21.5	very common token	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -F 'yield*'
+rg06	base	1153	2cb9c8c8520e4e3c	26.1	19.8	109.2	19.9	case-insensitive literal	rg -n -i websocket
+rg06	cand	1153	2cb9c8c8520e4e3c	7.0	6.4	27.0	10.6	case-insensitive literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -i websocket
+rg07	base	5	e1a3f3af0e72d81e	25.0	21.3	108.0	13.8	smart case, lowercase	rg -n -S providerservice
+rg07	cand	5	e1a3f3af0e72d81e	8.3	7.9	37.4	9.2	smart case, lowercase	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -S providerservice
+rg08	base	1145	ce2e1240fec47ffd	21.1	19.8	93.9	13.8	word-boundary identifier	rg -n -w useEffect
+rg08	cand	1145	ce2e1240fec47ffd	6.5	6.2	25.1	9.4	word-boundary identifier	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -w useEffect
+rg09	base	5542	3d190cd5eea6c4fa	23.3	21.1	104.8	13.8	alternation of literals	rg -n 'useState|useEffect|useMemo'
+rg09	cand	5542	3d190cd5eea6c4fa	11.6	11.3	60.7	9.6	alternation of literals	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep 'useState|useEffect|useMemo'
+rg10	base	7184	462ff71274b76edf	23.2	20.8	105.9	13.8	literal set, -e	rg -n -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rg10	cand	7184	462ff71274b76edf	13.0	12.9	66.9	9.8	literal set, -e	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rg11	base	121	600d796d52e98d86	22.8	20.4	101.5	25.0	alternation, short literals	rg -n 'TODO|FIXME|HACK|XXX'
+rg11	cand	121	600d796d52e98d86	13.2	10.5	31.9	18.2	alternation, short literals	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep 'TODO|FIXME|HACK|XXX'
+rg12	base	12196	947ba1922ee8a2f2	27.0	22.1	106.9	33.1	regex, no required literal prefix	rg -n '\w+Error\('
+rg12	cand	12196	947ba1922ee8a2f2	15.4	14.5	53.1	23.3	regex, no required literal prefix	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep '\w+Error\('
+rg13	base	1350	119ddf654c431688	111.8	107.6	192.0	30.0	regex, class + suffix literal	rg -n '\b[A-Z][a-z]+Service\b'
+rg13	cand	1350	119ddf654c431688	56.5	39.1	143.1	25.4	regex, class + suffix literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep '\b[A-Z][a-z]+Service\b'
+rg14	base	11416	afbff151efbe30ae	30.1	26.2	130.4	15.2	regex, anchored	rg -n '^export (async )?function \w+'
+rg14	cand	11416	afbff151efbe30ae	11.9	10.9	54.4	10.5	regex, anchored	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep '^export (async )?function \w+'
+rg15	base	174	d7e23048ec529c13	47.0	42.9	145.4	32.5	case-insensitive regex	rg -n -i 'error.*timeout'
+rg15	cand	174	d7e23048ec529c13	23.7	20.3	73.8	23.6	case-insensitive regex	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -i 'error.*timeout'
+rg16	base	9	c0414e2d3ee24c42	25.3	22.7	120.4	71.8	multiline	rg -n -U 'catch \([^)]*\) \{\s*\}'
+rg16	cand	9	c0414e2d3ee24c42	12.3	12.0	32.7	29.1	multiline	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -U 'catch \([^)]*\) \{\s*\}'
+rg17	base	0	e3b0c44298fc1c14	26.5	24.9	123.5	69.3	multiline, newline in class	"rg -n -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rg17	cand	0	e3b0c44298fc1c14	9.4	8.9	41.9	12.0	multiline, newline in class	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rg18	base	1019	4148df5070c5f210	23.0	17.5	101.5	14.1	unicode literal	rg -n →
+rg18	cand	1019	4148df5070c5f210	5.5	5.2	19.1	7.5	unicode literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep →
+rg19	base	22590	391d4b21775ccbcc	58.5	53.9	387.4	17.7	unicode class	rg -n '\p{Cyrillic}+'
+rg19	cand	22590	391d4b21775ccbcc	40.3	36.4	177.2	16.0	unicode class	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep '\p{Cyrillic}+'
+rg20	base	8547	cef823ceddbff273	24.0	22.0	100.1	14.0	only-matching	"rg -n -o 'https?://[^\s""<>)]+'"
+rg20	cand	8547	cef823ceddbff273	11.0	9.8	46.5	12.5	only-matching	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -o 'https?://[^\s""<>)]+'"
+rg21	base	1881	a462dffc9157c080	22.4	20.3	97.0	13.9	files-with-matches	rg -n -l Effect.gen
+rg21	cand	1881	a462dffc9157c080	10.2	9.4	47.2	12.3	files-with-matches	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -l Effect.gen
+rg22	base	2205	d591b8d3062acafd	25.5	19.0	107.1	14.0	count lines per file	rg -n -c 'yield\*'
+rg22	cand	2205	d591b8d3062acafd	9.1	8.6	42.8	11.6	count lines per file	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -c 'yield\*'
+rg23	base	4206	eaef02ac6579bb95	29.5	24.6	121.0	13.9	count matches per file	rg -n --count-matches readonly
+rg23	cand	4206	eaef02ac6579bb95	15.6	13.7	73.5	12.6	count matches per file	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --count-matches readonly
+rg24	base	8816	bdf152f8edad08d6	18.9	14.6	76.9	8.2	type filter	rg -n -t ts Schema.Struct
+rg24	cand	8816	bdf152f8edad08d6	7.3	7.0	23.2	8.1	type filter	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -t ts Schema.Struct
+rg25	base	1144	508a77721fe728d2	12.8	9.5	24.3	6.9	glob filter	rg -n -g '*.tsx' useEffect
+rg25	cand	1144	508a77721fe728d2	4.4	4.2	7.8	6.4	glob filter	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -g '*.tsx' useEffect
+rg26	base	432	dcca60c9e74e02d6	14.0	11.2	29.3	7.4	glob filter, directory	rg -n -g 'apps/server/**' -F Layer.effect
+rg26	cand	432	dcca60c9e74e02d6	5.8	5.6	10.6	6.5	glob filter, directory	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -g 'apps/server/**' -F Layer.effect
+rg27	base	10122	83d4142a42c72d2c	24.3	21.9	104.0	32.1	context lines	rg -n -C2 -F 'throw new Error'
+rg27	cand	10122	83d4142a42c72d2c	15.6	13.8	32.8	30.8	context lines	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -C2 -F 'throw new Error'
+rg28	base	0	e3b0c44298fc1c14	22.3	16.7	94.3	13.8	zero matches, literal	rg -n -F zvec_never_matches_xyzzy
+rg28	cand	0	e3b0c44298fc1c14	3.2	3.1	10.0	6.1	zero matches, literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep -F zvec_never_matches_xyzzy
+rg29	base	0	e3b0c44298fc1c14	24.8	21.1	98.8	14.0	zero matches, regex	rg -n 'qqq\d{5}zzz'
+rg29	cand	0	e3b0c44298fc1c14	4.3	3.8	14.3	7.4	zero matches, regex	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep 'qqq\d{5}zzz'
+rg30	base	55934	8444bb1e157f04ab	63.0	56.6	355.8	21.6	hidden files (adds .repos, 4x files)	rg -n --hidden -F Effect.gen
+rg30	cand	55934	8444bb1e157f04ab	31.2	29.8	139.7	14.4	hidden files (adds .repos, 4x files)	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -F Effect.gen
+rg31	base	10415	baab02c18fda0bb2	11.1	9.2	24.5	7.4	file listing only (walker floor)	rg -n --files
+rg31	cand	10415	baab02c18fda0bb2	3.4	3.0	3.3	6.0	file listing only (walker floor)	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --files
+rgh01	base	137	f9b545c6107acfbe	53.6	49.6	343.4	21.3	--hidden: rare literal	rg -n --hidden -F ProviderService
+rgh01	cand	137	f9b545c6107acfbe	25.5	23.9	91.3	15.4	--hidden: rare literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -F ProviderService
+rgh02	base	53	c94034f47569d4a0	53.0	50.0	343.1	21.6	--hidden: rare literal, dotted	rg -n --hidden -F Effect.runPromiseExit
+rgh02	cand	53	c94034f47569d4a0	22.1	20.1	67.1	14.2	--hidden: rare literal, dotted	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -F Effect.runPromiseExit
+rgh03	base	55934	8444bb1e157f04ab	62.0	58.6	350.7	21.7	--hidden: common literal	rg -n --hidden -F Effect.gen
+rgh03	cand	55934	8444bb1e157f04ab	31.0	30.1	140.2	14.4	--hidden: common literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -F Effect.gen
+rgh04	base	238658	8579e7cc3bd9cb6d	103.3	85.8	385.9	45.5	--hidden: very common token	rg -n --hidden import
+rgh04	cand	238658	8579e7cc3bd9cb6d	53.0	49.4	241.2	27.4	--hidden: very common token	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden import
+rgh05	base	329956	f87f8c940039a689	70.8	67.0	382.1	44.7	--hidden: very common token	rg -n --hidden -F 'yield*'
+rgh05	cand	329956	f87f8c940039a689	49.5	41.4	194.0	24.2	--hidden: very common token	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -F 'yield*'
+rgh06	base	3337	bfb61ef490edbd71	59.5	56.7	405.8	32.0	--hidden: case-insensitive literal	rg -n --hidden -i websocket
+rgh06	cand	3337	bfb61ef490edbd71	26.0	22.5	80.9	19.6	--hidden: case-insensitive literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -i websocket
+rgh07	base	147	2153a0eca1b0c2a3	64.4	55.4	392.4	21.2	--hidden: smart case, lowercase	rg -n --hidden -S providerservice
+rgh07	cand	147	2153a0eca1b0c2a3	29.0	25.9	114.3	15.4	--hidden: smart case, lowercase	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -S providerservice
+rgh08	base	1308	27efcde41b2fffff	57.3	51.9	380.5	23.4	--hidden: word-boundary identifier	rg -n --hidden -w useEffect
+rgh08	cand	1308	27efcde41b2fffff	30.2	21.0	84.6	15.6	--hidden: word-boundary identifier	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -w useEffect
+rgh09	base	6152	597dc6efba0429bf	59.0	52.9	397.7	23.3	--hidden: alternation of literals	rg -n --hidden 'useState|useEffect|useMemo'
+rgh09	cand	6152	597dc6efba0429bf	33.7	32.4	147.5	16.5	--hidden: alternation of literals	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden 'useState|useEffect|useMemo'
+rgh10	base	7841	15c68a47d3c60de7	54.4	53.5	387.3	26.8	--hidden: literal set, -e	rg -n --hidden -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rgh10	cand	7841	15c68a47d3c60de7	36.3	34.5	160.9	15.4	--hidden: literal set, -e	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -F -e useState -e useEffect -e useMemo -e useCallback -e useRef
+rgh11	base	519	c1cec46c08804494	55.1	49.9	374.7	37.7	--hidden: alternation, short literals	rg -n --hidden 'TODO|FIXME|HACK|XXX'
+rgh11	cand	519	c1cec46c08804494	29.4	26.4	82.1	21.2	--hidden: alternation, short literals	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden 'TODO|FIXME|HACK|XXX'
+rgh12	base	25677	1cbcd088f38cbf21	59.9	56.1	384.2	45.9	--hidden: regex, no required literal prefix	rg -n --hidden '\w+Error\('
+rgh12	cand	25677	1cbcd088f38cbf21	36.3	34.0	135.0	23.5	--hidden: regex, no required literal prefix	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden '\w+Error\('
+rgh13	base	2554	cfed22fcf836ca3c	165.0	155.1	622.4	42.8	--hidden: regex, class + suffix literal	rg -n --hidden '\b[A-Z][a-z]+Service\b'
+rgh13	cand	2554	cfed22fcf836ca3c	149.7	147.1	409.9	34.0	--hidden: regex, class + suffix literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden '\b[A-Z][a-z]+Service\b'
+rgh14	base	12910	ab4e2c1fbc8fe2fd	65.6	58.8	445.1	22.8	--hidden: regex, anchored	rg -n --hidden '^export (async )?function \w+'
+rgh14	cand	12910	ab4e2c1fbc8fe2fd	33.4	31.9	137.5	17.2	--hidden: regex, anchored	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden '^export (async )?function \w+'
+rgh15	base	412	6ec67ee540f4b0db	60.0	57.6	437.1	45.7	--hidden: case-insensitive regex	rg -n --hidden -i 'error.*timeout'
+rgh15	cand	412	6ec67ee540f4b0db	47.0	43.6	159.6	29.2	--hidden: case-insensitive regex	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -i 'error.*timeout'
+rgh16	base	13	7193be499cda7ecd	488.0	463.1	1177.2	1784.2	--hidden: multiline	rg -n --hidden -U 'catch \([^)]*\) \{\s*\}'
+rgh16	cand	13	7193be499cda7ecd	29.3	27.3	90.6	33.3	--hidden: multiline	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -U 'catch \([^)]*\) \{\s*\}'
+rgh17	base	707	937d7289b779824b	507.2	488.5	1260.3	1784.8	--hidden: multiline, newline in class	"rg -n --hidden -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rgh17	cand	707	937d7289b779824b	40.1	36.8	189.1	15.5	--hidden: multiline, newline in class	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -U 'import \{[^}]*\n[^}]*\} from ""effect""'"
+rgh18	base	3367	bbc2c459d14f501b	53.4	50.7	357.3	27.3	--hidden: unicode literal	rg -n --hidden →
+rgh18	cand	3367	bbc2c459d14f501b	20.8	19.8	70.6	14.9	--hidden: unicode literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden →
+rgh19	base	22616	48df24849575feae	115.9	108.2	902.0	31.9	--hidden: unicode class	rg -n --hidden '\p{Cyrillic}+'
+rgh19	cand	22616	48df24849575feae	67.2	66.3	421.7	18.4	--hidden: unicode class	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden '\p{Cyrillic}+'
+rgh20	base	103607	158d0e16c5afa66b	58.5	56.4	400.8	24.3	--hidden: only-matching	"rg -n --hidden -o 'https?://[^\s""<>)]+'"
+rgh20	cand	103607	158d0e16c5afa66b	32.7	31.4	148.0	21.5	--hidden: only-matching	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -o 'https?://[^\s""<>)]+'"
+rgh21	base	11429	658e0fab895d099c	64.2	57.5	374.1	21.5	--hidden: files-with-matches	rg -n --hidden -l Effect.gen
+rgh21	cand	11429	658e0fab895d099c	36.9	35.9	180.2	16.8	--hidden: files-with-matches	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -l Effect.gen
+rgh22	base	15646	c2e4c091234b3907	75.0	70.8	425.8	21.6	--hidden: count lines per file	rg -n --hidden -c 'yield\*'
+rgh22	cand	15646	c2e4c091234b3907	41.9	39.5	212.5	15.2	--hidden: count lines per file	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -c 'yield\*'
+rgh23	base	7956	fab6e68d67d68b5e	64.9	59.4	388.4	21.0	--hidden: count matches per file	rg -n --hidden --count-matches readonly
+rgh23	cand	7956	fab6e68d67d68b5e	35.6	33.8	161.6	16.2	--hidden: count matches per file	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden --count-matches readonly
+rgh24	base	17320	2020438fa2994e04	46.2	42.5	280.6	15.4	--hidden: type filter	rg -n --hidden -t ts Schema.Struct
+rgh24	cand	17320	2020438fa2994e04	34.3	29.8	80.7	15.0	--hidden: type filter	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -t ts Schema.Struct
+rgh25	base	1293	4e470d3fec211429	19.7	17.8	81.1	8.4	--hidden: glob filter	rg -n --hidden -g '*.tsx' useEffect
+rgh25	cand	1293	4e470d3fec211429	14.1	13.6	21.1	7.4	--hidden: glob filter	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -g '*.tsx' useEffect
+rgh26	base	432	dcca60c9e74e02d6	20.2	17.6	85.3	9.0	--hidden: glob filter, directory	rg -n --hidden -g 'apps/server/**' -F Layer.effect
+rgh26	cand	432	dcca60c9e74e02d6	15.2	15.0	22.7	7.4	--hidden: glob filter, directory	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -g 'apps/server/**' -F Layer.effect
+rgh27	base	18438	49c1f7c9617f57aa	56.3	52.7	371.0	41.4	--hidden: context lines	rg -n --hidden -C2 -F 'throw new Error'
+rgh27	cand	18438	49c1f7c9617f57aa	33.8	30.2	90.7	40.4	--hidden: context lines	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -C2 -F 'throw new Error'
+rgh28	base	0	e3b0c44298fc1c14	54.9	50.8	354.3	21.2	--hidden: zero matches, literal	rg -n --hidden -F zvec_never_matches_xyzzy
+rgh28	cand	0	e3b0c44298fc1c14	15.4	14.8	49.7	7.6	--hidden: zero matches, literal	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -F zvec_never_matches_xyzzy
+rgh29	base	0	e3b0c44298fc1c14	54.2	49.9	357.5	21.3	--hidden: zero matches, regex	rg -n --hidden 'qqq\d{5}zzz'
+rgh29	cand	0	e3b0c44298fc1c14	17.1	16.0	53.3	8.9	--hidden: zero matches, regex	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden 'qqq\d{5}zzz'
+rgh30	base	55934	3603d333bf58313e	57.7	53.3	317.8	20.7	--hidden, in the style of Claude Code	rg -n --hidden -g '!.git' -g '!.svn' -g '!.hg' -g '!.bzr' -g '!.jj' -g '!.sl' --max-columns 500 -F Effect.gen
+rgh30	cand	55934	3603d333bf58313e	35.3	33.8	139.3	14.5	--hidden, in the style of Claude Code	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden -g '!.git' -g '!.svn' -g '!.hg' -g '!.bzr' -g '!.jj' -g '!.sl' --max-columns 500 -F Effect.gen
+rgh31	base	42479	30c8025510223a1d	26.4	24.0	141.6	13.1	--hidden: file listing only (walker floor)	rg -n --hidden --files
+rgh31	cand	42479	30c8025510223a1d	15.5	14.1	18.4	7.4	--hidden: file listing only (walker floor)	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng grep --hidden --files
+sg01	base	6	02a0cc9fe8d9c34c	961.6	906.4	8090.5	171.3	rare call	ast-grep run -l ts -p 'Effect.runPromiseExit($$$)'
+sg01	cand	6	02a0cc9fe8d9c34c	18.0	16.7	47.2	17.8	rare call	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p 'Effect.runPromiseExit($$$)'
+sg02	base	60	60534c11473625ad	1867.7	1582.5	12677.2	354.2	broad call, all languages	ast-grep run -p 'console.log($$$)'
+sg02	cand	60	60534c11473625ad	120.6	109.9	810.7	82.6	broad call, all languages	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -p 'console.log($$$)'
+sg03	base	95	4bda17930b27850f	282.5	247.4	2341.7	37.4	tsx, call with literal arg	ast-grep run -l tsx -p 'useEffect($FN, [])'
+sg03	cand	95	4bda17930b27850f	102.9	89.9	749.6	26.8	tsx, call with literal arg	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l tsx -p 'useEffect($FN, [])'
+sg04	base	106333	4edcc1de3387162d	1099.7	1036.2	9531.4	167.4	very broad, metavariable	ast-grep run -l ts -p 'yield* $X'
+sg04	cand	106333	4edcc1de3387162d	563.5	545.5	4348.6	83.2	very broad, metavariable	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p 'yield* $X'
+sg05	base	26892	e9487d7e8b3a414e	1145.0	1059.8	9761.1	168.1	broad method call	ast-grep run -l ts -p '$X.pipe($$$)'
+sg05	cand	26892	e9487d7e8b3a414e	627.3	617.9	4846.5	124.8	broad method call	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p '$X.pipe($$$)'
+sg06	base	1479	bb4db1796079fb5f	1022.3	937.9	8477.6	162.1	constructor call in throw	ast-grep run -l ts -p 'throw new Error($MSG)'
+sg06	cand	1479	bb4db1796079fb5f	241.1	236.2	1769.0	73.4	constructor call in throw	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p 'throw new Error($MSG)'
+sg07	base	886	08f0383631a0fe36	1078.6	1018.1	9147.3	171.8	nested metavariables	ast-grep run -l ts -p 'Effect.fail(new $E($$$))'
+sg07	cand	886	08f0383631a0fe36	533.4	523.4	4115.0	113.8	nested metavariables	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p 'Effect.fail(new $E($$$))'
+sg08	base	9	1f6747352630503f	1254.5	1153.7	10567.9	169.3	import statement	"ast-grep run -l ts -p 'import { $$$ } from ""effect""'"
+sg08	cand	9	1f6747352630503f	38.8	34.8	100.4	22.1	import statement	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p 'import { $$$ } from ""effect""'"
+sg09	base	3012	1a2bfe3a87197a80	1082.2	981.0	9120.3	167.6	arrow function	ast-grep run -l ts -p 'async ($$$) => { $$$ }'
+sg09	cand	3012	1a2bfe3a87197a80	352.6	346.6	2511.4	121.9	arrow function	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p 'async ($$$) => { $$$ }'
+sg10	base	946	128410ead67e343e	1073.8	1020.7	9051.7	173.0	type assertion	ast-grep run -l ts -p '$X as unknown as $T'
+sg10	cand	946	128410ead67e343e	593.4	582.2	4588.0	111.1	type assertion	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p '$X as unknown as $T'
+sg11	base	899	1df4058a771e093d	257.9	242.2	2120.5	37.5	jsx element	ast-grep run -l tsx -p '<Button $$$>$$$</Button>'
+sg11	cand	899	1df4058a771e093d	140.4	130.0	1030.2	25.8	jsx element	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l tsx -p '<Button $$$>$$$</Button>'
+sg12	base	0	e3b0c44298fc1c14	1146.1	1091.7	9688.9	171.7	repeated metavariable, zero matches	ast-grep run -l ts -p '$A === $A'
+sg12	cand	0	e3b0c44298fc1c14	793.3	761.9	6212.7	62.6	repeated metavariable, zero matches	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast run -l ts -p '$A === $A'
+sg13	base	4489	a32d1fe543355a4c	1363.9	1285.8	11647.1	163.6	rule: kind only	ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'
+sg13	cand	4489	a32d1fe543355a4c	515.3	505.2	3935.6	112.1	rule: kind only	/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: interface_declaration}}'
+sg14	base	164	39e174f8f86609cb	1386.8	1325.1	11659.7	163.5	rule: kind + has(field, regex)	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: ""^[{][[:space:]]*[}]$""}}}'"
+sg14	cand	164	39e174f8f86609cb	466.1	460.3	3545.4	112.1	rule: kind + has(field, regex)	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: catch_clause, has: {field: body, regex: ""^[{][[:space:]]*[}]$""}}}'"
+sg15	base	1004	f4370e841deed2d7	1486.3	1337.9	12379.5	167.2	rule: kind + has(pattern, stopBy end)	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: ""await $X"", stopBy: end}}}'"
+sg15	cand	1004	f4370e841deed2d7	536.7	532.9	4126.6	77.5	rule: kind + has(pattern, stopBy end)	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: function_declaration, has: {pattern: ""await $X"", stopBy: end}}}'"
+sg16	base	48	f9e288aa096e174e	318.1	311.8	2685.1	38.1	rule: kind + inside + has	"ast-grep scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: ""useEffect($$$)"", stopBy: end}, has: {pattern: ""setTimeout($$$)"", stopBy: end}}}'"
+sg16	cand	48	f9e288aa096e174e	37.6	34.2	203.2	24.2	rule: kind + inside + has	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast scan --inline-rules '{id: r, language: Tsx, rule: {kind: arrow_function, inside: {pattern: ""useEffect($$$)"", stopBy: end}, has: {pattern: ""setTimeout($$$)"", stopBy: end}}}'"
+sg17	base	1	d74eb03686c01e58	1437.9	1380.2	12204.3	156.5	rule: kind + has(regex) + inside, rare	"ast-grep scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: ""^console[.](log|debug)$""}, inside: {kind: class_declaration, stopBy: end}}}'"
+sg17	cand	1	d74eb03686c01e58	97.9	92.3	222.4	38.8	rule: kind + has(regex) + inside, rare	"/home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng ast scan --inline-rules '{id: r, language: TypeScript, rule: {kind: call_expression, has: {field: function, regex: ""^console[.](log|debug)$""}, inside: {kind: class_declaration, stopBy: end}}}'"
