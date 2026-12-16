@@ -654,3 +654,10 @@ Rules:
 - Lesson: an unused buffer is not free: glibc clears it inside of an arena, so every thread pays for it.
 - Lesson: a fuzzer must count how often the index answered: the first 6,000 comparisons of the new one never used it.
 - Details: experiments/048-named-paths/README.md
+
+## State after 048 — what is not won
+- Decision of 048, taken: the static glibc stays (9 bits of the load address instead of 13 for 1.3 MiB and 0.2 ms of every run); two lines of `[build]` in `.cargo/config.toml` take it back.
+- Merge of 048 checked: 540 search queries against the binary before, 0 different; the 15 cases of 046 give the expected side; 110 tests pass.
+- Not won, and why it stays: (1) `docs`, `nl-code`, `cross-lang-misc` by class on held-out sets: every method of 035, 037, 040 and 043 for them is tried, the next step is more labelled queries; (2) `ng search` as a process against a resident semble: a process cannot start in the time a resident tool answers, `ng mcp` is that mode;
+  (3) the walk without an index when nothing is printed: the same walker as ripgrep's; (4) CPU time of a named file of many MB and one line of 13 MB: ripgrep maps the file, and mmap needs `unsafe`.
+- Not verified on any machine: a build with Clang, on glibc below 2.36, on musl, macOS or x86-64.

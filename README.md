@@ -193,3 +193,15 @@ such as `node_modules`. From then on each is rebuilt with the first. Ignored dir
 
 Every method that was tried, with its numbers against ripgrep, ast-grep, semble and zvec-grep, has an entry in
 [experiments/JOURNAL.md](experiments/JOURNAL.md). The details of each are in `experiments/NNN-topic/README.md`.
+
+One binary against all four tools on a quiet machine: [047](experiments/047-final-measurement/README.md), and
+[048](experiments/048-named-paths/README.md) for what changed in the exact path after it. A result counts as won only
+if its interval over repeats excludes a tie. Not won at that state:
+
+- Accuracy by class on held-out sets: `docs` and `nl-code` are ties with the best other tool, `cross-lang-misc` on one
+  pair of sets too. Every held-out set as a whole is won.
+- `ng search` as one process per query against a semble that stays in memory: a tie or 1 to 3 ms slower on two of three
+  trees. `ng mcp` is the mode to compare with a resident tool, and wins on all three.
+- A walk without an index that prints little or nothing: a tie with ripgrep, about 0.7 ms behind on one query.
+- A named file of many megabytes: 2.2 times the CPU time of ripgrep, which maps the file. One line of 13 MB: 1.5 to 2.8
+  times slower.
