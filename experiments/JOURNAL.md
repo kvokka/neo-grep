@@ -642,3 +642,15 @@ Rules:
 - 047 lost three checks of one named file (11 to 21%, 0.3 to 0.4 ms). The search of one file started a walker thread; it runs on the main thread now. 1,000 runs, three rounds, a one-line file: 1.2 to 1.4 ms, before 1.3 to 1.5, ripgrep 1.1 to 1.2. Still behind by about 0.1 ms.
 - The rest is the start of the process: `ng --version` 0.63 ms, `rg --version` 0.43 ms. The binary is 66 MB (models and 25 grammars) against 4 MB. A build without position-independent code would have no relocations to apply, but it gives up the random load address of a program that parses untrusted files with C code: rejected, not measured.
 - Limit: a search of one small named file is about 0.1 to 0.2 ms slower than ripgrep.
+
+## 048-named-paths — ADOPTED
+- Question: can `ng grep` win what 047 left open in the exact path: memory on the eight trees against ripgrep without huge pages, one named file, `-uuu` over a git pack, the walk without an index?
+- Result: yes, but for the walk. Eight trees: 240 of 240 won in wall, CPU and memory, also without huge pages (047: 161 / 24 / 55 there, medians now 5.4 against 6.9 MiB). t3code 62 of 62, `-u` and paths 13 of 13. One named file 1.11-1.21 to 0.74-0.84 of ripgrep in wall time, `-uuu -F Effect.gen` 1.07 to 0.40, orchard-ex-27 1.02 to 0.87. Output identical, 183,600 fuzzed comparisons 0 different.
+- What did it: a static glibc (1.3 MiB and 0.2 ms of every run), which 038 had rejected only because the binary moved: a wrapper gives the flag to our own crate. Pieces of 60 KB, one searcher per thread, threads by the bytes to search, `(a)` compiled as `(?:a)` unless `-r` is there (a group costs 1.3 MB of automaton), named files and big binary files searched in pieces on all cores.
+- Price: the load address stays random, but with 9 bits and not 13, because the kernel puts a static executable of this size at a multiple of 2 MB. With the shared glibc the same code loses 87 of the 240 memory checks and ties on 15.
+- Not won: the walk without an index when little is printed, against ripgrep with huge pages (`-F zvec_never` 1.13 [1.03, 1.20], with 200 rounds 1.03 to 1.04; `--files` and `--hidden --files` ties). CPU time of a named file of more than a few MB (20 MB: 2.2 times ripgrep, which maps it), and a named file that is one line of 13 MB (wall 1.5 to 2.8).
+- Rejected: cold code in one place by section order (LLVM merges equal functions across crates), `opt-level = "s"` for cold crates, nine threads in the walk, small files read as a slice.
+- Lesson: 047 measured three named files, all small. At 20 MB `ng` had been 3.3 times slower than ripgrep, and nobody knew.
+- Lesson: an unused buffer is not free: glibc clears it inside of an arena, so every thread pays for it.
+- Lesson: a fuzzer must count how often the index answered: the first 6,000 comparisons of the new one never used it.
+- Details: experiments/048-named-paths/README.md

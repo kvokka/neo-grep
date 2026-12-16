@@ -1,10 +1,10 @@
 """The tables of README.md from results/; no tool runs. `tables.py exact`, or `semantic` after semantic.py."""
-import json, random, statistics, sys
+import json, os, random, statistics, sys
 from collections import Counter
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-R = HERE / "results"
+R = Path(os.environ.get("RESULTS", HERE / "results"))
 sys.path.insert(0, str(HERE.parent / "029-search-cost"))
 from tables import REPOS, low_high, mb, ms, p95, total_cpu  # noqa: E402
 
@@ -55,6 +55,7 @@ def exact():
     # trees.json of measure.py is kept as one file per tree, because the commit hook refuses more than 500 KB
     trees = ("juju", "otp", "iggy", "galaxy", "gravitino", "velox", "orchard", "flow")
     files = {"suite": ["suite"], "trees": [f"trees-{t}" for t in trees], "cpp": ["cpp"], "moved": ["moved"]}
+    files = {f: parts for f, parts in files.items() if (R / f"{parts[0]}.json").exists()}
     data = {f: [row for part in parts for row in json.loads((R / f"{part}.json").read_text())["rows"]] for f, parts in files.items()}
     print("| won / tie / lost | rows | wall | CPU | peak RSS |\n| --- | ---: | --- | --- | --- |")
     for f, rows in suite.items():

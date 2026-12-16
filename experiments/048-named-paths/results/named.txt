@@ -1,0 +1,40 @@
+## 5 bytes, fn
+wall    1093  cpu    1043  rss   5156  faults   300  ratio 1.000 [0.995, 1.005]  rg -n fn 5B.txt
+wall    1139  cpu    1093  rss   6152  faults   348  ratio 1.042 [1.035, 1.047]  ng-before grep fn 5B.txt
+wall     581  cpu     536  rss   4592  faults   285  ratio 0.532 [0.528, 0.536]  ng grep fn 5B.txt
+## 2 MB, no match
+wall    1216  cpu    1164  rss   7136  faults   312  ratio 1.000 [0.989, 1.009]  rg -n zzzq 2MB.txt
+wall    1759  cpu    1716  rss   7944  faults   855  ratio 1.446 [1.433, 1.459]  ng-before grep zzzq 2MB.txt
+wall     787  cpu    1039  rss   5224  faults   386  ratio 0.647 [0.639, 0.653]  ng grep zzzq 2MB.txt
+## 20 MB, no match
+wall    2360  cpu    2266  rss  24672  faults   376  ratio 1.000 [0.978, 1.023]  rg -n zzzq 20MB.txt
+wall    7774  cpu    7694  rss  25480  faults  5247  ratio 3.294 [3.226, 3.359]  ng-before grep zzzq 20MB.txt
+wall    1674  cpu    4970  rss   5736  faults   590  ratio 0.709 [0.694, 0.749]  ng grep zzzq 20MB.txt
+## 20 MB, 620 matches
+wall    3055  cpu    2966  rss  24672  faults   377  ratio 1.000 [0.981, 1.020]  rg -n Worker 20MB.txt
+wall    8355  cpu    8269  rss  25736  faults  5257  ratio 2.735 [2.697, 2.784]  ng-before grep Worker 20MB.tx
+wall    1736  cpu    5196  rss   5800  faults   596  ratio 0.568 [0.540, 0.581]  ng grep Worker 20MB.txt
+## 20 MB, -c, many matches
+wall    8688  cpu    8582  rss  24736  faults   378  ratio 1.000 [0.986, 1.014]  rg -n -c pull 20MB.txt
+wall   11484  cpu   11396  rss  25480  faults  5249  ratio 1.322 [1.302, 1.339]  ng-before grep -c pull 20MB.t
+wall    2089  cpu    7936  rss   5736  faults   586  ratio 0.240 [0.227, 0.249]  ng grep -c pull 20MB.txt
+## 20 MB, many matches
+wall   14631  cpu   14472  rss  24672  faults   377  ratio 1.000 [0.984, 1.017]  rg -n pull 20MB.txt
+wall   20425  cpu   20340  rss  41480  faults  9180  ratio 1.396 [1.368, 1.421]  ng-before grep pull 20MB.txt
+wall    9537  cpu   23623  rss  10280  faults  1806  ratio 0.652 [0.604, 0.676]  ng grep pull 20MB.txt
+## 200 MB, no match
+wall   10086  cpu    9966  rss 200416  faults  1111  ratio 1.000 [0.986, 1.017]  rg -n zzzq 200MB.txt
+wall   66030  cpu   65942  rss 201352  faults 49193  ratio 6.547 [6.286, 6.928]  ng-before grep zzzq 200MB.txt
+wall    8149  cpu   34756  rss   6376  faults   735  ratio 0.808 [0.735, 0.861]  ng grep zzzq 200MB.txt
+## one line of 13 MB, no match
+wall    2244  cpu    2140  rss  18272  faults   374  ratio 1.000 [0.979, 1.022]  rg -n -w ZZZQ one-line.map
+wall    5814  cpu    5727  rss  19080  faults  3658  ratio 2.591 [2.543, 2.641]  ng-before grep -w ZZZQ one-li
+wall    3269  cpu    5378  rss   5736  faults   595  ratio 1.457 [1.434, 1.489]  ng grep -w ZZZQ one-line.map
+## one line of 13 MB, printed
+wall    2611  cpu    2528  rss  18272  faults   374  ratio 1.000 [0.985, 1.016]  rg -n -w Zone one-line.map
+wall    8845  cpu    8795  rss  32264  faults  6949  ratio 3.388 [3.321, 3.466]  ng-before grep -w Zone one-li
+wall    7188  cpu    9204  rss  19048  faults  3887  ratio 2.753 [2.714, 2.802]  ng grep -w Zone one-line.map
+## three small files
+wall    6511  cpu    3262  rss   6500  faults   574  ratio 1.000 [0.972, 1.028]  rg -n fn 5B.txt /home/ubuntu/
+wall    5982  cpu    2676  rss   6792  faults   607  ratio 0.919 [0.893, 0.946]  ng-before grep fn 5B.txt /hom
+wall    1295  cpu    1297  rss   4720  faults   325  ratio 0.199 [0.185, 0.216]  ng grep fn 5B.txt /home/ubunt
