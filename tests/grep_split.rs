@@ -229,6 +229,12 @@ fn a_big_named_file() {
             &["-H", "-w", "needle"],
             &["-N", "^a.*line$"],
             &["-C1", "y needle"],
+            &["-A1", "-b", "needle"],
+            &["-m2", "needle"],
+            &["-v", "-m1", "-B1", "line"],
+            &["--files-without-match", "y"],
+            &["-U", r"line\nand"],
+            &["-U", "--multiline-dotall", "y.*z"],
             &["y"],
             &["-a", "y"],
             &["-uuu", "y"],
@@ -246,6 +252,34 @@ fn a_big_named_file() {
     }
     same_as_ripgrep(&fixture, &["needle", "late", "small", "unseen", "late", "none"]);
     same_as_ripgrep(&fixture, &["--sort", "path", "needle", "unseen", "late", "small"]);
+}
+
+/// A line that is longer than a piece is searched in parts. A match is at each place around the edges that a part sees.
+#[test]
+fn a_long_line_in_parts() {
+    let fixture = Fixture::new("parts");
+    let filler = "ab ".repeat(200_000);
+    let places = [61_440, 65_536, 122_880, 126_976].into_iter().flat_map(|edge| edge - 8..edge + 4);
+    for at in places.chain([0, 600_000]) {
+        let line = with(&filler, "needle", &[at]);
+        let text = format!("first\n{filler}\n{line}\nshort needle\n{filler}");
+        fixture.write("text", &text[6..]).write("number", &text).write("last", format!("{text}\n{line}"));
+        fixture.write("nul", format!("\0{text}")).write("nul-late", with(&text, "\0", &[900_000]));
+        for args in [
+            &["needle"][..],
+            &[r"\bneedle\b"],
+            &[r"\Bneedle"],
+            &["^needle"],
+            &["needle$"],
+            &["-c", "need"],
+            &["-l", "bneedle"],
+            &["-M", "100", "needle"],
+        ] {
+            for file in ["text", "number", "last", "nul", "nul-late"] {
+                same_as_ripgrep(&fixture, &[args, &[file]].concat());
+            }
+        }
+    }
 }
 
 /// `-uuu` looks for a match in the pieces of a binary file, and what it prints then depends on the start of the file.
