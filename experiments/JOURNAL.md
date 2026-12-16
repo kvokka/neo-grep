@@ -684,3 +684,10 @@ Rules:
 - Lesson: 049 named 17 files and no flag that agents use most. `-C2` read the file twice, and nobody knew.
 - Lesson: a field in a result that waits in a queue costs memory for every piece of every file. Box what few of them have.
 - Details: experiments/050-named-files/README.md
+
+## The baseline is written down — BASELINE
+- `BENCHMARKS.md` at the root is the report to compare a later build with: the tools and versions, the machine, the trees and suites, the method for speed, memory and accuracy, every result against ripgrep, ast-grep, semble and zvec-grep, why `ng` is faster with less memory, what it pays, where it is worse, its known defects, and how to measure again.
+- Its numbers are those of 049 (one binary, `4cf4f87`), with the named files from 050 and the held-out accuracy quoted from 043 and 044. Merge of 050 checked: 540 search queries against the binary before, 0 different; the cases of 046 give the same text; 112 tests pass.
+- `ARCHITECTURE.md` describes the path of a query through `ng grep`, `ng ast`, `ng search` and `ng mcp`.
+- The work stops here by decision of the owner. Not won, and not planned: CPU time of a named large file (the copy out of the page cache; mmap needs `unsafe`), context flags, `-U` and one very long line on such a file, the walk without an index when little is printed, `ng search` as a process against a resident semble,
+  the classes `docs` and `nl-code`. Not verified: any build but aarch64 Linux with GCC 15 and glibc 2.43.

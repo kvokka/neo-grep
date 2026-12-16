@@ -190,6 +190,11 @@ such as `node_modules`. From then on each is rebuilt with the first. Ignored dir
   the file is a single line and the pattern has no longest match (`foo\w*`) or `-o` or `-v` is given.
 - The binary is about 67 MB: it carries a parser for every language that `ng ast` knows and two model tables.
 
+## How it works
+
+[ARCHITECTURE.md](ARCHITECTURE.md) describes what each command does for a query: the index and how it is kept right,
+the path of `ng grep`, `ng ast` and `ng search`, and the server.
+
 ## Measurements
 
 [BENCHMARKS.md](BENCHMARKS.md) has the comparison with ripgrep, ast-grep, semble and zvec-grep: what was measured and

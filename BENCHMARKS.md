@@ -17,10 +17,16 @@ pays for it. This page is the baseline. A later measurement is compared with the
 - [How far to trust these numbers](#how-far-to-trust-these-numbers)
 - [Measure again](#measure-again)
 
-Every number comes from one build of `ng` (`main` at `4cf4f87`, sha256 `f630d5e2f992…`), measured on 2026-12-16 in
+The numbers come from one build of `ng` (`main` at `4cf4f87`, sha256 `f630d5e2f992…`), measured on 2026-12-16 in
 [experiments/049-final-measurement-2](experiments/049-final-measurement-2/README.md). Each sample is in its
-`results/`. The accuracy on held-out sets is quoted from the one run that each set had:
-[043](experiments/043-tune-gravitino-velox/README.md) and [044](experiments/044-recipe-043-heldout-3/README.md).
+`results/`. Two parts have another source:
+
+- **Files that the user names** were measured after one more change to `src/grep.rs`, in
+  [050](experiments/050-named-files/README.md). 050 also ran the 320 ripgrep checks of 049 again with its binary: the
+  same counts, and totals within 3% of those below. Structural and semantic search were not measured again; their
+  code did not change.
+- **The accuracy on held-out sets** is quoted from the one run that each set had:
+  [043](experiments/043-tune-gravitino-velox/README.md) and [044](experiments/044-recipe-043-heldout-3/README.md).
 
 ## Verdict
 
@@ -33,7 +39,8 @@ A result is **won** only if the 95% interval over repeats excludes a tie. Otherw
 | | | CPU time | won, 315 of 315 | t3code 18,108 to 5,627 ms; eight trees 8,975 to 2,313 ms |
 | | | peak memory | won, 315 of 315 | median on the eight trees 25.2 against 5.3 MiB; 6.9 against 5.3 MiB when ripgrep runs without huge pages |
 | exact search, no index yet | ripgrep | wall time | 2 won, 3 ties | CPU and memory won on 5 of 5 |
-| exact search, one large named file | ripgrep | wall, CPU | **lost** on binary files, on one very long line, and in CPU time from 20 MB | 1.6 to 5.5 times ripgrep |
+| exact search, one named file | ripgrep | wall time, memory | won on 17 of 17 with plain output; **lost** with context, `-U`, and on one very long line with `-o` or `-v` | 0.20 to 0.90 of ripgrep; the lost cases 1.06 to 2.8 times |
+| | | CPU time | **lost** on 12 of 17, from 4 MB on | 1.05 to 2.40 times ripgrep: the bytes are copied, ripgrep maps the file |
 | structural search | ast-grep 0.51.3 | same matches and JSON | equal | 157 of 157 checks, every field of every record |
 | | | wall, CPU, memory | won, 157 of 157 | t3code 17.8 to 5.6 s; eight trees 22.6 to 8.7 s; C and C++ 19.8 to 9.7 s |
 | semantic search, accuracy | semble 0.9.1, zvec-grep 0.3.1 | NDCG@10, semble's benchmark | won | .8853 against .8556 (semble) and .7922 (zvec-grep) |
@@ -91,7 +98,7 @@ Each of the eight trees below t3code also has 30 checks for exact search and 15 
 | C and C++ patterns on velox | 20 | [039](experiments/039-ast-cpp/README.md) |
 | queries that only lately use an index: `-u`, `-uu`, `-uuu`, `--no-ignore`, hidden and absolute paths | 13 | [038](experiments/038-exact-memory/README.md) |
 | the walk without an index | 5 | [047](experiments/047-final-measurement/README.md) |
-| one named file, 5 bytes to 200 MB, text and binary | 17 | [049](experiments/049-final-measurement-2/README.md), `named.py` |
+| one named file, 5 bytes to 200 MB, text and binary | 17, and 16 more with other flags | [049](experiments/049-final-measurement-2/README.md), `named.py`; [050](experiments/050-named-files/README.md), `flags.py` |
 | semantic queries for cost | 30 per tree on t3code, juju, galaxy | [029](experiments/029-search-cost/README.md) |
 | semantic queries for accuracy | 1,251 + 240 + 1,320 | [experiments/bench](experiments/bench/README.md) |
 
@@ -198,32 +205,55 @@ to print, both tools do the same work.
 ### One named file
 
 `ng grep PATTERN FILE`. ripgrep maps such a file into memory. `ng` reads it, because a memory map needs `unsafe`.
+Measured in [050](experiments/050-named-files/README.md), 60 rounds.
 
-| file | wall | CPU | memory | ms: `rg`, `ng` |
-| --- | --- | --- | --- | --- |
-| 5 bytes | 0.56 [0.54, 0.58] | 0.55 | 0.89 | 1.0, 0.6 |
-| three small files | 0.20 [0.18, 0.22] | 0.41 | 0.19 | 7.2, 1.4 |
-| text, 2 MB, no match | 0.70 [0.69, 0.72] | 0.97 | 0.73 | 1.1, 0.8 |
-| text, 20 MB, no match | 0.76 [0.73, 0.83] | **2.37 lost** | 0.23 | 2.1, 1.6 |
-| text, 20 MB, some matches | 0.56 [0.52, 0.60] | **1.79 lost** | 0.23 | 2.8, 1.5 |
-| text, 20 MB, `-c`, many matches | 0.25 [0.24, 0.27] | 0.93 | 0.23 | 8.2, 2.0 |
-| text, 20 MB, many matches | 0.64 [0.60, 0.67] | **1.61 lost** | 0.42 | 13.8, 8.8 |
-| text, 200 MB, no match | 0.83 [0.77, 0.88] | **3.53 lost** | 0.03 | 9.6, 8.0 |
-| one line of 13 MB, no match | **1.71 [1.68, 1.77] lost** | **2.97 lost** | 0.31 | 2.1, 3.6 |
-| one line of 13 MB, printed | **3.24 [3.14, 3.31] lost** | **4.32 lost** | **1.04 lost** | 2.5, 8.1 |
-| binary, 4 MB, no match | **1.74 [1.67, 1.78] lost** | **2.03 lost** | 0.96 | 1.4, 2.4 |
-| binary, 4 MB, match | **1.74 [1.70, 1.78] lost** | **2.06 lost** | **1.10 lost** | 1.4, 2.4 |
-| binary, 20 MB, no match | **3.29 [3.20, 3.37] lost** | **3.67 lost** | 1.00, tie | 2.3, 7.5 |
-| binary, 20 MB, regular expression, no match | **1.99 [1.95, 2.04] lost** | **2.16 lost** | 1.00, tie | 5.3, 10.6 |
-| binary, 20 MB, match | **5.54 [5.40, 5.73] lost** | **6.21 lost** | **4.62 lost** | 1.2, 6.9 |
-| binary, 20 MB, `-a -c` | 0.55 [0.51, 0.58] | **1.63 lost** | 0.23 | 2.8, 1.5 |
-| binary, 67 MB, no match | **4.96 [4.91, 5.06] lost** | **5.25 lost** | **1.01 lost** | 4.3, 21.6 |
+| file | wall | CPU | memory | wall ms: `rg`, `ng` | CPU ms: `rg`, `ng` |
+| --- | --- | --- | --- | --- | --- |
+| 5 bytes | 0.60 [0.58, 0.61] | 0.58 | 0.87 | 1.0, 0.6 | 1.0, 0.6 |
+| three small files | 0.20 [0.18, 0.23] | 0.40 | 0.19 | 6.4, 1.3 | 3.2, 1.3 |
+| text, 2 MB, no match | 0.70 [0.69, 0.72] | 0.95 | 0.72 | 1.1, 0.8 | 1.1, 1.0 |
+| text, 20 MB, no match | 0.78 [0.77, 0.80] | **1.56 [1.54, 1.58] lost** | 0.21 | 2.0, 1.6 | 1.9, 3.0 |
+| text, 20 MB, some matches | 0.64 [0.63, 0.65] | **1.29 [1.28, 1.30] lost** | 0.21 | 2.7, 1.7 | 2.6, 3.3 |
+| text, 20 MB, `-c`, many matches | 0.34 [0.34, 0.35] | 0.81 | 0.21 | 8.1, 2.8 | 8.0, 6.4 |
+| text, 20 MB, many matches | 0.57 [0.54, 0.60] | **1.40 [1.36, 1.46] lost** | 0.41 | 13.7, 7.9 | 13.6, 19.0 |
+| text, 200 MB, no match | 0.87 [0.86, 0.87] | **2.40 [2.38, 2.41] lost** | 0.03 | 9.4, 8.2 | 9.4, 22.4 |
+| one line of 13 MB, no match | 0.80 [0.77, 0.83] | **1.52 [1.48, 1.57] lost** | 0.28 | 2.0, 1.6 | 2.0, 3.0 |
+| one line of 13 MB, printed | 0.68 [0.67, 0.70] | **1.27 [1.26, 1.29] lost** | 0.28 | 2.4, 1.7 | 2.4, 3.0 |
+| binary, 4 MB, no match | 0.76 [0.74, 0.79] | **1.21 [1.16, 1.25] lost** | 0.54 | 1.4, 1.1 | 1.4, 1.6 |
+| binary, 4 MB, match | 0.69 [0.66, 0.71] | **1.05 [1.01, 1.08] lost** | 0.61 | 1.4, 1.0 | 1.3, 1.4 |
+| binary, 20 MB, no match | 0.79 [0.76, 0.82] | **1.60 [1.56, 1.68] lost** | 0.21 | 2.5, 1.9 | 2.4, 3.8 |
+| binary, 20 MB, regular expression, no match | 0.90 [0.88, 0.92] | **1.26 [1.24, 1.29] lost** | 0.22 | 5.4, 4.9 | 5.3, 6.7 |
+| binary, 20 MB, match | 0.86 [0.80, 0.90] | 0.98 [0.93, 1.04], tie | 0.92 | 1.2, 1.0 | 1.1, 1.1 |
+| binary, 20 MB, `-a -c` | 0.62 [0.58, 0.65] | **1.24 [1.16, 1.30] lost** | 0.21 | 3.0, 1.9 | 3.0, 3.7 |
+| binary, 67 MB, no match | 0.86 [0.84, 0.88] | **2.16 [2.09, 2.21] lost** | 0.07 | 4.9, 4.2 | 4.8, 10.3 |
+| won / tie / lost | 17 / 0 / 0 | 4 / 1 / 12 | 17 / 0 / 0 | | |
 
-- **Text:** the wall time is won up to 200 MB, because `ng` searches the pieces of a large file on all cores. The CPU
-  time is lost from 20 MB on: the bytes are copied out of the page cache, and ripgrep's are not.
-- **One very long line** cannot be cut into pieces, so it is lost in wall time too.
-- **A binary file** (one with a NUL byte) is read whole, because ripgrep's answer for such a file depends on where in
-  the whole file the NUL bytes are. In absolute terms: 1 ms more for 4 MB, 5 to 6 ms for 20 MB, 17 ms for 67 MB.
+- **Wall time and memory are won on all 17**, because `ng` searches the pieces of a file on several cores and holds
+  64 KB per thread instead of the file.
+- **CPU time is lost from 4 MB on.** The bytes are copied out of the page cache, and ripgrep's are not. A program of
+  40 lines of C that only reads a file in pieces takes 0.5 ms more than one that maps it at 20 MB, and 5 to 6 ms more
+  at 200 MB, where ripgrep's whole search takes 9.7 ms. That loss cannot be closed without a memory map.
+
+The same files with flags that do not give plain output, where the pieces cannot be used:
+
+| file and flags | wall | CPU | memory |
+| --- | --- | --- | --- |
+| text, 20 MB, `-m1` | 0.61 [0.60, 0.63] | 0.60 | 0.91 |
+| text, 20 MB, regular expression, no match | 0.24 [0.24, 0.25] | **1.08 lost** | 0.24 |
+| text, 20 MB, `--json`, many matches | 0.51 [0.50, 0.51] | 0.51 | **1.40 lost** |
+| text, 20 MB, `-b`, many matches | 1.01 [0.96, 1.04], tie | 1.01, tie | 0.86 |
+| text, 20 MB, `-C2`, some matches | **1.06 [1.03, 1.08] lost** | **1.06 lost** | 0.21 |
+| text, 20 MB, `-C2`, no match | **1.38 [1.36, 1.39] lost** | **1.39 lost** | 0.20 |
+| text, 20 MB, `-U` with a pattern over a line break | **2.60 [2.54, 2.65] lost** | **2.64 lost** | 0.98 |
+| binary, 4 MB, `-C2`, no match | 1.03 [1.00, 1.06], tie | **1.04 lost** | 0.55 |
+| binary, 4 MB, `--json`, match | **1.36 [1.33, 1.39] lost** | **1.37 lost** | 0.96 |
+| binary, 4 MB, `-U` | **1.56 [1.51, 1.59] lost** | **1.57 lost** | **1.10 lost** |
+| one line of 13 MB, `-c` | 0.70 [0.69, 0.72] | **1.37 lost** | 0.28 |
+| one line of 13 MB, `-o` | **2.64 [2.56, 2.78] lost** | **3.30 lost** | 1.00, lost |
+| one line of 13 MB, `-v` | **2.74 [2.67, 2.82] lost** | **3.46 lost** | 0.99 |
+| one line of 13 MB, a pattern without a bound on its length | **2.82 [2.74, 2.91] lost** | **3.53 lost** | 1.00, lost |
+
+In absolute terms the lost cases are 0.2 to 5 ms.
 
 ### The same output
 
@@ -233,6 +263,7 @@ to print, both tools do the same work.
 | the same with `--sort path` on both sides, byte for byte | 320 | 0 |
 | fuzzer: random flags, patterns and paths against `rg -n`, also after edits of the tree | 162,000 (24,916 answered by the index) | 0 |
 | fuzzer: files of 1 to 3 MB | 21,600 | 0 |
+| fuzzer: named files with NUL bytes and very long lines (050) | 142,415 | 0 |
 
 ## Results: structural search
 
@@ -361,7 +392,7 @@ daemon.
 ## Why `ng` is faster with less memory
 
 The tools it is compared with do more work per query than the query needs. `ng` moves that work to an index and to
-build time.
+build time. [ARCHITECTURE.md](ARCHITECTURE.md) has each path step by step.
 
 ### Exact search
 
@@ -422,7 +453,7 @@ build time.
 6. **A build with conditions:** a static glibc where the build has `libc.a` (the load address then has 9 random bits
    instead of 13), the macro `-D__clang__` under GCC so that the grammars are optimized, and `-fno-strict-aliasing`.
    `build.rs` stops a build without these flags.
-7. **No memory map**, because the code has no `unsafe`. This is the cause of every loss on a named large file.
+7. **No memory map**, because the code has no `unsafe`. This is the cause of the lost CPU time on a named large file.
 8. **Longer answers.** The first result of `ng search` shows up to 40 lines around the chunk that matched, the second
    up to 20. The top 5 has about 87 lines. That raises the share of the answer that the agent gets in one call, and it
    costs tokens.
@@ -437,10 +468,13 @@ build time.
 
 ### Measured
 
-1. **A named binary file:** 1.7 to 5.5 times ripgrep's wall time, and as much memory as the file is large when there
-   is a match.
-2. **A named text file of 20 MB and more:** 1.6 to 3.5 times ripgrep's CPU time.
-3. **A named file with one line of 13 MB:** 1.7 to 3.2 times the wall time.
+1. **CPU time of a named file from 4 MB on:** 1.05 to 2.40 times ripgrep's, text or binary. Wall time and memory are
+   won.
+2. **A large named file with context flags, `-U` or `--json`:** `-C2` 1.06 to 1.38 times ripgrep's wall time, `-U`
+   with a pattern over a line break 1.56 to 2.60, `--json` on a binary file with a match 1.36. `--json` on text with
+   many matches takes 1.40 times the memory.
+3. **A named file with one line of 13 MB, with `-o`, `-v` or a pattern without a bound on its length:** 2.6 to 2.8
+   times the wall time.
 4. **The walk without an index when little is printed:** a tie with ripgrep.
 5. **`ng search` as one process per query against a semble that stays in memory:** ties on two of three trees. After a
    pause also a tie on the third against semble with all content. Against the daemon of zvec-grep the CPU time is a
@@ -466,6 +500,8 @@ The list by class for every single set is in
    less for an agent that wants a whole class.
 6. **Several ripgrep flags do not use the index** and walk: `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d`,
    `--max-filesize`.
+7. **`ng grep` does not accept every flag of ripgrep.** A flag that it does not know is an error, never a silent
+   difference. `--binary` is one of them.
 
 ## Known defects and limits
 
