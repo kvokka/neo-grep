@@ -3,10 +3,10 @@
 //! costs a few milliseconds: an answer can be large, and its memory goes with the process. Clients send calls without
 //! waiting for the answers, so a slow child does not hold up the others.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::process::{self, Command, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
@@ -181,24 +181,35 @@ impl Tool {
         {
             return Ok(Some(answer));
         }
-        // A search without an index answers with its `k` chunks, as the one above does.
-        let lines = if self.name == "search" { u64::MAX } else { MAX_LINES };
-        start(Child { id: id.clone(), command, max_lines: arguments[LIMIT].as_u64().unwrap_or(lines) });
+        // A search without an index answers with its `k` chunks whole, as the one above does.
+        let limits = if self.name == "search" {
+            (u64::MAX, usize::MAX)
+        } else {
+            (arguments[LIMIT].as_u64().unwrap_or(MAX_LINES), MAX_BYTES)
+        };
+        start(Child { id: id.clone(), command, limits });
         Ok(None)
     }
 }
 
 /// A tool call that a child process answers.
 struct Child {
-    /// Of the request.
+    /// The answer carries it, and a cancellation names it.
     id: Value,
     command: Vec<String>,
-    max_lines: u64,
+    /// Lines and bytes of the answer.
+    limits: (u64, usize),
 }
 
-/// The calls that are not answered yet, by the id of the request as JSON, with their process once it runs. A cancelled
-/// call is not in here any more.
-type Running = Mutex<HashMap<String, Option<Arc<Mutex<process::Child>>>>>;
+/// The calls that are not answered yet.
+#[derive(Default)]
+struct Calls {
+    /// By the id of the request as JSON, with the process once it runs. A cancelled call is not in here any more.
+    running: HashMap<String, Option<Arc<Mutex<process::Child>>>>,
+    /// More than run at once: no thread waits with them, or a client could have as many threads as it likes.
+    waiting: VecDeque<Child>,
+    threads: usize,
+}
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
@@ -212,7 +223,8 @@ struct SearchCommand {
 
 /// What `ng` prints for this command line, but no more than `max_lines`. Then the first of its messages. And whether it is
 /// an error.
-fn run_child(Child { id, command, max_lines }: &Child, running: &Running) -> Result<(String, bool)> {
+fn run_child(Child { id, command, limits }: &Child, calls: &Mutex<Calls>) -> Result<(String, bool)> {
+    let (max_lines, max_bytes) = *limits;
     let mut child = Command::new(std::env::current_exe()?)
         .args(command)
         .stdin(Stdio::null())
@@ -222,9 +234,9 @@ fn run_child(Child { id, command, max_lines }: &Child, running: &Running) -> Res
     let (messages, output) = (child.stderr.take().context("no stderr")?, child.stdout.take().context("no stdout")?);
     // Not locked while its output is read, so that a cancellation can end it.
     let child = Arc::new(Mutex::new(child));
-    match lock(running).get_mut(&id.to_string()) {
+    match lock(calls).running.get_mut(&id.to_string()) {
         Some(process) => *process = Some(Arc::clone(&child)),
-        // Cancelled while it waited for its place.
+        // Cancelled a moment ago.
         None => lock(&child).kill()?,
     }
     let mut messages = messages;
@@ -236,7 +248,7 @@ fn run_child(Child { id, command, max_lines }: &Child, running: &Running) -> Res
     });
     let mut output = BufReader::new(output);
     let (mut text, mut lines) = (Vec::new(), 0);
-    while lines < *max_lines && (&mut output).take((MAX_BYTES - text.len()) as u64).read_until(b'\n', &mut text)? > 0 {
+    while lines < max_lines && (&mut output).take((max_bytes - text.len()) as u64).read_until(b'\n', &mut text)? > 0 {
         lines += 1;
     }
     let is_cut = !output.fill_buf()?.is_empty();
@@ -247,8 +259,8 @@ fn run_child(Child { id, command, max_lines }: &Child, running: &Running) -> Res
     let code = child.wait()?.code();
     // An invalid byte becomes three.
     let mut text = String::from_utf8_lossy(&text).into_owned();
-    let is_cut = is_cut || text.len() > MAX_BYTES;
-    text.truncate(text.floor_char_boundary(MAX_BYTES));
+    let is_cut = is_cut || text.len() > max_bytes;
+    text.truncate(text.floor_char_boundary(max_bytes.min(text.len())));
     if is_cut {
         let note = format!("\n[cut after {lines} lines: there is more, narrow the search]\n");
         text.push_str(&note);
@@ -263,40 +275,56 @@ fn run_child(Child { id, command, max_lines }: &Child, running: &Running) -> Res
 /// Answers every message until standard input ends.
 pub fn run() -> Result<bool> {
     let mut kept = Resident::default();
-    // A child waits for one of the places.
-    let (leave, places) = mpsc::channel();
-    for _ in 0..MAX_CHILDREN {
-        leave.send(())?;
-    }
-    let places = Mutex::new(places);
-    let running = Running::default();
+    let calls = Mutex::new(Calls::default());
     std::thread::scope(|scope| {
+        // One call after the other until none waits. A cancelled call gets no answer, and neither does a client that
+        // does not read any more: it has closed standard input too.
+        let work = |mut child: Child| loop {
+            let result = tool_result(run_child(&child, &calls));
+            if lock(&calls).running.remove(&child.id.to_string()).is_some() {
+                let _ = print(json!({ "id": child.id, "result": result }));
+            }
+            let mut calls = lock(&calls);
+            let Some(next) = calls.waiting.pop_front() else {
+                calls.threads -= 1;
+                return;
+            };
+            child = next;
+        };
         // No thread waits for work: each one takes 2 MB where its heap gets a huge page.
         let start = |child: Child| {
-            let (leave, places, running) = (leave.clone(), &places, &running);
-            lock(running).insert(child.id.to_string(), None);
-            scope.spawn(move || {
-                let _ = lock(places).recv();
-                let result = tool_result(run_child(&child, running));
-                let _ = leave.send(());
-                // A cancelled call gets no answer. A client that does not read any more has closed standard input too.
-                if lock(running).remove(&child.id.to_string()).is_some() {
-                    let _ = print(json!({ "id": child.id, "result": result }));
-                }
-            });
+            let mut calls = lock(&calls);
+            calls.running.insert(child.id.to_string(), None);
+            if calls.threads == MAX_CHILDREN {
+                calls.waiting.push_back(child);
+            } else {
+                calls.threads += 1;
+                scope.spawn(move || work(child));
+            }
         };
         let end = |process: Option<Arc<Mutex<process::Child>>>| process.map(|process| lock(&process).kill());
-        let cancel = |id: &Value| lock(&running).remove(&id.to_string()).map(end);
+        let cancel = |id: &Value| {
+            let mut calls = lock(&calls);
+            calls.waiting.retain(|child| child.id != *id);
+            calls.running.remove(&id.to_string()).map(end)
+        };
         // shortcut: one search in here after the other, at a few milliseconds each. Give them a thread when somebody has a
         // tree where the files that changed take long.
-        for line in io::stdin().lock().split(b'\n') {
-            if let Some(answer) = answer(&line?, &mut kept, start, cancel) {
-                print(answer)?;
+        let mut serve = || -> Result<bool> {
+            for line in io::stdin().lock().split(b'\n') {
+                if let Some(answer) = answer(&line?, &mut kept, start, cancel) {
+                    print(answer)?;
+                }
             }
-        }
-        // Nobody waits for their answers, and one of them can wait for ever: a pipe that nobody writes to.
-        lock(&running).drain().for_each(|(_, process)| drop(end(process)));
-        Ok(true)
+            Ok(true)
+        };
+        let served = serve();
+        // Nobody waits for their answers, and one of them can wait for ever: a pipe that nobody writes to. Also when the
+        // client is gone and the last answer could not be written.
+        let mut calls = lock(&calls);
+        calls.waiting.clear();
+        calls.running.drain().for_each(|(_, process)| drop(end(process)));
+        served
     })
 }
 

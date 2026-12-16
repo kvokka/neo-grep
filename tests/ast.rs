@@ -279,11 +279,12 @@ fn a_rule_prints_the_json_of_ast_grep() {
     let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("ast-json-{}", std::process::id()));
     std::fs::create_dir_all(work.join("tree")).expect("create a directory");
     write(&work.join("tree/a.cpp"), b"v.push_back(1);\n");
-    let rule = r#"{id: r, language: cpp, note: n, message: "found $V", labels: {V: {style: secondary, message: m}}, rule: {pattern: "$V.push_back($$$A)"}}"#;
+    let rule = r#"{id: r, language: cpp, note: n, message: "found $V", fix: "$V.emplace_back($$$A)", labels: {V: {style: secondary, message: m}}, rule: {pattern: "$V.push_back($$$A)"}}"#;
     let printed = ng(&work, &["ast", "scan", "--inline-rules", rule, "--json=stream", "a.cpp"], "NG_NO_INDEX");
     let expected = concat!(
         r#"{"text":"v.push_back(1)","range":{"byteOffset":{"start":0,"end":14},"start":{"line":0,"column":0},"end":{"line":0,"column":14}},"#,
-        r#""file":"a.cpp","lines":"v.push_back(1);","charCount":{"leading":0,"trailing":1},"language":"Cpp","#,
+        r#""file":"a.cpp","lines":"v.push_back(1);","charCount":{"leading":0,"trailing":1},"#,
+        r#""replacement":"v.emplace_back(1)","replacementOffsets":{"start":0,"end":14},"language":"Cpp","#,
         r#""metaVariables":{"single":{"V":{"text":"v","range":{"byteOffset":{"start":0,"end":1},"start":{"line":0,"column":0},"end":{"line":0,"column":1}}}},"#,
         r#""multi":{"A":[{"text":"1","range":{"byteOffset":{"start":12,"end":13},"start":{"line":0,"column":12},"end":{"line":0,"column":13}}}]},"transformed":{}},"#,
         r#""ruleId":"r","severity":"hint","note":"n","message":"found v","#,

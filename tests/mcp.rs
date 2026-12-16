@@ -204,6 +204,33 @@ fn a_cancelled_call_ends_without_an_answer() {
     server.stop();
 }
 
+/// The client is gone while a call runs that nothing else can end: the answer to the ping cannot be written.
+#[test]
+fn a_client_that_is_gone_leaves_no_server() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let f = fixture("mcp-gone");
+    assert!(Command::new("mkfifo").arg(f.root.join("pipe")).status().unwrap().success());
+    let mut command = command(&f);
+    let mut server =
+        command.arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut input = server.stdin.take().unwrap();
+    let params = json!({ "name": "grep", "arguments": { "pattern": "total", "path": "pipe" } });
+    writeln!(input, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params })).unwrap();
+    std::thread::sleep(Duration::from_millis(100));
+    drop(server.stdout.take());
+    writeln!(input, r#"{{"jsonrpc":"2.0","id":2,"method":"ping"}}"#).unwrap();
+    drop(input);
+    for _ in 0..100 {
+        if server.try_wait().unwrap().is_some() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    server.kill().unwrap();
+    panic!("the server waits for a search that nobody ends");
+}
+
 /// Nothing is built between the calls.
 #[test]
 fn a_call_sees_the_edit_before_it() {

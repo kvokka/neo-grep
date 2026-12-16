@@ -591,3 +591,12 @@ Rules:
 - 038 packed the relocations of the grammars (`-z pack-relative-relocs`, 677 KB less at every start) for every Linux build. Such a binary needs glibc 2.36, so a build on Ubuntu 22.04 or RHEL 9 would not start there. `build.rs` now asks `getconf GNU_LIBC_VERSION` and sets the flag from 2.36 on.
 - Without the flag two rows of the suite lose their lead over ripgrep's best case (no huge pages): rg24 7.8 against 8.3 MiB and rgh27 40.9 against 41.2.
 - Merge of 038 with 032: the freshness check reads the file table in blocks (038) and checks directories and files at the same time (032). 540 search queries against the binary before the merge: 0 different.
+
+## 046-astra-review-2 — REVIEW, 16 findings; 7 to 10 and 15 FIXED here
+- Question: what is wrong in `c977967..5967817` (index formats up to 008, `-u` from the index, concurrent and cancellable `ng mcp`, recipes 031 to 043, the JSON of `ng ast`)? Second review by Astra, a reproduction for each finding (`repro.py N`).
+- Fixed in src/mcp.rs and src/ast.rs, each reproduction now gives the expected answer: (7) every call that waited for one of the four places had a thread of its own, also after it was cancelled (29 threads after 20 cancelled calls): the calls wait in a queue now and at most four threads exist;
+  (8) when an answer could not be written (the client is gone), the server returned before it ended the running children and waited for them for ever; (9) a `search` without an index was still cut at 1 MB; (10) the JSON of a rule with `fix` lacked `replacement` and `replacementOffsets`: printed now, byte for byte as ast-grep; (15) one comment.
+- In work by two agents: 1, 2, 3, 11, 12, 13, 14, 16 (exact path: an excluded file from an absolute search with a relative Git directory, a deleted named directory, a start anchor in a piece of a file, permissions of a reused temporary file, a damaged dictionary kept after the rebuild, an allocation of a declared gigabyte, the 1 GB limit, a named pipe) and 4, 5, 6 (search: a symlink at the start of a remembered walk, `.claude/worktrees` through the file table, a FIFO in place of a hit).
+- Not found: wrong results after ordinary changes of ignore rules, in overlapping or disjoint paths of one and two repositories, with Unicode classes, binary data, context; zombies; differences of the server from a fresh process in 24 calls over four directories.
+- Lesson: a thread per waiting request is a queue that the client controls. Keep the queue as data.
+- Details: experiments/046-astra-review-2/README.md

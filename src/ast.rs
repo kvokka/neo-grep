@@ -471,6 +471,12 @@ fn match_json(
     out["file"] = path.into();
     out["lines"] = format!("{}{}{}", shown.leading, shown.matched, shown.trailing).into();
     out["charCount"] = json!({ "leading": shown.leading.chars().count(), "trailing": shown.trailing.chars().count() });
+    // The suggestion of the rule's `fix`: printing it changes no file.
+    if let Some((rule, fixer)) = rule.and_then(|rule| Some((rule, rule.fixer.first()?))) {
+        let edit = found.make_edit(&rule.matcher, fixer);
+        out["replacement"] = String::from_utf8_lossy(&edit.inserted_text).into();
+        out["replacementOffsets"] = json!({ "start": edit.position, "end": edit.position + edit.deleted_length });
+    }
     out["language"] = found.lang().to_string().into();
     let env = found.get_env();
     let (mut single, mut multi, mut transformed) = (json!({}), json!({}), json!({}));
