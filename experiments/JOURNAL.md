@@ -673,3 +673,14 @@ Rules:
 - Decision: quote the table of 049, and its list of what is not won, instead of those of 047 and 048.
 - Lesson: the scripts of 029 and 030 read galaxy's held-out queries for a timing. Give a cost benchmark queries of its own.
 - Details: experiments/049-final-measurement-2/README.md
+
+## 050-named-files — ADOPTED (wall and memory of named files won); their CPU time stays lost, and the floor is measured
+- Question: can `ng grep` win a named binary file, a named text file of 20 MB and more, and one line of 13 MB without mmap, and what is left in the walk?
+- Result, the 17 cases of 049: wall 9 to 17 won, memory 11 to 17, CPU 4 won before and now (12 lost, 1 tie). Binary files 1.77-6.12 to 0.69-0.90 of ripgrep in wall time, memory at most 4.62 to 0.92; one line of 13 MB 1.68 / 3.31 to 0.80 / 0.68. CPU, no match: 20 MB 2.21 to 1.56, 200 MB 3.46 to 2.40. The 315 checks with an index are still won in all metrics.
+- What did it: with a NUL byte in the first 64 KB any match prints one line, so pieces can decide in any order; a long line is searched in parts when a match has a bounded length, and printed by the kernel from file to stdout; a sink that looks for NUL bytes where ripgrep does lets every other flag stream; no search for NUL bytes in the pieces, a faster count of lines, three threads for a literal.
+- The floor: `pread` costs 0.5 ms at 20 MB and 5 to 6 ms at 200 MB more CPU time than the map, with nothing else done. ripgrep takes 2.1 and 9.7 in total. CPU cannot be won at 200 MB without mmap.
+- Equal: 142,415 fuzzed comparisons of named files (49,775 in pieces, 38,578 as a stream), 183,600 of the old fuzzers, 0 different. Fixed on the way: `-v` with `-m` in a named file differed from ripgrep, also before.
+- Not won: CPU from 4 MB on; `-C2` on a named 20 MB file (1.06 and 1.38, before 1.46 and 1.93, in no list until now); `-U` over a line break, `--json` of a binary file; a long line with `-o`, `-v` or an unbounded pattern; the walk (ties: ripgrep's heap is in huge pages, `madvise` needs `unsafe`).
+- Lesson: 049 named 17 files and no flag that agents use most. `-C2` read the file twice, and nobody knew.
+- Lesson: a field in a result that waits in a queue costs memory for every piece of every file. Box what few of them have.
+- Details: experiments/050-named-files/README.md

@@ -1,0 +1,95 @@
+ok 2639 skipped 1 {'pieces': 991, 'pieces, a NUL byte': 360, 'pieces, a long line': 624, 'as mapped': 659, 'whole': 989, 'with output': 1091}
+ok 2640 skipped 0 {'pieces': 887, 'pieces, a NUL byte': 227, 'pieces, a long line': 510, 'as mapped': 687, 'whole': 1066, 'with output': 1076}
+ok 2638 skipped 2 {'pieces': 879, 'pieces, a NUL byte': 233, 'pieces, a long line': 553, 'as mapped': 627, 'whole': 1132, 'with output': 1155}
+ok 2638 skipped 2 {'pieces': 1017, 'pieces, a NUL byte': 318, 'pieces, a long line': 661, 'as mapped': 723, 'whole': 898, 'with output': 1079}
+ok 2636 skipped 4 {'pieces': 936, 'pieces, a NUL byte': 333, 'pieces, a long line': 577, 'as mapped': 731, 'whole': 969, 'with output': 1199}
+ok 2637 skipped 3 {'pieces': 885, 'pieces, a NUL byte': 386, 'pieces, a long line': 553, 'as mapped': 695, 'whole': 1057, 'with output': 1206}
+ok 2636 skipped 4 {'pieces': 894, 'pieces, a NUL byte': 291, 'pieces, a long line': 551, 'as mapped': 773, 'whole': 969, 'with output': 1230}
+ok 2635 skipped 5 {'pieces': 1018, 'pieces, a NUL byte': 363, 'pieces, a long line': 649, 'as mapped': 717, 'whole': 900, 'with output': 1157}
+DIFF seed 41100070 nul ['--sort', 'path', '-M', '300000', '-e', 'needle', 'f', 'f'] size 2874300 exit 0 0 bytes 131214 65669 from 65609 {b'search in pieces'}
+  ng b'inary file matches (found "\\0" byte around offset 778185)\nf:1:ay y1 \xc3\xa9hay \xc3\xa9 x hay \xc3\xa9hay x hay hay y1  xhay hay y1 hay \xc3\xa9y1 hay x y1 xxy1 x\xc3\xa9y1 \xc3\xa9xxhay x\xc3\xa9  xy1'
+  rg b'inary file matches (found "\\0" byte around offset 778185)\nf: binary file matches (found "\\0" byte around offset 778185)\n'
+  rg says b''
+  ng says b'ng trace: start: 0.00 ms\nng trace: setup: 0.06 ms\nng trace: search in pieces: 7.67 ms\n'
+  file /tmp/ngnamed-2550845
+ok 2638 skipped 2 {'pieces': 989, 'pieces, a NUL byte': 328, 'pieces, a long line': 639, 'as mapped': 757, 'whole': 892, 'with output': 1147}
+ok 2636 skipped 4 {'pieces': 1022, 'pieces, a NUL byte': 303, 'pieces, a long line': 707, 'as mapped': 789, 'whole': 825, 'with output': 1144}
+ok 2637 skipped 3 {'pieces': 947, 'pieces, a NUL byte': 225, 'pieces, a long line': 628, 'as mapped': 820, 'whole': 870, 'with output': 1100}
+ok 2637 skipped 3 {'pieces': 960, 'pieces, a NUL byte': 418, 'pieces, a long line': 525, 'as mapped': 769, 'whole': 908, 'with output': 1090}
+ok 2638 skipped 2 {'pieces': 990, 'pieces, a NUL byte': 373, 'pieces, a long line': 611, 'as mapped': 823, 'whole': 825, 'with output': 1165}
+ok 2633 skipped 7 {'pieces': 922, 'pieces, a NUL byte': 430, 'pieces, a long line': 591, 'as mapped': 668, 'whole': 1043, 'with output': 1072}
+ok 2635 skipped 5 {'pieces': 970, 'pieces, a NUL byte': 413, 'pieces, a long line': 503, 'as mapped': 743, 'whole': 922, 'with output': 1040}
+ok 2639 skipped 1 {'pieces': 882, 'pieces, a NUL byte': 401, 'pieces, a long line': 520, 'as mapped': 759, 'whole': 998, 'with output': 1089}
+ok 2638 skipped 2 {'pieces': 791, 'pieces, a NUL byte': 336, 'pieces, a long line': 469, 'as mapped': 655, 'whole': 1192, 'with output': 1205}
+ok 2638 skipped 2 {'pieces': 898, 'pieces, a NUL byte': 264, 'pieces, a long line': 593, 'as mapped': 712, 'whole': 1028, 'with output': 1104}
+ok 2636 skipped 4 {'pieces': 839, 'pieces, a NUL byte': 283, 'pieces, a long line': 520, 'as mapped': 584, 'whole': 1213, 'with output': 1038}
+ok 2636 skipped 4 {'pieces': 911, 'pieces, a NUL byte': 177, 'pieces, a long line': 637, 'as mapped': 747, 'whole': 978, 'with output': 1055}
+ok 2635 skipped 5 {'pieces': 958, 'pieces, a NUL byte': 243, 'pieces, a long line': 675, 'as mapped': 697, 'whole': 980, 'with output': 1177}
+ok 2637 skipped 3 {'pieces': 1010, 'pieces, a NUL byte': 362, 'pieces, a long line': 645, 'as mapped': 730, 'whole': 897, 'with output': 1112}
+ok 2634 skipped 6 {'pieces': 901, 'pieces, a NUL byte': 300, 'pieces, a long line': 527, 'as mapped': 693, 'whole': 1040, 'with output': 1196}
+DIFF seed 42800079 nul ['--sort', 'path', '-e', '$', 'f', 'f'] size 1197137 exit 0 0 bytes 131226 65675 from 65615 {b'search in pieces'}
+  ng b'inary file matches (found "\\0" byte around offset 740283)\nf:1: \xc3\xa9y1 hay hay \xc3\xa9\xc3\xa9y1 \xc3\xa9 y1 hay \xc3\xa9hay \xc3\xa9hay    y1  y1 hay \xc3\xa9y1 xxhay \xc3\xa9y1 y1  \xc3\xa9hay  xxhay   \xc3\xa9hay '
+  rg b'inary file matches (found "\\0" byte around offset 740283)\nf: binary file matches (found "\\0" byte around offset 740283)\n'
+  rg says b''
+  ng says b'ng trace: start: 0.00 ms\nng trace: setup: 0.13 ms\nng trace: search in pieces: 2.19 ms\n'
+  file /tmp/ngnamed-2691427
+ok 2638 skipped 2 {'pieces': 948, 'pieces, a NUL byte': 319, 'pieces, a long line': 571, 'as mapped': 703, 'whole': 987, 'with output': 1184}
+ok 2638 skipped 2 {'pieces': 789, 'pieces, a NUL byte': 304, 'pieces, a long line': 526, 'as mapped': 574, 'whole': 1275, 'with output': 1169}
+ok 2640 skipped 0 {'pieces': 914, 'pieces, a NUL byte': 306, 'pieces, a long line': 521, 'as mapped': 739, 'whole': 987, 'with output': 1129}
+ok 2638 skipped 2 {'pieces': 933, 'pieces, a NUL byte': 382, 'pieces, a long line': 508, 'as mapped': 747, 'whole': 958, 'with output': 1145}
+ok 2637 skipped 3 {'pieces': 803, 'pieces, a NUL byte': 250, 'pieces, a long line': 545, 'as mapped': 641, 'whole': 1193, 'with output': 1085}
+ok 2637 skipped 3 {'pieces': 978, 'pieces, a NUL byte': 363, 'pieces, a long line': 611, 'as mapped': 674, 'whole': 985, 'with output': 1064}
+ok 2635 skipped 5 {'pieces': 936, 'pieces, a NUL byte': 421, 'pieces, a long line': 475, 'as mapped': 766, 'whole': 933, 'with output': 1115}
+ok 2638 skipped 2 {'pieces': 900, 'pieces, a NUL byte': 272, 'pieces, a long line': 584, 'as mapped': 763, 'whole': 975, 'with output': 1149}
+ok 2638 skipped 2 {'pieces': 896, 'pieces, a NUL byte': 314, 'pieces, a long line': 523, 'as mapped': 723, 'whole': 1019, 'with output': 1156}
+ok 2639 skipped 1 {'pieces': 981, 'pieces, a NUL byte': 340, 'pieces, a long line': 573, 'as mapped': 742, 'whole': 916, 'with output': 1123}
+ok 2639 skipped 1 {'pieces': 937, 'pieces, a NUL byte': 380, 'pieces, a long line': 481, 'as mapped': 750, 'whole': 952, 'with output': 1090}
+ok 2637 skipped 3 {'pieces': 862, 'pieces, a NUL byte': 351, 'pieces, a long line': 515, 'as mapped': 725, 'whole': 1050, 'with output': 1111}
+ok 2637 skipped 3 {'pieces': 896, 'pieces, a NUL byte': 356, 'pieces, a long line': 517, 'as mapped': 720, 'whole': 1021, 'with output': 1171}
+ok 2637 skipped 3 {'pieces': 871, 'pieces, a NUL byte': 239, 'pieces, a long line': 564, 'as mapped': 676, 'whole': 1090, 'with output': 1096}
+ok 2637 skipped 3 {'pieces': 971, 'pieces, a NUL byte': 281, 'pieces, a long line': 618, 'as mapped': 732, 'whole': 934, 'with output': 1102}
+ok 2638 skipped 2 {'pieces': 884, 'pieces, a NUL byte': 266, 'pieces, a long line': 579, 'as mapped': 807, 'whole': 947, 'with output': 1071}
+ok 2639 skipped 1 {'pieces': 938, 'pieces, a NUL byte': 308, 'pieces, a long line': 559, 'as mapped': 805, 'whole': 896, 'with output': 1137}
+ok 2637 skipped 3 {'pieces': 862, 'pieces, a NUL byte': 288, 'pieces, a long line': 504, 'as mapped': 620, 'whole': 1155, 'with output': 1111}
+ok 2637 skipped 3 {'pieces': 857, 'pieces, a NUL byte': 339, 'pieces, a long line': 421, 'as mapped': 711, 'whole': 1069, 'with output': 1086}
+ok 2637 skipped 3 {'pieces': 901, 'pieces, a NUL byte': 272, 'pieces, a long line': 526, 'as mapped': 666, 'whole': 1070, 'with output': 1152}
+ok 2638 skipped 2 {'pieces': 908, 'pieces, a NUL byte': 308, 'pieces, a long line': 519, 'as mapped': 774, 'whole': 956, 'with output': 1045}
+ok 2635 skipped 5 {'pieces': 1007, 'pieces, a NUL byte': 396, 'pieces, a long line': 518, 'as mapped': 649, 'whole': 979, 'with output': 1159}
+ok 2635 skipped 5 {'pieces': 938, 'pieces, a NUL byte': 375, 'pieces, a long line': 558, 'as mapped': 646, 'whole': 1051, 'with output': 1084}
+seed 13000000 modes default: ok 9000 indexed 1675 with --hidden 0 with -u 0 indexed after edits 792 with output 4130 exit codes [3846, 2922, 2232]
+seed 13020000 modes default: ok 9000 indexed 1545 with --hidden 0 with -u 0 indexed after edits 705 with output 4016 exit codes [3578, 2786, 2636]
+seed 13040000 modes hidden: ok 9000 indexed 1574 with --hidden 1128 with -u 0 indexed after edits 728 with output 3930 exit codes [3646, 2852, 2502]
+seed 13010000 modes default: ok 9000 indexed 1506 with --hidden 0 with -u 0 indexed after edits 675 with output 3906 exit codes [3544, 2820, 2636]
+seed 13030000 modes hidden: ok 9000 indexed 1613 with --hidden 1138 with -u 0 indexed after edits 727 with output 3892 exit codes [3604, 2920, 2476]
+seed 13050000 modes absolute: ok 9000 indexed 1210 with --hidden 0 with -u 0 indexed after edits 539 with output 3468 exit codes [3240, 3246, 2514]
+seed 13100000 modes hidden ignored: ok 9000 indexed 1949 with --hidden 512 with -u 1504 indexed after edits 903 with output 3794 exit codes [3790, 3114, 2096]
+seed 13090000 modes ignored: ok 9000 indexed 1125 with --hidden 0 with -u 754 indexed after edits 525 with output 3834 exit codes [3810, 3040, 2150]
+seed 13080000 modes ignored: ok 9000 indexed 1205 with --hidden 0 with -u 785 indexed after edits 539 with output 4040 exit codes [4112, 3058, 1830]
+seed 13110000 modes absolute ignored: ok 9000 indexed 935 with --hidden 0 with -u 636 indexed after edits 420 with output 3372 exit codes [3370, 3528, 2102]
+seed 13060000 modes absolute: ok 9000 indexed 1289 with --hidden 0 with -u 0 indexed after edits 597 with output 3414 exit codes [3176, 3328, 2496]
+seed 13070000 modes hidden absolute: ok 9000 indexed 1213 with --hidden 858 with -u 0 indexed after edits 503 with output 3286 exit codes [3116, 3594, 2290]
+seed 13170000 modes hidden absolute ignored: ok 9000 indexed 1515 with --hidden 429 with -u 1173 indexed after edits 701 with output 3138 exit codes [3150, 3628, 2222]
+seed 13120000 modes ends: ok 9000 indexed 1418 with --hidden 0 with -u 0 indexed after edits 681 with output 4254 exit codes [3862, 2598, 2540]
+seed 13140000 modes ends hidden: ok 9000 indexed 1186 with --hidden 694 with -u 0 indexed after edits 552 with output 4284 exit codes [4070, 2620, 2310]
+seed 13150000 modes ends absolute: ok 9000 indexed 1170 with --hidden 0 with -u 0 indexed after edits 532 with output 3822 exit codes [3578, 2834, 2588]
+seed 13130000 modes ends: ok 9000 indexed 1462 with --hidden 0 with -u 0 indexed after edits 665 with output 4350 exit codes [4018, 2370, 2612]
+seed 13160000 modes ends ignored: ok 9000 indexed 1238 with --hidden 0 with -u 852 indexed after edits 628 with output 4218 exit codes [4292, 2606, 2102]
+big, seed 35000: ok 2400 indexed 337 with output 1104
+big, seed 38000: ok 2400 indexed 320 with output 1050
+big, seed 39000: ok 2400 indexed 319 with output 1020
+big, seed 31000: ok 2400 indexed 330 with output 1050
+big, seed 32000: ok 2400 indexed 305 with output 1044
+big, seed 34000: ok 2400 indexed 339 with output 950
+big, seed 36000: ok 2400 indexed 313 with output 1038
+big, seed 37000: ok 2400 indexed 319 with output 856
+big, seed 33000: ok 2400 indexed 319 with output 1074
+
+# The two runs above that stopped at a BOM file, and six new ones, with the rule for such files (see fuzz_named.py):
+ok 2639 skipped 1 {'pieces': 822, 'pieces, a NUL byte': 366, 'pieces, a long line': 437, 'as mapped': 645, 'whole': 1172, 'with output': 1074, 'ripgrep unlike itself': 2}
+ok 2640 skipped 0 {'pieces': 928, 'pieces, a NUL byte': 363, 'pieces, a long line': 534, 'as mapped': 747, 'whole': 965, 'with output': 1112, 'ripgrep unlike itself': 1}
+ok 2640 skipped 0 {'pieces': 879, 'pieces, a NUL byte': 390, 'pieces, a long line': 484, 'as mapped': 824, 'whole': 937, 'with output': 1096, 'ripgrep unlike itself': 0}
+ok 2639 skipped 1 {'pieces': 849, 'pieces, a NUL byte': 314, 'pieces, a long line': 533, 'as mapped': 674, 'whole': 1116, 'with output': 1164, 'ripgrep unlike itself': 0}
+ok 2639 skipped 1 {'pieces': 975, 'pieces, a NUL byte': 331, 'pieces, a long line': 623, 'as mapped': 724, 'whole': 940, 'with output': 1193, 'ripgrep unlike itself': 0}
+ok 2639 skipped 1 {'pieces': 898, 'pieces, a NUL byte': 370, 'pieces, a long line': 577, 'as mapped': 649, 'whole': 1092, 'with output': 1067, 'ripgrep unlike itself': 0}
+ok 2637 skipped 3 {'pieces': 1048, 'pieces, a NUL byte': 314, 'pieces, a long line': 613, 'as mapped': 712, 'whole': 877, 'with output': 1085, 'ripgrep unlike itself': 0}
+ok 2635 skipped 5 {'pieces': 969, 'pieces, a NUL byte': 373, 'pieces, a long line': 514, 'as mapped': 692, 'whole': 974, 'with output': 1068, 'ripgrep unlike itself': 0}

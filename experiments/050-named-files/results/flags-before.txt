@@ -1,0 +1,16 @@
+text 20 MB, -C2, some matches same True True  n=60  wall 1.46 [1.45 1.48] LOST  cpu 1.48 [1.47 1.49] LOST  rss 0.21 [0.21 0.21]  rss plain 0.21 [0.21 0.21]
+text 20 MB, -C2, no match same True True  n=60  wall 1.93 [1.91 1.94] LOST  cpu 1.96 [1.95 1.98] LOST  rss 0.20 [0.20 0.20]  rss plain 0.20 [0.20 0.20]
+text 20 MB, -m1 same True True  n=60  wall 1.46 [1.43 1.51] LOST  cpu 1.49 [1.45 1.55] LOST  rss 0.91 [0.91 0.91]  rss plain 0.91 [0.91 0.91]
+text 20 MB, -b, many matches same True True  n=60  wall 1.00 [0.99 1.01] TIE  cpu 1.00 [0.99 1.01] TIE  rss 0.85 [0.83 0.85]  rss plain 0.85 [0.84 0.85]
+text 20 MB, --json, many matches same False False  n=60  wall 0.51 [0.50 0.51]  cpu 0.51 [0.50 0.51]  rss 1.39 [1.39 1.42] LOST  rss plain 1.39 [1.39 1.42] LOST
+text 20 MB, -U same True True  n=60  wall 3.17 [3.09 3.23] LOST  cpu 3.21 [3.14 3.28] LOST  rss 0.98 [0.98 0.98]  rss plain 0.98 [0.98 0.98]
+text 20 MB, regex, no match same True True  n=60  wall 0.27 [0.26 0.27]  cpu 1.08 [1.07 1.09] LOST  rss 0.24 [0.24 0.25]  rss plain 0.24 [0.24 0.25]
+binary 4 MB, -C2, no match same True True  n=60  wall 1.46 [1.43 1.51] LOST  cpu 1.48 [1.45 1.54] LOST  rss 0.95 [0.95 0.95]  rss plain 0.96 [0.95 0.96]
+binary 4 MB, -b, match same True True  n=60  wall 1.52 [1.35 1.68] LOST  cpu 1.54 [1.36 1.71] LOST  rss 1.09 [1.09 1.09] LOST  rss plain 1.09 [1.09 1.09] LOST
+binary 4 MB, -c same True True  n=60  wall 1.60 [1.56 1.64] LOST  cpu 1.92 [1.89 1.96] LOST  rss 0.96 [0.96 0.98]  rss plain 0.96 [0.96 0.98]
+binary 4 MB, --json, match same False False  n=60  wall 1.31 [1.28 1.32] LOST  cpu 1.32 [1.30 1.34] LOST  rss 0.95 [0.95 0.95]  rss plain 0.95 [0.95 0.96]
+binary 4 MB, -U same True True  n=60  wall 1.52 [1.48 1.54] LOST  cpu 1.53 [1.50 1.56] LOST  rss 1.08 [1.08 1.08] LOST  rss plain 1.09 [1.08 1.09] LOST
+one line of 13 MB, -c same True True  n=60  wall 3.30 [3.22 3.42] LOST  cpu 4.51 [4.41 4.69] LOST  rss 1.03 [1.03 1.03] LOST  rss plain 1.03 [1.03 1.03] LOST
+one line of 13 MB, -o same True True  n=60  wall 3.01 [2.89 3.07] LOST  cpu 4.00 [3.84 4.06] LOST  rss 1.04 [1.03 1.04] LOST  rss plain 1.04 [1.04 1.04] LOST
+one line of 13 MB, -v same True True  n=60  wall 2.86 [2.81 2.95] LOST  cpu 3.91 [3.85 4.07] LOST  rss 1.03 [1.02 1.03] LOST  rss plain 1.03 [1.02 1.03] LOST
+one line of 13 MB, unbounded same True True  n=60  wall 3.03 [2.93 3.10] LOST  cpu 4.05 [3.96 4.17] LOST  rss 1.04 [1.03 1.04] LOST  rss plain 1.04 [1.04 1.04] LOST
