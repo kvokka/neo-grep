@@ -3,13 +3,12 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::fs::File as DiskFile;
 use std::io;
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::encode::{Encoded, MAX_FILE_BYTES, clean, definer_terms, encode};
+use super::encode::{Encoded, MAX_FILE_BYTES, clean, definer_terms, encode, open};
 use super::rank::Totals;
 use super::segment::{Chunk, Outline, Segment};
 use super::store::{Store, store_path};
@@ -242,8 +241,8 @@ pub fn reusable(files: &[File], found: &[Found], built: u64) -> Vec<Option<usize
 /// The text of a chunk of `file`, which is below `root`.
 pub fn text(root: &Path, file: &File, chunk: &Chunk) -> io::Result<String> {
     let read = || {
-        let on_disk = DiskFile::open(root.join(&file.path))?;
-        if file.is_stored && Stamp::new(on_disk.metadata())? != file.stamp {
+        let (on_disk, stamp) = open(&root.join(&file.path))?;
+        if file.is_stored && stamp != file.stamp {
             return Err(invalid("a file changed during the search"));
         }
         let mut bytes = vec![0; (chunk.end - chunk.start) as usize];

@@ -3,7 +3,9 @@
 mod common;
 
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use common::{Fixture, Server, age};
@@ -209,6 +211,80 @@ fn the_index_gives_the_same_results_as_memory() {
     assert!(check(&f, &mut server, "a new index of both"));
     fs::write(f.index_file_named("hidden"), old).unwrap();
     assert!(!check(&f, &mut server, "a newer text index than that of the hidden directories"));
+}
+
+/// A directory that the index remembers can be a link out of the tree by now, and a file a pipe that nobody writes to.
+#[test]
+fn what_became_something_else_is_gone() {
+    let f = fixture("sem-replaced");
+    f.write(".config/mail.toml", "# who sends the welcome mail\n").write("src/.vscode/mail.json", "\"welcome mail\"\n");
+    let outside = "../outside/workflows/mail.yml";
+    f.write(outside, "# who sends the welcome mail\nname: outside\n");
+    index(&f);
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
+    assert!(check(&f, &mut server, "after the build"));
+
+    let at = |path: &str| f.root.join(path);
+    let mail = || search(&f, "", &["-k20", "who sends the welcome mail"], &[]).stdout;
+    assert!(mail().contains(".github/workflows/mail.yml") && mail().contains("src/.vscode/mail.json"));
+    for (i, dir) in [".github", "src/.vscode"].into_iter().enumerate() {
+        fs::rename(at(dir), at(&format!("../old{i}"))).unwrap();
+        symlink(at("../outside"), at(dir)).unwrap();
+        check(&f, &mut server, &format!("a link in place of {dir}"));
+        assert!(!mail().contains(dir), "{}", mail());
+    }
+    fs::remove_dir_all(at(".config")).unwrap();
+    f.write(".config", "who sends the welcome mail\n");
+    check(&f, &mut server, "a file in place of a directory");
+    // The link is now further up than the directory that the index remembers.
+    f.write("../away/.vscode/mail.json", "\"who sends the welcome mail\"\n");
+    fs::rename(at("src/billing"), at("../billing")).unwrap();
+    symlink(at("../away"), at("src/billing")).unwrap();
+    check(&f, &mut server, "a link in place of a directory that is not hidden");
+
+    for path in ["src/session_store.py", "notes.md"] {
+        fs::remove_file(at(path)).unwrap();
+        assert!(Command::new("mkfifo").arg(at(path)).status().unwrap().success());
+        check(&f, &mut server, &format!("a pipe in place of {path}"));
+    }
+    server.stop();
+}
+
+/// An ignore rule can show the text index the hidden directories that it skips otherwise. What is searched stays the same.
+#[test]
+fn the_default_rules_hold_for_what_the_index_lists() {
+    let f = fixture("sem-shown");
+    f.write(".gitignore", "*.lua\nsecret/\n!.claude/\n!.tools/\n!.github/\n!.hg/\n")
+        .write(".claude/worktrees/copy/.github/mail.yml", "# who sends the welcome mail\n")
+        .write(".claude/skills/package-lock.json", "\"welcome mail\"\n")
+        .write(".claude/skills/large.md", "welcome mail\n".repeat(100_000))
+        .write("src/.claude/worktrees/copy/mail.py", "def who_sends_the_welcome_mail(): pass\n")
+        .write(".hg/mail.py", "def who_sends_the_welcome_mail(): pass\n");
+    index(&f);
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
+    assert!(check(&f, &mut server, "after the build"), "the index lists the files");
+    f.write(".claude/worktrees/copy/new.py", "def who_sends_the_welcome_mail(): pass\n")
+        .write(".claude/worktrees/more/mail.py", "def who_sends_the_welcome_mail(): pass\n")
+        .write(".claude/skills/new.md", "# who sends the welcome mail\n");
+    check(&f, &mut server, "files added");
+
+    // The rules are about what is below the searched directory.
+    for (dir, expected) in
+        [(".claude", "skills/mail.md"), (".claude/worktrees", "copy/mail.py"), (".tools", "hidden_tool.py")]
+    {
+        assert!(f.command(env!("CARGO_BIN_EXE_ng"), dir).args(["index", "."]).status().unwrap().success());
+        for scope in ["-k20", "--hidden"] {
+            let args = ["--json", scope, "who sends the welcome mail, the tool that is hidden"];
+            let stored = search(&f, dir, &args, &[]);
+            assert!(
+                scope == "--hidden" || stored.is_from_index() && stored.stdout.contains(expected),
+                "{}",
+                stored.stdout
+            );
+            assert_eq!(stored.stdout, search(&f, dir, &args, &[("NG_NO_INDEX", "1")]).stdout, "{scope} in {dir}");
+        }
+    }
+    server.stop();
 }
 
 /// Without a text index, and where it does not know the searched directory, the walk gives the list.
