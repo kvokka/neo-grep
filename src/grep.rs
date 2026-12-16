@@ -373,7 +373,8 @@ impl Printer {
         let mut mapped = None;
         // shortcut: these take as much memory as the file is long, map it once there is a safe way. The JSON of a file with
         // a NUL byte has numbers that only the searcher can give to the printer.
-        let content = if size > 0 && (size < stream_min || matches!(self, Self::Json(_)) && has_nul(file)?) {
+        let is_whole = |json: bool| Ok::<_, io::Error>(size < stream_min || is_multi_line || json && has_nul(file)?);
+        let content = if size > 0 && is_whole(matches!(self, Self::Json(_)))? {
             let mut content = Vec::new();
             file.read_to_end(&mut content)?;
             Some(content)
@@ -381,7 +382,7 @@ impl Printer {
             // The searcher reads all of a file, a git pack of gigabytes too, before it looks at the start of it and quits.
             binary_start(file)?
         } else {
-            if size > 0 && !is_multi_line && searcher.binary_detection().convert_byte().is_some() {
+            if size > 0 && searcher.binary_detection().convert_byte().is_some() {
                 let mut start = vec![0; FIRST_BUFFER];
                 let len = file.read_at(&mut start, 0)?;
                 if !has_mark(&start) {
@@ -410,12 +411,16 @@ impl Printer {
     ) -> io::Result<(bool, bool)> {
         macro_rules! search {
             ($printer:expr) => {{
-                let mut sink = MappedSink { sink: $printer.sink_with_path(matcher, shown), mapped };
-                match content {
-                    Some(content) => searcher.search_slice(matcher, &content, &mut sink),
-                    None => searcher.search_file(matcher, file, &mut sink),
+                let mut sink = $printer.sink_with_path(matcher, shown);
+                match (content, mapped) {
+                    (Some(content), _) => searcher.search_slice(matcher, &content, &mut sink),
+                    (None, None) => searcher.search_file(matcher, file, &mut sink),
+                    (None, mapped) => {
+                        let mut sink = MappedSink { sink: &mut sink, mapped };
+                        searcher.search_file(matcher, file, &mut sink)
+                    }
                 }?;
-                (sink.sink.has_match(), sink.sink.binary_byte_offset().is_some())
+                (sink.has_match(), sink.binary_byte_offset().is_some())
             }};
         }
         Ok(match self {
@@ -619,10 +624,11 @@ impl<'a> Worker<'a> {
         let search = || {
             let (lines, skipped, offset) = if self.is_bounded {
                 let share = read_share(&file, split.stamp.size, task.piece, &mut self.content)?;
-                let part = |part: &Option<Range<usize>>| {
-                    part.clone().map(|part| self.search_part(&share, part, split)).transpose()
-                };
-                (piece.head, piece.tail) = (part(&share.head)?, part(&share.tail)?);
+                piece.long = self.search_long(&share, split, &file)?;
+                if stops_at_match && piece.long.as_ref().is_some_and(|parts| parts.matched()) {
+                    (piece.count, piece.nul, piece.long) = (1, nul, None);
+                    return Ok(());
+                }
                 (share.lines, 0, share.offset)
             } else {
                 let Lines { range, skipped, long } = read_piece(
@@ -637,10 +643,6 @@ impl<'a> Worker<'a> {
                 self.long = long;
                 (range, skipped, (task.piece * PIECE).saturating_sub(1))
             };
-            if stops_at_match && [&piece.head, &piece.tail].into_iter().flatten().any(|part| part.matched) {
-                (piece.count, piece.nul, piece.head, piece.tail) = (1, nul, None, None);
-                return Ok(());
-            }
             let mut sink = Collect {
                 piece: &mut piece,
                 args: self.args,
@@ -674,27 +676,36 @@ impl<'a> Worker<'a> {
         if piece.text_len() as u64 > PIECE {
             LongLines::lock().max = usize::MAX;
         }
-        if piece.count > 0 || [&piece.head, &piece.tail].into_iter().flatten().any(|part| part.matched) {
+        if piece.count > 0 || piece.long.as_ref().is_some_and(|parts| parts.matched()) {
             self.found.store(true, Ordering::Relaxed);
             split.matched.store(stops_at_match, Ordering::Relaxed);
         }
-        piece.file = piece.head.is_some().then_some(file);
         Some(piece)
+    }
+
+    /// Searches the parts of long lines that are in `content`.
+    fn search_long(&self, share: &Share, split: &Split, file: &Arc<File>) -> io::Result<Option<Box<LongParts>>> {
+        if share.head.is_none() && share.tail.is_none() {
+            return Ok(None);
+        }
+        let part = |part: &Option<_>| part.clone().map(|part| self.search_part(share, part, split)).transpose();
+        Ok(Some(Box::new(LongParts { head: part(&share.head)?, tail: part(&share.tail)?, file: file.clone() })))
     }
 
     /// Searches a part of a long line that is in `content`.
     fn search_part(&self, share: &Share, part: Range<usize>, split: &Split) -> io::Result<Part> {
         let at = |at: usize| share.offset + at as u64;
         let end = Some(at(part.end)).filter(|&end| self.content[part.end - 1] == b'\n' || end == split.stamp.size);
-        // The bytes around the part tell `\b` and the like what is there. A match behind it is one of the next part.
+        // The bytes around the part tell `\b` and the like what is there. What they look at must have been read: else it is a
+        // match of the next part.
         let text = &self.content[..if end.is_some() { part.end } else { share.len }];
         let text = text.strip_suffix(b"\n").unwrap_or(text);
-        let found = self.matcher.find_at(text, part.start).map_err(io::Error::other)?;
+        let found = self.matcher.shortest_match_at(text, part.start).map_err(io::Error::other)?;
         let nul = memchr::memchr(0, &self.content[part.clone()]).filter(|_| split.is_named);
         Ok(Part {
             start: at(part.start),
             end,
-            matched: found.is_some_and(|found| end.is_some() || found.start() < part.end),
+            matched: found.is_some_and(|at| end.is_some() || at as u64 + LOOK <= text.len() as u64),
             nul: nul.map(|nul| at(part.start + nul)),
         })
     }
@@ -831,7 +842,8 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
         Some(InScope { mut targets, any }) => {
             sort_targets(args, paths, &mut targets);
             let stream_min = only_files.then_some(stream_min);
-            let is_bounded = longest_match(args, patterns).is_some_and(|len| len as u64 + LOOK <= TAIL);
+            let has_pieces = targets.iter().any(|target| target.text.is_some());
+            let is_bounded = has_pieces && longest_match(args, patterns).is_some_and(|len| len as u64 + LOOK <= TAIL);
             let pattern = Pattern { matcher, query, sees_ends, is_bounded };
             (search_targets(args, &pattern, &writer, &targets, stream_min), any)
         }
@@ -1142,12 +1154,23 @@ struct Piece {
     last: (u64, usize),
     /// Where the first NUL byte is in a line that would be printed next. ripgrep prints that the file is binary and stops.
     nul: Option<u64>,
+    /// Few pieces have any, and many of them can wait for their turn.
+    long: Option<Box<LongParts>>,
+}
+
+struct LongParts {
     /// Of a line that an earlier piece begins.
     head: Option<Part>,
     /// Of a line that goes on in the next piece.
     tail: Option<Part>,
     /// To print the line of `head`.
-    file: Option<Arc<File>>,
+    file: Arc<File>,
+}
+
+impl LongParts {
+    fn matched(&self) -> bool {
+        [self.head, self.tail].into_iter().flatten().any(|part| part.matched)
+    }
 }
 
 /// What one piece has of a line that is too long for the piece it starts in. Offsets are those of the file.
@@ -1566,7 +1589,8 @@ impl Output<'_> {
             }
             writeln!(out, "binary file matches (found \"\\0\" byte around offset {at})")
         };
-        if let (Some(long), Some(part)) = (&mut progress.long, &piece.head) {
+        let parts = piece.long.as_deref();
+        if let (Some(long), Some(part)) = (&mut progress.long, parts.and_then(|parts| parts.head)) {
             *long = Part {
                 start: long.start,
                 end: part.end,
@@ -1588,7 +1612,7 @@ impl Output<'_> {
                 }
                 if self.args.line_limit().is_some_and(|limit| end - long.start > limit) {
                     out.write_all(b"[Omitted long matching line]\n")?;
-                } else if let Some(file) = &piece.file {
+                } else if let Some(LongParts { file, .. }) = parts {
                     out.flush()?;
                     (&**file).seek(SeekFrom::Start(long.start))?;
                     io::copy(&mut (&**file).take(end - long.start), out.get_mut())?;
@@ -1621,7 +1645,7 @@ impl Output<'_> {
             write_message(&mut out, at)?;
             progress.is_over = true;
         }
-        progress.long = piece.tail.or(progress.long);
+        progress.long = parts.and_then(|parts| parts.tail).or(progress.long);
         progress.newlines += piece.newlines;
         progress.count += piece.count;
         if piece.is_last {
