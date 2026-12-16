@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Compares `ng grep` with `rg -n` on random trees, ignore files, flags and edits.
 
-Usage: fuzz.py NG SEED ROUNDS [hidden] [absolute] [ignored]. Stops at the first difference and prints the seed. Each round is 60 comparisons:
+Usage: fuzz.py NG SEED ROUNDS [hidden] [absolute] [ignored] [ends]. Stops at the first difference and prints the seed. Each round is 60 comparisons:
 30 argument lists, each as it is and with NG_NO_INDEX. With `hidden` three of four lists have --hidden, the index covers
 hidden directories, and edits and rules reach into `.git`. With `absolute` half of the paths are absolute, some searches
 start outside of the repository, and some patterns need a byte outside of ASCII. With `ignored` three of four lists have
--u, -uu, -uuu or --no-ignore, and the index covers ignored directories; some starts are in a hidden directory.
+-u, -uu, -uuu or --no-ignore, and the index covers ignored directories; some starts are in a hidden directory. With
+`ends` most patterns tell the start or the end of a file from those of a line, files that are searched in pieces are
+common, and half of the repositories have a `.git` file with a relative path.
 """
 
 import os, random, shutil, subprocess, sys, re, time
@@ -13,7 +15,7 @@ import os, random, shutil, subprocess, sys, re, time
 N = sys.argv[1]
 seed0 = int(sys.argv[2])
 rounds = int(sys.argv[3])
-hidden, absolute, ignored = (mode in sys.argv[4:] for mode in ("hidden", "absolute", "ignored"))
+hidden, absolute, ignored, ends = (mode in sys.argv[4:] for mode in ("hidden", "absolute", "ignored", "ends"))
 base = f"/tmp/ngfuzz-{os.getpid()}"
 OLD = 1000000000
 names = ["a", "b", "src", "skip", ".h", "x.rs", "y.ts", "z.txt", ".c.rs", "w.log", "deep"]
@@ -148,7 +150,9 @@ def rulefile(R, root):
         d = base + "/up"
     if k > 0.9:
         return base + "/home/.config/git/ignore"
-    if k > 0.82:
+    if k > (0.5 if ends else 0.82):
+        if os.path.isfile(root + "/.git"):
+            return R.choice([root, root + "/src", base, base + "/up"]) + "/.admin/info/exclude"
         return root + "/.git/info/exclude"
     return os.path.join(d, n)
 
@@ -203,6 +207,7 @@ def args(R, root, cwd):
         a += ["--files"]
     else:
         more = [r"[^\x00-\x7F]", r"\p{Cyrillic}", r"\p{L}+ needle"] if absolute else []
+        more += [r"\An|e", r"e\z|n", r"(?-m)^n", r"(?-m)(e|d)$", r"\Ahay|9", r"(?-m:^)n|\d\z"] * 2 if ends else []
         a += [R.choice(["needle", "needle", "Needle", "hay", "n.*e", "(ne+)dle$", "absent"] + more)]
     for _ in range(R.choice([0, 0, 0, 1, 1, 2])):
         p = R.choice([rdir(R, root)] * 4 + [rfile(R, rdir(R, root))])
@@ -212,7 +217,7 @@ def args(R, root, cwd):
         p = os.path.relpath(p, cwd)
         a += [R.choice(["", "./", "", ""]) + p + R.choice(["", "/", ""])]
     # The known difference: in ripgrep the later one of -a and the third -u wins.
-    return [x for x in a if x != "-a"] if ignored and sum(x.count("u") for x in a if x.startswith("-u")) > 2 else a
+    return [x for x in a if x != "-a"] if sum(x.count("u") for x in a if x.startswith("-u")) > 2 else a
 
 
 idx = idx_hidden = idx_ignored = tot = with_output = 0
@@ -222,8 +227,16 @@ for s in range(seed0, seed0 + rounds):
     R = random.Random(s)
     shutil.rmtree(base, ignore_errors=True)
     root = base + "/up/root"
-    os.makedirs(root + ("/.git/info" if R.random() < 0.8 else ""))
+    if ends and R.random() < 0.5:
+        put(root + "/.git", "gitdir: .admin\n")
+        for d in root, root + "/src", base, base + "/up":
+            if R.random() < 0.8:
+                put(d + "/.admin/commondir", R.choice([".\n", ".\n", base + "/up/.admin\n"]))
+    else:
+        os.makedirs(root + ("/.git/info" if R.random() < 0.8 else ""))
     os.makedirs(base + "/home/.config/git")
+    if ends:
+        put(root + "/z.txt", BIG)
     for _ in range(R.randrange(8, 30)):
         edit(R, root)
     for _ in range(12):
@@ -248,6 +261,8 @@ for s in range(seed0, seed0 + rounds):
                 cwd = R.choice([base, base + "/up", base + "/home"])
             a = args(R, root, cwd)
             r = run(["rg", "-n"], a, cwd)
+            if r[1] < 0:
+                continue  # ripgrep 16 panics on `-m 1 -C 2 -v` in a file larger than its buffer, and `ng` too
             for more in {}, {"NG_NO_INDEX": "1"}:
                 g = run([N, "grep"], a, cwd, **more)
                 tot += 1
