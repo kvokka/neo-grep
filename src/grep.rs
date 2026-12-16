@@ -764,6 +764,16 @@ fn walk_and_search(
         // shortcut: one thread, as in ripgrep, search the files as `search_targets` does when this is too slow.
         let mut visit = visitor();
         let _ = walk_sorted(args, &mut walker).iter().find(|entry| visit(entry) == WalkState::Quit);
+    } else if let [file] = paths
+        && file.is_file()
+    {
+        // No thread for one file: to start it takes as long as to search a small file.
+        let mut visit = visitor();
+        let _ = walker
+            .build()
+            .filter_map(|entry| entry.map_err(report).ok())
+            .filter(is_searched)
+            .try_for_each(|entry| if visit(&entry) == WalkState::Quit { Err(()) } else { Ok(()) });
     } else {
         walker.build_parallel().run(|| {
             let mut visit = visitor();

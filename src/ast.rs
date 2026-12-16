@@ -518,7 +518,11 @@ fn match_json(
             out
         };
         let mut labels = rule.get_labels(found);
-        labels.sort_by_key(|label| label.start_node.range().start);
+        // Those of the rule's `labels` come from a hash map, in another order in every run of ast-grep. Without them
+        // the order is that of the match: the node itself, then what `inside` and `has` found.
+        if rule.labels.is_some() {
+            labels.sort_by_key(|label| label.start_node.range().start);
+        }
         out["labels"] = labels.iter().map(label).collect();
     }
     out

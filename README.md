@@ -80,7 +80,7 @@ differences:
 `ng ast -p PATTERN [-l LANG] [PATH...]` and `ng ast scan --inline-rules YAML [PATH...]` return the matches that
 ast-grep 0.51 returns. `--json=stream` prints them in ast-grep's JSON Lines format, byte for byte where ast-grep
 itself prints the same twice: it orders two or more metavariables or labels of a match differently from run to run,
-`ng ast` orders metavariables by name and labels by position.
+`ng ast` orders metavariables by name, and the labels of a rule's `labels` by position.
 
 Known differences:
 

@@ -636,3 +636,9 @@ Rules:
 - Lesson: a claim about the best case of a competitor must be measured on every tree, not on the one it was tuned on.
 - Lesson: the peak RSS of `ng search` moved between 16 and 53 MB with the same index. The cause is not known, so do not compare two runs of it at the level of megabytes.
 - Details: experiments/047-final-measurement/README.md
+
+## 047 follow-up: the order of labels, and one named file — ADOPTED, one limit stays
+- 047 found the `labels` of sg16 and sg17 in another order than ast-grep's, which was the same in 10 of 10 runs. Cause: the follow-up of 039 sorted all labels by position, but only those of a rule's own `labels` come from a hash map; without them ast-grep has the node first and then what `inside` and `has` found. Sorted only in the first case now: both rules give ast-grep's bytes.
+- 047 lost three checks of one named file (11 to 21%, 0.3 to 0.4 ms). The search of one file started a walker thread; it runs on the main thread now. 1,000 runs, three rounds, a one-line file: 1.2 to 1.4 ms, before 1.3 to 1.5, ripgrep 1.1 to 1.2. Still behind by about 0.1 ms.
+- The rest is the start of the process: `ng --version` 0.63 ms, `rg --version` 0.43 ms. The binary is 66 MB (models and 25 grammars) against 4 MB. A build without position-independent code would have no relocations to apply, but it gives up the random load address of a program that parses untrusted files with C code: rejected, not measured.
+- Limit: a search of one small named file is about 0.1 to 0.2 ms slower than ripgrep.
