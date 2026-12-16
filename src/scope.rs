@@ -111,8 +111,15 @@ pub struct Target {
     pub path: String,
     /// 0 when unknown.
     pub size: u64,
-    /// For a big file that has no NUL byte as long as it is in this state.
-    pub text: Option<Box<Stamp>>,
+    /// For a big file that can be searched in pieces.
+    pub text: Option<Box<BigFile>>,
+}
+
+/// What is known of a file as long as it is in the state `stamp`.
+pub struct BigFile {
+    pub stamp: Stamp,
+    /// Else it has a NUL byte, or nobody has looked.
+    pub is_text: bool,
 }
 
 /// What the index knows about a query.
@@ -159,12 +166,10 @@ impl Picks<'_> {
     fn target(&mut self, id: u32, root: &Root) -> std::io::Result<Target> {
         let file = self.rows.at(id)?;
         let (stamp, changed) = (file.stamp(id), self.changed.get(&id));
-        let is_text = changed.is_none()
-            && stamp.size >= SPLIT_MIN
-            && index::is_text(file.flags(id))
-            && !stamp.is_racy(self.index.built);
+        let is_known = changed.is_none() && stamp.size >= SPLIT_MIN && !stamp.is_racy(self.index.built);
+        let big = || Box::new(BigFile { stamp, is_text: index::is_text(file.flags(id)) });
         let path = root.show(file.path(id));
-        Ok(Target { path, size: changed.unwrap_or(&stamp).size, text: is_text.then(|| Box::new(stamp)) })
+        Ok(Target { path, size: changed.unwrap_or(&stamp).size, text: is_known.then(big) })
     }
 }
 

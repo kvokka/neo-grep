@@ -182,8 +182,11 @@ such as `node_modules`. From then on each is rebuilt with the first. Ignored dir
   every query then walks the tree.
 - `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d` and `--max-filesize` are not served by the index. They are as fast as
   ripgrep, not faster.
-- On Linux a binary built with glibc 2.36 or later needs that at run time too. A build on an older glibc starts with
-  0.7 MB more memory.
+- On Linux `ng` is linked with a static glibc when the build has `libc.a` (Debian and Ubuntu: part of `libc6-dev`, Fedora:
+  `glibc-static`). Without it every run takes 1.3 MB more memory and 0.2 ms more time, and a binary built with glibc 2.36
+  or later needs that at run time too.
+- One named file of more than a few MB takes more CPU time than with ripgrep, which maps it into memory. `ng` searches it on
+  all cores, so it still answers faster, except when the file is a single line.
 - The binary is about 67 MB: it carries a parser for every language that `ng ast` knows and two model tables.
 
 ## Measurements

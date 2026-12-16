@@ -181,3 +181,107 @@ fn a_named_file_too_big_to_read_unseen() {
         assert!(!has_rg() || run.output == fixture.rg_in("", args));
     }
 }
+
+/// Runs `args` in pieces and whole, and compares with ripgrep, which prints several files in any order.
+fn same_as_ripgrep(fixture: &Fixture, args: &[&str]) {
+    let split = fixture.ng(args).output;
+    assert!(split == fixture.ng_in("", args, &[("NG_NO_SPLIT", "1")]).output, "{args:?} depends on the pieces");
+    assert!(!has_rg() || split == fixture.rg_in("", args), "{args:?} differs from ripgrep");
+}
+
+/// `text` with `inserted` at each of the places.
+fn with(text: &str, inserted: &str, places: &[usize]) -> String {
+    let mut text = text.to_owned();
+    places.iter().rev().for_each(|at| text.insert_str(*at, inserted));
+    text
+}
+
+/// A named file is searched in pieces too, though nobody knows whether it has a NUL byte.
+#[test]
+fn a_big_named_file() {
+    let fixture = Fixture::new("named");
+    let text = "a needle in a line\nand one with nothing\n".repeat(40_000);
+    let odd = "x\0y needle\0 z\n";
+    let line = |at: usize| at / 40 * 40;
+    let absent = with(&text.replace("needle", "nothing"), odd, &[line(900_000), line(1_300_000)]);
+    fixture
+        .write("none", &text)
+        .write("first", with(&text, odd, &[line(1_000)]))
+        .write("late", with(&text, odd, &[line(700_000), line(900_000)]))
+        .write("unseen", with(&text, "x\0\0y\n", &[line(700_000), line(1_200_000)]))
+        .write("absent", absent)
+        .write("mark", format!("\u{feff}{text}"))
+        .write(
+            "utf16",
+            [&b"\xff\xfe"[..], &text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>()].concat(),
+        )
+        .write("long", long_lines())
+        .write("small", "a needle\n");
+    for file in ["none", "first", "late", "unseen", "absent", "mark", "utf16", "long", "small"] {
+        for args in [
+            &["needle"][..],
+            &["-c", "needle"],
+            &["-l", "needle"],
+            &["-o", "need"],
+            &["-v", "nothing"],
+            &["-c", "-v", "needle"],
+            &["--count-matches", "n"],
+            &["-H", "-w", "needle"],
+            &["-N", "^a.*line$"],
+            &["-C1", "y needle"],
+            &["y"],
+            &["-a", "y"],
+            &["-uuu", "y"],
+            &["absent-everywhere"],
+        ] {
+            same_as_ripgrep(&fixture, &[args, &[file]].concat());
+        }
+    }
+    // Around the edge after the second piece, the next one starts one byte early. A NUL byte is no line break here.
+    for at in 122_874..122_884 {
+        let name = format!("edge-{at}");
+        fixture.write(&name, format!("{}{}\0needle\n{text}", "h\n".repeat((at - 6) / 2), &"oddline"[..6 + at % 2]));
+        same_as_ripgrep(&fixture, &["needle", &name]);
+        same_as_ripgrep(&fixture, &["^needle", &name]);
+    }
+    same_as_ripgrep(&fixture, &["needle", "late", "small", "unseen", "late", "none"]);
+    same_as_ripgrep(&fixture, &["--sort", "path", "needle", "unseen", "late", "small"]);
+}
+
+/// `-uuu` looks for a match in the pieces of a binary file, and what it prints then depends on the start of the file.
+#[test]
+fn a_big_binary_file() {
+    let fixture = Fixture::new("past-nul");
+    let text = "some text\0in a file\nand \0\0 more of it\n".repeat(40_000);
+    let no_nul = text.replace('\0', " ");
+    fixture
+        .write("none", &text)
+        .write("start", with(&text, "a needle\n", &[100]))
+        .write("first-line", format!("needle 1\n{}", with(&text, "needle 2\n", &[900_000])))
+        .write("late", with(&text, "\0needle\0", &[600_000, 1_100_000]))
+        .write("edge", with(&text, "needle", &[61_437]))
+        .write("nul-late", with(&with(&no_nul, "needle\n", &[200_000]), "\0", &[900_000]))
+        .write("end", format!("{text}needle"))
+        .write("mark", format!("\u{feff}{text}needle"))
+        .write("long", format!("\0{}needle{}", "ab".repeat(400_000), "\0c".repeat(300_000)))
+        .write("text", no_nul + "needle\n")
+        .index_all();
+    for args in [
+        &["needle"][..],
+        &["^needle$"],
+        &["-l", "needle"],
+        &["-c", "needle"],
+        &["-o", "need"],
+        &["-w", "needle"],
+        &["-i", "NEEDLE"],
+        &["-v", "t"],
+        &["-a", "-c", "needle"],
+        &["-C1", "needle"],
+        &["(need)(le)"],
+        &["-q", "needle"],
+        &["absent-everywhere"],
+    ] {
+        same_as_ripgrep(&fixture, &[&["-uuu"], args].concat());
+    }
+    assert!(fixture.ng(&["-uuu", "needle"]).indexed);
+}

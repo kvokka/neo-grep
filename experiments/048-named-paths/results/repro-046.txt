@@ -1,0 +1,82 @@
+Finding 1
+('needle', PosixPath('/tmp/tmp_q3cb5hu/repo')) index
+ng 0 b'/tmp/tmp_q3cb5hu/repo/foo:1:needle\n'
+rg 0 b'/tmp/tmp_q3cb5hu/repo/foo:1:needle\n' b''
+('needle', PosixPath('/tmp/tmp_q3cb5hu/repo')) walk
+ng 1 b''
+rg 1 b'' b''
+('--files', PosixPath('/tmp/tmp_q3cb5hu/repo')) walk
+ng 1 b''
+rg 1 b'' b''
+Finding 2
+('--files', 'gone') walk
+ng 2 b''
+rg 2 b'' b'rg: gone: IO error for operation on gone: No such file or directory (os error 2)\n'
+('-u', 'needle', 'gone', 'keep') walk
+ng 2 b'keep/file:1:needle\n'
+rg 2 b'keep/file:1:needle\n' b'rg: gone: No such file or directory (os error 2)\n'
+Finding 3
+('-o', '\\At|e', '.') index
+ng 0 b'./a:1:e\n./a:2:two\n./a:4:e\n./a:4:e\n'
+rg 0 b'./a:1:e\n./a:2:two\n./a:4:e\n./a:4:e\n' b''
+whole b'./a:1:e\n./a:2:two\n./a:4:e\n./a:4:e\n'
+('--count-matches', '\\At|e', '.') index
+ng 0 b'./a:4\n'
+rg 0 b'./a:4\n' b''
+whole b'./a:4\n'
+Finding 4
+indexed 1 b''
+{'NG_NO_INDEX': '1'} 1 b''
+MCP 'No matches'
+server exit 0
+Finding 5
+indexed 1 b''
+{'NG_NO_INDEX': '1'} 1 b''
+Finding 6
+warm 'song.py:1-1\n1: def xylophone(): pass\n'
+walk 1 b''
+reply within 1 s True
+reply IDs [2, 3]
+server exit 0
+Finding 7
+threads, children (9, 4)
+barrier 24
+after cancellation (9, 4)
+server exit 0
+Finding 8
+server exit 2 ng: Broken pipe (os error 32)
+Finding 9
+CLI bytes 1200057
+MCP bytes 1200057 equals CLI True b'                                                    end\n'
+MCP bytes 1200057 equals CLI True b'                                                    end\n'
+server exit 0
+Finding 10
+ast 0 {"text":"foo(abc)","range":{"byteOffset":{"start":13,"end":21},"start":{"line":0,"column":13},"end":{"line":0,"column":21}},"file":"a.cpp","lines":"void run() { foo(abc); }","charCount":{"leading":13,"trailing":3},"replacement":"bar(abc)","replacementOffsets":{"start":13,"end":21},"language":"Cpp","metaVariables":{"single":{"X":{"text":"abc","range":{"byteOffset":{"start":17,"end":20},"start":{"line":0,"column":17},"end":{"line":0,"column":20}}}},"multi":{},"transformed":{}},"ruleId":"hello","severity":"hint","note":null,"message":"hi abc","labels":[{"text":"foo(abc)","range":{"byteOffset":{"start":13,"end":21},"start":{"line":0,"column":13},"end":{"line":0,"column":21}},"style":"primary"}]}
+ast-grep 0 {"text":"foo(abc)","range":{"byteOffset":{"start":13,"end":21},"start":{"line":0,"column":13},"end":{"line":0,"column":21}},"file":"a.cpp","lines":"void run() { foo(abc); }","charCount":{"leading":13,"trailing":3},"replacement":"bar(abc)","replacementOffsets":{"start":13,"end":21},"language":"Cpp","metaVariables":{"single":{"X":{"text":"abc","range":{"byteOffset":{"start":17,"end":20},"start":{"line":0,"column":17},"end":{"line":0,"column":20}}}},"multi":{},"transformed":{}},"ruleId":"hello","severity":"hint","note":null,"message":"hi abc","labels":[{"text":"foo(abc)","range":{"byteOffset":{"start":13,"end":21},"start":{"line":0,"column":13},"end":{"line":0,"column":21}},"style":"primary"}]}
+Finding 11
+.hidden 0o600
+.sem 0o600
+.idx 0o600
+.ignored 0o600
+Finding 12
+idx first b'ng: the index is not used: damaged index dictionary\n'
+idx again b''
+hidden first b'ng: the index is not used: damaged index dictionary\n'
+hidden again b''
+ignored first b'ng: the index is not used: damaged index dictionary\n'
+ignored again b''
+Finding 13
+idx 0 [b'ng: the index is not used: damaged index header']
+hidden 0 [b'ng: the index is not used: damaged index header']
+ignored 0 [b'ng: the index is not used: damaged index header']
+Finding 14
+b'ng: index written to /tmp/tmp_krg42gh/cache/a4e09d6616e465d2.idx\nng: no index of the ignored directories, searches with -u walk the tree: there is too much in them\n'
+ignored index bytes 0
+('-u', '--files', '.') walk
+ng 0 b'./gen/giant\n'
+rg 0 b'./gen/giant\n' b''
+Finding 16
+MCP {'resultType': 'complete', 'content': [{'type': 'text', 'text': '1:needle\n'}], 'isError': False}
+grep (b'1:needle\n', b'') 0
+-n (b'1:needle\n', b'') 0
+server exit 0

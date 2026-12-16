@@ -15,8 +15,8 @@ fn main() {
     for (flag, harm) in [("-fno-strict-aliasing", "corrupt memory"), ("-D__clang__", "are slow")] {
         assert!(flags.contains(flag), "CFLAGS must contain {flag}, or the grammars {harm} (see .cargo/config.toml)");
     }
-    // The loader reads 28,000 relocations of the grammars at every start: 677 KB, or 7 KB in this form. The binary then
-    // needs glibc 2.36, so only where the build has it: Ubuntu 22.04 and RHEL 9 are older.
+    // 28,000 relocations of the grammars are read at every start: 677 KB, or 7 KB in this form. That needs glibc 2.36, in
+    // the binary or, when it is not static (`.cargo/rustc.sh`), at run time. Ubuntu 22.04 and RHEL 9 are older.
     // shortcut: asks the machine that builds, upgrade when someone builds for another machine.
     let glibc = std::process::Command::new("getconf").arg("GNU_LIBC_VERSION").output();
     let glibc = glibc.ok().and_then(|out| String::from_utf8(out.stdout).ok());

@@ -2,7 +2,7 @@
 # stage.sh NAME CMD...: waits until the machine is quiet, takes the lock, sets the environment, runs CMD and logs the load and
 # every foreign process that takes more than a fifth of a core.
 X=$(cd "$(dirname "$0")/.." && pwd)
-C=$X/_cache/047r
+C=${STAGE_CACHE:-$X/_cache/047r}
 M=$HOME/.local/share/mise/installs
 PATH=$(ls -d $M/ripgrep/16.0/ripgrep-*):$M/ast-grep/0.51:$M/hyperfine/latest/.mise-bins:$M/python/3.15/bin:$PATH
 export PATH NG=$C/ng SPAWN=$C/bin/spawn NG_INDEX_DIR=$C/idx NG_AUTO_INDEX=0
