@@ -1,0 +1,101 @@
+# From 043-tune-gravitino-velox/results/decision.txt and 044-recipe-043-heldout-3/results/scores.txt: recipe 043 minus the best other tool, NDCG@10, every set and class that is not won
+semble's benchmark | symbol all | semble +0.010 [-0.0086, +0.0308] tie
+semble's benchmark | symbol dev | semble +0.007 [-0.0150, +0.0323] tie
+semble's benchmark | symbol test | semble +0.016 [-0.0176, +0.0526] tie
+semble's benchmark | architecture test | semble +0.035 [-0.0072, +0.0767] tie
+semble's benchmark | architecture dev | semble +0.023 [-0.0061, +0.0516] tie
+t3code, test half (held out), 133 queries | config-error file | zvec-grep 0.597 +0.102 [-0.0093, +0.2277] tie
+t3code, test half (held out), 133 queries | config-error span | zvec-grep 0.511 +0.059 [-0.1101, +0.2251] tie
+t3code, test half (held out), 133 queries | docs span | zvec-grep 0.655 +0.095 [-0.0411, +0.2449] tie
+t3code, test half (held out), 133 queries | nl-code span | semble 0.180 +0.124 [-0.0155, +0.2761] tie
+t3code, test half (held out), 133 queries | nl-ident file | zvec-grep 0.995 +0.000 [+0.0000, +0.0011] tie
+t3code, test half (held out), 133 queries | symbol file | zvec-grep 0.976 +0.024 [+0.0000, +0.0714] tie
+t3code, test half (held out), 133 queries | symbol span | zvec-grep 0.971 +0.029 [+0.0000, +0.0814] tie
+iggy and galaxy (held out), 300 queries | docs file | zvec-grep 0.258 +0.031 [-0.0572, +0.1256] tie
+iggy and galaxy (held out), 300 queries | docs span | zvec-grep 0.174 +0.030 [-0.0508, +0.1167] tie
+iggy and galaxy (held out), 300 queries | nl-code file | zvec-grep 0.044 -0.007 [-0.0599, +0.0341] tie
+iggy and galaxy (held out), 300 queries | nl-code span | zvec-grep 0.030 -0.004 [-0.0450, +0.0275] tie
+iggy and galaxy (held out), 300 queries | symbol file | zvec-grep 0.942 +0.050 [+0.0000, +0.1107] tie
+iggy (held out), 150 queries | config-error file | semble-all 0.469 +0.051 [-0.0986, +0.1940] tie
+iggy (held out), 150 queries | config-error span | semble-all 0.348 +0.081 [-0.0521, +0.2208] tie
+iggy (held out), 150 queries | cross-lang-misc span | zvec-grep 0.102 +0.056 [-0.0268, +0.1593] tie
+iggy (held out), 150 queries | docs file | zvec-grep 0.213 +0.042 [-0.0442, +0.1505] tie
+iggy (held out), 150 queries | docs span | zvec-grep 0.197 +0.033 [-0.0488, +0.1408] tie
+iggy (held out), 150 queries | nl-code file | zvec-grep 0.010 +0.018 [-0.0099, +0.0559] tie
+iggy (held out), 150 queries | nl-code span | zvec-grep 0.004 +0.009 [+0.0000, +0.0262] tie
+iggy (held out), 150 queries | nl-ident file | zvec-grep 0.860 +0.041 [-0.0400, +0.1439] tie
+iggy (held out), 150 queries | nl-ident span | zvec-grep 0.739 +0.040 [-0.0666, +0.1567] tie
+iggy (held out), 150 queries | symbol file | zvec-grep 0.988 +0.012 [+0.0000, +0.0361] tie
+galaxy (held out), 150 queries | docs file | zvec-grep 0.303 +0.020 [-0.1289, +0.1797] tie
+galaxy (held out), 150 queries | docs span | zvec-grep 0.152 +0.028 [-0.1069, +0.1680] tie
+galaxy (held out), 150 queries | nl-code file | zvec-grep 0.077 -0.032 [-0.1325, +0.0401] tie
+galaxy (held out), 150 queries | nl-code span | zvec-grep 0.055 -0.017 [-0.0950, +0.0437] tie
+galaxy (held out), 150 queries | symbol file | zvec-grep 0.897 +0.089 [-0.0043, +0.2041] tie
+gravitino and velox (tuning), 300 queries | cross-lang-misc file | semble-all 0.085 +0.039 [-0.0061, +0.0853] tie
+gravitino and velox (tuning), 300 queries | docs file | semble-all 0.311 -0.013 [-0.1003, +0.0741] tie
+gravitino and velox (tuning), 300 queries | docs span | semble-all 0.231 -0.043 [-0.1331, +0.0450] tie
+gravitino and velox (tuning), 300 queries | nl-code file | semble-all 0.048 -0.013 [-0.0596, +0.0275] tie
+gravitino and velox (tuning), 300 queries | nl-code span | semble-all 0.027 -0.002 [-0.0320, +0.0290] tie
+gravitino and velox (tuning), 300 queries | symbol file | zvec-grep 0.954 +0.019 [-0.0020, +0.0430] tie
+gravitino and velox (tuning), 300 queries | symbol span | zvec-grep 0.911 +0.023 [-0.0112, +0.0617] tie
+gravitino (tuning), 150 queries | config-error span | zvec-grep 0.386 +0.045 [-0.0453, +0.1341] tie
+gravitino (tuning), 150 queries | docs file | semble-all 0.305 +0.031 [-0.0756, +0.1358] tie
+gravitino (tuning), 150 queries | docs span | semble-all 0.201 +0.030 [-0.1061, +0.1662] tie
+gravitino (tuning), 150 queries | nl-code file | semble 0.036 -0.011 [-0.0680, +0.0369] tie
+gravitino (tuning), 150 queries | nl-code span | semble-all 0.016 -0.003 [-0.0342, +0.0213] tie
+gravitino (tuning), 150 queries | nl-ident file | zvec-grep 0.936 +0.027 [-0.0120, +0.0660] tie
+gravitino (tuning), 150 queries | nl-ident span | zvec-grep 0.896 +0.016 [-0.0661, +0.0818] tie
+gravitino (tuning), 150 queries | symbol file | zvec-grep 0.966 +0.011 [-0.0013, +0.0336] tie
+gravitino (tuning), 150 queries | symbol span | zvec-grep 0.941 +0.015 [-0.0385, +0.0813] tie
+velox (tuning), 150 queries | all file | semble-all 0.447 +0.020 [-0.0170, +0.0561] tie
+velox (tuning), 150 queries | config-error file | semble-all 0.464 -0.002 [-0.0785, +0.0633] tie
+velox (tuning), 150 queries | config-error span | semble-all 0.360 +0.049 [-0.0386, +0.1449] tie
+velox (tuning), 150 queries | cross-lang-misc file | semble-all 0.128 +0.030 [-0.0505, +0.1081] tie
+velox (tuning), 150 queries | cross-lang-misc span | semble-all 0.116 +0.037 [-0.0458, +0.1186] tie
+velox (tuning), 150 queries | docs file | semble-all 0.317 -0.058 [-0.1929, +0.0815] tie
+velox (tuning), 150 queries | docs span | semble-all 0.260 -0.117 [-0.2308, -0.0156] lost
+velox (tuning), 150 queries | nl-code file | semble-all 0.066 -0.023 [-0.1046, +0.0503] tie
+velox (tuning), 150 queries | nl-code span | semble-all 0.037 -0.002 [-0.0534, +0.0559] tie
+velox (tuning), 150 queries | nl-ident file | zvec-grep 0.843 +0.067 [-0.0120, +0.1714] tie
+velox (tuning), 150 queries | symbol file | zvec-grep 0.942 +0.026 [-0.0104, +0.0692] tie
+velox (tuning), 150 queries | symbol span | zvec-grep 0.880 +0.030 [-0.0104, +0.0762] tie
+juju (tuning), 150 queries | nl-code file | zvec-grep 0.129 -0.034 [-0.1356, +0.0452] tie
+juju (tuning), 150 queries | nl-code span | zvec-grep 0.059 -0.002 [-0.0522, +0.0512] tie
+juju (tuning), 150 queries | symbol span | zvec-grep 0.960 +0.035 [-0.0002, +0.0881] tie
+otp (tuning), 150 queries | all span | zvec-grep 0.453 +0.035 [-0.0009, +0.0719] tie
+otp (tuning), 150 queries | config-error span | zvec-grep 0.491 +0.073 [-0.0009, +0.1552] tie
+otp (tuning), 150 queries | cross-lang-misc file | semble-all 0.192 +0.010 [-0.0823, +0.0902] tie
+otp (tuning), 150 queries | cross-lang-misc span | semble-all 0.170 +0.007 [-0.0946, +0.0975] tie
+otp (tuning), 150 queries | docs file | semble-all 0.309 +0.035 [-0.0358, +0.1049] tie
+otp (tuning), 150 queries | docs span | zvec-grep 0.222 +0.007 [-0.0664, +0.0876] tie
+otp (tuning), 150 queries | nl-code file | semble-all 0.155 -0.011 [-0.0857, +0.0694] tie
+otp (tuning), 150 queries | nl-code span | zvec-grep 0.135 -0.030 [-0.1362, +0.0535] tie
+otp (tuning), 150 queries | nl-ident span | zvec-grep 0.789 +0.074 [-0.0141, +0.1597] tie
+otp (tuning), 150 queries | symbol file | zvec-grep 0.995 -0.005 [-0.0133, +0.0000] tie
+otp (tuning), 150 queries | symbol span | zvec-grep 0.995 -0.005 [-0.0133, +0.0000] tie
+t3code, dev half (tuning), 107 queries | nl-ident file | semble 0.977 +0.023 [+0.0000, +0.0692] tie
+t3code, dev half (tuning), 107 queries | nl-ident span | zvec-grep 0.947 +0.053 [+0.0000, +0.1142] tie
+t3code, dev half (tuning), 107 queries | symbol file | zvec-grep 1.000 +0.000 [+0.0000, +0.0000] tie
+t3code, dev half (tuning), 107 queries | symbol span | zvec-grep 0.917 +0.083 [+0.0000, +0.2178] tie
+044 file both cross-lang-misc | semble-all +0.035 [-0.020, +0.091] tie
+044 file both docs | semble-all -0.003 [-0.060, +0.050] tie
+044 file both nl-code | semble-all -0.003 [-0.029, +0.020] tie
+044 file orchard docs | semble-all +0.011 [-0.063, +0.084] tie
+044 file orchard nl-code | semble-all -0.013 [-0.033, +0.006] tie
+044 file flow cross-lang-misc | semble-all +0.004 [-0.082, +0.090] tie
+044 file flow docs | semble-all -0.018 [-0.105, +0.060] tie
+044 file flow nl-code | semble -0.009 [-0.060, +0.033] tie
+044 file flow nl-ident | semble-all +0.082 [-0.007, +0.176] tie
+044 file flow symbol | semble-all +0.046 [-0.007, +0.100] tie
+044 span both config-error | zvec-grep +0.048 [-0.018, +0.116] tie
+044 span both cross-lang-misc | semble-all +0.037 [-0.018, +0.095] tie
+044 span both docs | semble-all +0.046 [-0.022, +0.119] tie
+044 span both nl-code | zvec-grep -0.005 [-0.046, +0.030] tie
+044 span orchard cross-lang-misc | semble-all +0.066 [-0.001, +0.147] tie
+044 span orchard docs | semble-all +0.019 [-0.059, +0.104] tie
+044 span orchard nl-code | semble-all -0.024 [-0.056, +0.001] tie
+044 span flow config-error | zvec-grep +0.016 [-0.088, +0.125] tie
+044 span flow cross-lang-misc | semble-all +0.008 [-0.076, +0.092] tie
+044 span flow docs | semble-all +0.072 [-0.035, +0.193] tie
+044 span flow nl-code | zvec-grep +0.002 [-0.078, +0.070] tie
+044 span flow nl-ident | zvec-grep +0.094 [-0.019, +0.215] tie

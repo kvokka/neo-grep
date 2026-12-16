@@ -1,0 +1,75 @@
+8320c6f09c993668b118cc0fbdf3325e8401abd61646c3c7851eaf361ac575ad  target/release/ng
+8320c6f09c993668b118cc0fbdf3325e8401abd61646c3c7851eaf361ac575ad  /home/ubuntu/.t3/worktrees/neo-grep/t3-22baaf3a-59976faf4b96978c/experiments/_cache/047r/ng
+     Running tests/ast.rs (target/release/build/neo-grep/4271b79d55de73fc/out/ast-4271b79d55de73fc)
+test rewriting_is_refused ... ok
+test a_rule_prints_the_json_of_ast_grep ... ok
+1268 argument lists, 1136 with matches
+test prints_what_ast_grep_prints ... ok
+test prefilter_and_index_do_not_change_the_result ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.83s
+     Running tests/exact_review.rs (target/release/build/neo-grep/8551f031094356ab/out/exact_review-8551f031094356ab)
+test finding_04_zero_threads ... ok
+test finding_08_rgignore ... ok
+test finding_02_multiline_match_after_a_nul_byte ... ok
+test finding_03_piece_that_starts_like_a_byte_order_mark ... ok
+test finding_01_smart_case_with_class_operators ... ok
+test an_invalid_rule_above_the_start_directory ... ok
+test finding_06_roots_that_the_default_walk_skips ... ok
+test finding_05_spelling_of_a_root ... ok
+test finding_12_a_build_with_a_hole_is_not_published ... ok
+test finding_09_rules_relative_to_the_current_directory ... ok
+test finding_13_names_that_are_not_utf8 ... ok
+test finding_15_binary_files ... ok
+test finding_09_worktree_exclude_file ... ok
+test finding_18_json_has_no_summary ... ok
+test finding_07_types_and_globs_that_widen_the_search ... ok
+test finding_21_headings_on_a_terminal ... ok
+test finding_10_same_size_and_time ... ok
+test finding_16_order_of_flags ... ok
+test finding_11_gone_and_retyped_paths ... ok
+test finding_24_a_relative_index_directory ... ok
+test output_is_not_input ... ok
+test finding_17_context ... ok
+test findings_14_and_20_damaged_postings ... ok
+test finding_19_errors_do_not_hide_results ... ok
+test review_2_finding_16_a_named_pipe ... ok
+test review_2_finding_14_the_limit_for_ignored_directories ... ok
+test review_2_finding_02_a_named_directory_that_is_gone ... ok
+test review_2_finding_12_a_rebuild_repairs_the_dictionary_and_the_postings ... ok
+test review_2_finding_11_a_temporary_file_that_is_there ... ok
+test review_2_finding_01_relative_git_directory ... ok
+test review_2_finding_03_pieces_have_no_start_and_no_end ... ok
+test finding_09_rule_files_that_appear_and_change ... ok
+test review_2_finding_13_damaged_lengths ... ok
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.10s
+     Running tests/oracle.rs (target/release/build/neo-grep/529b166420e87013/out/oracle-529b166420e87013)
+test too_much_is_ignored ... ok
+test sorts_by_time ... ok
+test a_build_finds_new_hidden_directories ... ok
+test an_absolute_path_gets_its_index ... ok
+test absolute_paths ... ok
+test prints_what_ripgrep_prints ... ok
+test follows_every_change_on_disk has been running for over 60 seconds
+test follows_many_changes_on_one_index has been running for over 60 seconds
+test follows_many_changes_on_one_index ... ok
+test follows_every_change_on_disk ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 81.55s
+8320c6f09c993668b118cc0fbdf3325e8401abd61646c3c7851eaf361ac575ad  target/release/ng
+seed 9030000 modes hidden: ok 9000 indexed 1605 with --hidden 1132 with -u 0 indexed after edits 737 with output 3866 exit codes [3616, 3042, 2342]
+seed 9010000 modes default: ok 9000 indexed 1521 with --hidden 0 with -u 0 indexed after edits 659 with output 4034 exit codes [3786, 2938, 2276]
+seed 9000000 modes default: ok 9000 indexed 1573 with --hidden 0 with -u 0 indexed after edits 728 with output 3962 exit codes [3664, 2826, 2510]
+seed 9020000 modes default: ok 9000 indexed 1540 with --hidden 0 with -u 0 indexed after edits 680 with output 4056 exit codes [3712, 2922, 2366]
+seed 9040000 modes hidden: ok 9000 indexed 1678 with --hidden 1209 with -u 0 indexed after edits 769 with output 3822 exit codes [3560, 3012, 2428]
+seed 9050000 modes absolute: ok 9000 indexed 1183 with --hidden 0 with -u 0 indexed after edits 537 with output 3338 exit codes [3128, 3502, 2370]
+seed 9100000 modes hidden ignored: ok 9000 indexed 1962 with --hidden 566 with -u 1491 indexed after edits 908 with output 3754 exit codes [3810, 3062, 2128]
+seed 9080000 modes ignored: ok 9000 indexed 1179 with --hidden 0 with -u 781 indexed after edits 530 with output 3956 exit codes [3974, 3020, 2006]
+seed 9090000 modes ignored: ok 9000 indexed 1204 with --hidden 0 with -u 810 indexed after edits 557 with output 3992 exit codes [4014, 3046, 1940]
+seed 9070000 modes hidden absolute: ok 9000 indexed 1314 with --hidden 960 with -u 0 indexed after edits 600 with output 3290 exit codes [3076, 3404, 2520]
+seed 9110000 modes absolute ignored: ok 9000 indexed 896 with --hidden 0 with -u 603 indexed after edits 438 with output 3190 exit codes [3186, 3604, 2210]
+seed 9060000 modes absolute: ok 9000 indexed 1278 with --hidden 0 with -u 0 indexed after edits 628 with output 3436 exit codes [3214, 3384, 2402]
+seed 9170000 modes hidden absolute ignored: ok 9000 indexed 1437 with --hidden 382 with -u 1110 indexed after edits 645 with output 3192 exit codes [3218, 3578, 2204]
+seed 9150000 modes ends absolute: ok 9000 indexed 1178 with --hidden 0 with -u 0 indexed after edits 550 with output 3756 exit codes [3518, 2906, 2576]
+seed 9120000 modes ends: ok 9000 indexed 1635 with --hidden 0 with -u 0 indexed after edits 807 with output 4448 exit codes [4128, 2454, 2418]
+seed 9130000 modes ends: ok 9000 indexed 1377 with --hidden 0 with -u 0 indexed after edits 631 with output 4226 exit codes [3880, 2498, 2622]
+seed 9160000 modes ends ignored: ok 9000 indexed 1071 with --hidden 0 with -u 682 indexed after edits 481 with output 4224 exit codes [4254, 2658, 2088]
+seed 9140000 modes ends hidden: ok 9000 indexed 1194 with --hidden 705 with -u 0 indexed after edits 582 with output 4232 exit codes [4038, 2680, 2282]

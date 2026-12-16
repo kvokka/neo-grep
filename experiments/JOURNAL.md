@@ -623,3 +623,16 @@ Rules:
 - Lesson: a fact that depends on the caller cannot be stored in an index. Store what to look at, and look at query time.
 - Lesson: a checksum over lengths and data together comes too late, the lengths are used to read the data.
 - Details: experiments/046-astra-review-2/README.md
+
+## 047-final-measurement — MEASURED: one binary (`baf3cd1`) on a quiet machine; every ground is won in the main, and 11 points are not
+- Question: where does `ng` win, tie and lose against ripgrep 16, ast-grep 0.51, semble 0.9.1 and zvec-grep 0.3.1, with one binary, one machine without other jobs, and an interval for every verdict?
+- Exact, with an index, 315 checks (t3code, eight other trees, `-u`, absolute paths): same output on all (sorted lines, and bytes with `--sort path`), 162,000 fuzzed comparisons 0 different. Won / tie / lost: wall 310 / 1 / 4, CPU 312 / 0 / 3, memory 312 / 1 / 2. Structural, 157 checks: wall and CPU 156 / 1 / 0, memory 157 / 0 / 0.
+- **Memory against ripgrep without huge pages: 234 / 25 / 56.** 038's "below ripgrep in its best case" holds on t3code only; on the eight other trees 55 of 240 are lost, by 0.3 MiB in the median and 2.1 at most.
+- Semantic, one process per query, t3code / juju / galaxy: 6.4 / 6.1 / 5.8 ms against 741 ms and more, 33 MB against 454 and more, builds and index size won too. `ng mcp` 2.9 / 2.7 / 2.5 ms against a resident semble's 18.3 / 7.1 / 4.8: won on all three, also after a pause, and against the daemon of zvec-grep.
+- **`ng search` as a process against a resident semble: t3code won, juju a tie, galaxy lost, +2.6 ms [+1.8, +3.2]** (032 had a win and a tie there). Also lost: a search in one named file (11 to 21%, 0.3 to 0.4 ms), `-uuu -F Effect.gen` (1.07 [1.02, 1.12]). Ties: the walk without an index when little is printed.
+- Accuracy: semble's benchmark (1,251 queries) and t3code (240) give the stored rows of 043, 0 different. The held-out sets were not run again: 043 and 044 stand, with `docs` and `nl-code` as ties and `velox` `docs` at span level as a loss.
+- Found: the `labels` of two rules (sg16, sg17) come in another order than in ast-grep, whose order was the same in 10 of 10 runs. 033 case 6 stays open by decision; all other cases of 033 and 046 give the expected side.
+- Decision: quote these numbers and the list of what is not won. Claims about memory need "as ripgrep runs by default".
+- Lesson: a claim about the best case of a competitor must be measured on every tree, not on the one it was tuned on.
+- Lesson: the peak RSS of `ng search` moved between 16 and 53 MB with the same index. The cause is not known, so do not compare two runs of it at the level of megabytes.
+- Details: experiments/047-final-measurement/README.md
