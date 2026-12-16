@@ -52,7 +52,7 @@ The 18 rows that were above ripgrep without huge pages, median MiB. Before: `mai
 | rgh31 | 13.9 | 17.0 | 13.4 | 7.2 |
 
 All 17 `ng ast` rows were below ast-grep without huge pages before this work already, and are now: closest sg05, 129 against
-172 MiB.
+171 MiB.
 
 What did it:
 
