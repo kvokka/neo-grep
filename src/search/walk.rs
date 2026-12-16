@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use crate::index::{self, Delta, FLAG_HIDDEN, FLAG_IGNORED, Index, Stamp, find};
@@ -24,8 +25,8 @@ const HIDDEN_DIRS: [&str; 11] = [
     ".husky",
     ".vscode",
 ];
-/// Claude Code keeps whole copies of the repository here.
-const COPIES: &str = ".claude/worktrees";
+/// Claude Code keeps whole copies of the repository in this directory of that one.
+const COPIES: (&str, &str) = (".claude", "worktrees");
 /// Never searched.
 const VERSION_CONTROL: [&str; 4] = [".git", ".hg", ".svn", ".jj"];
 const NOISE: [&str; 9] =
@@ -66,7 +67,7 @@ pub enum List<'a> {
 }
 
 /// The rules for the files below `root`, an absolute path without symlinks.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Rules {
     pub root: PathBuf,
     /// The repository that holds it. Global ignore rules are relative to that.
@@ -75,18 +76,32 @@ pub struct Rules {
     pub hidden: bool,
 }
 
-/// Whether the search enters directories of this name.
-fn enters(name: &str, hidden: bool) -> bool {
-    !name.starts_with('.') || if hidden { !VERSION_CONTROL.contains(&name) } else { HIDDEN_DIRS.contains(&name) }
-}
-
 impl Rules {
     pub fn new(root: &Path, hidden: bool) -> Self {
         Self { root: root.to_path_buf(), repo: index::find_root(root), hidden }
     }
 
+    /// Whether the search enters `dir`, relative to the root. The walk and the tables both ask here: an ignore rule like
+    /// `!.claude/` shows the index what it skips otherwise.
     fn enters(&self, dir: &str) -> bool {
-        dir.split('/').all(|name| enters(name, self.hidden))
+        let mut above = self.root.file_name().and_then(OsStr::to_str).unwrap_or_default();
+        for name in dir.split('/') {
+            let is_searched = if self.hidden {
+                !VERSION_CONTROL.contains(&name)
+            } else {
+                (above, name) != COPIES && (!name.starts_with('.') || HIDDEN_DIRS.contains(&name))
+            };
+            if !is_searched {
+                return false;
+            }
+            above = name;
+        }
+        true
+    }
+
+    /// `path` as the results show it.
+    fn shown<'a>(&self, path: &'a Path) -> Option<&'a str> {
+        path.strip_prefix(&self.root).ok()?.to_str()
     }
 
     /// Whether to search the file at `path`, relative to the root, that no ignore rule skips.
@@ -103,23 +118,23 @@ impl Rules {
     }
 
     fn walk_from(&self, starts: &[PathBuf]) -> Vec<Found<'static>> {
+        // It follows a link that it starts at, and the index may remember a directory that is something else by now.
+        let is_dir = |path: &&PathBuf| path.symlink_metadata().is_ok_and(|meta| meta.is_dir());
+        let starts: Vec<PathBuf> = starts.iter().filter(is_dir).cloned().collect();
         if starts.is_empty() {
             return Vec::new();
         }
-        let hidden = self.hidden;
-        let mut walker = base_walker(starts, true, true);
+        let rules = self.clone();
+        let mut walker = base_walker(&starts, true, true);
         walker.current_dir(&self.repo).filter_entry(move |entry| {
             let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
-            !is_dir
-                || entry.depth() == 0
-                || entry.file_name().to_str().is_none_or(|name| enters(name, hidden))
-                    && (hidden || !entry.path().ends_with(COPIES))
+            !is_dir || rules.shown(entry.path()).is_none_or(|dir| rules.enters(dir))
         });
         // What cannot be read, or is gone by now, has nothing to search.
         let files = walker.build().flatten().filter(|entry| entry.file_type().is_some_and(|kind| kind.is_file()));
         let found = files.filter_map(|entry| {
             // shortcut: a path that is not UTF-8 is not searched, store paths as bytes when a user has one.
-            let path = entry.path().strip_prefix(&self.root).ok()?.to_str()?.to_owned();
+            let path = self.shown(entry.path())?.to_owned();
             self.selects(&path).then_some(())?;
             Some(Found { path: path.into(), stamp: Stamp::lstat(entry.path()).ok()? })
         });

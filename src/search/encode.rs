@@ -5,8 +5,10 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::fs::{File, Metadata};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::io;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Instant;
@@ -21,7 +23,7 @@ use super::syntax::{self, Kinds, Syntax};
 use super::vector;
 use super::walk::{Found, Rules};
 use super::words::{exact_term, stems, terms, words};
-use crate::index::{Stamp, checksum};
+use crate::index::{Stamp, checksum, invalid};
 
 /// A larger file has no chunks.
 pub const MAX_FILE_BYTES: u64 = 1_000_000;
@@ -319,10 +321,20 @@ pub fn definer_terms(path: &str, outline: &Outline) -> HashSet<String> {
     in_definitions.chain(file_name_stems(path).iter().map(|stem| file_name_term(stem))).collect()
 }
 
+/// Opens the file at `path` and returns the stamp it has. Only a regular one: a pipe waits for a writer, and a device can
+/// do anything. The path can become something else before it is open, hence the flags and the second look.
+pub fn open(path: &Path) -> io::Result<(File, Stamp)> {
+    let regular = |meta: Metadata| if meta.is_file() { Ok(meta) } else { Err(invalid("not a regular file")) };
+    regular(path.symlink_metadata()?)?;
+    let flags = libc::O_NONBLOCK | libc::O_NOFOLLOW;
+    let file = File::options().read(true).custom_flags(flags).open(path)?;
+    let stamp = Stamp::new(file.metadata().and_then(regular))?;
+    Ok((file, stamp))
+}
+
 /// The text of a file as it is searched, where its lines start in the file, and the stamp it had then.
 fn read_text(path: &Path) -> io::Result<(String, Vec<usize>, Stamp)> {
-    let mut file = std::fs::File::open(path)?;
-    let stamp = Stamp::new(file.metadata())?;
+    let (mut file, stamp) = open(path)?;
     let mut bytes = Vec::with_capacity(stamp.size as usize + 1);
     io::Read::read_to_end(&mut file, &mut bytes)?;
     if bytes[..bytes.len().min(8192)].contains(&0) {
@@ -386,4 +398,27 @@ pub fn encode(rules: &Rules, files: &[&Found]) -> (Vec<Segment>, Vec<Option<(usi
         segments.push(segment);
     }
     (segments, places)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file can become a pipe or a link between the list of files and this.
+    #[test]
+    fn only_regular_files_are_opened() {
+        let dir = std::env::temp_dir().join(format!("ng-open-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let [file, link, pipe] = ["file", "link", "pipe"].map(|name| dir.join(name));
+        std::fs::write(&file, "text").unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        assert_eq!(open(&file).unwrap().1, Stamp::lstat(&file).unwrap());
+        assert_eq!(read_text(&file).unwrap().0, "text");
+        for other in [&dir, &link, &pipe, &dir.join("gone")] {
+            assert!(open(other).is_err() && read_text(other).is_err(), "{}", other.display());
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
