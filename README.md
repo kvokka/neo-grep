@@ -186,7 +186,8 @@ such as `node_modules`. From then on each is rebuilt with the first. Ignored dir
   `glibc-static`). Without it every run takes 1.3 MB more memory and 0.2 ms more time, and a binary built with glibc 2.36
   or later needs that at run time too.
 - One named file of more than a few MB takes more CPU time than with ripgrep, which maps it into memory. `ng` searches it on
-  all cores, so it still answers faster, except when the file is a single line.
+  several cores, so it still answers faster in most cases. Not with context (`-C`), with `-U` over a line break, and when
+  the file is a single line and the pattern has no longest match (`foo\w*`) or `-o` or `-v` is given.
 - The binary is about 67 MB: it carries a parser for every language that `ng ast` knows and two model tables.
 
 ## Measurements
@@ -203,5 +204,5 @@ if its interval over repeats excludes a tie. Not won at that state:
 - `ng search` as one process per query against a semble that stays in memory: a tie or 1 to 3 ms slower on two of three
   trees. `ng mcp` is the mode to compare with a resident tool, and wins on all three.
 - A walk without an index that prints little or nothing: a tie with ripgrep, about 0.7 ms behind on one query.
-- A named file of many megabytes: 2.2 times the CPU time of ripgrep, which maps the file. One line of 13 MB: 1.5 to 2.8
-  times slower.
+- A named file of 4 to 200 MB: 1.1 to 2.4 times the CPU time of ripgrep, which maps the file. With `-C2` it is 1.1 to 1.4
+  times slower, with `-U` up to 2.6 times: [050](experiments/050-named-files/README.md).

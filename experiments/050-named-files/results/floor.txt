@@ -1,0 +1,54 @@
+wall    2204  cpu    2118  rss  24684  faults   329  ratio 1.000 [0.982, 1.018]  rg -n zzzq 20MB.txt
+wall    2567  cpu    2478  rss   4872  faults   267  ratio 1.165 [1.150, 1.180]  ng grep -j1 zzzq 20MB.txt
+wall    2347  cpu    2260  rss   4872  faults   268  ratio 1.065 [1.049, 1.080]  ng grep -j1 -N zzzq 20MB.txt
+wall    1843  cpu    2808  rss   5000  faults   308  ratio 0.836 [0.822, 0.849]  ng grep -j2 zzzq 20MB.txt
+wall    1715  cpu    2539  rss   5000  faults   307  ratio 0.778 [0.766, 0.788]  ng grep -j2 -N zzzq 20MB.txt
+wall    1575  cpu    2993  rss   5128  faults   347  ratio 0.714 [0.700, 0.725]  ng grep -j3 zzzq 20MB.txt
+wall    1483  cpu    2764  rss   5128  faults   347  ratio 0.673 [0.660, 0.688]  ng grep -j3 -N zzzq 20MB.txt
+wall    1576  cpu    3002  rss   5128  faults   348  ratio 0.715 [0.702, 0.725]  ng grep -j4 zzzq 20MB.txt
+wall    1565  cpu    3004  rss   5128  faults   349  ratio 0.710 [0.699, 0.720]  ng grep -j6 zzzq 20MB.txt
+wall    1590  cpu    3021  rss   5128  faults   348  ratio 0.722 [0.709, 0.734]  ng grep zzzq 20MB.txt
+wall     557  cpu     484  rss   2816  faults   218  ratio 0.253 [0.247, 0.261]  ng --version
+wall    9818  cpu    9726  rss 200428  faults  1018  ratio 1.000 [0.992, 1.009]  rg -n zzzq 200MB.txt
+wall   19642  cpu   19536  rss   5000  faults   300  ratio 2.001 [1.985, 2.026]  ng grep -j1 zzzq 200MB.txt
+wall   17312  cpu   17178  rss   5000  faults   300  ratio 1.763 [1.747, 1.800]  ng grep -j1 -N zzzq 200MB.txt
+wall   11259  cpu   21389  rss   5124  faults   340  ratio 1.147 [1.137, 1.161]  ng grep -j2 zzzq 200MB.txt
+wall   10048  cpu   18962  rss   5126  faults   340  ratio 1.023 [1.014, 1.036]  ng grep -j2 -N zzzq 200MB.txt
+wall    8307  cpu   22642  rss   5256  faults   381  ratio 0.846 [0.835, 0.865]  ng grep -j3 zzzq 200MB.txt
+wall    7601  cpu   20720  rss   5256  faults   380  ratio 0.774 [0.762, 0.794]  ng grep -j3 -N zzzq 200MB.txt
+wall    8442  cpu   23497  rss   5256  faults   381  ratio 0.860 [0.838, 0.893]  ng grep -j4 zzzq 200MB.txt
+wall    8265  cpu   22576  rss   5256  faults   382  ratio 0.842 [0.833, 0.851]  ng grep -j6 zzzq 200MB.txt
+wall    8364  cpu   22982  rss   5260  faults   383  ratio 0.852 [0.837, 0.880]  ng grep zzzq 200MB.txt
+wall     645  cpu     578  rss   2812  faults   221  ratio 0.066 [0.065, 0.068]  ng --version
+## 20MB.txt
+wall     926  cpu     834  rss  20004  faults   152  20MB.txt m 0 1
+wall    1048  cpu     959  rss    680  faults    57  20MB.txt r 60 1
+wall    1440  cpu    1346  rss    680  faults    57  20MB.txt s 60 1
+wall    1407  cpu    1310  rss    684  faults    61  20MB.txt s 128 1
+wall    1395  cpu    1304  rss    812  faults    69  20MB.txt s 256 1
+wall    1448  cpu    1352  rss   1068  faults    86  20MB.txt s 512 1
+wall    1543  cpu    1458  rss   1576  faults   117  20MB.txt s 1024 1
+wall    1027  cpu    1589  rss   2736  faults    60  20MB.txt s 60 2
+wall     903  cpu    1832  rss   4788  faults    64  20MB.txt s 60 3
+wall    1144  cpu    2835  rss  17092  faults    83  20MB.txt s 60 9
+wall     958  cpu    1817  rss   4916  faults    76  20MB.txt s 256 3
+wall     932  cpu    2188  rss   9020  faults    82  20MB.txt s 256 5
+wall    1119  cpu    2602  rss  17224  faults    93  20MB.txt s 256 9
+wall    1038  cpu     948  rss    812  faults    68  20MB.txt r 256 1
+wall    1094  cpu    2531  rss  17092  faults    83  20MB.txt r 60 9
+## 200MB.txt
+wall    5796  cpu    5658  rss 195748  faults   839  200MB.txt m 0 1
+wall    7757  cpu    7634  rss    682  faults    57  200MB.txt r 60 1
+wall   11469  cpu   11352  rss    684  faults    57  200MB.txt s 60 1
+wall   11098  cpu   10986  rss    684  faults    60  200MB.txt s 128 1
+wall   10514  cpu   10412  rss    808  faults    69  200MB.txt s 256 1
+wall   10648  cpu   10544  rss   1064  faults    84  200MB.txt s 512 1
+wall   10768  cpu   10668  rss   1576  faults   118  200MB.txt s 1024 1
+wall    6681  cpu   12772  rss   2736  faults    60  200MB.txt s 60 2
+wall    5280  cpu   14818  rss   4788  faults    65  200MB.txt s 60 3
+wall    3732  cpu   20518  rss  17100  faults    87  200MB.txt s 60 9
+wall    4801  cpu   13256  rss   4912  faults    76  200MB.txt s 256 3
+wall    3575  cpu   14779  rss   9016  faults    83  200MB.txt s 256 5
+wall    3357  cpu   16938  rss  17264  faults    96  200MB.txt s 256 9
+wall    7008  cpu    6896  rss    812  faults    68  200MB.txt r 256 1
+wall    3453  cpu   17832  rss  17096  faults    87  200MB.txt r 60 9
