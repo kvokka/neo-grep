@@ -661,3 +661,15 @@ Rules:
 - Not won, and why it stays: (1) `docs`, `nl-code`, `cross-lang-misc` by class on held-out sets: every method of 035, 037, 040 and 043 for them is tried, the next step is more labelled queries; (2) `ng search` as a process against a resident semble: a process cannot start in the time a resident tool answers, `ng mcp` is that mode;
   (3) the walk without an index when nothing is printed: the same walker as ripgrep's; (4) CPU time of a named file of many MB and one line of 13 MB: ripgrep maps the file, and mmap needs `unsafe`.
 - Not verified on any machine: a build with Clang, on glibc below 2.36, on musl, macOS or x86-64.
+
+## 049-final-measurement-2 — MEASURED: one binary after 048 (`4cf4f87`); every check with an index is won, and named binary files are a new loss
+- Question: do the verdicts of 047 and 048 hold with one binary, the static one of `main`, for exact, structural, semantic cost, the resident mode and accuracy?
+- Exact with an index: 315 of 315 won in wall, CPU and memory, also against ripgrep without huge pages (047: 310, 312, 312, 234). Structural: 157 of 157 won in all three, all fields of all records equal, the order of `labels` too, and byte for byte at the level at which ast-grep agrees with itself. 048 is confirmed.
+- **New, and lost: a binary file that the user names.** 4 / 20 / 67 MB: wall 1.7 / 2.0 to 5.5 / 5.0 times ripgrep, memory up to 4.6 times when ripgrep stops at the first match. `ng` reads a named file with a NUL byte whole. It was so in 047. 048 closed only the pack that `-uuu` finds in a tree.
+- Named text: wall won up to 200 MB, CPU lost from 20 MB on (1.6 to 3.5), one line of 13 MB lost (wall 1.7 and 3.2). The walk without an index: 3 wall ties of 5, as in 047.
+- Semantic, one process per query, t3code / juju / galaxy: 6.0 / 5.5 / 5.9 ms against 723 ms and more; builds, index size and memory won. `ng mcp` 2.7 / 2.5 / 2.6 ms against a resident semble's 11.6 / 8.1 / 6.9: won on all 18 comparisons with and without a pause, CPU too.
+- `ng search` as a process against a resident semble: t3code won, juju and galaxy ties. 047 had galaxy as lost; galaxy was asked juju's queries here, because its own are held out, so this is no progress of `ng`.
+- Accuracy: semble's benchmark and t3code give the stored rows of 043, 0 different. 183,600 fuzzed comparisons, 2,000,000 rounds of the fuzzer of `ng ast`, 110 tests: 0 different. The reviews 033 and 046 as before, 033 case 6 open by decision.
+- Decision: quote the table of 049, and its list of what is not won, instead of those of 047 and 048.
+- Lesson: the scripts of 029 and 030 read galaxy's held-out queries for a timing. Give a cost benchmark queries of its own.
+- Details: experiments/049-final-measurement-2/README.md

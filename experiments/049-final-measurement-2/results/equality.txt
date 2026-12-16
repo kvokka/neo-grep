@@ -1,0 +1,166 @@
+rg ripgrep 16.0.0 (rev 669cb4c755), ast-grep 0.51.3
+     Running unittests src/main.rs (target/release/build/neo-grep/8ee0c6f715ffd1b8/out/ng-8ee0c6f715ffd1b8)
+test index::tests::global_rules_that_depend_on_the_current_directory ... ok
+test grep::tests::without_captures ... ok
+test index::tests::a_wrong_posting_is_not_trusted ... ok
+test astquery::tests::literals_of_a_rule ... ok
+test index::tests::one_build_at_a_time ... ok
+test litquery::tests::caps ... ok
+test litquery::tests::fold_bytes ... ok
+test litquery::tests::min_len ... ok
+test astquery::tests::literals_of_a_pattern ... ok
+test litquery::tests::queries ... ok
+test litquery::tests::selective ... ok
+test search::chunk::tests::deeply_indented_text_is_cut_by_size ... ok
+test search::encode::tests::only_regular_files_are_opened ... ok
+test search::lang::tests::extensions_have_names ... ok
+test search::parity::benchmark_queries ... ignored, needs the benchmark repositories
+test search::parity::benchmark_trees ... ignored, needs the benchmark repositories
+test search::parity::chunks_and_definitions_match_the_reference ... ok
+test search::parity::every_stage_of_a_query_matches_the_reference ... ok
+test search::parity::terms_match_the_reference ... ok
+test search::parity::the_results_match_the_prototype ... ok
+test search::rank::tests::a_file_is_called_by_its_name_or_its_directory ... ok
+test search::rank::tests::a_part_is_said_next_to_a_neighbour_of_the_query ... ok
+test search::rank::tests::a_part_of_a_name_begins_where_the_words_are_cut ... ok
+test search::rank::tests::strings_are_told_from_code ... ok
+test search::rank::tests::symbols_are_told_from_words ... ok
+test search::rank::tests::tests_are_known_by_their_path ... ok
+test search::segment::tests::a_segment_gives_back_what_was_written ... ok
+test search::segment::tests::an_outline_gives_back_what_was_written ... ok
+test search::segment::tests::weights_take_one_byte ... ok
+test index::tests::records_why_a_file_is_skipped ... ok
+test search::syntax::tests::names_comments_and_docstrings_are_told_from_code ... ok
+test search::syntax::tests::values_that_are_functions_or_types_are_definitions ... ok
+test search::walk::tests::the_scope_is_that_of_ripgrep_with_some_hidden_files ... ok
+test index::tests::literal_candidates_fold_case_and_stop_at_nul ... ok
+test index::tests::trigrams_between_two_chunks ... ok
+test index::tests::delta_of_one_directory ... ok
+test index::tests::delta_sees_modified_removed_and_added_files ... ok
+test search::stem::tests::a_word_begins_with_the_start_of_its_stem ... ok
+test litquery::tests::never_a_false_negative ... ok
+test astquery::tests::matches_in_damaged_sources_meet_the_condition ... ok
+test index::tests::damage_never_changes_an_answer ... ok
+test result: ok. 39 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.60s
+     Running tests/ast.rs (target/release/build/neo-grep/9523a2a79bc69546/out/ast-9523a2a79bc69546)
+test rewriting_is_refused ... ok
+test a_rule_prints_the_json_of_ast_grep ... ok
+1268 argument lists, 1136 with matches
+test prints_what_ast_grep_prints ... ok
+test prefilter_and_index_do_not_change_the_result ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.29s
+     Running tests/exact_review.rs (target/release/build/neo-grep/dd344ecf3b00967c/out/exact_review-dd344ecf3b00967c)
+test finding_04_zero_threads ... ok
+test finding_08_rgignore ... ok
+test finding_03_piece_that_starts_like_a_byte_order_mark ... ok
+test finding_02_multiline_match_after_a_nul_byte ... ok
+test finding_01_smart_case_with_class_operators ... ok
+test an_invalid_rule_above_the_start_directory ... ok
+test finding_06_roots_that_the_default_walk_skips ... ok
+test finding_05_spelling_of_a_root ... ok
+test finding_12_a_build_with_a_hole_is_not_published ... ok
+test finding_09_rules_relative_to_the_current_directory ... ok
+test finding_13_names_that_are_not_utf8 ... ok
+test finding_09_worktree_exclude_file ... ok
+test finding_15_binary_files ... ok
+test finding_18_json_has_no_summary ... ok
+test finding_07_types_and_globs_that_widen_the_search ... ok
+test finding_21_headings_on_a_terminal ... ok
+test finding_10_same_size_and_time ... ok
+test finding_11_gone_and_retyped_paths ... ok
+test finding_24_a_relative_index_directory ... ok
+test output_is_not_input ... ok
+test finding_16_order_of_flags ... ok
+test findings_14_and_20_damaged_postings ... ok
+test finding_17_context ... ok
+test finding_19_errors_do_not_hide_results ... ok
+test review_2_finding_16_a_named_pipe ... ok
+test review_2_finding_14_the_limit_for_ignored_directories ... ok
+test review_2_finding_02_a_named_directory_that_is_gone ... ok
+test review_2_finding_12_a_rebuild_repairs_the_dictionary_and_the_postings ... ok
+test review_2_finding_11_a_temporary_file_that_is_there ... ok
+test review_2_finding_01_relative_git_directory ... ok
+test review_2_finding_03_pieces_have_no_start_and_no_end ... ok
+test finding_09_rule_files_that_appear_and_change ... ok
+test review_2_finding_13_damaged_lengths ... ok
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s
+     Running tests/grep_split.rs (target/release/build/neo-grep/af85a274b7f299c0/out/grep_split-af85a274b7f299c0)
+test a_named_file_too_big_to_read_unseen ... ok
+test a_big_binary_file ... ok
+test prints_in_path_order ... ok
+test a_big_file_that_changed_after_the_index ... ok
+test a_closed_pipe_stops_the_search ... ok
+test split_search_prints_what_whole_file_search_prints ... ok
+test a_big_named_file ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
+     Running tests/mcp.rs (target/release/build/neo-grep/71f4f79113eafdcd/out/mcp-71f4f79113eafdcd)
+test a_client_gets_its_answers ... ok
+test an_error_tells_what_is_wrong ... ok
+test a_slow_call_does_not_hold_up_the_next_ones ... ok
+test a_cancelled_call_ends_without_an_answer ... ok
+test a_new_index_is_picked_up ... ok
+test every_tool_prints_what_its_command_prints ... ok
+test a_call_sees_the_edit_before_it ... ok
+test a_client_that_is_gone_leaves_no_server ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+     Running tests/oracle.rs (target/release/build/neo-grep/cc889d8e3041eda1/out/oracle-cc889d8e3041eda1)
+test too_much_is_ignored ... ok
+test sorts_by_time ... ok
+test a_build_finds_new_hidden_directories ... ok
+test an_absolute_path_gets_its_index ... ok
+test absolute_paths ... ok
+test prints_what_ripgrep_prints ... ok
+test follows_many_changes_on_one_index ... ok
+test follows_every_change_on_disk has been running for over 60 seconds
+test follows_every_change_on_disk ... ok
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 71.87s
+     Running tests/search.rs (target/release/build/neo-grep/d99a25d696d6970b/out/search-d99a25d696d6970b)
+test the_number_of_results_can_touch_its_flag_and_a_query_can_look_like_one ... ok
+test errors_and_empty_results_have_their_exit_codes ... ok
+test text_shows_the_location_and_the_chunk_with_its_neighbours ... ok
+test json_lists_the_best_chunks_first ... ok
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+     Running tests/search_index.rs (target/release/build/neo-grep/76084f99ff65edb8/out/search_index-76084f99ff65edb8)
+test only_builds_one_index ... ok
+test the_first_search_starts_the_build ... ok
+test the_index_works_without_the_text_index ... ok
+test the_default_rules_hold_for_what_the_index_lists ... ok
+test what_became_something_else_is_gone ... ok
+test damage_never_changes_a_result ... ok
+test the_index_gives_the_same_results_as_memory ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.73s
+test astquery::tests::matches_in_damaged_sources_meet_the_condition has been running for over 60 seconds
+test astquery::tests::matches_in_damaged_sources_meet_the_condition ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 40 filtered out; finished in 157.65s
+test findings_14_and_20_damaged_postings ... ok
+test review_2_finding_13_damaged_lengths ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 31 filtered out; finished in 3.53s
+f630d5e2f99231893a5ebec7a37edae8df53fc6cd1d25a28c6fa59b6e0677a56  target/release/ng
+f630d5e2f99231893a5ebec7a37edae8df53fc6cd1d25a28c6fa59b6e0677a56  /home/ubuntu/.t3/worktrees/neo-grep/t3-21365a79-504a46010cd72eb3/experiments/_cache/049/ng
+seed 11010000 modes default: ok 9000 indexed 1630 with --hidden 0 with -u 0 indexed after edits 739 with output 4048 exit codes [3748, 2900, 2352]
+seed 11000000 modes default: ok 9000 indexed 1542 with --hidden 0 with -u 0 indexed after edits 678 with output 3844 exit codes [3510, 3014, 2476]
+seed 11020000 modes default: ok 9000 indexed 1523 with --hidden 0 with -u 0 indexed after edits 724 with output 3978 exit codes [3590, 2810, 2600]
+seed 11030000 modes hidden: ok 9000 indexed 1592 with --hidden 1134 with -u 0 indexed after edits 742 with output 3918 exit codes [3612, 2934, 2454]
+seed 11050000 modes absolute: ok 9000 indexed 1266 with --hidden 0 with -u 0 indexed after edits 573 with output 3252 exit codes [3064, 3550, 2386]
+seed 11040000 modes hidden: ok 9000 indexed 1592 with --hidden 1121 with -u 0 indexed after edits 741 with output 3962 exit codes [3724, 2928, 2348]
+seed 11100000 modes hidden ignored: ok 9000 indexed 1963 with --hidden 530 with -u 1518 indexed after edits 916 with output 3732 exit codes [3746, 3096, 2158]
+seed 11070000 modes hidden absolute: ok 9000 indexed 1252 with --hidden 881 with -u 0 indexed after edits 574 with output 3268 exit codes [3032, 3552, 2416]
+seed 11080000 modes ignored: ok 9000 indexed 1202 with --hidden 0 with -u 819 indexed after edits 574 with output 3902 exit codes [3882, 3044, 2074]
+seed 11090000 modes ignored: ok 9000 indexed 1166 with --hidden 0 with -u 811 indexed after edits 527 with output 4022 exit codes [4106, 2996, 1898]
+seed 11060000 modes absolute: ok 9000 indexed 1230 with --hidden 0 with -u 0 indexed after edits 580 with output 3232 exit codes [3010, 3490, 2500]
+seed 11110000 modes absolute ignored: ok 9000 indexed 890 with --hidden 0 with -u 575 indexed after edits 391 with output 3362 exit codes [3400, 3602, 1998]
+seed 11170000 modes hidden absolute ignored: ok 9000 indexed 1423 with --hidden 377 with -u 1107 indexed after edits 619 with output 3182 exit codes [3178, 3608, 2214]
+seed 11120000 modes ends: ok 9000 indexed 1543 with --hidden 0 with -u 0 indexed after edits 734 with output 4374 exit codes [4044, 2528, 2428]
+seed 11150000 modes ends absolute: ok 9000 indexed 1257 with --hidden 0 with -u 0 indexed after edits 613 with output 3846 exit codes [3706, 2934, 2360]
+seed 11140000 modes ends hidden: ok 9000 indexed 1194 with --hidden 698 with -u 0 indexed after edits 549 with output 4500 exit codes [4240, 2500, 2260]
+seed 11130000 modes ends: ok 9000 indexed 1478 with --hidden 0 with -u 0 indexed after edits 724 with output 4394 exit codes [3984, 2460, 2556]
+seed 11160000 modes ends ignored: ok 9000 indexed 1173 with --hidden 0 with -u 785 indexed after edits 549 with output 4198 exit codes [4220, 2626, 2154]
+big, seed 13000: ok 2400 indexed 330 with output 976
+big, seed 11000: ok 2400 indexed 333 with output 940
+big, seed 12000: ok 2400 indexed 337 with output 1080
+big, seed 15000: ok 2400 indexed 343 with output 1032
+big, seed 19000: ok 2400 indexed 347 with output 1042
+big, seed 18000: ok 2400 indexed 304 with output 990
+big, seed 17000: ok 2400 indexed 336 with output 1028
+big, seed 14000: ok 2400 indexed 340 with output 984
+big, seed 16000: ok 2400 indexed 346 with output 1016

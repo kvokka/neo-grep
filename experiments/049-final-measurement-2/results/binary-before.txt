@@ -1,0 +1,12 @@
+wall    1630  cpu    1546  rss   9504  faults   367  ratio 1.000 [0.925, 1.084]  rg -n zzzq_never 4MB.bin
+wall    3114  cpu    3028  rss  10240  faults  1450  ratio 1.910 [1.752, 2.031]  ng grep zzzq_never 4MB.bin
+wall    2622  cpu    2899  rss   9216  faults  1498  ratio 1.609 [1.480, 1.678]  ng grep zzzq_never 4MB.bin
+wall    2608  cpu    2506  rss  24416  faults   474  ratio 1.000 [0.976, 1.024]  rg -n zzzq_never 20MB.pack
+wall    8114  cpu    7990  rss  25216  faults  5191  ratio 3.111 [2.990, 3.202]  ng grep zzzq_never 20MB.pack
+wall    7680  cpu    8341  rss  24448  faults  5308  ratio 2.945 [2.857, 3.044]  ng grep zzzq_never 20MB.pack
+wall    1622  cpu    1510  rss   5280  faults   301  ratio 1.000 [0.953, 1.043]  rg -n [a-z]{4} 20MB.pack
+wall    7394  cpu    7300  rss  25216  faults  5191  ratio 4.560 [4.439, 4.742]  ng grep [a-z]{4} 20MB.pack
+wall    7095  cpu    7710  rss  24576  faults  5308  ratio 4.376 [4.239, 4.636]  ng grep [a-z]{4} 20MB.pack
+wall    4757  cpu    4642  rss  71008  faults   655  ratio 1.000 [0.988, 1.012]  rg -n zzzq_never 67MB.bin
+wall   22082  cpu   21945  rss  71808  faults 16826  ratio 4.642 [4.577, 4.767]  ng grep zzzq_never 67MB.bin
+wall   22012  cpu   22848  rss  71544  faults 17049  ratio 4.628 [4.557, 4.766]  ng grep zzzq_never 67MB.bin
