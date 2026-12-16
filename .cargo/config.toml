@@ -1,3 +1,6 @@
+[build]
+rustc-workspace-wrapper = ".cargo/rustc.sh"
+
 [env]
 # -fno-strict-aliasing: the scanners of some grammars (bash, html, kotlin, python, ruby, yaml) access their arrays through
 # a struct of another type (tree_sitter/array.h), which gcc may miscompile at -O3: tree-sitter-haskell 0.23 corrupted the
