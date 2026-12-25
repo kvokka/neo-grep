@@ -1,0 +1,11 @@
+load (16.39892578125, 17.38671875, 18.0537109375)
+build ng-main: wall 3.26 s, CPU 19.3 s, peak RSS 337 MB, index 72 MB
+build ng-4bit: wall 3.30 s, CPU 19.5 s, peak RSS 335 MB, index 72 MB
+build semble: wall 14.04 s, CPU 29.1 s, peak RSS 2591 MB, index 535 MB
+build zvec-grep: wall 182.79 s, CPU 343.2 s, peak RSS 1974 MB, index 1053 MB
+load (12.51708984375, 14.64306640625, 16.59375)
+query ng-main, 40: wall 10.5 ms, CPU 23.3 ms, peak RSS 28 MB
+query ng-4bit, 40: wall 9.4 ms, CPU 22.7 ms, peak RSS 29 MB
+query semble, 40: wall 2377.5 ms, CPU 3382.4 ms, peak RSS 925 MB
+query zvec-grep, 40: wall 1280.6 ms, CPU 1305.8 ms, peak RSS 556 MB
+load (13.8759765625, 14.28759765625, 16.11572265625)

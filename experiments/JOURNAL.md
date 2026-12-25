@@ -691,3 +691,15 @@ Rules:
 - `ARCHITECTURE.md` describes the path of a query through `ng grep`, `ng ast`, `ng search` and `ng mcp`.
 - The work stops here by decision of the owner. Not won, and not planned: CPU time of a named large file (the copy out of the page cache; mmap needs `unsafe`), context flags, `-U` and one very long line on such a file, the walk without an index when little is printed, `ng search` as a process against a resident semble,
   the classes `docs` and `nl-code`. Not verified: any build but aarch64 Linux with GCC 15 and glibc 2.43.
+
+## 053-model-choice — REJECTED (no model is replaced): blink-code-16M-int8 and Shimmer stay; blink in four bits failed on the closed sets
+- Question: 009 chose the static models inside semble. Are they still right inside recipe 043, where blink gives one vector per file and Shimmer scores 64 texts? Would another published model, or a smaller form, do it?
+- Result, 1,524 open queries, NDCG@10 at file level, semble's dev half / five large trees. Without blink -.025 [-.039, -.012] / -.021 [-.029, -.015], without Shimmer +.003 / -.019 [-.027, -.011], without both -.044 / -.048. `docs` pays most.
+  27 dense tables of Hugging Face, up to 410 MB and 15 of them from July 2026 or later, in the place of blink: none has an interval above zero, also when every model gets its own fitted weights. The nearest are `miru-codev3-distill-fuse` -.002 / -.002 and `potion-code-16M-v2` -.005 / -.002. `shimmer-multilingual` is level with Shimmer and 30 times larger; tables made from code models with Shimmer's method are no better.
+- **Four bits per value for blink**: binary 67.5 -> 59.5 MB, RSS of a query -1%, of a build -4 to -5%, time the same. Open: +.0002 [-.0033, +.0037] / -.0004 [-.0016, +.0008], no class loses. Closed, one run: four trees -.0006 [-.0026, +.0011], but semble's test half -.0009 [-.0069, +.0048] against a limit of -.005, and `cross-lang-misc` span -.0021 [-.0050, -.0000]. Failed by the rule, so no code changed. `053-model-choice/four-bits.patch` has it.
+- Smaller still is measurably worse: 3 bits, 128 or fewer axes, 2 and 1 bits, blink-8M, potion-base 2M to 8M.
+- `iggy`, `galaxy`, `orchard`, `flow` and the test halves had one more run of a frozen recipe. No query was read.
+- Lesson: weights fitted on 1,524 queries are worse on the set left out than those of today (trees -.004), for the models of today too. Compare fitted with fitted, or today with today.
+- Lesson: 22 repositories know a difference to +-.006. A limit of -.005 there fails often when nothing is lost. Size the closed set for the limit before the run.
+- Lesson: ripgrep drops the output of a file in 2 of 400 runs of `rg -uuu -C1` on a large file with a late NUL byte, so `a_big_binary_file` can fail without a fault of `ng`.
+- Details: experiments/053-model-choice/README.md
