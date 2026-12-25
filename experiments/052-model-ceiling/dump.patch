@@ -1,0 +1,124 @@
+diff --git a/src/search/parity.rs b/src/search/parity.rs
+index 3e0479c..a2a53a2 100644
+--- a/src/search/parity.rs
++++ b/src/search/parity.rs
+@@ -213,3 +213,56 @@ fn benchmark_queries() {
+         }
+     }
+ }
++
++/// TEMPORARY, experiments/052: `ASK=dir DUMP=dir cargo test --release dump_052 -- --ignored`. An ask file has `root`, `queries`
++/// and maybe `extra`, per query the chunks `[file, chunk]` that join. Without it the chunks and all BM25F scores are written.
++#[test]
++#[ignore = "dump"]
++fn dump_052() {
++    use super::rank::WIDE;
++    let (ask, dump) = (std::env::var("ASK").unwrap(), std::env::var("DUMP").unwrap());
++    for entry in fs::read_dir(ask).unwrap() {
++        let path = entry.unwrap().path();
++        let reference = read_json(&path);
++        let out = Path::new(&dump).join(path.file_stem().unwrap());
++        fs::create_dir_all(&out).unwrap();
++        let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
++        let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
++        let first = reference["extra"].is_null();
++        if first {
++            let mut chunks = String::new();
++            for (number, file) in index.files.iter().enumerate() {
++                let outline = index.outline(number).unwrap();
++                for chunk in &outline.chunks {
++                    let text = super::index::text(&root, file, chunk).unwrap();
++                    chunks += &json!([number, chunk.start_line, chunk.end_line, outline.header(chunk), text]).to_string();
++                    chunks.push('\n');
++                }
++            }
++            fs::write(out.join("chunks.jsonl"), chunks).unwrap();
++            let paths: Vec<&str> = index.files.iter().map(|file| file.path.as_str()).collect();
++            fs::write(out.join("files.json"), json!(paths).to_string()).unwrap();
++        }
++        let (mut all, mut rows) = (Vec::new(), Vec::new());
++        for (at, text) in reference["queries"].as_array().unwrap().iter().enumerate() {
++            let query = Query::new(text.as_str().unwrap());
++            let pair = |x: &Value| (x[0].as_u64().unwrap() as usize, x[1].as_u64().unwrap() as usize);
++            WIDE.with_borrow_mut(|wide| {
++                wide.extra = reference["extra"][at].as_array().into_iter().flatten().map(pair).collect();
++            });
++            let hits = super::rank::search(&index, &query, 1 << 20).unwrap();
++            let hits = hits.iter().take(10).map(|h| json!([index.files[h.file].path, h.chunk.start_line, h.chunk.end_line]));
++            let hits: Vec<Value> = hits.collect();
++            WIDE.with_borrow(|wide| {
++                if first {
++                    all.extend(wide.scores.iter().flatten().flat_map(|score| score.to_le_bytes()));
++                }
++                rows.push(json!({"query": text, "hits": hits, "ranked": wide.ranked}));
++            });
++        }
++        if first {
++            fs::write(out.join("bm25f.f32"), all).unwrap();
++        }
++        fs::write(out.join("queries.json"), json!(rows).to_string()).unwrap();
++    }
++}
+diff --git a/src/search/rank.rs b/src/search/rank.rs
+index 112ec32..bc1384f 100644
+--- a/src/search/rank.rs
++++ b/src/search/rank.rs
+@@ -243,6 +243,8 @@ impl<'a> Search<'a> {
+             ranked.extend(chunks.into_iter().zip(worth).map(|(chunk, value)| (value, file, chunk)));
+         }
+         ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
++        #[cfg(test)]
++        WIDE.with_borrow_mut(|wide| wide.ranked = ranked.iter().map(|&(v, file, chunk)| (v, files[file], chunk)).collect());
+
+         let mut shown: Vec<(usize, Range<usize>)> = Vec::new();
+         let mut hits = Vec::new();
+@@ -276,5 +278,17 @@ fn with_context(chunks: &[Chunk], chunk: usize, lines: u32, is_shown: impl Fn(us
+     }
+ }
+
++/// TEMPORARY, experiments/052: files that join the candidates with a chunk to read, and all chunks in the order of `rank`.
++#[cfg(test)]
++#[derive(Default)]
++pub struct Wide {
++    pub extra: Vec<(usize, usize)>,
++    pub ranked: Vec<(f64, usize, usize)>,
++    pub scores: Vec<Vec<f32>>,
++}
++
++#[cfg(test)]
++thread_local!(pub static WIDE: std::cell::RefCell<Wide> = std::cell::RefCell::default());
++
+ #[cfg(test)]
+ mod tests;
+diff --git a/src/search/rank/candidates.rs b/src/search/rank/candidates.rs
+index 2f91ffd..bcedf16 100644
+--- a/src/search/rank/candidates.rs
++++ b/src/search/rank/candidates.rs
+@@ -46,6 +46,11 @@ impl Search<'_> {
+         trace("score the chunks");
+
+         let mut files: Vec<usize> = pool.iter().chain(&tops).map(|((file, _), _)| *file as usize).collect();
++        #[cfg(test)]
++        super::WIDE.with_borrow_mut(|wide| {
++            wide.scores = (0..self.index.files.len()).map(|file| scores_of(file).collect()).collect();
++            files.extend(wide.extra.iter().map(|(file, _)| *file));
++        });
+         files.sort_unstable();
+         files.dedup();
+         let scores: Vec<Vec<f32>> = files.iter().map(|&file| scores_of(file).collect()).collect();
+@@ -132,6 +137,15 @@ impl Search<'_> {
+             chunks.push(chunk as usize);
+             *count += 1;
+         }
++        #[cfg(test)]
++        super::WIDE.with_borrow(|wide| {
++            for &(file, chunk) in &wide.extra {
++                let chunks = &mut texts[files.partition_point(|&other| other < file)].0;
++                if !chunks.contains(&chunk) {
++                    chunks.push(chunk);
++                }
++            }
++        });
+         let is_document = |file: usize| self.query.symbol.is_none() && lang::is_document(&self.index.files[file].path);
+         for (at, (chunks, _)) in texts.iter_mut().enumerate().filter(|(at, _)| is_document(files[*at])) {
+             let sections = (0..).zip(&scores[at]).map(|(chunk, score)| ((0, chunk), *score));
