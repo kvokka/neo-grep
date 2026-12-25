@@ -29,6 +29,7 @@ class Onnx:
         self.tokenizer.enable_truncation(CUT)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1  # one thread per batch, `workers` batches at once
+        options.enable_cpu_mem_arena = options.enable_mem_pattern = False  # with them `lateon` grew to 5.6 GB over shapes of all sizes
         self.workers = workers
         self.session = ort.InferenceSession(str(home / self.FILES[name]), options, providers=["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.session.get_inputs()}
@@ -57,13 +58,14 @@ class Onnx:
             v = out[:, 0]
             return list(v / np.linalg.norm(v, axis=1, keepdims=True))
         out /= np.maximum(np.linalg.norm(out, axis=2, keepdims=True), 1e-9)
-        return [o[: len(line)] for o, line in zip(out, ids)]
+        return [o[: len(line)].copy() for o, line in zip(out, ids)]
 
     def encode(self, texts, query=False, batch=16):
         """In the order of `texts`: one vector each, or the vectors of its tokens, of a document without punctuation."""
         ids = self.ids(texts, query)
         order, out = np.argsort([len(i) for i in ids], kind="stable"), [None] * len(ids)
-        parts = [order[at : at + batch] for at in range(0, len(order), batch)][::-1]
+        short = int(np.searchsorted([len(ids[n]) for n in order], 200))  # long texts in small batches: nine batches of 16 take over 2 GB
+        parts = [order[at : min(at + batch, short)] for at in range(0, short, batch)] + [order[at : at + 4] for at in range(short, len(order), 4)]
         with ThreadPoolExecutor(self.workers) as pool:
             for part, vectors in zip(parts, pool.map(lambda part: self.run([ids[n] for n in part]), parts)):
                 for n, v in zip(part, vectors):

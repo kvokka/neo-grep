@@ -45,9 +45,10 @@ def cases(kind):
                 continue
             targets = t.targets(q)[0]
             chunks = np.array(sorted({*sample[q["id"]]["pool"], *(targets if kind == "oracle" else ())}))
-            value, place = {}, {}
-            for n, (v, f, c) in enumerate(next(ranked)["ranked"]):
-                value[f] = max(value.get(f, -1e9), v)
+            place = {}
+            row = next(ranked)
+            value = dict(row["values"])
+            for n, (_, f, c) in enumerate(row["ranked"]):
                 place[int(t.first[f] + c)] = n
             scores = {n: scaled(v[i][chunks]) for n, v in s.items()}
             if q["id"] in read:
@@ -88,10 +89,10 @@ def rows(all_cases, **kw):
     return np.array([measure(order(o, **kw), o["q"]) for o in all_cases])
 
 
-def chosen(grid, trees):
-    """Every tree with the setting that is best on the other four, by file + span NDCG@10. grid: setting -> rows."""
+def chosen(grid, trees, names=TREES):
+    """Every tree with the setting that is best on the others, by file + span NDCG@10. grid: setting -> rows."""
     out, picks = np.zeros_like(next(iter(grid.values()))), {}
-    for tree in TREES:
+    for tree in names:
         own = trees == tree
         picks[tree] = max(grid, key=lambda g: grid[g][~own][:, :2].sum())
         out[own] = grid[picks[tree]][own]
@@ -106,7 +107,7 @@ def main():
         now = np.array([measure([dict(zip(("path", "start_line", "end_line"), h)) for h in hits], o["q"]) for o, hits in zip(C, current())])
         R = {"ng": rows(C), "best possible": np.array([measure(ideal(o), o["q"]) for o in C])}
         note = {}
-        for m in (m for m in MODELS if m in C[0]["scores"]):
+        for m in (m for m in MODELS if all(m in o["scores"] for o in C)):
             R[m] = rows(C, model=m, inner="model")
             R[f"ng, {m} by rrf"] = rows(C, model=m, rrf=True, inner="model")
             grid = {(w, inner): rows(C, model=m, w=w, inner=inner) for w in WEIGHTS for inner in ("ng", "model")}

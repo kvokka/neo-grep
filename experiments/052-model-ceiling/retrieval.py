@@ -2,8 +2,8 @@
 import json
 
 import numpy as np
-from lab import CACHE, TREES, Tree, cell
-from draw import signals
+from lab import CACHE, TREES, Tree, cell, measure, show
+from draw import best, signals
 
 KS = (10, 64, 128, 256)
 FULL, SLOW = ("ng", "bm25f", "static", "maxsim", "edge"), ("edge-f32", "denserepr", "lateon", "qwen")
@@ -42,6 +42,49 @@ def control(t, s, uniform, chunks):
     return float((s[uniform] > np.nanmax(s[chunks])).mean())
 
 
+def alone(t, s, q):
+    """NDCG@10 by file and span of a model as the only signal over the whole tree."""
+    by_file, files = file_scores(t, s), []
+    for f in best(by_file, 40):
+        own = np.arange(t.first[f], t.first[f + 1])
+        files.append((float(by_file[f]) / 1e3, own[np.argsort(-s[own], kind="stable")].tolist()))
+    return measure(show(t, files), q)[:2]
+
+
+def whole(guess, tree_of):
+    """The trees that the models of the sample have also seen whole: true ranks next to the estimate for the same queries."""
+    for names, trees in ((("edge-f32",), TREES), (("edge-f32", "denserepr", "lateon"), [t for t in TREES if all((CACHE / f"scores/{n}-whole-{t}.npz").exists() for n in ("denserepr", "lateon"))])):
+        if not trees:
+            continue
+        true, ndcg = {}, {}
+        for tree in trees:
+            t = Tree(tree)
+            s = signals(t, whole=True)
+            for i, q in enumerate(t.queries):
+                if q["class"] != "nl-code":
+                    continue
+                for n in ("static", "maxsim", "bm25f", "edge", *(f"{n}-whole" for n in names)):
+                    true.setdefault(n, []).append(true_ranks(t, s[n][i], *t.targets(q)))
+                    ndcg.setdefault(n, []).append(alone(t, s[n][i], q))
+        true, ndcg, own = {n: np.array(v) for n, v in true.items()}, {n: np.array(v) for n, v in ndcg.items()}, np.isin(tree_of, trees)
+        print(f"\nWhole trees {', '.join(trees)}, {own.sum()} queries: true ranks, and NDCG@10 of the signal alone\n\n{HEAD}")
+        for n, v in true.items():
+            print(f"| {n} | {row(v)} | {ndcg[n][:, 0].mean():.3f} / {ndcg[n][:, 1].mean():.3f} |")
+        for n in names:
+            print(f"| {n}, estimate | {row(guess[n][own])} | |")
+        for a, b, why in (("edge-f32-whole", "maxsim", "context"), ("edge-f32-whole", "static", "context"), ("denserepr-whole", "static", "context, one vector"), ("lateon-whole", "edge-f32-whole", "size, one family"), ("lateon-whole", "denserepr-whole", "size"), ("lateon-whole", "bm25f", "")):
+            if a in true:
+                d = ndcg[a] - ndcg[b]
+                print(f"{a} - {b}: " + "; ".join(f"{w} @{k} {cell((true[a][:, j] <= k).astype(float) - (true[b][:, j] <= k))}" for j, w in enumerate(("file", "chunk")) for k in (10, 64, 256)) + f"; NDCG {cell(d[:, 0])} / {cell(d[:, 1])}", why)
+
+
+HEAD = "| | " + " | ".join(f"{w} @{k}" for w in ("file", "chunk") for k in KS) + " | alone |\n|" + " --- |" * 10
+
+
+def row(v):
+    return " | ".join(f"{np.mean(v[:, j] <= k):.3f}" for j in (0, 1) for k in KS)
+
+
 def main():
     true, guess, inside, tree_of, ids, controls = {n: [] for n in FULL}, {}, [], [], [], {}
     for tree in TREES:
@@ -77,7 +120,6 @@ def main():
             ids.append(q["id"])
     true, guess, tree_of = {n: np.array(v) for n, v in true.items()}, {n: np.array(v) for n, v in guess.items()}, np.array(tree_of)
     json.dump({"ids": ids, "true": {n: v.tolist() for n, v in true.items()}, "estimate": {n: v.tolist() for n, v in guess.items()}}, (CACHE / "ranks.json").open("w"))
-    row = lambda v: " | ".join(f"{np.mean(v[:, j] <= k):.3f}" for j in (0, 1) for k in KS)  # noqa: E731
     head = "| | " + " | ".join(f"{w} @{k}" for w in ("file", "chunk") for k in KS) + " |\n|" + " --- |" * 9
     print(f"{len(ids)} nl-code queries. Share with a target of grade 2 among the first k of the whole tree, true ranks\n\n{head}")
     for n in FULL:
@@ -99,7 +141,8 @@ def main():
     print("\nControl: nl-ident, share of 800 random chunks above the target, mean and median")
     for n, v in controls.items():
         print(f"  {n}: {np.mean(v):.4f} {np.median(v):.4f} (n = {len(v)})")
-    print("median rank of the file / chunk, true: " + ", ".join(f"{n} {np.median(v[:, 0]):.0f} / {np.median(v[:, 1]):.0f}" for n, v in true.items()))
+    whole(guess, tree_of)
+    print("\nmedian rank of the file / chunk, true: " + ", ".join(f"{n} {np.median(v[:, 0]):.0f} / {np.median(v[:, 1]):.0f}" for n, v in true.items()))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 diff --git a/src/search/parity.rs b/src/search/parity.rs
-index 3e0479c..a2a53a2 100644
+index 3e0479c..3908b39 100644
 --- a/src/search/parity.rs
 +++ b/src/search/parity.rs
 @@ -213,3 +213,56 @@ fn benchmark_queries() {
@@ -50,7 +50,7 @@ index 3e0479c..a2a53a2 100644
 +                if first {
 +                    all.extend(wide.scores.iter().flatten().flat_map(|score| score.to_le_bytes()));
 +                }
-+                rows.push(json!({"query": text, "hits": hits, "ranked": wide.ranked}));
++                rows.push(json!({"query": text, "hits": hits, "ranked": wide.ranked, "values": wide.values}));
 +            });
 +        }
 +        if first {
@@ -60,10 +60,19 @@ index 3e0479c..a2a53a2 100644
 +    }
 +}
 diff --git a/src/search/rank.rs b/src/search/rank.rs
-index 112ec32..bc1384f 100644
+index 112ec32..1c715af 100644
 --- a/src/search/rank.rs
 +++ b/src/search/rank.rs
-@@ -243,6 +243,8 @@ impl<'a> Search<'a> {
+@@ -219,6 +219,8 @@ impl<'a> Search<'a> {
+         });
+         let values: Vec<(f64, f64)> = values.collect();
+         let best_of = |file: usize| values[file].0 + values[file].1;
++        #[cfg(test)]
++        WIDE.with_borrow_mut(|wide| wide.values = (0..files.len()).map(|file| (files[file], best_of(file))).collect());
+         let mut order: Vec<usize> = (0..files.len()).collect();
+         order.sort_by(|&a, &b| best_of(b).total_cmp(&best_of(a)));
+         let mut ranked: Vec<(f64, usize, usize)> = Vec::new();
+@@ -243,6 +245,8 @@ impl<'a> Search<'a> {
              ranked.extend(chunks.into_iter().zip(worth).map(|(chunk, value)| (value, file, chunk)));
          }
          ranked.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -72,7 +81,7 @@ index 112ec32..bc1384f 100644
 
          let mut shown: Vec<(usize, Range<usize>)> = Vec::new();
          let mut hits = Vec::new();
-@@ -276,5 +278,17 @@ fn with_context(chunks: &[Chunk], chunk: usize, lines: u32, is_shown: impl Fn(us
+@@ -276,5 +280,19 @@ fn with_context(chunks: &[Chunk], chunk: usize, lines: u32, is_shown: impl Fn(us
      }
  }
 
@@ -82,6 +91,8 @@ index 112ec32..bc1384f 100644
 +pub struct Wide {
 +    pub extra: Vec<(usize, usize)>,
 +    pub ranked: Vec<(f64, usize, usize)>,
++    /// Of every candidate, also of one that no word of the query finds.
++    pub values: Vec<(usize, f64)>,
 +    pub scores: Vec<Vec<f32>>,
 +}
 +

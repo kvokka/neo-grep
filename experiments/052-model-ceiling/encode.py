@@ -1,4 +1,5 @@
-"""Vectors of chunks: `encode.py edge` for whole trees, `encode.py denserepr|lateon|qwen sample` for the chunks of draw.py.
+"""Vectors of chunks: `encode.py edge [TREE..]` for whole trees, `encode.py denserepr|lateon|qwen sample` for the chunks of draw.py.
+A whole tree of a model that also has the sample goes to `MODEL-whole`.
 Resumes after an interruption. A shard has 4,096 chunks: `NNN.npz` with `chunks`, `ends` (tokens per chunk) and `v` (int8, unit length = 127)."""
 import sys
 import time
@@ -17,12 +18,14 @@ def pack(vectors):
     return {"ends": np.cumsum([1 if single else len(x) for x in vectors]), "v": v.astype(np.float16) if single else np.rint(v * 127).astype(np.int8)}
 
 
-def main(name, sample=False):
+def main(name, *trees):
+    sample = trees == ("sample",)
+    folder = name if sample or name == "edge" else f"{name}-whole"
     size = 256 if name == "qwen" else SHARD
     with Qwen() if name == "qwen" else nullcontext(Onnx(name)) as model:
-        for tree in TREES:
+        for tree in TREES if sample or not trees else trees:
             t = Tree(tree)
-            out = CACHE / "vectors" / name / tree
+            out = CACHE / "vectors" / folder / tree
             out.mkdir(parents=True, exist_ok=True)
             chunks = np.load(CACHE / f"sample/{tree}.npy") if sample else np.arange(len(t.file))
             if not (out / "queries.npz").exists():
@@ -35,7 +38,7 @@ def main(name, sample=False):
                 vectors = model.encode([t.document(c) for c in part])
                 np.savez(path.with_suffix(".part.npz"), chunks=part, **pack(vectors))
                 path.with_suffix(".part.npz").rename(path)
-                print(name, tree, at + len(part), "of", len(chunks), f"{len(part) / (time.time() - started):.0f}/s", flush=True)
+                print(folder, tree, at + len(part), "of", len(chunks), f"{len(part) / (time.time() - started):.0f}/s", flush=True)
 
 
 def load(name, tree):
@@ -49,4 +52,4 @@ def load(name, tree):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2:] == ["sample"])
+    main(*sys.argv[1:])

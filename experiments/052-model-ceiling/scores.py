@@ -1,4 +1,4 @@
-"""Scores of a model for every encoded chunk: _cache/052/scores/MODEL-TREE.npz, `chunks` and `scores` (a row per query)."""
+"""`scores.py MODEL [TREE..]`: scores of a model for every encoded chunk: _cache/052/scores/MODEL-TREE.npz, `chunks` and `scores` (a row per query)."""
 import sys
 
 import numpy as np
@@ -24,7 +24,7 @@ def score(name, tree, block=1 << 16):
 
 if __name__ == "__main__":
     (CACHE / "scores").mkdir(exist_ok=True)
-    for tree in TREES:
+    for tree in sys.argv[2:] or TREES:
         chunks, scores = score(sys.argv[1], tree)
         np.savez(CACHE / f"scores/{sys.argv[1]}-{tree}.npz", chunks=chunks, scores=scores)
         print(sys.argv[1], tree, scores.shape, flush=True)

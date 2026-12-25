@@ -7,8 +7,8 @@ from lab import CACHE, TREES, Tree
 EACH, UNIFORM, STRATA = 16, 800, ((16, 256, 24), (256, 4096, 24))
 
 
-def signals(t):
-    """name -> scores per query and chunk, higher is better, for the four that know the whole tree."""
+def signals(t, whole=False):
+    """whole: also of the models whose whole trees came later. name -> scores per query and chunk, higher is better, for the four that know the whole tree."""
     n = len(t.file)
     static, edge = np.load(CACHE / f"static/{t.name}.npz"), np.load(CACHE / f"scores/edge-{t.name}.npz")
     assert (edge["chunks"] == np.arange(n)).all()
@@ -17,7 +17,8 @@ def signals(t):
         for place, (_, file, chunk) in enumerate(q["ranked"]):
             ng[i, t.first[file] + chunk] = -place
     bm = np.memmap(t.dir / "bm25f.f32", np.float32, "r").reshape(len(t.queries), n)
-    return {"ng": ng, "bm25f": bm, "static": static["mean"], "maxsim": static["maxsim"], "edge": edge["scores"]}
+    more = {n: np.load(p)["scores"] for n in ("edge-f32", "lateon", "denserepr") if (p := CACHE / f"scores/{n}-whole-{t.name}.npz").exists()} if whole else {}
+    return {"ng": ng, "bm25f": bm, "static": static["mean"], "maxsim": static["maxsim"], "edge": edge["scores"], **{f"{n}-whole": v for n, v in more.items()}}
 
 
 def best(scores, k):
