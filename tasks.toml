@@ -1,0 +1,29 @@
+[check]
+description = "Check formatting, lints, dependencies, and tests"
+run = 'mise run --timeout "${CI_BUDGET_SECONDS}s" --continue-on-error lint ::: test'
+
+[lint]
+run = 'mise run --continue-on-error "lint:*"'
+
+["lint:fmt"]
+run = "cargo fmt --all --check"
+
+["lint:clippy"]
+run = "cargo clippy --locked --workspace --all-targets -- -D warnings"
+
+["lint:unused"]
+run = "cargo machete"
+
+["lint:advisories"]
+run = "cargo deny --locked check advisories"
+
+[test]
+run = "sh scripts/test.sh"
+
+[fetch-models]
+description = "Download the pinned embedding models that build.rs bundles into ng"
+run = "sh scripts/fetch-models.sh"
+
+[docs]
+description = "Check documentation with Vale and links with Lychee"
+run = "python3 -B scripts/docs.py"

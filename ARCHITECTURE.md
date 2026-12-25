@@ -1,145 +1,118 @@
 # Architecture
 
-How `ng` answers each kind of query. [BENCHMARKS.md](BENCHMARKS.md) has what this design gains and what it costs.
+Search commands share an on-disk index. Each query checks for edits before returning results.
+See [the benchmarks](BENCHMARKS.md) for costs and trade-offs.
 
-`ng` has three searches and a server. They share one thing: an index on disk that is checked against the disk before
-every answer.
-
-| command | answers like | finds the candidate files by | then |
-| --- | --- | --- | --- |
-| `ng grep` | ripgrep | trigrams of the literals that a match must contain | searches them with ripgrep's libraries |
-| `ng ast` | ast-grep | trigrams of the text that a match must contain | parses them with ast-grep's libraries |
-| `ng search` | semble, zvec-grep | terms of the query in an index of chunks | ranks files, then chunks |
-| `ng mcp` | – | – | serves the three to an agent |
+| Command | Candidate selection | Final step |
+| --- | --- | --- |
+| `ng grep` | Trigrams from literals that a match must contain | Search with ripgrep's libraries |
+| `ng ast` | Trigrams from text that a match must contain | Parse and match with ast-grep's libraries |
+| `ng search` | Query terms in an index of chunks | Rank files and then chunks |
+| `ng mcp` | Dispatch to a search tool | Return the result over standard output |
 
 ## The index and its freshness
 
-One index per repository, in `$XDG_CACHE_HOME/neo-grep`, readable by its owner only. Hidden directories and ignored
-directories have index files of their own, built when a query first asks for them (`--hidden`, `-u`).
+The cache under `$XDG_CACHE_HOME/neo-grep` restricts access to the owner.
+Each repository gets its own index. Hidden and ignored directories get separate files on demand with
+`--hidden` and `-u`.
 
-The text index ([src/index.rs](src/index.rs)) holds:
+The [text index](src/index.rs) uses three structures.
 
-- **A table of files and directories.** For each path a stamp: kind, device, inode, size, change time and
-  modification time. Every file that holds ignore rules is recorded too.
-- **Trigrams.** For every three bytes that occur, the list of files that have them. Letters are folded to lower case.
-- A dictionary that is cut into blocks. On open only the header, the small tables and the first entry of each block
-  are read. The rest is fetched with `read_at` when a query needs it. Every part has a checksum.
+- The [file table](src/index/table.rs) stores the kind, device, inode, size, change time, and modification
+  time for each path. It tracks files with ignore rules too.
+- The [postings](src/index/postings.rs) list the files that contain each three-byte sequence after case folding.
+- The dictionary groups entries into blocks. Opening the index reads the header, small tables, and first entry of
+  each block. Queries fetch other blocks with `read_at` and verify checksums as they go.
 
-Before an answer the index is compared with the disk by `stat` alone:
+The [freshness check](src/index/freshness.rs) starts with `stat` calls.
 
-1. A file with ignore rules changed: the list of files is in doubt. The query walks the tree, and a rebuild starts in
-   the background.
-2. A directory changed: it is listed again, and new files join the candidates.
-3. A file changed: it is searched directly, whatever its trigrams say.
-4. A file that was modified less than two seconds before the build is not trusted, because a second change can leave
-   the same stamp.
+1. A change to an ignore file invalidates the file selection. The query walks the tree and starts a background rebuild.
+2. For a changed directory, the query lists its contents again and adds new files to the candidates.
+3. For a changed file, the query searches the file regardless of its trigrams.
+4. Edits near build time can leave identical timestamps. The query checks files with modification times
+   within two seconds before the build even when their stamps match.
 
-The first query in a repository has no index. It walks the tree as ripgrep does and starts the build in the
-background. Outside of a repository nothing is built by itself: run `ng index` there.
+Without an index, the first query walks the tree and starts a [background build](src/index/build.rs)
+in a Git repository. Elsewhere, run `ng index` to start a build.
 
 ## `ng grep`
 
-[src/grep.rs](src/grep.rs), [src/litquery.rs](src/litquery.rs), [src/scope.rs](src/scope.rs).
+1. The [pattern parser](src/grep/pattern.rs) derives a [literal condition](src/litquery.rs) from the regular expression.
+   Russ Cox's trigram approach gives conditions such as `foo AND (bar OR baz)`. A pattern like `.*` keeps all files.
+2. The index splits literals into trigrams and combines their postings by intersection and union.
+3. The [scope](src/scope.rs) applies file types, globs, and hidden and ignored file rules in ripgrep's order.
+4. The [workers](src/grep/worker.rs) run ripgrep's regex engine and searcher on the candidates.
+   The [printer](src/grep/printer.rs) formats the matches.
+5. The [scheduler](src/grep/schedule.rs) uses up to eight threads.
+   It can group up to 16 small files or split a file of at least 1 MiB into [pieces](src/grep/piece.rs)
+   of about 60 KiB at line boundaries. Threads preserve path order and release locks before writing.
 
-1. **From the pattern to a condition.** The regular expression is parsed, and a condition on literals is derived that
-   every matching file meets, such as "has `foo` and (`bar` or `baz`)". This is the construction of Russ Cox for a
-   trigram index. A pattern such as `.*` gives no condition, and the index then narrows nothing.
-2. **From the condition to candidates.** The literals are cut into trigrams, and their lists of files are intersected
-   and united. A rare word leaves a handful of files.
-3. **ripgrep's filters from the index.** Types, globs, hidden and ignored files are decided from the table, in
-   ripgrep's order of precedence, without a walk.
-4. **The search itself.** Trigrams only say that a file can match. The matches come from ripgrep's own crates: the same
-   regex engine, searcher and printer. That is why the output is the same.
-5. **Parallel work.** Eight threads at most. A file of 1 MiB or more is cut at line ends into pieces of 60 KiB that are
-   searched on all cores. Up to sixteen small files are one task. The output is put together in the order of the
-   paths, and no thread holds a lock while it writes.
+When the index can't answer, `ng grep` uses ripgrep's walker.
+The flags `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d`, and `--max-filesize` force a walk.
 
-Without an index, or for a query that the index cannot answer, `ng grep` walks the tree with the walker that ripgrep
-uses. `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d` and `--max-filesize` always walk.
-
-A file that the user names is searched without the index. ripgrep maps such a file into memory. `ng` reads it, because
-a memory map needs `unsafe`: in pieces on several cores when the output is plain, as a stream on one thread for flags
-such as context, and whole only when the answer depends on the whole file (`-U` over a line break, `\A`, `\z`).
+An explicit file path bypasses the index. Ripgrep maps files into memory.
+Rust requires `unsafe` for that operation, so `ng` reads the bytes.
+Plain output supports parallel reads. Context flags use one thread to stream the file.
+A match that depends on file boundaries, such as `-U` across a line break, `\A`, or `\z`, can require a full read.
 
 ## `ng ast`
 
-[src/ast.rs](src/ast.rs), [src/astquery.rs](src/astquery.rs).
+The [structural prefilter](src/astquery.rs) extracts the text that a pattern or rule requires.
+`useEffect($$$)` requires the literal `useEffect`. Compound rules combine conditions from their parts.
 
-1. **From the pattern to a text condition.** The named parts that a match must contain are taken from the pattern or
-   rule. `useEffect($$$)` can only match a file with the text `useEffect`. A rule gives a condition that is built from
-   its parts.
-2. **Candidates** from the same trigram index, filtered by language.
-3. **The bytes are checked before the parse.** If a file does not contain the text, tree-sitter does not run on it.
-4. **Parse and match** are done by ast-grep's own crates, with one set of grammars in the binary. That is why the
-   matches and the JSON are the same.
-
-Nearly all of the gain is that most files are never parsed.
-
-`ng ast` does not rewrite code and does not read `sgconfig.yml`.
+The [structural search](src/ast.rs) selects files by language and checks their bytes before parsing.
+A missing literal saves a tree-sitter parse. The ast-grep libraries parse and match the remaining candidates
+with the grammars in the binary. The [JSON formatter](src/ast/json.rs) converts matches to records.
+The command ignores `sgconfig.yml` and rejects rewrites.
 
 ## `ng search`
 
-[src/search/](src/search). Every weight and constant of the ranking is in
-[src/search/recipe.rs](src/search/recipe.rs).
+The [ranking recipe](src/search/recipe.rs) defines weights and limits.
+The [build script](build.rs) converts the two static models to tables for use in place inside the binary.
 
 ### Building the index
 
-For every file ([chunk.rs](src/search/chunk.rs), [encode.rs](src/search/encode.rs)):
+The [chunker](src/search/chunk.rs) groups whole lines around definitions such as functions, classes, or document sections.
+It targets up to 750 bytes for code and 500 for Markdown. A long line can exceed the target.
 
-1. **Chunks.** The file is cut along its definitions (a function, a class, a section of a document) into chunks of
-   whole lines, 750 bytes at most.
-2. **Terms.** Identifiers are split into words (`getUserName` gives `get`, `user`, `name`), words are stemmed, and the
-   joined form is kept too.
-3. **Fields.** A term counts by where it stands: the name of a definition weighs most, a comment less, code least.
-4. **One dense vector per file**, from the static model blink-code-16M-int8, and an outline: the definitions with their
-   lines.
+The [encoder](src/search/encode.rs) splits identifiers into words. It keeps stems and joined forms.
+`getUserName` yields `get`, `user`, and `name`. Definition names weigh more than comments,
+which weigh more than code.
 
-The index ([store.rs](src/search/store.rs), [segment.rs](src/search/segment.rs)) has the terms with their lists, the
-outlines and the vectors. It has no text. Terms are sorted and cut into blocks of about 4 KB.
+The [store](src/search/store.rs) writes [segments](src/search/segment.rs) with sorted terms in blocks of about 4 KiB.
+Each file contributes an [outline](src/search/segment/outline.rs) of definitions and line numbers
+and one dense vector from `blink-code-16M-int8`. The index leaves the full source text on disk in the original files.
 
 ### Answering a query
 
-[rank.rs](src/search/rank.rs).
+1. The [query parser](src/search/rank/query.rs) splits and stems terms as the encoder does.
+   It can correct an unknown word when it finds a close match.
+2. [Candidate selection](src/search/rank/candidates.rs) reads blocks for the query terms.
+   BM25F scoring selects the top 128 chunks and the top 64 distinct files.
+3. The search reads candidate outlines from the index and the text of the top 64 chunks from disk.
+   Shimmer scores text by summing sparse table rows for tokens. The query runs without a neural network.
+4. The [ranker](src/search/rank.rs) combines 14 features. It uses the best BM25F score and term density. Other features include
+   text score, vector similarity, definition names, language, test status, path depth, and path words.
+   A query that specifies where to look can disable some features.
+5. A symbol query favors the definition over references and the defining file over callers.
+   Name matching crosses styles, so `getUser` finds `get_user`.
+6. The ranker returns the best chunks from the best files. Result *n* gets up to 40 / *n* lines of context.
 
-1. **Terms of the query**, split and stemmed in the same way. A word that the index does not know is corrected if a
-   near word exists.
-2. **BM25F over chunks.** Only the blocks with the terms of the query are read. The result is a pool of the 128 best
-   chunks and the 64 best files.
-3. **The candidates are read:** their outlines from the index, and from the disk the text of the 64 best chunks.
-4. **The text is scored by Shimmer**, a static sparse model: a sum of one row of a table per token. No neural network
-   runs at query time.
-5. **Files are ranked** by a weighted sum of fourteen properties: the best BM25F score, how dense the terms are, the
-   score of the text, how near the vector of the file is to the query, how well the names of its definitions fit the
-   query, its language, whether it is a test, the depth and the words of its path, and others. Some of them are
-   switched off when the query says where to look.
-6. **Rules for a symbol.** When the query is a name, the definition comes first and the file that defines it comes
-   before the files that use it. A name in another style is found too: `getUser` finds `get_user`.
-7. **The answer.** The best chunks of the best files. The first result is shown with up to 40 lines around the chunk
-   that matched, the second with up to 20, the n-th with up to 40 / n.
-
-Both models are tables inside the binary, converted by [build.rs](build.rs) and used in place.
-
-A file that changed since the build is encoded at query time and laid over the index, so the next query shows an
-edit. When many files have changed, a rebuild starts in the background.
+For edits since the build, search encodes the changed files at query time and overlays them on the index.
+Enough changes trigger a background rebuild.
 
 ## `ng mcp`
 
-[src/mcp.rs](src/mcp.rs). A Model Context Protocol server on standard input and output, with the tools `search`,
-`grep` and `ast`.
+The [Model Context Protocol server](src/mcp.rs) uses standard input and output.
 
-- **`search` runs inside the server.** The server keeps the index files open and their tables parsed between calls,
-  for the last three directories. The freshness check runs next to the ranking. If it finds a difference, the result
-  is thrown away and the query runs again with the changed files laid over.
-- **`grep` and `ast` run as child processes**, four at a time. More calls wait in a queue. A large answer then cannot
-  grow the server: it is cut at 1,000 lines or 1 MB, and says so.
-- **A call that the client cancels** ends its child process and gets no answer. When the input ends, every child that
-  still runs is ended.
+- The `search` tool keeps open indexes and parsed tables for the last three directories.
+  It checks freshness alongside ranking. If it detects an edit, it discards the result and repeats the query with the changes.
+- The `grep` and `ast` tools run in child processes. The server runs up to four at once. Further requests wait in a queue.
+  The server reports truncation at the default limits of 1,000 lines or 1 MiB.
+- Cancellation stops the corresponding child without a response. End of input stops the remaining children.
 
-## Rules that shape the code
+## Correctness checks
 
-- **No `unsafe`.** So no memory map: files and indexes are read with `read_at`, and the models are part of the binary.
-- **The other tool is the oracle.** `ng grep` must print what ripgrep prints, and `ng ast` must find what ast-grep
-  finds. Tests and fuzzers compare with the real binaries.
-- **A damaged or stale index must not change a result.** Every part is verified when it is read, and a doubt leads to
-  a walk.
-- **Tiny models only.** Both models are lookups in a table.
+Tests and fuzzers compare `ng grep` with ripgrep and `ng ast` with ast-grep using the reference binaries.
+Damage or stale data must never change an answer. When a checksum fails or the index can't establish freshness,
+the query can fall back to a walk.

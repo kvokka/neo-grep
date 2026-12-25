@@ -1,0 +1,39 @@
+name: Project checks
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5.7.0
+      - name: Scan incoming commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: mise exec -- gitleaks git --redact --log-opts="--diff-merges=first-parent $BASE..$HEAD_SHA"
+      - name: Check documentation
+        if: ${{ !cancelled() }}
+        run: mise run docs --offline
+      - name: Fetch embeddings
+        if: ${{ !cancelled() }}
+        run: mise run fetch-models
+      - name: Check Rust and dependencies
+        if: ${{ !cancelled() }}
+        run: mise run check

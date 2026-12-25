@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "mode": "full",
+  "schedule": ["* * 24-31 12 *", "* * * * 0"],
+  "updateNotScheduled": false,
+  "pre-commit": { "enabled": true },
+  "packageRules": [
+    {
+      "matchManagers": ["mise", "pre-commit"],
+      "matchDatasources": ["github-tags", "github-releases"],
+      "groupName": "{{{packageName}}}"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)\\.vale\\.ini$/"],
+      "matchStrings": [
+        "https[:]//github\\.com/(?<depName>kvokka/vale-guide)/releases/download/(?<currentValue>v[0-9]+\\.[0-9]+\\.[0-9]+)/Guide\\.zip#sha256:(?<currentDigest>[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "github-release-attachments",
+      "versioningTemplate": "semver-coerced"
+    }
+  ]
+}

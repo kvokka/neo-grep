@@ -1,17 +1,16 @@
-# neo-grep
+# Code search with neo-grep
 
-`ng` is one binary that searches a code base in three ways:
+Use `ng` to search a codebase from a terminal or an AI coding agent. One binary handles three kinds of queries.
 
-| Command | Finds | Stands in for |
+| Command | Finds | Reference tool |
 | --- | --- | --- |
-| `ng grep` | Lines that match a regex or a literal | ripgrep |
-| `ng ast` | Code that matches a syntax pattern or rule | ast-grep |
-| `ng search` | Code, comments and documentation that answer a question | semble, zvec-grep |
+| `ng grep` | Lines that match a regular expression or literal | `ripgrep` |
+| `ng ast` | Code that matches a syntax pattern or rule | `ast-grep` |
+| `ng search` | Code, comments, and documentation that answer a question | `semble`, `zvec-grep` |
 
-It is written for AI coding agents: every command is a short-lived process, needs no server, and answers in
-milliseconds on a repository that has an index. The index is built in the background on first use and is checked
-against the disk on every query, so a result never describes a file as it was before your last edit. An agent that takes
-its tools from the Model Context Protocol (MCP) can use [`ng mcp`](#ng-mcp) instead.
+Each command runs without a server. The first query starts a background index build in a Git repository.
+Later queries compare the index with files on disk to pick up edits.
+Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
@@ -23,10 +22,11 @@ mise run fetch-models      # two small model files, bundled into the binary
 mise x -- cargo build --release
 ```
 
-The binary is `target/release/ng`. If the build stops with a message about `models/`, run `mise run fetch-models`.
+Find the binary at `target/release/ng`. Add `target/release` to your `PATH` to run the examples.
+If the build reports missing files under `models/`, run `mise run fetch-models`.
 
-The C grammars must be compiled with `-fno-strict-aliasing -D__clang__`. `.cargo/config.toml` sets both flags and says
-why. If you set `CFLAGS` yourself, add them.
+The C grammars require `-fno-strict-aliasing -D__clang__`. If you set `CFLAGS`, include both flags.
+[Cargo configuration](.cargo/config.toml) supplies the defaults and explains why.
 
 ## First search
 
@@ -37,7 +37,7 @@ ng grep 'fn find_root' src
 ```
 
 ```text
-src/index.rs:307:pub fn find_root(dir: &Path) -> PathBuf {
+src/index.rs:195:pub fn find_root(dir: &Path) -> PathBuf {
 ```
 
 ```bash
@@ -45,7 +45,7 @@ ng ast -l rust -p 'pub fn find_root($$$) -> $T { $$$ }' src
 ```
 
 ```text
-src/index.rs:307:1: pub fn find_root(dir: &Path) -> PathBuf {
+src/index.rs:195:1: pub fn find_root(dir: &Path) -> PathBuf {
     dir.ancestors().find(|d| d.join(".git").exists()).unwrap_or(dir).to_path_buf()
 }
 ```
@@ -54,75 +54,70 @@ src/index.rs:307:1: pub fn find_root(dir: &Path) -> PathBuf {
 ng search -k 2 'where is the index checked for freshness'
 ```
 
-Each result is a line `path:start-end`, then the lines with their numbers. The first result has up to 40 lines of
-context around the chunk that matched, the second up to 20, the n-th up to 40 / n. A longer chunk is shown whole.
+Each result starts with `path:start-end` and includes numbered lines.
+Result *n* gets up to 40 / *n* lines of context. The first two get up to 40 and 20 lines.
+A longer match keeps its full chunk.
 
-The first query in a repository walks the tree as ripgrep does and starts `ng index` in the background. Later
-queries use the index. To build it yourself, run `ng index` in the repository.
+Run `ng index` to build the index before the first query.
 
 ## `ng grep`
 
-`ng grep [FLAGS] PATTERN [PATH...]` takes ripgrep's flags with ripgrep's meaning. `ng grep --help` lists the ones
-it accepts. A flag that it does not accept is an error, never a silent difference.
+Run `ng grep [FLAGS] PATTERN [PATH...]`. See `ng grep --help` for supported ripgrep flags.
+An unsupported flag produces an error.
 
-For the flags it accepts, the output is the output of `rg -n`: the same lines, the same exit status. Known
-differences:
+Expect the same lines and exit status as `rg -n`, with these differences from ripgrep.
 
-- Line numbers are on by default, also in a pipe. `-N` turns them off.
-- With the index, files are printed in path order. ripgrep's order changes from run to run.
-- With the index, `--sort modified`, `accessed` and `created` put files with the same time in path order.
-- `--json` prints no final `summary` record.
-- With no path argument, `ng grep` searches the current directory. It never reads standard input.
-- `-a` wins over `-uuu` in either order. In ripgrep the later of the two wins.
+- Line numbers default to on, even in a pipe. Use `-N` to hide them.
+- Indexed searches print files in path order. The order in ripgrep varies between runs.
+- The index breaks ties in `--sort modified`, `accessed`, and `created` by path.
+- JSON output with `--json` omits the final `summary` record.
+- Without a path, `ng grep` searches the current directory. It never reads standard input.
+- The `-a` flag takes precedence over `-uuu` in either order. Ripgrep uses the last flag.
 
 ## `ng ast`
 
-`ng ast -p PATTERN [-l LANG] [PATH...]` and `ng ast scan --inline-rules YAML [PATH...]` return the matches that
-ast-grep 0.51 returns. `--json=stream` prints them in ast-grep's JSON Lines format, byte for byte where ast-grep
-itself prints the same twice: it orders two or more metavariables or labels of a match differently from run to run,
-`ng ast` orders metavariables by name, and the labels of a rule's `labels` by position.
+Run `ng ast -p PATTERN [-l LANG] [PATH...]` for a pattern or `ng ast scan --inline-rules YAML [PATH...]` for rules.
+The commands return the matches of ast-grep 0.51. Use `--json=stream` for its JSON Lines format.
+When ast-grep varies the order of metavariables or labels, `ng ast` sorts metavariables by name and rule labels by position.
 
-Known differences:
+Other differences from ast-grep include the following.
 
-- Without `--json`, a match is one line `path:line:column: text of the match`. ast-grep prints `path:line:` and the
-  whole source line.
-- `ng ast` does not rewrite code: `--rewrite` and `-U` are errors.
-- Project configuration (`sgconfig.yml`) is not read.
-- With `-A`, `-B` or `-C`, a match that ends with a line break prints its real line numbers. ast-grep 0.51 drops
-  that line break and numbers the following lines one too low.
-- `ng ast scan` exits with 8 when the rule file does not exist (ast-grep: 6) and with 2 when no rule is given
-  (ast-grep: 3).
+- Plain output shows `path:line:column: text of the match`. The reference tool prints `path:line:` and the whole source line.
+- The command rejects `--rewrite` and `-U` and ignores `sgconfig.yml`.
+- With `-A`, `-B`, or `-C`, `ng ast` counts a line break at the end of a match.
+  Version 0.51 of ast-grep drops that break and undercounts later line numbers by one.
+- A missing rule file gives exit code 8 for `ng ast scan` and 6 for ast-grep.
+  Omitting the rule gives 2 and 3 respectively.
 
 ## `ng search`
 
-`ng search [-k K] [--hidden] [--json] QUERY [PATH]` ranks the chunks of all text files under `PATH`: code,
-documentation, configuration. The query can be a question, a few keywords or a symbol name. If the query begins
-with `-`, put `--` before it.
+Run `ng search [-k K] [--hidden] [--json] QUERY [PATH]` to rank chunks of code, documentation, and configuration.
+Use a question, keywords, or a symbol name. Put `--` before a query that starts with `-`.
 
 | Flag | Effect |
 | --- | --- |
-| `-k K` | Number of results. Default: 5 |
-| `--hidden` | Also search every hidden directory. By default only hidden files and a few settings directories such as `.github` are searched |
-| `--json` | One JSON object per result: `path`, `start_line`, `end_line`, `score` |
+| `-k K` | Return up to `K` results. The default gives five. |
+| `--hidden` | Include hidden directories. The default includes hidden files and selected directories such as `.github`. |
+| `--json` | Print one JSON object per result with `path`, `start_line`, `end_line`, and `score`. |
 
-Files larger than 1 MB and lock files are not searched.
+The search skips lock files and files over 1 MB.
 
 ## `ng mcp`
 
-`ng mcp` is an MCP server on standard input and output. It needs no configuration: register the command `ng mcp` with
-your client. In Claude Code:
+Register `ng mcp` as an MCP server over standard input and output.
+In Claude Code, run the following command with the path to your binary.
 
 ```bash
 claude mcp add ng -- /path/to/ng mcp
 ```
 
-Other clients take the same command in their configuration file:
+For other clients, add the command to their configuration file.
 
 ```json
 { "mcpServers": { "ng": { "command": "/path/to/ng", "args": ["mcp"] } } }
 ```
 
-The server searches the directory that the client starts it in. It has three tools:
+The server searches its starting directory and resolves relative paths from there.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
@@ -130,39 +125,34 @@ The server searches the directory that the client starts it in. It has three too
 | `grep` | `pattern`, `path`, `ignore_case`, `fixed_strings`, `word`, `context`, `glob`, `type`, `files_with_matches`, `count`, `multiline`, `hidden`, `max_results` | What `ng grep` prints |
 | `ast` | `pattern`, `lang`, `path` | What `ng ast` prints |
 
-Only the first argument of each is required. `grep` and `ast` return at most 1,000 lines and 1 MB, and say so when there is
-more. `max_results` of `grep` changes the number of lines. Of their warnings, such as one per unreadable file, the first
-16 KB follow the results.
+Each tool requires its first argument. The rest take defaults.
+The `grep` and `ast` tools report truncation at 1,000 lines or 1 MiB. Set `max_results` to change the line limit for `grep`.
+The first 16 KiB of warnings follow the results.
 
-A relative `path` starts at the directory of the server.
-
-`search` runs in the server, which keeps the index open between calls and takes about 50 MB of memory. Every call compares
-the index with the disk as the command does, so it sees an edit made a moment before. `grep` and `ast` run as a child
-process each, up to four at a time, so a slow one does not hold up the calls after it. A call that the client cancels
-(`notifications/cancelled`) ends at once and gets no answer.
+The server keeps the search index open between `search` calls and uses about 50 MB of memory.
+Each call checks for edits. Up to four child processes handle `grep` and `ast` concurrently.
+Cancel a request with `notifications/cancelled` to end the call without a response.
 
 ## Indexes
 
-`ng` keeps two files per repository in `$XDG_CACHE_HOME/neo-grep` (default `~/.cache/neo-grep`): one for `ng grep`
-and `ng ast`, one for `ng search`. Nothing is written into the repository.
+Run `ng index [--only text|semantic] [--hidden] [--no-ignore] [DIR]` to build or rebuild indexes.
+Outside a Git repository, run this command yourself. Otherwise each search walks the tree.
 
-The first search with `--hidden`, or in a hidden directory such as `.github`, adds one with the files in hidden
-directories, `.git` included. The first search with `-u` or `--no-ignore` adds one with the files in ignored directories
-such as `node_modules`. From then on each is rebuilt with the first. Ignored directories with more than 100,000 files or
-1 GB in them get no index, and a search with `-u` then walks the tree.
+The cache directory defaults to `$XDG_CACHE_HOME/neo-grep` or `~/.cache/neo-grep`.
+It holds a text index for `ng grep` and `ng ast`, plus a semantic index for `ng search`.
+The default setup leaves the repository untouched.
 
-- **Freshness.** Every query compares the size, times and inode of each indexed file and directory with the disk.
-  A changed or new file is read directly for that query. A deleted file is dropped. A change of an ignore file
-  makes the query walk the tree, and starts a rebuild.
-- **Damage.** Every part of an index carries a checksum. If one does not match, the query walks the tree, says so
-  on standard error, and starts a rebuild.
-- **Repositories only.** The background build starts only in a directory tree that has `.git`. Elsewhere, run
-  `ng index` yourself, or `ng` walks the tree on every query.
-- **What the index holds.** The index of `ng grep` covers ignored and hidden files in the directories it visits,
-  for example `.env`, because `-g` and `-t` can select them. It stores which three-byte sequences each file has,
-  not the text, and the file is readable by its owner only.
+- **Hidden directories.** A search with `--hidden` or inside a hidden directory such as `.github` adds an index for hidden directories, including `.git`.
+- **Ignored directories.** A search with `-u` or `--no-ignore` adds an index for directories such as `node_modules`.
+  Past 100,000 files or 1 GiB, `ng` skips that index and walks the tree for `-u`.
+  Later rebuilds refresh the extra indexes alongside the main index.
+- **File contents.** Flags such as `-g` and `-t` can select ignored or hidden files such as `.env` in directories the index visits.
+  For exact search, the index stores sequences of three bytes for those files and grants read access to the owner alone.
 
-`ng index [--only text|semantic] [--hidden] [--no-ignore] [DIR]` builds or rebuilds them.
+Each query compares sizes, timestamps, and inodes with the disk.
+It reads new and changed files and drops deleted files.
+A change to an ignore file triggers a walk and a background rebuild.
+A checksum failure triggers the same recovery and a diagnostic on standard error.
 
 ## Environment variables
 
@@ -170,36 +160,30 @@ such as `node_modules`. From then on each is rebuilt with the first. Ignored dir
 | --- | --- |
 | `NG_INDEX_DIR` | Directory for index files |
 | `NG_AUTO_INDEX=0` | Never start a background build |
-| `NG_NO_INDEX` | Ignore the indexes: `ng grep` scans as ripgrep does, `ng search` works in memory |
+| `NG_NO_INDEX` | Skip the indexes. Exact search scans files and semantic search works in memory. |
 | `NG_NO_PREFILTER` | `ng ast` parses every file of the language, as ast-grep does |
 | `NG_NO_SPLIT` | `ng grep` searches a large file on one thread |
 | `NG_TRACE` | Print the time of each stage to standard error |
 
 ## Limits
 
-- Built and tested on Linux (aarch64) only.
-- File names that are not UTF-8, and a directory that cannot be read, keep a repository from getting an index:
-  every query then walks the tree.
-- `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d` and `--max-filesize` are not served by the index. They are as fast as
-  ripgrep, not faster.
-- On Linux `ng` is linked with a static glibc when the build has `libc.a` (Debian and Ubuntu: part of `libc6-dev`, Fedora:
-  `glibc-static`). Without it every run takes 1.3 MB more memory and 0.2 ms more time, and a binary built with glibc 2.36
-  or later needs that at run time too.
-- One named file of more than a few MB takes more CPU time than with ripgrep, which maps it into memory. `ng` searches it on
-  several cores, so it still answers faster in most cases. Not with context (`-C`), with `-U` over a line break, and when
-  the file is a single line and the pattern has no longest match (`foo\w*`) or `-o` or `-v` is given.
-- The binary is about 67 MB: it carries a parser for every language that `ng ast` knows and two model tables.
+- Testing covers Linux on Arm64. A non-UTF-8 path or unreadable directory prevents indexing and forces a walk.
+- The flags `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d`, and `--max-filesize` force a walk.
+- Linux builds link glibc statically when `libc.a` exists. Install `libc6-dev` on Debian or Ubuntu, or `glibc-static` on Fedora.
+  Without it, the measured overhead reached 1.3 MB and 0.2 ms per run.
+  Dynamic builds with glibc 2.36 or newer require that version or later at runtime.
+- Searching one large file by name costs more CPU time than ripgrep's memory mapping.
+  See [the measurements](BENCHMARKS.md) for wall time with context, multiline matches, and long lines,
+  including unbounded patterns such as `foo\w*`, `-o`, and `-v`.
+- The binary takes about 67 MB, including language parsers and two model tables.
 
 ## How it works
 
-[ARCHITECTURE.md](ARCHITECTURE.md) describes what each command does for a query: the index and how it is kept right,
-the path of `ng grep`, `ng ast` and `ng search`, and the server.
+Read [the architecture guide](ARCHITECTURE.md) for index freshness, search paths, and the server.
 
 ## Measurements
 
-[BENCHMARKS.md](BENCHMARKS.md) has the comparison with ripgrep, ast-grep, semble and zvec-grep: what was measured and
-how, who won, why `ng` is faster with less memory, what it pays for that, where it is worse, and its known defects.
-That page is the baseline for a later measurement.
-
-Every method that was tried, with its numbers, has an entry in [experiments/JOURNAL.md](experiments/JOURNAL.md). The
-details of each are in `experiments/NNN-topic/README.md`.
+The [benchmark report](BENCHMARKS.md) compares results, speed, and memory use with ripgrep, ast-grep, semble, and zvec-grep.
+It records the baseline, trade-offs, and known defects.
+Find methods and results in the [experiment journal](experiments/JOURNAL.md).
+See `experiments/NNN-topic/README.md` for details.

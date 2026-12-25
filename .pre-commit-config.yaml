@@ -1,0 +1,60 @@
+# See https://pre-commit.com for more information
+# See https://pre-commit.com/hooks.html for more hooks
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
+repos:
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-xml
+      - id: mixed-line-ending
+        exclude: &fixtures ^tests/(fixtures|recipe)/
+        stage_fixed: true
+      - id: end-of-file-fixer
+        exclude: *fixtures
+        stage_fixed: true
+      - id: trailing-whitespace
+        exclude: *fixtures
+        stage_fixed: true
+      - id: check-merge-conflict
+      - id: check-shebang-scripts-are-executable
+      - id: debug-statements
+      - id: detect-private-key
+      - id: forbid-submodules
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: Scan staged changes for secrets
+        language: system
+        entry: mise exec -- gitleaks git --pre-commit --staged --redact --verbose
+        pass_filenames: false
+      - id: rustfmt
+        name: Format Rust
+        language: system
+        entry: mise exec -- rustfmt --edition 2024 --config skip_children=true
+        files: ^(build\.rs|(?:src|tests)/.*\.rs)$
+        exclude: *fixtures
+        stage_fixed: true
+  # Count the lines that rustfmt stages.
+  - repo: https://github.com/kvokka/engineering-principles
+    rev: a2b84b961187f13bb531f86eb5481bfda04e1512
+    hooks:
+      - id: authority-markers
+      - id: code-file-lines
+      - id: changelog
+  - repo: local
+    hooks:
+      - id: check
+        name: Check neo-grep
+        language: system
+        entry: mise run check
+        files: ^(build\.rs|src/|tests/|\.cargo/|scripts/|(Cargo|mise)\.(toml|lock)|(deny|rustfmt|tasks)\.toml)
+        pass_filenames: false

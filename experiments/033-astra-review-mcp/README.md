@@ -50,7 +50,7 @@ mise x -- timeout 30 python experiments/033-astra-review-mcp/repro.py
 6. **Medium. The modern protocol accepts incomplete metadata and legacy methods.**
    Run `mise x -- python experiments/033-astra-review-mcp/repro.py 6`.
    `server/discover` declaring 2026-07-28 without `clientCapabilities` succeeds. The
-   [required metadata rules](https://modelcontextprotocol.io/specification/2026-07-28/basic#per-request-protocol-fields)
+   [required metadata rules](https://modelcontextprotocol.io/specification/2026-07-28/basic#_meta)
    require `-32602`. With full modern metadata, `ping` returns `{}` and `initialize` silently returns 2025-11-25.
    Those methods were [removed](https://modelcontextprotocol.io/specification/2026-07-28/changelog) from the modern
    revision. Expected method errors for modern requests. [answer](../../src/mcp.rs#L241) checks the version against
