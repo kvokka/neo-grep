@@ -25,6 +25,8 @@ The binary had `SHA-256` prefix `f630d5e2f992…`. Its samples live in `results/
   It kept the earlier structural and semantic measurements because neither path changed.
 - Held-out accuracy comes from one run on each set in
   [043](experiments/043-tune-gravitino-velox/README.md) and [044](experiments/044-recipe-043-heldout-3/README.md).
+- [Experiment 051](experiments/051-agent-names/README.md) added [guessed names](#guessed-names-from-the-caller) on 2026-12-26.
+  Searches without names return the same results as before.
 
 ## Verdict
 
@@ -44,6 +46,7 @@ A win requires a 95% interval that excludes a tie in favor of `ng`. Count interv
 | Semantic search, accuracy | `semble` 0.9.1, zvec-grep 0.3.1 | `NDCG@10`, semble's benchmark | Won | .8853 versus .8556 (semble) and .7922 (zvec-grep) |
 | | | `NDCG@10`, 720 held-out queries | Won on each pair of sets | +.055 to +.082 at file level, +.087 to +.109 at span level |
 | | | Classes `docs`, `nl-code` | **Tie** | On every held-out set |
+| | | `nl-code` with guessed names | Better than `ng` without them | .054 to .350 at file level on 120 held-out queries |
 | Semantic search, one process per query | `semble`, zvec-grep | Wall, CPU, memory, build, index size | Won | 5.5 to 6.0 ms versus 723 ms and more. 31 to 32 MB versus 454 MB and more |
 | Semantic search, server (`ng mcp`) | Resident semble, zvec-grep daemon | Wall, CPU, memory, freshness | Won | 2.5 to 2.7 ms versus 6.9 to 11.6 ms. 25 to 39 MB versus 440 MB and more |
 | `ng search` as a process versus a semble that stays in memory | `semble` | Wall time | 1 won, **2 ties** | Process startup cost |
@@ -339,6 +342,32 @@ Training results measure the fit to familiar repositories. Use held-out rows to 
 - The loss by class came from `docs` on velox, a training set. The span score difference from semble
   with all content reached −.117 [−.231, −.016].
 
+### Guessed names from the caller
+
+The caller of `ng search` can add 5 to 10 names that the answer might contain. In
+[experiment 051](experiments/051-agent-names/README.md), Claude Opus 5.6 wrote them from the question and the programming language alone.
+The recipe ran once on the 720 held-out queries, after a commit fixed it.
+
+| Class | Without names, file / span | With names, file / span | Difference, file | Span |
+| --- | --- | --- | --- | --- |
+| All | .510 / .458 | .636 / .567 | +.126 [+.105, +.148] | +.109 [+.089, +.130] |
+| `nl-code` | .054 / .032 | .350 / .285 | +.297 [+.236, +.359] | +.254 [+.196, +.315] |
+| `cross-lang-misc` | .190 / .187 | .396 / .379 | +.206 [+.144, +.272] | +.192 [+.129, +.257] |
+| `docs` | .373 / .263 | .513 / .400 | +.141 [+.080, +.203] | +.137 [+.075, +.201] |
+| `config-error` | .565 / .466 | .664 / .526 | +.100 [+.050, +.152] | +.060 [+.014, +.109] |
+| `nl-ident` | .900 / .823 | .912 / .836 | +.012 [+.000, +.029] | +.012 [+.000, +.029] |
+| `symbol` | .981 / .976 | .981 / .976 | .000 | .000 |
+
+- **The model remembers public code.** For definitions in files added after its training, the score at file level rose by
+  .238 [.173, .306]. For older files it rose by .448 [.370, .526]. Expect the smaller gain on private code.
+- **Model of the caller.** On 119 training queries of `nl-code`, names from Opus 5.6 added +.277, Sonnet 5.6 +.176, and Haiku 5.5 +.112.
+- **Wrong names.** Names that belong to another question cost .10 to .28 in the classes without an identifier.
+- **Names help the other tools too.** With the names in the question, semble and zvec-grep gained +.27 to +.28 on held-out `nl-code`.
+  On the held-out sets with names, `ng` stayed ahead over all classes by +.101 [+.079, +.123] at file level.
+  On `nl-code` it tied zvec-grep, +.016 [-.030, +.061].
+- **Cost.** On five training trees, names changed wall time by −3% to +3% and CPU time by up to 1.5%. Two of the trees had load from other jobs. The index and memory stay the same.
+  The caller writes about 90 more tokens.
+
 ## Results for cost of semantic search
 
 The cost suite ran 30 queries in random order over five rounds on t3code, juju, and galaxy.
@@ -434,6 +463,7 @@ Chunks follow definitions. Symbol queries favor definitions and match names acro
 - **Answer length.** Search gives the first hit up to 40 lines of context and the second up to 20.
   The top 5 average about 87 lines. Extra context can answer more of the question at a higher token cost.
 - **Model size.** The small models struggle with `nl-code` queries that avoid words from the code.
+  Names from the caller close part of the gap.
 - **Maintenance.** The measured version had about 11,750 lines. Indexing, freshness checks, and prefilters must preserve
   the reference results. Reviews [014](experiments/014-exact-path-review/README.md),
   [033](experiments/033-astra-review-mcp/README.md), and [046](experiments/046-astra-review-2/README.md)

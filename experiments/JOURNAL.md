@@ -692,6 +692,21 @@ Rules:
 - The work stops here by decision of the owner. Not won, and not planned: CPU time of a named large file (the copy out of the page cache; mmap needs `unsafe`), context flags, `-U` and one very long line on such a file, the walk without an index when little is printed, `ng search` as a process against a resident semble,
   the classes `docs` and `nl-code`. Not verified: any build but aarch64 Linux with GCC 15 and glibc 2.43.
 
+## 051-agent-names — ADOPTED (`ng search --names`, argument `names` of the MCP tool): the caller guesses names, and `nl-code` leaves the floor
+- Question: `nl-code` fails because the question has no word of the code. Does it help when the calling agent adds 5 to 10 probable names, APIs and error texts, seeing only the question and the language?
+- Result, frozen, then one run on 720 closed queries: `nl-code` file .054 -> .350, **+.297 [+.236, +.359]**, span .032 -> .285, **+.254 [+.196, +.315]**; all classes +.126 / +.109. docs, config-error and cross-lang-misc gain at both levels, nl-ident and symbol are ties. Open sets, 119 `nl-code`: +.277 [+.215, +.341] / +.238 [+.180, +.298].
+- Recipe: words of the names at half weight in BM25F, Shimmer and the vector of the query, everything else (gate, quoted messages, names of definitions) reads the question alone. Dropped when the question has an identifier; words in more than 8% of the chunks do not count.
+- **Names in the question itself lose**: nl-ident, config-error, symbols and semble's benchmark, all proven, with the same gain on `nl-code`.
+- **Half of the gain is any second wording**: a paraphrase without names, the control, brings +.157 [+.105, +.212]. Names add +.12 to +.15 to that, proven.
+- **The model remembers public code**: definitions in files younger than its training gain +.238 [+.173, +.306], older ones +.448 [+.370, +.526]. Expect the first number at most on private code.
+- **The rivals gain as much** from the same names: on closed `nl-code` a tie with zvec-grep, +.016 [-.030, +.061]. With names `ng` wins every other class at both levels.
+- By caller, `nl-code`: Opus 5.6 +.277, Sonnet 5.6 +.176, Haiku 5.5 +.112. Names of another query cost .10 to .28 in the classes without an identifier. Spelling correction of names: no effect, off.
+- Cost: wall time -3% to +3%, CPU up to +1.5%, index, memory and binary the same, about 90 more tokens for the caller. Two earlier forms took +12% and +16% wall time on `velox` and were cut before the closed run.
+- Rejected: fusion of two result lists (loses three classes), guesses for the names of definitions and functions as features.
+- Lesson: give an expansion a control of the same length, and test memory with files younger than the model.
+- Open: a paraphrase next to the names; `iggy`, `galaxy`, `orchard`, `flow` have had the run of this recipe, and its new results were not judged, so the numbers are a lower bound.
+- Found: `a_big_binary_file` in `tests/grep_split.rs` fails under load on `main` too, because ripgrep loses a line in 9 of 250 runs. `ng` gave the same output in 250 of 250. Not changed.
+- Details: experiments/051-agent-names/README.md
 ## 053-model-choice — REJECTED (no model is replaced): blink-code-16M-int8 and Shimmer stay; blink in four bits failed on the closed sets
 - Question: 009 chose the static models inside semble. Are they still right inside recipe 043, where blink gives one vector per file and Shimmer scores 64 texts? Would another published model, or a smaller form, do it?
 - Result, 1,524 open queries, NDCG@10 at file level, semble's dev half / five large trees. Without blink -.025 [-.039, -.012] / -.021 [-.029, -.015], without Shimmer +.003 / -.019 [-.027, -.011], without both -.044 / -.048. `docs` pays most.

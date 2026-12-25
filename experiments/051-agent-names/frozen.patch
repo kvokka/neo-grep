@@ -1,0 +1,243 @@
+diff --git a/src/mcp.rs b/src/mcp.rs
+index 1fd5485..b0f52c6 100644
+--- a/src/mcp.rs
++++ b/src/mcp.rs
+@@ -64,10 +64,20 @@ const TOOLS: [Tool; 3] = [
+     Tool {
+         name: "search",
+         description: "Find code, comments and documentation by meaning. Use it first when you do not know the exact \
+-                      words: ask a question, or give keywords or a symbol name. Returns the best chunks, each as \
++                      words: ask a question, or give keywords or a symbol name. With a question in plain words, always \
++                      guess `names` too: they find code that uses other words than the question. Returns the best chunks, each as \
+                       `path:start-end` (the path is relative to the searched directory) and its numbered lines.",
+         params: &[
+             param("query", Kind::Text, "", "A question, keywords or a symbol name"),
++            param(
++                "names",
++                Kind::Text,
++                "--names=",
++                "5 to 10 strings, one per line, that probably stand in the code or text that answers the question: names \
++                 of types, functions, fields and files, APIs of libraries, configuration keys, error or log messages, \
++                 as this code base would write them. Guesses are fine and count half. Ignored if the query has an \
++                 identifier",
++            ),
+             param("path", Kind::Text, "", "Directory to search. Default: the working directory of the server"),
+             param("k", Kind::Number, "-k", "Number of chunks. Default: 5"),
+             param("hidden", Kind::Switch, "--hidden", HIDDEN),
+diff --git a/src/search/mod.rs b/src/search/mod.rs
+index 14d056c..3e2a157 100644
+--- a/src/search/mod.rs
++++ b/src/search/mod.rs
+@@ -45,6 +45,9 @@ pub struct Resident(Vec<(Rules, Kept)>);
+ pub struct SearchArgs {
+     /// What to look for: a question, keywords or a symbol name
+     query: String,
++    /// Names that the answer probably has, as you guess them: types, functions, fields, APIs, settings, messages
++    #[arg(long, allow_hyphen_values = true, default_value = "", hide_default_value = true)]
++    names: String,
+     /// Directory to search
+     #[arg(default_value = ".")]
+     path: PathBuf,
+@@ -65,7 +68,7 @@ pub fn run(args: &SearchArgs) -> anyhow::Result<bool> {
+     let shown = || args.path.display().to_string();
+     let root = args.path.canonicalize().with_context(shown)?;
+     let rules = Rules::new(&root, args.hidden);
+-    let query = Query::new(&args.query);
++    let query = Query::new(&args.query).with_names(&args.names);
+     let in_memory = || answer(&Index::in_memory(&rules)?, &query, args);
+     let out = if std::env::var_os("NG_NO_INDEX").is_some() {
+         in_memory()
+@@ -105,7 +108,7 @@ pub fn resident(args: &SearchArgs, Resident(kept): &mut Resident) -> Option<Stri
+     }
+     trace("start");
+     let rules = Rules::new(&args.path.canonicalize().ok()?, args.hidden);
+-    let query = Query::new(&args.query);
++    let query = Query::new(&args.query).with_names(&args.names);
+     let known = kept.iter().position(|(known, _)| *known == rules);
+     let (rules, mut last) = known.map_or_else(|| (rules, Kept::default()), |at| kept.remove(at));
+     let out =
+diff --git a/src/search/rank.rs b/src/search/rank.rs
+index 112ec32..e05f0bb 100644
+--- a/src/search/rank.rs
++++ b/src/search/rank.rs
+@@ -36,6 +36,10 @@ pub struct Query {
+     /// The joints of neighbours that have at most one character between them.
+     joints: Vec<String>,
+     shimmer: shimmer::Query,
++    /// The terms of the guessed names with their counts.
++    guessed: Vec<(String, f64)>,
++    /// The text with these names, for the vectors.
++    meaning: String,
+ }
+
+ /// For a stem that no file has: the closest one that exists, and how close it is.
+diff --git a/src/search/rank/candidates.rs b/src/search/rank/candidates.rs
+index 2f91ffd..faef417 100644
+--- a/src/search/rank/candidates.rs
++++ b/src/search/rank/candidates.rs
+@@ -72,7 +72,7 @@ impl Search<'_> {
+             gate = 0.0;
+         }
+         let paths: Vec<&str> = files.iter().map(|&file| self.index.files[file].path.as_str()).collect();
+-        let direction = vector::direction(&self.query.text);
++        let direction = vector::direction(&self.query.meaning);
+         let of_files = if definers > 0 {
+             // A defined name says more by its count than by its meaning: the file that is about it has it most.
+             let sums: Vec<f64> = scores.iter().map(|chunks| chunks.iter().copied().map(f64::from).sum()).collect();
+diff --git a/src/search/rank/query.rs b/src/search/rank/query.rs
+index be854f1..9b02474 100644
+--- a/src/search/rank/query.rs
++++ b/src/search/rank/query.rs
+@@ -4,7 +4,7 @@ use std::io;
+ use memchr::{memchr2, memchr3};
+
+ use super::{Corrections, Live, Part, Query, Search, within};
+-use crate::search::recipe::{GATE, WEAK};
++use crate::search::recipe::{COMMON, GATE, GUESSED, WEAK};
+ use crate::search::segment::{Lists, Segment};
+ use crate::search::shimmer;
+ use crate::search::words::{edits, exact_term, is_stopword, parts, stems, terms, words};
+@@ -28,11 +28,36 @@ impl Query {
+         let parts = found.iter().flat_map(|(_, word)| parts(word)).collect();
+         let symbol = symbol_of(&text).map(str::to_owned);
+         let shimmer = shimmer::Query::new(&text);
+-        let mut query = Self { joints, words, parts, symbol, members: Vec::new(), shimmer, text };
++        let mut query = Self {
++            joints,
++            words,
++            parts,
++            symbol,
++            members: Vec::new(),
++            shimmer,
++            guessed: Vec::new(),
++            meaning: text.clone(),
++            text,
++        };
+         query.members = query.members_of().into_iter().map(str::to_owned).collect();
+         query
+     }
+
++    /// With names that the answer probably has. They find it and rank it, but only the query itself says what is asked for.
++    /// A query with a name of its own needs no guesses, which would only draw it away.
++    pub fn with_names(mut self, names: &str) -> Self {
++        if self.symbol.is_none() && self.wanted().is_empty() {
++            let names = Self::new(names);
++            self.shimmer.add(&names.shimmer, GUESSED);
++            // Not their exact forms and joints, which weigh next to nothing here and take as long to read.
++            for term in names.content().flat_map(|(_, stems)| terms(stems.clone())) {
++                *count_of(&mut self.guessed, term) += 1.0;
++            }
++            self.meaning = format!("{} {}", self.text, names.text);
++        }
++        self
++    }
++
+     /// The words that say what the query is about.
+     fn content(&self) -> impl Iterator<Item = &(String, Vec<String>)> {
+         self.words.iter().filter(|(word, _)| !is_stopword(word))
+@@ -74,9 +99,14 @@ impl Query {
+
+     /// Reads the lists of the terms, which the segment keeps. The search will see an error again.
+     pub fn warm_up(&self, segment: &Segment) {
+-        for (term, _) in self.terms(&HashMap::new()) {
++        for (term, _) in self.terms(&Corrections::new()) {
+             let _ = segment.lists(&term);
+         }
++        for (term, _) in &self.guessed {
++            if segment.count(term).is_ok_and(|count| !is_common(segment.len.into(), count as f64)) {
++                let _ = segment.lists(term);
++            }
++        }
+     }
+
+     /// Names that somebody who writes them like this wants to see defined.
+@@ -219,12 +249,19 @@ impl Search<'_> {
+         Ok(rarity(self.totals.chunks, (in_text + in_path) as f64))
+     }
+
+-    /// The terms of the query and their weights: the root of the count, times how rare the term is.
++    /// The terms of the query and their weights: the root of the count, times how rare the term is. A guessed term counts
++    /// less, and without a correction: an unknown word is a wrong guess, not a typo.
+     pub(super) fn terms(&self, corrections: &Corrections) -> io::Result<Vec<(String, f64)>> {
+         let mut counts = self.query.terms(corrections);
+         for (term, count) in &mut counts {
+             *count = count.sqrt() * self.rarity(term)?;
+         }
++        for (term, count) in &self.query.guessed {
++            if is_common(self.totals.chunks, self.count_in_text(term)?) {
++                continue;
++            }
++            *count_of(&mut counts, term.clone()) += f64::from(GUESSED) * count.sqrt() * self.rarity(term)?;
++        }
+         Ok(counts)
+     }
+
+@@ -246,13 +283,17 @@ impl Search<'_> {
+     /// `rarity`, but for a stopword: it is in few paths, and has the longest lists of all. The number of its chunks is in
+     /// the dictionary.
+     fn rarity_in_text(&self, term: &str) -> io::Result<f64> {
++        Ok(rarity(self.totals.chunks, self.count_in_text(term)?))
++    }
++
++    fn count_in_text(&self, term: &str) -> io::Result<f64> {
+         let mut chunks = 0;
+         for (live, segment) in self.totals.live.iter().zip(&self.index.segments) {
+             // Some chunks can be of files that have changed.
+             chunks +=
+                 if live.gaps.is_empty() { segment.count(term)? } else { live.count(&segment.lists(term)?.chunks) };
+         }
+-        Ok(rarity(self.totals.chunks, chunks as f64))
++        Ok(chunks as f64)
+     }
+ }
+ /// The set of letters in a word. Both cases of a letter are the same.
+@@ -282,6 +323,11 @@ pub(super) fn can_begin_part(name: &str, start: &str) -> bool {
+     (0..name.len()).any(|at| begins(at) && (at == 0 || !is_inside(name[at - 1], name[at])))
+ }
+
++/// Whether a guessed term that `count` of `all` chunks have is left out.
++fn is_common(all: f64, count: f64) -> bool {
++    count > COMMON.0 && count > all * COMMON.1
++}
++
+ /// How much a term says that `count` of `all` have.
+ pub(super) fn rarity(all: f64, count: f64) -> f64 {
+     if count > 0.0 { (1.0 + (all - count + 0.5) / (count + 0.5)).ln() } else { 0.0 }
+diff --git a/src/search/recipe.rs b/src/search/recipe.rs
+index 5941fad..9d54cf7 100644
+--- a/src/search/recipe.rs
++++ b/src/search/recipe.rs
+@@ -34,6 +34,12 @@ pub const LINES_SCALE: f64 = 8.0;
+ /// What a stem of a name adds to it when no definition has it.
+ pub const UNDEFINED: f64 = 0.1;
+
++/// What a word of the names that the caller guesses counts, next to a word of the query: experiments/051-agent-names.
++pub const GUESSED: f32 = 0.5;
++/// A guessed word that more chunks have than this number and this share of all, as `get` or `size`, does not count: it says
++/// little, and its lists are the longest.
++pub const COMMON: (f64, f64) = (100.0, 0.08);
++
+ /// The files of this many best chunks are ranked.
+ pub const POOL: usize = 128;
+ /// And the files of this many best chunks of different files.
+diff --git a/src/search/shimmer.rs b/src/search/shimmer.rs
+index 6bcf4e2..e7ee3ff 100644
+--- a/src/search/shimmer.rs
++++ b/src/search/shimmer.rs
+@@ -41,6 +41,16 @@ impl Query {
+         Self(tokens.chunk_by(PartialEq::eq).map(weigh).collect())
+     }
+
++    /// Adds the tokens of another query, which count by `share`.
++    pub fn add(&mut self, other: &Self, share: f32) {
++        for &(token, weight) in &other.0 {
++            match self.0.binary_search_by_key(&token, |(token, _)| *token) {
++                Ok(at) => self.0[at].1 += share * weight,
++                Err(at) => self.0.insert(at, (token, share * weight)),
++            }
++        }
++    }
++
+     pub fn score(&self, text: &str) -> f32 {
+         let (mut length, mut sums) = (0.0, vec![0.0; self.0.len()]);
+         for token in tokens(VOCAB, text) {

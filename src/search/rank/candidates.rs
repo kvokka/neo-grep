@@ -72,7 +72,7 @@ impl Search<'_> {
             gate = 0.0;
         }
         let paths: Vec<&str> = files.iter().map(|&file| self.index.files[file].path.as_str()).collect();
-        let direction = vector::direction(&self.query.text);
+        let direction = vector::direction(&self.query.meaning);
         let of_files = if definers > 0 {
             // A defined name says more by its count than by its meaning: the file that is about it has it most.
             let sums: Vec<f64> = scores.iter().map(|chunks| chunks.iter().copied().map(f64::from).sum()).collect();
