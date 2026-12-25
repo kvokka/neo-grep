@@ -6,7 +6,7 @@ from encode import load
 from lab import CACHE, TREES
 
 
-def score(name, tree, block=1 << 20):
+def score(name, tree, block=1 << 16):
     queries, chunks, ends, v = load(name, tree)
     if len(v) == len(chunks):
         return chunks, np.concatenate(queries) @ v.astype(np.float32).T

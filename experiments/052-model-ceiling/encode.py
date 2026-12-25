@@ -1,4 +1,4 @@
-"""Vectors of chunks: `encode.py edge` for whole trees, `encode.py denserepr|lateon|qwen sample` for the chunks of sample.py.
+"""Vectors of chunks: `encode.py edge` for whole trees, `encode.py denserepr|lateon|qwen sample` for the chunks of draw.py.
 Resumes after an interruption. A shard has 4,096 chunks: `NNN.npz` with `chunks`, `ends` (tokens per chunk) and `v` (int8, unit length = 127)."""
 import sys
 import time

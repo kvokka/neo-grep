@@ -4,7 +4,7 @@ import sys
 
 import numpy as np
 from lab import CACHE, TREES, Tree, cell, measure, show, t3
-from sample import signals
+from draw import signals
 
 MODELS = ("static", "maxsim", "edge", "denserepr", "lateon", "qwen", "reranker")
 WEIGHTS = (0, 0.5, 1, 2, 4, 8, 16)

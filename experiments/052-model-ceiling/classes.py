@@ -7,7 +7,7 @@ import numpy as np
 from lab import CACHE, TREES, Tree, cell, measure, show, t3
 from ranking import WEIGHTS, chosen, scaled
 from retrieval import file_scores
-from sample import best
+from draw import best
 
 JOIN = 64
 

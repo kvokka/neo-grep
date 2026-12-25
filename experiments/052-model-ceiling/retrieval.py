@@ -3,7 +3,7 @@ import json
 
 import numpy as np
 from lab import CACHE, TREES, Tree, cell
-from sample import signals
+from draw import signals
 
 KS = (10, 64, 128, 256)
 FULL, SLOW = ("ng", "bm25f", "static", "maxsim", "edge"), ("edge-f32", "denserepr", "lateon", "qwen")
