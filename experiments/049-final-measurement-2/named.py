@@ -1,6 +1,6 @@
 """Files that the user names, text of 5 bytes to 200 MB, one line of 13 MB and binary files, with measure.py of 047.
 
-Usage: named.py OUT.json ROUNDS      (through stage.sh of 047)
+Usage: named.py OUT.json ROUNDS [049|050]      (through stage.sh of 047, default 049)
 The text files are those of named.sh of 048. The binary ones are ripgrep itself (4 MB), a pack of git (20 MB) and `ng` (67 MB).
 """
 import os, shutil, sys
@@ -8,14 +8,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "047-final-measurement"))
 import measure  # noqa: E402
+sys.path.insert(0, str(measure.EXP / "048-named-paths"))
+from named_text import write_text_files  # noqa: E402
 
 D = Path(os.environ["NG"]).parent / "big"
 H = measure.HELDOUT
-D.mkdir(exist_ok=True)
-text = b"".join((measure.EXP.parent / p if p.startswith("src") else H / p).read_bytes() for p in ("flow/CHANGELOG.md", "src/grep.rs"))
-(D / "5B.txt").write_bytes(b"fn a\n")
-for mb in (2, 20, 200):
-    (D / f"{mb}MB.txt").write_bytes((text * (mb * 1000000 // len(text) + 1))[: mb * 1000000])
+write_text_files(D, *sys.argv[3:])
 shutil.copy(H / "OrchardCore/src/OrchardCore.Modules/OrchardCore.Resources/wwwroot/Scripts/monaco-esm/monaco-loader.js.map", D / "one-line.map")
 shutil.copy(shutil.which("rg"), D / "4MB.bin")
 shutil.copy(next((H / "juju/.git/objects/pack").glob("*.pack")), D / "20MB.pack")

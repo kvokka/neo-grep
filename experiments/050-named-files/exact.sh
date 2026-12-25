@@ -6,7 +6,7 @@ E=$X/047-final-measurement; S=$E/stage.sh; R=$X/050-named-files/results
 for at in 050/before 050; do
   export STAGE_CACHE="$X/_cache/$at"
   to=$(basename $at | sed 's/050/after/')
-  sh "$S" "named-$to" python3 "$X/049-final-measurement-2/named.py" "$R/named-$to.json" 60 > "$R/named-$to.txt" 2>&1
+  sh "$S" "named-$to" python3 "$X/049-final-measurement-2/named.py" "$R/named-$to.json" 60 050 > "$R/named-$to.txt" 2>&1 || exit 1
   sh "$S" "flags-$to" python3 "$X/050-named-files/flags.py" "$R/flags-$to.json" 60 > "$R/flags-$to.txt" 2>&1
 done
 sh "$S" 1-suite python3 "$E/measure.py" "$R/suite.json" 15 suite '^rg' > "$R/suite.txt" 2>&1

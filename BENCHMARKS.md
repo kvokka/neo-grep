@@ -509,6 +509,8 @@ Run `mise install` for ripgrep and ast-grep.
 The [harness](experiments/bench/README.md) and experiment scripts install semble and zvec-grep and download the trees.
 Git ignores their directories, `experiments/_data` and `experiments/_cache`.
 The script expects the binary at `experiments/_cache/049/ng`.
+The [text generator](experiments/048-named-paths/named_text.py) reads `src/grep.rs` from Git history.
+Use a clone with commit `4cf4f87` for 048 and 049, and `a4abdfb` for 050.
 
 ```bash
 mise run fetch-models && mise x -- cargo build --release
