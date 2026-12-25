@@ -48,6 +48,53 @@ class Tree:
         return sorted(set(chunks)), sorted({self.number[s["path"]] for s in spans})
 
 
+GAP, CONTEXT = 3.0, 40  # src/search/recipe.rs
+
+
+def show(t, files, k=10):
+    """The first k results as `ng` prints them, from (value, chunks best first) per file: a further chunk loses GAP, and the n-th result grows to 40 / n lines."""
+    order = sorted(((value - GAP * n, chunk) for value, chunks in files for n, chunk in enumerate(chunks)), key=lambda x: -x[0])
+    hits, shown = [], set()
+    for _, chunk in order:
+        if len(hits) == k:
+            break
+        if chunk in shown:
+            continue
+        a, b, f = chunk, chunk, t.file[chunk]
+        size = lambda a, b: t.lines[b, 1] + 1 - t.lines[a, 0]  # noqa: E731
+        while True:
+            wider = [(size(x, y), x, y) for x, y, new in ((a - 1, b, a - 1), (a, b + 1, b + 1)) if t.first[f] <= new < t.first[f + 1] and new not in shown]
+            if not wider or min(wider, key=lambda w: w[0])[0] > CONTEXT // (len(hits) + 1):
+                break
+            _, a, b = min(wider, key=lambda w: w[0])
+        shown.update(range(a, b + 1))
+        hits.append({"path": t.paths[f], "start_line": int(t.lines[a, 0]), "end_line": int(t.lines[b, 1])})
+    return hits
+
+
+def measure(hits, q):
+    """file and span NDCG@10, r100L, lines of the top 5."""
+    s = t3.score(hits, q["relevant"])
+    return s["file"]["ndcg10"], s["span"]["ndcg10"], s["span"]["r100L"], s["lines5"]
+
+
+def interval(d, groups=None, draws=10_000):
+    """Mean and 95% interval of paired differences. groups: they are drawn first, then the queries inside."""
+    d, random = np.asarray(d, float), np.random.default_rng(0)
+    if groups is None:
+        means = np.concatenate([d[random.integers(0, len(d), (1000, len(d)))].mean(1) for _ in range(draws // 1000)])
+    else:
+        parts = [d[np.asarray(groups) == g] for g in sorted(set(groups))]
+        means = [np.concatenate([p[random.integers(0, len(p), len(p))] for p in (parts[i] for i in random.integers(0, len(parts), len(parts)))]).mean() for _ in range(draws)]
+    low, high = np.percentile(means, [2.5, 97.5])
+    return d.mean(), low, high
+
+
+def cell(d, groups=None):
+    mean, low, high = interval(d, groups)
+    return f"{mean:+.3f} [{low:+.3f}, {high:+.3f}]" + ("*" if low > 0 or high < 0 else "")
+
+
 def ask():
     for tree in TREES:
         root = t3.scope_of(tree)[0]

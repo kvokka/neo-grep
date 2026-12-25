@@ -1,7 +1,9 @@
 """The encoders of 052. A document is what `lab.Tree.document` gives, cut at 512 tokens. All run on the CPU."""
+import http.client
 import json
 import string
-import urllib.request
+import subprocess
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -69,20 +71,54 @@ class Onnx:
         return out
 
 
-class Server:
-    """Qwen3-Embedding-0.6B through llama-server. The question has the instruction of its model card, in the words of this task."""
+class Llama:
+    """llama-server on a model, for the time of a `with`."""
+
+    def __init__(self, model, port, *flags):
+        self.port = port
+        self.process = subprocess.Popen([CACHE / "tools/llama/llama-server", "-m", MODELS / model, *flags, "-t", "9", "-c", "8192", "-b", "2048", "-ub", "2048", "-np", "4", "--port", str(port)],
+                                        stdout=subprocess.DEVNULL, stderr=(CACHE / f"server-{port}.log").open("w"))
+
+    def __enter__(self):
+        for _ in range(120):
+            assert self.process.poll() is None, "llama-server has ended, see its log"
+            try:
+                self.ask("GET", "/health")
+                return self
+            except OSError:
+                time.sleep(1)
+        self.__exit__()
+        raise SystemExit("llama-server does not answer, see its log")
+
+    def __exit__(self, *_):
+        self.process.terminate()
+        self.process.wait(30)
+
+    def ask(self, method, path, body=None):
+        connection = http.client.HTTPConnection("localhost", self.port, timeout=1800)
+        try:
+            connection.request(method, path, body and json.dumps(body), {"Content-Type": "application/json"})
+            answer = connection.getresponse()
+            data = answer.read()
+            if answer.status != 200:
+                raise OSError(f"{answer.status} {data[:300]}")
+            return json.loads(data)
+        finally:
+            connection.close()
+
+
+class Qwen(Llama):
+    """Qwen3-Embedding-0.6B. The question has the instruction of its model card, in the words of this task."""
 
     TASK = "Given a description of behaviour, retrieve the source code or documentation that implements or describes it"
     tokens = False
 
-    def __init__(self, port):
-        self.url = f"http://127.0.0.1:{port}/v1/embeddings"
+    def __init__(self, port=8152):
+        super().__init__("qwen/Qwen3-Embedding-0.6B-Q8_0.gguf", port, "--embedding", "--pooling", "last")
 
     def encode(self, texts, query=False):
         if query:
             texts = [f"Instruct: {self.TASK}\nQuery:{t}" for t in texts]
-        body = json.dumps({"input": texts, "encoding_format": "float"}).encode()
-        with urllib.request.urlopen(urllib.request.Request(self.url, body, {"Content-Type": "application/json"}), timeout=1800) as r:
-            rows = sorted(json.load(r)["data"], key=lambda d: d["index"])
+        rows = sorted(self.ask("POST", "/v1/embeddings", {"input": texts, "encoding_format": "float"})["data"], key=lambda d: d["index"])
         v = np.array([d["embedding"] for d in rows], np.float32)
         return list(v / np.linalg.norm(v, axis=1, keepdims=True))
