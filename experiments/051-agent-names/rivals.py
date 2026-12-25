@@ -33,7 +33,11 @@ def run(tool, name):
         search = bench._zvec("short", copy_of, "direct")
         whole = bench._zvec("full", copy_of, "direct")
         for root in dict.fromkeys(t["root"] for t in tasks(name)):
-            search.index(copy_of(root))
+            try:
+                search.index(copy_of(root))
+            except RuntimeError as err:  # a few files of `galaxy` and `flow` that are not UTF-8: the rest is indexed
+                if "completed with failed files" not in str(err) and "files, " not in str(err):
+                    raise
     else:
         search = bench._semble_api(("code",) if tool == "semble" else ("code", "docs", "config"))
     for v, path in paths.items():

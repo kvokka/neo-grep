@@ -45,6 +45,9 @@ pub struct Resident(Vec<(Rules, Kept)>);
 pub struct SearchArgs {
     /// What to look for: a question, keywords or a symbol name
     query: String,
+    /// Names that the answer probably has, as you guess them: types, functions, fields, APIs, settings, messages
+    #[arg(long, allow_hyphen_values = true, default_value = "", hide_default_value = true)]
+    names: String,
     /// Directory to search
     #[arg(default_value = ".")]
     path: PathBuf,
@@ -65,7 +68,7 @@ pub fn run(args: &SearchArgs) -> anyhow::Result<bool> {
     let shown = || args.path.display().to_string();
     let root = args.path.canonicalize().with_context(shown)?;
     let rules = Rules::new(&root, args.hidden);
-    let query = Query::new(&args.query);
+    let query = Query::new(&args.query).with_names(&args.names);
     let in_memory = || answer(&Index::in_memory(&rules)?, &query, args);
     let out = if std::env::var_os("NG_NO_INDEX").is_some() {
         in_memory()
@@ -105,7 +108,7 @@ pub fn resident(args: &SearchArgs, Resident(kept): &mut Resident) -> Option<Stri
     }
     trace("start");
     let rules = Rules::new(&args.path.canonicalize().ok()?, args.hidden);
-    let query = Query::new(&args.query);
+    let query = Query::new(&args.query).with_names(&args.names);
     let known = kept.iter().position(|(known, _)| *known == rules);
     let (rules, mut last) = known.map_or_else(|| (rules, Kept::default()), |at| kept.remove(at));
     let out =

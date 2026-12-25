@@ -36,6 +36,10 @@ pub struct Query {
     /// The joints of neighbours that have at most one character between them.
     joints: Vec<String>,
     shimmer: shimmer::Query,
+    /// The terms of the guessed names with their counts.
+    guessed: Vec<(String, f64)>,
+    /// The text with these names, for the vectors.
+    meaning: String,
 }
 
 /// For a stem that no file has: the closest one that exists, and how close it is.
