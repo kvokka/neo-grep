@@ -12,6 +12,7 @@ hotchpotch/bekko-static-embedding-v1 flowercomputers/bekko-static-v1-slim-32k fl
 sentence-transformers/static-retrieval-mrl-en-v1 RikkaBotan/stable-static-embedding-fast-retrieval-mrl-en-v2 veeso/usem-1m-en veeso/usem-500k-en
 cnmoro/static-nomic-384-pten-v2 jeadie/octen-embedding-8b-static-256 MisasAI/LittlePotion-1BPW""".split()
 
+HUB = "https://huggingface.co/"
 cards, out = Path(sys.argv[1]), Path(sys.argv[2])
 for name in MODELS:
     flat = name.replace("/", "__")
@@ -24,5 +25,5 @@ for name in MODELS:
         if to.exists() and to.stat().st_size == s.get("size"):
             continue
         to.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["curl", "-fsSL", "--max-time", "900", "--retry", "3", "-o", to, f"https://huggingface.co/{name}/resolve/{d['sha']}/{f}"], check=True)
+        subprocess.run(["curl", "-fsSL", "--max-time", "900", "--retry", "3", "-o", to, HUB + f"{name}/resolve/{d['sha']}/{f}"], check=True)
     print(name, d["sha"], flush=True)

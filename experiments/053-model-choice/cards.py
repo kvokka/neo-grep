@@ -5,8 +5,11 @@ import urllib.request
 from pathlib import Path
 
 
-def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "model-survey"}), timeout=60) as f:
+HUB = "https://huggingface.co/"
+
+
+def get(path):
+    with urllib.request.urlopen(urllib.request.Request(HUB + path, headers={"User-Agent": "model-survey"}), timeout=60) as f:
         return f.read()
 
 
@@ -14,12 +17,12 @@ out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 for name in sys.argv[2:]:
     try:
-        d = json.loads(get(f"https://huggingface.co/api/models/{name}?blobs=true"))
+        d = json.loads(get(f"api/models/{name}?blobs=true"))
     except Exception as e:
         print(name, "ERROR", e)
         continue
     try:
-        card = get(f"https://huggingface.co/{name}/raw/main/README.md").decode(errors="replace")
+        card = get(f"{name}/raw/main/README.md").decode(errors="replace")
     except Exception as e:
         card = f"no card: {e}"
     (out / (name.replace("/", "__") + ".md")).write_text(card)

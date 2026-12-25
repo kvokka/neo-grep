@@ -1,23 +1,25 @@
-"""The two binaries, and the competitors, on every set and class: table.py OUT_OF_BINARY [others]. Reads what binary.py and
-others.py kept. `others`: also `ng` against each competitor on the same queries."""
+"""The two binaries, and the competitors, on every set and class: table.py OUT_OF_BINARY[,OUT_OF_BINARY] [others]. Reads what binary.py
+and others.py kept. `others`: also `ng` against each competitor on the same queries."""
 import json
 import sys
 
 import numpy as np
 
-from common import OWN, Draws, cell
+from common import CLOSED, OWN, Draws, cell
 from report import MARGIN
 
 
 def load(path):
-    rows = [json.loads(x) for x in (OWN / f"rows/{path}.jsonl").read_text().splitlines()]
+    rows = [json.loads(x) for p in path.split(",") for x in (OWN / f"rows/{p}.jsonl").read_text().splitlines()]
     return rows, {k: np.array([r[k] for r in rows]) for k in ("set", "repo", "class")}
 
 
 def levels(of, at):
     """(name, queries, column, draws) of a table of queries: the two families, every tree, every class."""
     semble = of["set"] == "semble"
+    closed = np.isin(of["repo"], CLOSED)
     families = [("semble's repositories", at & semble, True), ("trees", at & ~semble, False)]
+    families += [("the four closed trees", at & closed, False)]
     families += [(f"  {t}", at & (of["repo"] == t), False) for t in dict.fromkeys(of["repo"][~semble])]
     families += [(f"  semble {c}", at & semble & (of["class"] == c), True) for c in dict.fromkeys(of["class"][semble])]
     families += [(f"  {c}", at & ~semble & (of["class"] == c), False) for c in sorted(set(of["class"][~semble]))]
@@ -48,4 +50,4 @@ if __name__ == "__main__":
         path = OWN / f"rows/others-{tool}.jsonl"
         theirs = {r["id"]: r["row"] for r in map(json.loads, path.read_text().splitlines())}
         assert len(theirs) == len(rows), (tool, len(theirs))
-        compare(of, small, np.array([theirs[r["id"]] for r in rows]), f"{tool} -> 4 bits")
+        compare(of, main, np.array([theirs[r["id"]] for r in rows]), f"{tool} -> main")

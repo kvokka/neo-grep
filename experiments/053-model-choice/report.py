@@ -1,5 +1,6 @@
 """Rounds against `ng` as shipped: report.py ROUND... Differences of NDCG@10 with 95% intervals. For every variant a line with the
-weights of today and one with its own weights, fitted on the other sets (`all`: all 14)."""
+weights of today and one with its own weights, fitted on the other sets (`all`: all 14). `even`: its own weights against the
+models of today with theirs, fitted in the same way."""
 import json
 import sys
 
@@ -47,8 +48,8 @@ def verdict(new, old):
     return found, ("A" if better else "") + ("B" if level else "") + ("C" if not lost else ""), lost
 
 
-def shipped():
-    return np.array(next(v for v in rounds(["today"]))["today"])
+def shipped(key="today"):
+    return np.array(next(v for v in rounds(["today"]))[key])
 
 
 if __name__ == "__main__":
@@ -57,10 +58,11 @@ if __name__ == "__main__":
         print(f"shipped, {name}: {draws.mean(old[at, column]):.4f}, {len(at)} queries")
     for v in rounds(sys.argv[1:]):
         print(f"\n{v['name']}   factors {v['whole']}")
-        for key in ("today", "fitted", "all"):
-            if key in v:
-                new = np.array(v[key])
-                found, letters, lost = verdict(new, old)
+        for key in ("today", "fitted", "even", "all"):
+            fit = "fitted" if key == "even" else key
+            if fit in v:
+                new = np.array(v[fit])
+                found, letters, lost = verdict(new, shipped("fitted") if key == "even" else old)
                 main = " | ".join(cell(found[k]) for k in ("semble file", "trees file", "trees span"))
                 lines = new[~SEMBLE, 2].mean() - old[~SEMBLE, 2].mean()
                 print(f"  {key:7}{main} | {letters or '-':3} lines {lines:+.1f} | " + ", ".join(f"{k} {cell(found[k])}" for k in lost))
