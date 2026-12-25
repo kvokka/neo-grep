@@ -54,3 +54,9 @@ The threshold does not move after the results.
 - Spelling correction: how often it replaces an unknown name by a similar known one, and the result without it.
 - Other callers: Sonnet 5.6 and Haiku 5.5, and a second sample of Opus, on the 119 queries.
 - Rivals in the same run with the same names in one line: semble (default and all content) and zvec-grep 0.3.1.
+
+## Frozen recipe (committed before the closed sets were opened)
+
+`frozen.patch` on `a5ccddb`, binary sha256 `be5c903ed825792b`: the words of the names count half in BM25F, Shimmer and the vector of the query. A
+name that more than 100 chunks and 8% of all have does not count. Names are ignored when the question has an identifier. All else reads the question alone.
+On the open sets it passes conditions 1 and 2 (`results/open-frozen.txt`) and 3 (`results/cost-4.txt`).

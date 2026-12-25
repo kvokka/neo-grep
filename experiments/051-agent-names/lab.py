@@ -4,6 +4,7 @@
     $P/tune.py                  the settings of the list
 Hits are kept in _cache/051/hits by tool, variant and set. NG_MAIN: the binary of main, NG_PROTO: with names.patch.
 """
+import gzip
 import hashlib
 import json
 import os
@@ -50,7 +51,9 @@ def tasks(name):
 @cache
 def answers(kind, name, tag="opus"):
     path = HERE / f"names/{kind}-{tag}-{name}.jsonl"
-    return {a["id"]: a["answer"] for a in map(json.loads, path.read_text().splitlines())} if path.exists() else {}
+    packed = path.with_name(path.name + ".gz")  # the held-out sets, so that no search or editor shows them
+    text = path.read_text() if path.exists() else gzip.decompress(packed.read_bytes()).decode() if packed.exists() else ""
+    return {a["id"]: a["answer"] for a in map(json.loads, text.splitlines())}
 
 
 def is_named(question):
