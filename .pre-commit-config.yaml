@@ -16,22 +16,19 @@ repos:
       - id: check-toml
       - id: check-xml
       - id: mixed-line-ending
+        exclude: &fixtures ^tests/(fixtures|recipe)/
         stage_fixed: true
       - id: end-of-file-fixer
+        exclude: *fixtures
         stage_fixed: true
       - id: trailing-whitespace
+        exclude: *fixtures
         stage_fixed: true
       - id: check-merge-conflict
       - id: check-shebang-scripts-are-executable
       - id: debug-statements
       - id: detect-private-key
       - id: forbid-submodules
-  - repo: https://github.com/kvokka/engineering-principles
-    rev: a2b84b961187f13bb531f86eb5481bfda04e1512
-    hooks:
-      - id: authority-markers
-      - id: code-file-lines
-      - id: changelog
   - repo: local
     hooks:
       - id: gitleaks
@@ -44,11 +41,20 @@ repos:
         language: system
         entry: mise exec -- rustfmt --edition 2024 --config skip_children=true
         files: ^(build\.rs|(?:src|tests)/.*\.rs)$
-        exclude: ^tests/(fixtures|recipe)/
+        exclude: *fixtures
         stage_fixed: true
+  # Count the lines that rustfmt stages.
+  - repo: https://github.com/kvokka/engineering-principles
+    rev: a2b84b961187f13bb531f86eb5481bfda04e1512
+    hooks:
+      - id: authority-markers
+      - id: code-file-lines
+      - id: changelog
+  - repo: local
+    hooks:
       - id: check
         name: Check neo-grep
         language: system
         entry: mise run check
-        files: ^(build\.rs|src/|tests/|Cargo\.(toml|lock)|\.cargo/|mise\.toml|tasks\.toml|scripts/)
+        files: ^(build\.rs|src/|tests/|\.cargo/|scripts/|(Cargo|mise)\.(toml|lock)|(deny|rustfmt|tasks)\.toml)
         pass_filenames: false

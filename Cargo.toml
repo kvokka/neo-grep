@@ -47,6 +47,10 @@ unsafe_code = "forbid"
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 
+# The ripgrep comparisons run thousands of searches within one test budget.
+[profile.test]
+opt-level = 1
+
 [profile.release]
 lto = "fat"
 codegen-units = 1
