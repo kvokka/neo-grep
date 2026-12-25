@@ -60,3 +60,9 @@ The baseline is `ng` as shipped, with its shipped weights. A variant passes on t
 If several pass, A comes before B, then the larger gain, then the larger saving. **One** recipe is frozen and run once on the closed sets. It is confirmed if the same rule holds
 there: for A, the pooled interval of the four closed trees is above zero at file level; for B, its lower bound is −.005 or higher at both levels, there and on the test halves of semble and t3code; C holds.
 Otherwise the pull request has the experiment only.
+
+## Frozen before the closed sets
+
+blink-code-16M-int8 with four bits per value (whole numbers from -7 to 7 for up to 3.5 standard deviations of the table), Shimmer as it is, all weights
+of today. It passes B and C on the open sets ([open.txt](results/open.txt), [cost.txt](results/cost.txt)). No variant passes A.
+`iggy`, `galaxy`, `orchard`, `flow` and the test halves of semble and t3code follow in one run with this binary and that of `main`.
