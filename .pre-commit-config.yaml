@@ -43,7 +43,8 @@ repos:
         name: Format Rust
         language: system
         entry: mise exec -- rustfmt --edition 2024 --config skip_children=true
-        files: ^(build\.rs|(?:src/.*|tests/[^/]+|tests/common/.*)\.rs)$
+        files: ^(build\.rs|(?:src|tests)/.*\.rs)$
+        exclude: ^tests/(fixtures|recipe)/
         stage_fixed: true
       - id: check
         name: Check neo-grep
