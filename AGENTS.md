@@ -1,49 +1,39 @@
-# neo-grep
+# Working on neo-grep
 
-`ng`: one Rust binary for exact, structural and semantic code search. Its users are AI coding agents. The goal is to
-beat ripgrep, ast-grep, semble and zvec-grep on accuracy, speed and memory, each on its own ground.
+`ng` gives AI coding agents exact, structural, and semantic code search in one Rust binary.
+Aim to beat ripgrep, ast-grep, semble, and zvec-grep on their own tasks in accuracy, speed, and memory use.
 
 ## Rules
 
-- Stable Rust from `mise.toml`. Run every tool through mise: `mise x -- cargo build --release`.
-- No `unsafe`: `unsafe_code = "forbid"`. A dependency may contain unsafe code; our code does not call unsafe
-  functions. That rules out mmap in our code: read with `read_at`, or bundle read-only data with `include_bytes!`.
-- `mise run check` must pass: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` (pedantic), tests.
-- The least code that fully does the job. No option, wrapper or abstraction that nothing uses yet. A comment says
-  why, never what. A known limit gets a comment `shortcut: <the limit>, <when to upgrade>`.
-- Only tiny models. A result of the form "a bigger model, slower but more accurate" is rejected.
-- A claim about speed, memory or accuracy needs a number measured against the competitor in the same run.
-- Commit messages follow Conventional Commits.
+Run tools through mise, as in `mise x -- cargo build --release`. Use stable Rust from [mise.toml](mise.toml).
+Read the rules for your task, including when your client lacks Engineering Principles.
 
-## Layout
+- [Rust and models](engineering/laws/code.md)
+- [Experiments and measurements](engineering/laws/experiments.md)
+- [Documentation and Vale](engineering/laws/documentation.md)
 
-| Path | What |
+## Entry points
+
+| Task | Start here |
 | --- | --- |
-| `src/grep.rs` | `ng grep`: ripgrep's flags and results, on ripgrep's library crates |
-| `src/ast.rs` | `ng ast`: ast-grep's `run` and `scan` with its results, on ast-grep's library crates |
-| `src/astquery.rs` | ast-grep pattern or rule to a literal condition that every matching file meets |
-| `src/mcp.rs` | `ng mcp`: the Model Context Protocol on stdio. `search` runs in the server with what `search::Kept` holds, `grep` and `ast` run as child processes |
-| `src/index.rs` | On-disk index: file table for a stat-only freshness check (also for `ng search`), trigram postings |
-| `src/litquery.rs` | Regex to a literal condition that every matching file meets |
-| `src/scope.rs` | Which files a query covers: the index when it can answer, a walk otherwise |
-| `src/search/` | `ng search`: files and chunks as in experiments/017, the ranking of experiments/024, the results of 031, the vector of a file of 037, the names of 040. `recipe.rs` has every weight and constant, `walk.rs` the scope, `segment.rs` the format of terms and files, `store.rs` the index on disk |
-| `ARCHITECTURE.md` | What each command does for a query. Update it with a change of a search path |
-| `BENCHMARKS.md` | The baseline: method, results against the four tools, what `ng` pays, where it is worse, known defects. Update it when a measurement replaces 049 |
-| `experiments/JOURNAL.md` | One entry per tried method. Read it before any experiment |
-| `experiments/NNN-topic/` | Details, scripts and numbers of one experiment |
-| `experiments/bench/` | Retrieval-quality harness: semble's public benchmark and the t3code query set |
+| Exact search | [Grep](src/grep.rs) handles ripgrep flags. [Patterns](src/grep/pattern.rs) and [literal queries](src/litquery.rs) narrow the search. [Workers](src/grep/worker.rs) search [file pieces](src/grep/piece.rs) under the [scheduler](src/grep/schedule.rs). [Printers](src/grep/printer.rs) format matches. |
+| Structural search | [Ast](src/ast.rs) runs ast-grep patterns and scans. [Astquery](src/astquery.rs) finds literals that a match must contain. |
+| File selection | [Scope](src/scope.rs) chooses between [indexed candidates](src/scope/candidates.rs) and a walk. |
+| Disk index | [Index](src/index.rs) opens the file. See [construction](src/index/build.rs), [tables](src/index/table.rs), [freshness](src/index/freshness.rs), and [postings](src/index/postings.rs). |
+| Semantic search | Start at [search](src/search/mod.rs). See [scope](src/search/walk.rs), [weights](src/search/recipe.rs), [ranking](src/search/rank.rs), [segments](src/search/segment.rs), and [storage](src/search/store.rs). |
+| Model Context Protocol | [Server](src/mcp.rs) handles `search` with `search::Kept` and runs `grep` and `ast` in child processes. |
 
-## Experiments
+See [the architecture](ARCHITECTURE.md) for the query paths. For semantic search, trace the file and chunk rules to
+experiments 017 and 031, ranking to 024, file vectors to 037, and names to 040.
+The [benchmark harness](experiments/bench/README.md) covers the semble and t3code query sets.
+Update [the baseline](BENCHMARKS.md) when a measurement replaces 049 or the results for explicit file paths from 050.
 
-- Read `experiments/JOURNAL.md` first. Do not repeat an entry; build on it.
-- Details go to `experiments/NNN-topic/README.md`. The journal gets the conclusion only, added with one shell append.
-- Tune on the dev repositories of `experiments/bench/splits.json` only. Report dev, test and all.
-- Downloads go to `experiments/_data/` or `experiments/_cache/` (ignored by git).
-- The benchmark machine is shared. Wrap a run that needs more than 2 GB in
-  `flock experiments/_cache/heavy.lock <cmd>`. Compare timings only back to back in one run, and give CPU time next
-  to wall time.
-- `~/proj/work/t3code` is a read-only corpus.
+## Checks
 
-## Environment variables of `ng`
+Run `mise install` and `mise run fetch-models` in a new checkout.
+Run `mise run check` for formatting, pedantic Clippy, dependency checks, and tests.
+Run `mise run docs` for prose and links.
 
-The list is in [README.md](README.md#environment-variables). Add a new variable there.
+Use Conventional Commits. Both Git stages use [prek](.pre-commit-config.yaml).
+With access to `kvokka/engineering-principles`, run `mise x -- prek prepare-hooks`.
+If no hook manager handles `pre-commit` and `commit-msg`, run `mise x -- prek install`.

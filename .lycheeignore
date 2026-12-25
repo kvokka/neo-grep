@@ -1,0 +1,5 @@
+# Both jev.py clients send POST requests. The service rejects link checkers with HTTP 405.
+^https[:]//api\.typesafe\.ai/v1/systemone$
+# The scripts substitute the language, model, revision and filename at runtime.
+^https[:]//huggingface\.co/datasets/code-search-net/code_search_net/resolve/main/%7Blang%7D/train-00000-of-00001\.parquet$
+^https[:]//huggingface\.co/minishlab/\$1/resolve/\$2/\$file$

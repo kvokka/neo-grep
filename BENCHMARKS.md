@@ -1,184 +1,177 @@
 # Benchmarks
 
-How `ng` compares with ripgrep, ast-grep, semble and zvec-grep: what was measured, how, who won, why, and what `ng`
-pays for it. This page is the baseline. A later measurement is compared with the numbers here.
+Use these results as the baseline for comparing `ng` with ripgrep, ast-grep, semble, and zvec-grep.
+The tables cover output, retrieval accuracy, time, and memory.
 
 - [Verdict](#verdict)
-- [What was compared](#what-was-compared)
+- [Comparison setup](#comparison-setup)
 - [Method](#method)
-- [Results: exact search](#results-exact-search)
-- [Results: structural search](#results-structural-search)
-- [Results: accuracy of semantic search](#results-accuracy-of-semantic-search)
-- [Results: cost of semantic search](#results-cost-of-semantic-search)
-- [Why `ng` is faster with less memory](#why-ng-is-faster-with-less-memory)
+- [Results for exact search](#results-for-exact-search)
+- [Results for structural search](#results-for-structural-search)
+- [Results for accuracy of semantic search](#results-for-accuracy-of-semantic-search)
+- [Results for cost of semantic search](#results-for-cost-of-semantic-search)
+- [Where time and memory go](#where-time-and-memory-go)
 - [What `ng` pays](#what-ng-pays)
-- [Where `ng` is worse than the tools it is compared with](#where-ng-is-worse-than-the-tools-it-is-compared-with)
+- [Losses and ties](#losses-and-ties)
 - [Known defects and limits](#known-defects-and-limits)
 - [How far to trust these numbers](#how-far-to-trust-these-numbers)
 - [Measure again](#measure-again)
 
-The numbers come from one build of `ng` (`main` at `4cf4f87`, sha256 `f630d5e2f992…`), measured on 2026-12-16 in
-[experiments/049-final-measurement-2](experiments/049-final-measurement-2/README.md). Each sample is in its
-`results/`. Two parts have another source:
+[Experiment 049](experiments/049-final-measurement-2/README.md) measured `main` at `4cf4f87` on 2026-12-16.
+The binary had `SHA-256` prefix `f630d5e2f992…`. Its samples live in `results/`.
 
-- **Files that the user names** were measured after one more change to `src/grep.rs`, in
-  [050](experiments/050-named-files/README.md). 050 also ran the 320 ripgrep checks of 049 again with its binary: the
-  same counts, and totals within 3% of those below. Structural and semantic search were not measured again; their
-  code did not change.
-- **The accuracy on held-out sets** is quoted from the one run that each set had:
+- [Experiment 050](experiments/050-named-files/README.md) measured explicit file paths after another change to `src/grep.rs`.
+  It repeated the 320 ripgrep checks from 049. Counts matched and totals differed by at most 3%.
+  It kept the earlier structural and semantic measurements because neither path changed.
+- Held-out accuracy comes from one run on each set in
   [043](experiments/043-tune-gravitino-velox/README.md) and [044](experiments/044-recipe-043-heldout-3/README.md).
 
 ## Verdict
 
-A result is **won** only if the 95% interval over repeats excludes a tie. Otherwise it is a tie.
+A win requires a 95% interval that excludes a tie in favor of `ng`. Count intervals that include equality as ties.
 
-| ground | against | metric | verdict | numbers |
+| Ground | Versus | Metric | Verdict | Numbers |
 | --- | --- | --- | --- | --- |
-| exact search, answered by the index | ripgrep 16.0 | same output | equal | 315 of 315 checks; 183,600 fuzzed comparisons, 0 different |
-| | | wall time | won, 315 of 315 | t3code 4,572 to 1,422 ms in total; eight other trees 3,146 to 823 ms |
-| | | CPU time | won, 315 of 315 | t3code 18,108 to 5,627 ms; eight trees 8,975 to 2,313 ms |
-| | | peak memory | won, 315 of 315 | median on the eight trees 25.2 against 5.3 MiB; 6.9 against 5.3 MiB when ripgrep runs without huge pages |
-| exact search, no index yet | ripgrep | wall time | 2 won, 3 ties | CPU and memory won on 5 of 5 |
-| exact search, one named file | ripgrep | wall time, memory | won on 17 of 17 with plain output; **lost** with context, `-U`, and on one very long line with `-o` or `-v` | 0.20 to 0.90 of ripgrep; the lost cases 1.06 to 2.8 times |
-| | | CPU time | **lost** on 12 of 17, from 4 MB on | 1.05 to 2.40 times ripgrep: the bytes are copied, ripgrep maps the file |
-| structural search | ast-grep 0.51.3 | same matches and JSON | equal | 157 of 157 checks, every field of every record |
-| | | wall, CPU, memory | won, 157 of 157 | t3code 17.8 to 5.6 s; eight trees 22.6 to 8.7 s; C and C++ 19.8 to 9.7 s |
-| semantic search, accuracy | semble 0.9.1, zvec-grep 0.3.1 | NDCG@10, semble's benchmark | won | .8853 against .8556 (semble) and .7922 (zvec-grep) |
-| | | NDCG@10, 720 held-out queries | won on each pair of sets | +.055 to +.082 at file level, +.087 to +.109 at span level |
-| | | classes `docs`, `nl-code` | **tie** | on every held-out set |
-| semantic search, one process per query | semble, zvec-grep | wall, CPU, memory, build, index size | won | 5.5 to 6.0 ms against 723 ms and more; 31 to 32 MB against 454 MB and more |
-| semantic search, server (`ng mcp`) | resident semble, zvec-grep daemon | wall, CPU, memory, freshness | won | 2.5 to 2.7 ms against 6.9 to 11.6 ms; 25 to 39 MB against 440 MB and more |
-| `ng search` as a process against a semble that stays in memory | semble | wall time | 1 won, **2 ties** | a process cannot start in the time a resident tool answers |
+| Exact search, with the index | `ripgrep` 16.0 | Same output | Equal | 315 of 315 checks. 183,600 fuzzed comparisons, 0 different |
+| | | Wall time | Won, 315 of 315 | `t3code` 4,572 to 1,422 ms in total. Across eight other trees, 3,146 to 823 ms |
+| | | CPU time | Won, 315 of 315 | `t3code` 18,108 to 5,627 ms. Eight trees 8,975 to 2,313 ms |
+| | | Peak memory | Won, 315 of 315 | Median on the eight trees 25.2 versus 5.3 MiB. 6.9 versus 5.3 MiB when ripgrep runs without large memory pages |
+| Exact search, no index yet | `ripgrep` | Wall time | 2 won, 3 ties | CPU and memory won on 5 of 5 |
+| Exact search, one named file | `ripgrep` | Wall time, memory | Won on 17 of 17 with plain output. **Lost** with context, `-U`, and on one long line with `-o` or `-v` | 0.20 to 0.90 of ripgrep. The lost cases 1.06 to 2.8 times |
+| | | CPU time | **Lost** on 12 of 17, from 4 MB on | 1.05 to 2.40 times ripgrep because reads copy bytes from the cache |
+| Structural search | `ast-grep` 0.51.3 | Same matches and JSON | Equal | 157 of 157 checks, every field of every record |
+| | | Wall, CPU, memory | Won, 157 of 157 | `t3code` 17.8 to 5.6 s. Eight trees 22.6 to 8.7 s. C and C++ 19.8 to 9.7 s |
+| Semantic search, accuracy | `semble` 0.9.1, zvec-grep 0.3.1 | `NDCG@10`, semble's benchmark | Won | .8853 versus .8556 (semble) and .7922 (zvec-grep) |
+| | | `NDCG@10`, 720 held-out queries | Won on each pair of sets | +.055 to +.082 at file level, +.087 to +.109 at span level |
+| | | Classes `docs`, `nl-code` | **Tie** | On every held-out set |
+| Semantic search, one process per query | `semble`, zvec-grep | Wall, CPU, memory, build, index size | Won | 5.5 to 6.0 ms versus 723 ms and more. 31 to 32 MB versus 454 MB and more |
+| Semantic search, server (`ng mcp`) | Resident semble, zvec-grep daemon | Wall, CPU, memory, freshness | Won | 2.5 to 2.7 ms versus 6.9 to 11.6 ms. 25 to 39 MB versus 440 MB and more |
+| `ng search` as a process versus a semble that stays in memory | `semble` | Wall time | 1 won, **2 ties** | Process startup cost |
 
-Everything that is not won is listed in
-[Where `ng` is worse](#where-ng-is-worse-than-the-tools-it-is-compared-with).
+See [losses and ties](#losses-and-ties) for the exceptions.
 
-## What was compared
+## Comparison setup
 
 ### Tools
 
-| tool | version | what it is | how it was run |
+| Tool | Version | Purpose | Invocation |
 | --- | --- | --- | --- |
-| `ng` | `main` at `4cf4f87` | this project, one static Rust binary of 67 MB | `ng grep`, `ng ast`, `ng search`, `ng mcp` |
-| ripgrep | 16.0.0 | regular-expression search | `rg -n` with the same flags |
-| ast-grep | 0.51.3 | search by syntax tree | `ast-grep run`, `ast-grep scan`, `--json=stream` |
-| semble | 0.9.1 | semantic code search in Python: two static models, fused ranks | its CLI, and its `SembleIndex` kept in a process ("resident"). "All content" is its mode that also indexes documentation |
-| zvec-grep | 0.3.1 | semantic code search with a vector database | its CLI, and its daemon. "Entities" are its whole results, "printed lines" what it shows |
+| `ng` | `main` at `4cf4f87` | This project, one static Rust binary of 67 MB | `ng grep`, `ng ast`, `ng search`, `ng mcp` |
+| `ripgrep` | 16.0.0 | Regular-expression search | `rg -n` with the same flags |
+| `ast-grep` | 0.51.3 | Search by syntax tree | `ast-grep run`, `ast-grep scan`, `--json=stream` |
+| `semble` | 0.9.1 | Semantic code search in Python: two static models, fused ranks | CLI and resident `SembleIndex`. All-content mode includes documentation. |
+| `zvec-grep` | 0.3.1 | Semantic code search with a vector database | CLI and daemon. Entities cover whole results. Printed lines cover the visible subset. |
 
 ### Machine
 
-One aarch64 Linux VM with 9 cores and 11 GB, no GPU, GCC 15.2, glibc 2.43, warm page cache. No other job ran during the
-measurement. Nothing was measured on x86-64, macOS, musl or an older glibc.
+The benchmark ran alone on an Arm64 Linux virtual machine with nine cores, 11 GB of memory, no GPU,
+GCC 15.2, glibc 2.43, and a warm page cache. The results don't cover x86-64, macOS, musl, or older glibc versions.
 
 ### Trees
 
-| tree | language | tracked files | role |
+| Tree | Language | Tracked files | Role |
 | --- | --- | ---: | --- |
-| t3code | TypeScript, with vendored repositories | 35,074 | main corpus for speed; 240 labelled queries, half for tuning, half for testing |
-| semble's benchmark | 63 repositories, many languages | – | public benchmark of semble: 1,251 queries; 41 repositories for tuning, 22 for testing |
-| juju | Go | 9,670 | 150 queries; a tuning set since experiment 037 |
-| otp (OpenTripPlanner) | Java | 5,534 | 150 queries; a tuning set since 037 |
-| iggy | Rust | 5,296 | 150 queries, **held out** |
-| galaxy | Python | 9,630 | 150 queries, **held out** |
-| gravitino | Java | 10,562 | 150 queries; a tuning set since 043 |
-| velox | C++ | 7,170 | 150 queries; a tuning set since 043 |
-| orchard (OrchardCore) | C# | 13,482 | 210 queries, **held out** |
-| flow (flow-php) | PHP | 8,858 | 210 queries, **held out** |
+| `t3code` | TypeScript, with vendored repositories | 35,074 | Main corpus for speed. 240 labelled queries, half for tuning, half for testing |
+| `semble`'s benchmark | 63 repositories across languages | N/A | Public benchmark of semble: 1,251 queries. 41 repositories for tuning, 22 for testing |
+| `juju` | Go | 9,670 | 150 queries. A tuning set since experiment 037 |
+| `otp` (OpenTripPlanner) | Java | 5,534 | 150 queries. A tuning set since 037 |
+| `iggy` | Rust | 5,296 | 150 queries, **held out** |
+| `galaxy` | Python | 9,630 | 150 queries, **held out** |
+| `gravitino` | Java | 10,562 | 150 queries. A tuning set since 043 |
+| `velox` | C++ | 7,170 | 150 queries. A tuning set since 043 |
+| `orchard` (OrchardCore) | C# | 13,482 | 210 queries, **held out** |
+| `flow` (flow-php) | PHP | 8,858 | 210 queries, **held out** |
 
-Each of the eight trees below t3code also has 30 checks for exact search and 15 for structural search, written before
-`ng` ran on that tree.
+The benchmark defined 30 exact and 15 structural checks for each of the eight other trees
+before running `ng` on them.
 
 ### Query suites
 
-| suite | size | where |
+| Suite | Size | Where |
 | --- | --- | --- |
-| exact search on t3code | 62 rows: 31 queries, each with and without `--hidden` | [003](experiments/003-exact-structural-baselines/README.md), `queries.tsv` |
-| structural search on t3code | 17 rows: patterns and rules | the same file |
-| exact and structural checks on eight trees | 240 and 120 | [023](experiments/023-heldout-exact/README.md), [025](experiments/025-fair-labels/README.md), [036](experiments/036-heldout-sets-2/README.md), [042](experiments/042-heldout-sets-3/README.md) |
+| Exact search on t3code | 62 rows: 31 queries, each with and without `--hidden` | [003](experiments/003-exact-structural-baselines/README.md), `queries.tsv` |
+| Structural search on t3code | 17 rows: patterns and rules | The same file |
+| Exact and structural checks on eight trees | 240 and 120 | [023](experiments/023-heldout-exact/README.md), [025](experiments/025-fair-labels/README.md), [036](experiments/036-heldout-sets-2/README.md), [042](experiments/042-heldout-sets-3/README.md) |
 | C and C++ patterns on velox | 20 | [039](experiments/039-ast-cpp/README.md) |
-| queries that only lately use an index: `-u`, `-uu`, `-uuu`, `--no-ignore`, hidden and absolute paths | 13 | [038](experiments/038-exact-memory/README.md) |
-| the walk without an index | 5 | [047](experiments/047-final-measurement/README.md) |
-| one named file, 5 bytes to 200 MB, text and binary | 17, and 16 more with other flags | [049](experiments/049-final-measurement-2/README.md), `named.py`; [050](experiments/050-named-files/README.md), `flags.py` |
-| semantic queries for cost | 30 per tree on t3code, juju, galaxy | [029](experiments/029-search-cost/README.md) |
-| semantic queries for accuracy | 1,251 + 240 + 1,320 | [experiments/bench](experiments/bench/README.md) |
+| Extended index coverage for `-u`, `-uu`, `-uuu`, `--no-ignore`, hidden and absolute paths | 13 | [038](experiments/038-exact-memory/README.md) |
+| The walk without an index | 5 | [047](experiments/047-final-measurement/README.md) |
+| One named file, 5 bytes to 200 MB, text and binary | 17, and 16 more with other flags | [049](experiments/049-final-measurement-2/README.md), `named.py`. [050](experiments/050-named-files/README.md), `flags.py` |
+| Semantic queries for cost | 30 per tree on t3code, juju, galaxy | [029](experiments/029-search-cost/README.md) |
+| Semantic queries for accuracy | 1,251 + 240 + 1,320 | [Benchmark harness](experiments/bench/README.md) |
 
-The exact suite covers rare and frequent literals, regular expressions, Unicode classes, case flags, word and line
-flags, context, counts, file lists, type and glob filters, multi-line patterns and sorted output.
+The exact suite covers common and rare literals, regular expressions, Unicode classes, and case sensitivity.
+It tests word and line flags, context, counts, file lists, types, globs, multiline patterns, and sorting.
 
 ## Method
 
 ### Speed and memory
 
-1. **One binary for everything.** Every index is built new before timing.
-2. **A quiet machine.** A stage starts when less than 10% of the processor is busy, and takes a lock that every other
-   benchmark of this repository takes too. The load and every foreign process above a fifth of a core are logged.
-3. **Random order.** In every round the tools run in a new random order, so a disturbance hits all of them alike.
-4. **Each process starts from a parent of 1 MB**, because the peak memory of a child begins with that of its parent.
-5. **Metrics per check:** wall time, CPU time (user plus system) and peak resident memory, as medians over the rounds.
-6. **Verdict:** the bootstrap interval (2,000 draws, 95%) of the ratio of the medians, `ng` over the competitor.
-   Won: the whole interval is below 1. Lost: above 1. Otherwise a tie.
-7. **Near results run again.** A check whose upper bound is above 0.95 in any metric runs 30 more rounds, and only
-   the second run counts. This rule is applied to near wins too, so it does not favour `ng`.
-8. **Memory is measured twice:** against the competitor as it runs, and against the competitor with transparent huge
-   pages turned off. glibc gives each thread a heap that the kernel may back with a 2 MB page; ripgrep then peaks at 14
-   or at 30 MiB for the same search. Without huge pages is ripgrep's best case, and `ng` runs without them by itself.
-9. **"The same output" is stated per ground.** For ripgrep: the sorted lines and the exit code, and byte for byte when
-   both sides run with `--sort path` (ripgrep's order of files is otherwise not defined). For ast-grep: every field of
-   every JSON record and the exit code, and byte for byte at the strictest level at which five runs of ast-grep agree
-   with each other. The text format of `ng ast` differs by design and is not compared.
+1. Build fresh indexes before timing. Use the same binary across stages.
+2. Wait for processor use under 10% and take the shared benchmark lock.
+   Record the load and other processes using over a fifth of a core.
+3. Randomize tool order in each round to distribute interference.
+4. Start each process from a 1 MB parent. A child inherits the parent's initial peak memory.
+5. Take medians across rounds for wall time, CPU time (user plus system), and peak resident memory.
+6. Divide the median for `ng` by the competitor's median. Compute a 95% bootstrap interval with 2,000 draws.
+   An interval under 1 means a win, over 1 a loss, and crossing or touching 1 a tie.
+7. For an upper bound over 0.95 on any metric, repeat the check for 30 more rounds and use the second run.
+   Repeat close wins too.
+8. Measure memory with default settings and again with transparent 2 MB pages (`THP`) off for the competitor.
+   The kernel can back each glibc thread heap with a 2 MB page. The same ripgrep search can peak at 14 or 30 MiB.
+   Disabling large memory pages favors ripgrep. The `ng` binary already disables them.
+9. Compare exit codes and output. For ripgrep, compare sorted lines and require byte equality with `--sort path`.
+   Otherwise file order can vary. For ast-grep, compare all JSON fields and require byte equality at the strictest
+   level where five reference runs agree. The tools use different plain text formats by design.
 
 ### Accuracy
 
-1. **Metric:** NDCG@10. At **file level** a result counts if it is in a labelled file. At **span level** it counts
-   only if its lines overlap a labelled span, so a tool cannot win by naming the right file with the wrong lines.
-2. **Labels have grades:** 2 for the place that answers the query, 1 for a related place.
-3. **Six classes of queries**, the same number of each per set:
+Use normalized discounted cumulative gain at rank 10 (`NDCG@10`). File credit requires the correct file.
+Span credit also requires overlap with the labeled lines. Give a direct answer grade 2 and a related location grade 1.
+Each set contains equal numbers of queries from each class.
 
-   | class | what it asks |
-   | --- | --- |
-   | `symbol` | the definition of a named function, class, type or constant |
-   | `nl-ident` | plain words plus one identifier, as agents write them |
-   | `nl-code` | behaviour in plain words that avoid every word of the target |
-   | `docs` | an answer in documentation or in a long comment |
-   | `config-error` | where an error message, option, flag or key is defined |
-   | `cross-lang-misc` | an answer in a file of another kind: yaml, SQL, shell, build files |
+| Class | Target |
+| --- | --- |
+| `symbol` | Definition of a function, class, type, or constant by name |
+| `nl-ident` | Plain language with one identifier |
+| `nl-code` | Behavior in words that avoid the target terms |
+| `docs` | Documentation or a long comment |
+| `config-error` | Definition of an error message, option, flag, or key |
+| `cross-lang-misc` | Another file type, such as YAML, SQL, shell scripts, or build files |
 
-4. **Tuning and testing are separate.** The ranking was tuned on the tuning repositories of semble's benchmark, on
-   half of the t3code queries and, later, on juju, otp, gravitino and velox. A held-out set gets one run of a recipe
-   that was frozen by a commit before, and nobody reads its queries or failures to design a feature.
-5. **Blind pool.** For each held-out query the top 5 of every tool are mixed, rendered alike and judged by a step that
-   sees only the text and the query. Candidates with a known verdict are mixed in, hidden, to calibrate: the judges
-   repeat 97 to 99% of the earlier verdicts.
-6. **An unjudged result counts as wrong.** A new recipe returns places that no judge has seen. Two rounds of blind
-   judging accepted 2.6 and 2.8% of them, so the numbers of `ng` are a lower bound, and a close one.
-7. **Verdict:** the paired bootstrap over queries (200,000 draws, 95%) of `ng` minus the best other tool. The best
-   other is the best mean of semble, semble with all content, and zvec-grep in both forms.
+- Tune on the training repositories from semble, half the t3code queries, and later on juju, otp, gravitino, and velox.
+  Commit the recipe before its single held-out run. Keep held-out queries and failures out of feature design.
+- Mix the top five results from each tool and give judges the same rendering with the query and text alone.
+  Include hidden calibration examples. Judges repeated 97 to 99% of past verdicts.
+- Count unjudged results as misses. Blind follow-ups accepted 2.6% and 2.8% of new results in successive rounds.
+  The reported accuracy for `ng` gives a close lower bound.
+- Subtract the highest competitor mean from the mean for `ng`. Compare both modes of semble and both forms of zvec-grep.
+  Use a paired bootstrap over queries with 200,000 draws and a 95% interval.
 
-## Results: exact search
+## Results for exact search
 
-Ratios are `ng` over ripgrep: below 1 is better for `ng`.
+Divide the `ng` measurement by ripgrep's. Ratios under 1 favor `ng`.
 
-### Answered by the index
+### Indexed queries
 
-| group | checks | same output | wall, total ms | CPU, total ms | won in wall, CPU, memory, memory without huge pages |
-| --- | ---: | ---: | --- | --- | --- |
-| t3code | 62 | 62 | 4,572 to 1,422 | 18,108 to 5,627 | 62, 62, 62, 62 |
-| juju | 30 | 30 | 384 to 102 | 1,005 to 280 | 30, 30, 30, 30 |
-| otp | 30 | 30 | 307 to 83 | 643 to 165 | 30, 30, 30, 30 |
-| iggy | 30 | 30 | 339 to 90 | 776 to 219 | 30, 30, 30, 30 |
-| galaxy | 30 | 30 | 381 to 85 | 1,014 to 224 | 30, 30, 30, 30 |
-| gravitino | 30 | 30 | 400 to 110 | 1,265 to 345 | 30, 30, 30, 30 |
-| velox | 30 | 30 | 358 to 82 | 873 to 200 | 30, 30, 30, 30 |
-| orchard | 30 | 30 | 605 to 179 | 2,277 to 631 | 30, 30, 30, 30 |
-| flow | 30 | 30 | 373 to 92 | 1,121 to 249 | 30, 30, 30, 30 |
-| `-u`, `-uu`, `-uuu`, `--no-ignore`, hidden and absolute paths | 13 | 13 | 761 to 309 | 3,002 to 1,491 | 13, 13, 13, 13 |
+| Group | Checks | Same output | Wall, total ms | CPU, total ms | Wall wins | CPU wins | Memory wins | Memory wins without large memory pages |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `t3code` | 62 | 62 | 4,572 to 1,422 | 18,108 to 5,627 | 62 | 62 | 62 | 62 |
+| `juju` | 30 | 30 | 384 to 102 | 1,005 to 280 | 30 | 30 | 30 | 30 |
+| `otp` | 30 | 30 | 307 to 83 | 643 to 165 | 30 | 30 | 30 | 30 |
+| `iggy` | 30 | 30 | 339 to 90 | 776 to 219 | 30 | 30 | 30 | 30 |
+| `galaxy` | 30 | 30 | 381 to 85 | 1,014 to 224 | 30 | 30 | 30 | 30 |
+| `gravitino` | 30 | 30 | 400 to 110 | 1,265 to 345 | 30 | 30 | 30 | 30 |
+| `velox` | 30 | 30 | 358 to 82 | 873 to 200 | 30 | 30 | 30 | 30 |
+| `orchard` | 30 | 30 | 605 to 179 | 2,277 to 631 | 30 | 30 | 30 | 30 |
+| `flow` | 30 | 30 | 373 to 92 | 1,121 to 249 | 30 | 30 | 30 | 30 |
+| `-u`, `-uu`, `-uuu`, `--no-ignore`, hidden and absolute paths | 13 | 13 | 761 to 309 | 3,002 to 1,491 | 13 | 13 | 13 | 13 |
 
-In total `ng grep` takes about 30% of ripgrep's wall time and CPU time. The closest win is `-F Effect.gen .repos` in
-memory without huge pages: 0.98 [0.91, 0.99].
+In total, `ng grep` used about 30% of ripgrep's wall and CPU time.
+Without large memory pages, `-F Effect.gen .repos` gave the closest memory win at 0.98 [0.91, 0.99].
 
-Some single rows, as ratio with interval:
+Selected ratios with intervals follow.
 
-| query | wall | CPU | memory | memory, no huge pages |
+| Query | Wall | CPU | Memory | Memory, no large memory pages |
 | --- | --- | --- | --- | --- |
 | `-u import` | 0.66 [0.62, 0.72] | 0.79 | 0.47 | 0.70 |
 | `-u -F Effect.gen` | 0.44 [0.43, 0.47] | 0.43 | 0.20 | 0.44 |
@@ -188,10 +181,10 @@ Some single rows, as ratio with interval:
 
 ### Without an index
 
-The first query in a repository, a directory that is not a repository, or `NG_NO_INDEX=1`. `ng` then walks the tree
-with the walker that ripgrep uses.
+The first query in a repository uses ripgrep's walker, as do queries outside repositories without an index
+and queries with `NG_NO_INDEX=1`.
 
-| query | wall | CPU | memory | memory, no huge pages |
+| Query | Wall | CPU | Memory | Memory, no large memory pages |
 | --- | --- | --- | --- | --- |
 | `import` | 0.74 [0.69, 0.77] | 0.92 | 0.66 | 0.98 |
 | `--hidden -F Effect.gen` | 0.86 [0.83, 0.90] | 0.94 | 0.61 | **1.00 [0.85, 1.01] tie** |
@@ -199,354 +192,323 @@ with the walker that ripgrep uses.
 | `--files` | **1.02 [0.95, 1.06] tie** | 0.86 | 0.24 | 0.81 |
 | `--hidden --files` | **0.99 [0.96, 1.04] tie** | 0.77 | 0.35 | 0.65 |
 
-When there is much to print, `ng` wins, because its threads do not wait for each other to write. When there is little
-to print, both tools do the same work.
+Large outputs favor `ng` because its threads can keep working while another thread writes.
+For small outputs, the tools do similar work.
 
-### One named file
+### One explicit file path
 
-`ng grep PATTERN FILE`. ripgrep maps such a file into memory. `ng` reads it, because a memory map needs `unsafe`.
-Measured in [050](experiments/050-named-files/README.md), 60 rounds.
+[Experiment 050](experiments/050-named-files/README.md) ran `ng grep PATTERN FILE` for 60 rounds.
+Ripgrep maps the file into memory. Rust requires `unsafe` for mapping, so `ng` reads it.
 
-| file | wall | CPU | memory | wall ms: `rg`, `ng` | CPU ms: `rg`, `ng` |
+| File | Wall | CPU | Memory | Wall ms: `rg`, `ng` | CPU ms: `rg`, `ng` |
 | --- | --- | --- | --- | --- | --- |
 | 5 bytes | 0.60 [0.58, 0.61] | 0.58 | 0.87 | 1.0, 0.6 | 1.0, 0.6 |
-| three small files | 0.20 [0.18, 0.23] | 0.40 | 0.19 | 6.4, 1.3 | 3.2, 1.3 |
-| text, 2 MB, no match | 0.70 [0.69, 0.72] | 0.95 | 0.72 | 1.1, 0.8 | 1.1, 1.0 |
-| text, 20 MB, no match | 0.78 [0.77, 0.80] | **1.56 [1.54, 1.58] lost** | 0.21 | 2.0, 1.6 | 1.9, 3.0 |
-| text, 20 MB, some matches | 0.64 [0.63, 0.65] | **1.29 [1.28, 1.30] lost** | 0.21 | 2.7, 1.7 | 2.6, 3.3 |
-| text, 20 MB, `-c`, many matches | 0.34 [0.34, 0.35] | 0.81 | 0.21 | 8.1, 2.8 | 8.0, 6.4 |
-| text, 20 MB, many matches | 0.57 [0.54, 0.60] | **1.40 [1.36, 1.46] lost** | 0.41 | 13.7, 7.9 | 13.6, 19.0 |
-| text, 200 MB, no match | 0.87 [0.86, 0.87] | **2.40 [2.38, 2.41] lost** | 0.03 | 9.4, 8.2 | 9.4, 22.4 |
-| one line of 13 MB, no match | 0.80 [0.77, 0.83] | **1.52 [1.48, 1.57] lost** | 0.28 | 2.0, 1.6 | 2.0, 3.0 |
-| one line of 13 MB, printed | 0.68 [0.67, 0.70] | **1.27 [1.26, 1.29] lost** | 0.28 | 2.4, 1.7 | 2.4, 3.0 |
-| binary, 4 MB, no match | 0.76 [0.74, 0.79] | **1.21 [1.16, 1.25] lost** | 0.54 | 1.4, 1.1 | 1.4, 1.6 |
-| binary, 4 MB, match | 0.69 [0.66, 0.71] | **1.05 [1.01, 1.08] lost** | 0.61 | 1.4, 1.0 | 1.3, 1.4 |
-| binary, 20 MB, no match | 0.79 [0.76, 0.82] | **1.60 [1.56, 1.68] lost** | 0.21 | 2.5, 1.9 | 2.4, 3.8 |
-| binary, 20 MB, regular expression, no match | 0.90 [0.88, 0.92] | **1.26 [1.24, 1.29] lost** | 0.22 | 5.4, 4.9 | 5.3, 6.7 |
-| binary, 20 MB, match | 0.86 [0.80, 0.90] | 0.98 [0.93, 1.04], tie | 0.92 | 1.2, 1.0 | 1.1, 1.1 |
-| binary, 20 MB, `-a -c` | 0.62 [0.58, 0.65] | **1.24 [1.16, 1.30] lost** | 0.21 | 3.0, 1.9 | 3.0, 3.7 |
-| binary, 67 MB, no match | 0.86 [0.84, 0.88] | **2.16 [2.09, 2.21] lost** | 0.07 | 4.9, 4.2 | 4.8, 10.3 |
-| won / tie / lost | 17 / 0 / 0 | 4 / 1 / 12 | 17 / 0 / 0 | | |
+| Group of three small files | 0.20 [0.18, 0.23] | 0.40 | 0.19 | 6.4, 1.3 | 3.2, 1.3 |
+| Text, 2 MB, no match | 0.70 [0.69, 0.72] | 0.95 | 0.72 | 1.1, 0.8 | 1.1, 1.0 |
+| Text, 20 MB, no match | 0.78 [0.77, 0.80] | **1.56 [1.54, 1.58] lost** | 0.21 | 2.0, 1.6 | 1.9, 3.0 |
+| Text, 20 MB, some matches | 0.64 [0.63, 0.65] | **1.29 [1.28, 1.30] lost** | 0.21 | 2.7, 1.7 | 2.6, 3.3 |
+| Text, 20 MB, `-c`, frequent matches | 0.34 [0.34, 0.35] | 0.81 | 0.21 | 8.1, 2.8 | 8.0, 6.4 |
+| Text, 20 MB, frequent matches | 0.57 [0.54, 0.60] | **1.40 [1.36, 1.46] lost** | 0.41 | 13.7, 7.9 | 13.6, 19.0 |
+| Text, 200 MB, no match | 0.87 [0.86, 0.87] | **2.40 [2.38, 2.41] lost** | 0.03 | 9.4, 8.2 | 9.4, 22.4 |
+| One line of 13 MB, no match | 0.80 [0.77, 0.83] | **1.52 [1.48, 1.57] lost** | 0.28 | 2.0, 1.6 | 2.0, 3.0 |
+| One line of 13 MB, printed | 0.68 [0.67, 0.70] | **1.27 [1.26, 1.29] lost** | 0.28 | 2.4, 1.7 | 2.4, 3.0 |
+| Binary, 4 MB, no match | 0.76 [0.74, 0.79] | **1.21 [1.16, 1.25] lost** | 0.54 | 1.4, 1.1 | 1.4, 1.6 |
+| Binary, 4 MB, match | 0.69 [0.66, 0.71] | **1.05 [1.01, 1.08] lost** | 0.61 | 1.4, 1.0 | 1.3, 1.4 |
+| Binary, 20 MB, no match | 0.79 [0.76, 0.82] | **1.60 [1.56, 1.68] lost** | 0.21 | 2.5, 1.9 | 2.4, 3.8 |
+| Binary, 20 MB, regular expression, no match | 0.90 [0.88, 0.92] | **1.26 [1.24, 1.29] lost** | 0.22 | 5.4, 4.9 | 5.3, 6.7 |
+| Binary, 20 MB, match | 0.86 [0.80, 0.90] | 0.98 [0.93, 1.04], tie | 0.92 | 1.2, 1.0 | 1.1, 1.1 |
+| Binary, 20 MB, `-a -c` | 0.62 [0.58, 0.65] | **1.24 [1.16, 1.30] lost** | 0.21 | 3.0, 1.9 | 3.0, 3.7 |
+| Binary, 67 MB, no match | 0.86 [0.84, 0.88] | **2.16 [2.09, 2.21] lost** | 0.07 | 4.9, 4.2 | 4.8, 10.3 |
+| Won / tie / lost | 17 / 0 / 0 | 4 / 1 / 12 | 17 / 0 / 0 | | |
 
-- **Wall time and memory are won on all 17**, because `ng` searches the pieces of a file on several cores and holds
-  64 KB per thread instead of the file.
-- **CPU time is lost from 4 MB on.** The bytes are copied out of the page cache, and ripgrep's are not. A program of
-  40 lines of C that only reads a file in pieces takes 0.5 ms more than one that maps it at 20 MB, and 5 to 6 ms more
-  at 200 MB, where ripgrep's whole search takes 9.7 ms. That loss cannot be closed without a memory map.
+- With plain output, `ng` won on wall time and memory in all 17 cases.
+  It searches pieces in parallel and keeps 64 KB per thread.
+- Starting at 4 MB, ripgrep won on CPU time. Reading copies bytes from the page cache. Mapping avoids the copy.
+  In a 40-line C comparison, reading pieces cost an extra 0.5 ms at 20 MB and five to six milliseconds at 200 MB.
+  At 200 MB ripgrep took 9.7 ms for the entire search. The copy cost remains without memory mapping.
 
-The same files with flags that do not give plain output, where the pieces cannot be used:
+The next table covers flags that prevent this parallel search on the same files.
 
-| file and flags | wall | CPU | memory |
+| File and flags | Wall | CPU | Memory |
 | --- | --- | --- | --- |
-| text, 20 MB, `-m1` | 0.61 [0.60, 0.63] | 0.60 | 0.91 |
-| text, 20 MB, regular expression, no match | 0.24 [0.24, 0.25] | **1.08 lost** | 0.24 |
-| text, 20 MB, `--json`, many matches | 0.51 [0.50, 0.51] | 0.51 | **1.40 lost** |
-| text, 20 MB, `-b`, many matches | 1.01 [0.96, 1.04], tie | 1.01, tie | 0.86 |
-| text, 20 MB, `-C2`, some matches | **1.06 [1.03, 1.08] lost** | **1.06 lost** | 0.21 |
-| text, 20 MB, `-C2`, no match | **1.38 [1.36, 1.39] lost** | **1.39 lost** | 0.20 |
-| text, 20 MB, `-U` with a pattern over a line break | **2.60 [2.54, 2.65] lost** | **2.64 lost** | 0.98 |
-| binary, 4 MB, `-C2`, no match | 1.03 [1.00, 1.06], tie | **1.04 lost** | 0.55 |
-| binary, 4 MB, `--json`, match | **1.36 [1.33, 1.39] lost** | **1.37 lost** | 0.96 |
-| binary, 4 MB, `-U` | **1.56 [1.51, 1.59] lost** | **1.57 lost** | **1.10 lost** |
-| one line of 13 MB, `-c` | 0.70 [0.69, 0.72] | **1.37 lost** | 0.28 |
-| one line of 13 MB, `-o` | **2.64 [2.56, 2.78] lost** | **3.30 lost** | 1.00, lost |
-| one line of 13 MB, `-v` | **2.74 [2.67, 2.82] lost** | **3.46 lost** | 0.99 |
-| one line of 13 MB, a pattern without a bound on its length | **2.82 [2.74, 2.91] lost** | **3.53 lost** | 1.00, lost |
+| Text, 20 MB, `-m1` | 0.61 [0.60, 0.63] | 0.60 | 0.91 |
+| Text, 20 MB, regular expression, no match | 0.24 [0.24, 0.25] | **1.08 lost** | 0.24 |
+| Text, 20 MB, `--json`, frequent matches | 0.51 [0.50, 0.51] | 0.51 | **1.40 lost** |
+| Text, 20 MB, `-b`, frequent matches | 1.01 [0.96, 1.04], tie | 1.01, tie | 0.86 |
+| Text, 20 MB, `-C2`, some matches | **1.06 [1.03, 1.08] lost** | **1.06 lost** | 0.21 |
+| Text, 20 MB, `-C2`, no match | **1.38 [1.36, 1.39] lost** | **1.39 lost** | 0.20 |
+| Text, 20 MB, `-U` with a pattern over a line break | **2.60 [2.54, 2.65] lost** | **2.64 lost** | 0.98 |
+| Binary, 4 MB, `-C2`, no match | 1.03 [1.00, 1.06], tie | **1.04 lost** | 0.55 |
+| Binary, 4 MB, `--json`, match | **1.36 [1.33, 1.39] lost** | **1.37 lost** | 0.96 |
+| Binary, 4 MB, `-U` | **1.56 [1.51, 1.59] lost** | **1.57 lost** | **1.10 lost** |
+| One line of 13 MB, `-c` | 0.70 [0.69, 0.72] | **1.37 lost** | 0.28 |
+| One line of 13 MB, `-o` | **2.64 [2.56, 2.78] lost** | **3.30 lost** | 1.00, lost |
+| One line of 13 MB, `-v` | **2.74 [2.67, 2.82] lost** | **3.46 lost** | 0.99 |
+| One line of 13 MB, a pattern without a bound on its length | **2.82 [2.74, 2.91] lost** | **3.53 lost** | 1.00, lost |
 
-In absolute terms the lost cases are 0.2 to 5 ms.
+The losses amounted to 0.2 to five milliseconds.
 
 ### The same output
 
-| check | comparisons | different |
+| Check | Comparisons | Different |
 | --- | ---: | ---: |
-| the timed checks, sorted lines and exit code | 320 | 0 |
-| the same with `--sort path` on both sides, byte for byte | 320 | 0 |
-| fuzzer: random flags, patterns and paths against `rg -n`, also after edits of the tree | 162,000 (24,916 answered by the index) | 0 |
-| fuzzer: files of 1 to 3 MB | 21,600 | 0 |
-| fuzzer: named files with NUL bytes and very long lines (050) | 142,415 | 0 |
+| The timed checks, sorted lines and exit code | 320 | 0 |
+| The same with `--sort path` on both sides, byte for byte | 320 | 0 |
+| Fuzzer with random paths and flags. Compare patterns with `rg -n` before and after edits. | 162,000 (24,916 with the index) | 0 |
+| Fuzzer: files of 1 to 3 MB | 21,600 | 0 |
+| Fuzzer: named files with `NUL` bytes and long lines (050) | 142,415 | 0 |
 
-## Results: structural search
+## Results for structural search
 
-| group | checks | same records | wall, total ms | CPU, total ms | won in wall, CPU, memory |
-| --- | ---: | ---: | --- | --- | --- |
-| t3code | 17 | 17 | 17,839 to 5,561 | 148,858 to 41,531 | 17, 17, 17 |
-| juju | 15 | 15 | 5,477 to 1,965 | 45,700 to 14,640 | 15, 15, 15 |
-| otp | 15 | 15 | 1,170 to 292 | 8,797 to 1,828 | 15, 15, 15 |
-| iggy | 15 | 15 | 2,945 to 1,274 | 23,813 to 9,144 | 15, 15, 15 |
-| galaxy | 15 | 15 | 1,943 to 914 | 14,626 to 5,706 | 15, 15, 15 |
-| gravitino | 15 | 15 | 2,280 to 844 | 18,427 to 5,963 | 15, 15, 15 |
-| velox | 15 | 15 | 3,546 to 1,655 | 27,781 to 11,831 | 15, 15, 15 |
-| orchard | 15 | 15 | 3,395 to 765 | 24,033 to 4,562 | 15, 15, 15 |
-| flow | 15 | 15 | 1,863 to 957 | 9,960 to 3,504 | 15, 15, 15 |
-| C and C++ patterns on velox | 20 | 20 | 19,798 to 9,743 | 120,475 to 37,822 | 20, 20, 20 |
+| Group | Checks | Same records | Wall, total ms | CPU, total ms | Wall wins | CPU wins | Memory wins |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `t3code` | 17 | 17 | 17,839 to 5,561 | 148,858 to 41,531 | 17 | 17 | 17 |
+| `juju` | 15 | 15 | 5,477 to 1,965 | 45,700 to 14,640 | 15 | 15 | 15 |
+| `otp` | 15 | 15 | 1,170 to 292 | 8,797 to 1,828 | 15 | 15 | 15 |
+| `iggy` | 15 | 15 | 2,945 to 1,274 | 23,813 to 9,144 | 15 | 15 | 15 |
+| `galaxy` | 15 | 15 | 1,943 to 914 | 14,626 to 5,706 | 15 | 15 | 15 |
+| `gravitino` | 15 | 15 | 2,280 to 844 | 18,427 to 5,963 | 15 | 15 | 15 |
+| `velox` | 15 | 15 | 3,546 to 1,655 | 27,781 to 11,831 | 15 | 15 | 15 |
+| `orchard` | 15 | 15 | 3,395 to 765 | 24,033 to 4,562 | 15 | 15 | 15 |
+| `flow` | 15 | 15 | 1,863 to 957 | 9,960 to 3,504 | 15 | 15 | 15 |
+| C and C++ patterns on velox | 20 | 20 | 19,798 to 9,743 | 120,475 to 37,822 | 20 | 20 | 20 |
 
-`ng ast` takes about 35% of ast-grep's wall time and 30% of its CPU time. No check is near a tie: the highest upper
-bound is 0.86 in wall time and 0.92 in memory without huge pages.
+Across the suite, `ng ast` took about 35% of ast-grep's wall time and 30% of its CPU time.
+The largest upper bounds reached 0.86 for wall time and 0.92 for memory without large memory pages.
 
-Byte for byte, `--json=stream`, five runs of each side. ast-grep does not print the same bytes twice: its threads
-decide the order of the files, and a hash map the order of several metavariables of one match.
+The byte comparison used five runs per tool with `--json=stream`.
+Thread scheduling in ast-grep changes file order. Hash maps can change metavariable order within one match.
 
-| strictest level at which five runs of ast-grep agree | checks | `ng` equal |
+| Strictest level at which five runs of ast-grep agree | Checks | `ng` equal |
 | --- | ---: | ---: |
-| the whole output | 8 | 8 |
-| the lines of every file, in their order | 88 | 88 |
-| the same with keys sorted | 61 | 61 |
+| The whole output | 8 | 8 |
+| The lines of every file, in their order | 88 | 88 |
+| The same with keys sorted | 61 | 61 |
 
-Also: 1,268 argument lists in `tests/ast.rs` against the ast-grep binary, 0 different.
+The 1,268 argument lists in `tests/ast.rs` produced 0 differences from the ast-grep binary.
 
-## Results: accuracy of semantic search
+## Results for accuracy of semantic search
 
-NDCG@10. "Best other" is named in the last column.
+The tables report `NDCG@10`. The best competitor has the highest mean for the comparison.
 
 ### Whole sets
 
-| set | status | queries | `ng` file / span | `ng` minus the best other, file | span | |
+| Set | Status | Queries | `ng` file / span | `ng` minus the best other, file | Span | |
 | --- | --- | ---: | --- | --- | --- | --- |
-| semble's benchmark, all 63 repositories | public | 1,251 | .8853 | +.030 [+.013, +.048] semble (.8556) | – | won |
-| the same, the 22 test repositories | not tuned on | – | .8725 | +.036 [+.005, +.070] semble | – | won |
-| t3code, test half | not tuned on | 133 | .793 / .706 | +.146 [+.100, +.193] | +.135 [+.078, +.194] | won |
-| iggy + galaxy | **held out** | 300 | .500 / .450 | +.082 [+.050, +.116] zvec-grep | +.087 [+.055, +.120] | won |
-| orchard + flow | **held out** | 420 | .518 / .463 | +.055 [+.033, +.077] semble, all content | +.109 [+.080, +.139] | won |
-| gravitino + velox | tuning | 300 | .480 / .427 | +.043 [+.018, +.068] | +.050 [+.023, +.077] | won, in-sample |
-| juju | tuning | 150 | – | +.111 [+.068, +.156] | +.138 [+.096, +.184] | won, in-sample |
-| otp | tuning | 150 | – | +.049 [+.015, +.083] | +.035 [-.001, +.072] | file won, span a tie |
-| velox alone | tuning | 150 | – | +.020 [-.017, +.056] | +.056 [+.012, +.100] | file a tie, span won |
+| `semble`'s benchmark, all 63 repositories | Public | 1,251 | .8853 | +.030 [+.013, +.048] semble (.8556) | N/A | Won |
+| The same, the 22 test repositories | Test | N/A | .8725 | +.036 [+.005, +.070] semble | N/A | Won |
+| `t3code`, test half | Test | 133 | .793 / .706 | +.146 [+.100, +.193] | +.135 [+.078, +.194] | Won |
+| `iggy` + galaxy | **Held out** | 300 | .500 / .450 | +.082 [+.050, +.116] zvec-grep | +.087 [+.055, +.120] | Won |
+| `orchard` + flow | **Held out** | 420 | .518 / .463 | +.055 [+.033, +.077] semble, all content | +.109 [+.080, +.139] | Won |
+| `gravitino` + velox | Tuning | 300 | .480 / .427 | +.043 [+.018, +.068] | +.050 [+.023, +.077] | Won, training data |
+| `juju` | Tuning | 150 | N/A | +.111 [+.068, +.156] | +.138 [+.096, +.184] | Won, training data |
+| `otp` | Tuning | 150 | N/A | +.049 [+.015, +.083] | +.035 [-.001, +.072] | File won, span a tie |
+| `velox` alone | Tuning | 150 | N/A | +.020 [-.017, +.056] | +.056 [+.012, +.100] | File a tie, span won |
 
-On semble's benchmark zvec-grep has .7922 with whole entities and .7858 with its printed lines, and ripgrep used as a
-ranker has .5926.
+On semble's benchmark, zvec-grep scored .7922 for whole entities and .7858 for printed lines.
+Using ripgrep as a ranker gave .5926.
 
-A result on a tuning set says how far the tuning went. It is not evidence for a new repository. The held-out rows are.
+Training results measure the fit to familiar repositories. Use held-out rows to estimate performance on new ones.
 
-### The four held-out sets, one by one
+### Individual held-out sets
 
-| set | `ng` file | best other, file | difference | `ng` span | best other, span | difference |
+| Set | `ng` file | Best other, file | Difference | `ng` span | Best other, span | Difference |
 | --- | ---: | --- | --- | ---: | --- | --- |
-| iggy (Rust) | .477 | .423 zvec-grep | +.054 [+.016, +.095] | .434 | .376 zvec-grep | +.058 [+.019, +.100] |
-| galaxy (Python) | .523 | .412 zvec-grep | +.111 [+.060, +.163] | .466 | .351 zvec-grep | +.115 [+.066, +.167] |
-| orchard (C#) | .523 | .457 semble, all content | +.067 [+.038, +.097] | .464 | .340 semble, all content | +.124 [+.083, +.167] |
-| flow (PHP) | .512 | .469 semble, all content | +.043 [+.011, +.076] | .463 | .393 zvec-grep | +.069 [+.028, +.112] |
+| `iggy` (Rust) | .477 | .423 zvec-grep | +.054 [+.016, +.095] | .434 | .376 zvec-grep | +.058 [+.019, +.100] |
+| `galaxy` (Python) | .523 | .412 zvec-grep | +.111 [+.060, +.163] | .466 | .351 zvec-grep | +.115 [+.066, +.167] |
+| `orchard` (C#) | .523 | .457 semble, all content | +.067 [+.038, +.097] | .464 | .340 semble, all content | +.124 [+.083, +.167] |
+| `flow` (PHP) | .512 | .469 semble, all content | +.043 [+.011, +.076] | .463 | .393 zvec-grep | +.069 [+.028, +.112] |
 
 ### By class, held out
 
 `ng` minus the best other tool.
 
-| class | iggy + galaxy, file / span | orchard + flow, file / span |
+| Class | `iggy` + galaxy, file / span | `orchard` + flow, file / span |
 | --- | --- | --- |
 | `symbol` | +.050 [+.000, +.111] **tie** / won | +.080 [+.031, +.136] won / +.125 [+.060, +.195] won |
-| `nl-ident` | won / won | +.089 [+.029, +.153] won / +.256 [+.158, +.356] won |
+| `nl-ident` | Won / won | +.089 [+.029, +.153] won / +.256 [+.158, +.356] won |
 | `config-error` | +.106 [+.012, +.199] won / +.133 [+.047, +.223] won | +.103 [+.051, +.157] won / +.048 [-.018, +.116] **tie** |
-| `cross-lang-misc` | won / won | +.035 [-.020, +.091] **tie** / +.037 [-.018, +.095] **tie** |
+| `cross-lang-misc` | Won / won | +.035 [-.020, +.091] **tie** / +.037 [-.018, +.095] **tie** |
 | `docs` | +.031 [-.057, +.126] **tie** / +.030 [-.051, +.117] **tie** | -.003 [-.060, +.050] **tie** / +.046 [-.022, +.119] **tie** |
 | `nl-code` | -.007 [-.060, +.034] **tie** / -.004 [-.045, +.028] **tie** | -.003 [-.029, +.020] **tie** / -.005 [-.046, +.030] **tie** |
 
-- No class is lost on a held-out set.
-- `nl-code` is near the floor for every tool: `ng` has .037 at file level on iggy + galaxy. These queries avoid every
-  word of the target on purpose. For about a quarter of all held-out queries no tool finds the labelled file in its
-  first ten results.
-- The one loss anywhere: `docs` on velox at span level, -.117 [-.231, -.016] against semble with all content. velox is
-  a tuning set.
+- No held-out class met the threshold for a loss.
+- All tools struggled with `nl-code`. On iggy + galaxy, `ng` scored .037 at file level.
+  These queries avoid words from the target.
+  All tools missed the labeled file in their first ten results for about a quarter of held-out queries.
+- The loss by class came from `docs` on velox, a training set. The span score difference from semble
+  with all content reached −.117 [−.231, −.016].
 
-## Results: cost of semantic search
+## Results for cost of semantic search
 
-t3code, juju and galaxy. 30 queries, 5 rounds, random order.
+The cost suite ran 30 queries in random order over five rounds on t3code, juju, and galaxy.
 
 ### One process per query
 
-| | `ng search` | semble | semble, all content | zvec-grep |
+| | `ng search` | `semble` | `semble`, all content | `zvec-grep` |
 | --- | --- | --- | --- | --- |
-| cold build of the index, wall | 1.4 to 2.7 s | 6.4 to 12.1 s | 6.9 to 12.1 s | 76 to 133 s |
-| cold build, CPU | 9.1 to 18.9 s | 13.7 to 27.0 s | 15.9 to 27.0 s | 168 to 312 s |
-| cold build, peak memory | 205 to 340 MB | 1,195 to 2,603 MB | 1,451 to 2,659 MB | 1,778 to 2,082 MB |
-| index on disk | 45 to 72 MB | 225 to 535 MB | 278 to 546 MB | 614 to 1,053 MB |
-| warm query, wall, median | 5.5 to 6.0 ms | 1.31 to 1.88 s | 1.39 to 1.88 s | 723 to 821 ms |
-| warm query, wall, p95 | 7.6 to 11.7 ms | 1.44 to 2.05 s | 1.54 to 2.07 s | 797 to 905 ms |
-| warm query, CPU | 20 to 22 ms | 2.67 to 3.26 s | 2.76 to 3.26 s | 813 to 914 ms |
-| warm query, peak memory | 31 to 32 MB | 454 to 926 MB | 532 to 944 MB | 577 to 633 MB |
+| Cold build of the index, wall | 1.4 to 2.7 s | 6.4 to 12.1 s | 6.9 to 12.1 s | 76 to 133 s |
+| Cold build, CPU | 9.1 to 18.9 s | 13.7 to 27.0 s | 15.9 to 27.0 s | 168 to 312 s |
+| Cold build, peak memory | 205 to 340 MB | 1,195 to 2,603 MB | 1,451 to 2,659 MB | 1,778 to 2,082 MB |
+| Index on disk | 45 to 72 MB | 225 to 535 MB | 278 to 546 MB | 614 to 1,053 MB |
+| Warm query, wall, median | 5.5 to 6.0 ms | 1.31 to 1.88 s | 1.39 to 1.88 s | 723 to 821 ms |
+| Warm query, wall, p95 | 7.6 to 11.7 ms | 1.44 to 2.05 s | 1.54 to 2.07 s | 797 to 905 ms |
+| Warm query, CPU | 20 to 22 ms | 2.67 to 3.26 s | 2.76 to 3.26 s | 813 to 914 ms |
+| Warm query, peak memory | 31 to 32 MB | 454 to 926 MB | 532 to 944 MB | 577 to 633 MB |
 
-All 27 differences are won, and `ng` is faster on 30 of 30 queries each time.
+The process comparison gave `ng` 27 wins. It ran faster on 30 of 30 queries in each case.
 
 ### A tool that stays in memory
 
-`ng mcp` is a server that keeps the index open. semble is kept as an object in a Python process, zvec-grep as its
-daemon.
+The `ng mcp` server kept its index open. A Python process kept the semble object in memory.
+The zvec-grep daemon stayed in memory.
 
-| | `ng mcp` | `ng search`, one process each | resident semble | zvec-grep daemon |
+| | `ng mcp` | `ng search`, one process each | Resident semble | `zvec-grep` daemon |
 | --- | --- | --- | --- | --- |
-| call, wall, median | 2.5 to 2.7 ms | 7.1 to 7.8 ms | 6.9 to 11.6 ms | 21.6 to 35.3 ms |
-| call, wall, p95 | 4.1 to 6.4 ms | 17.7 to 24.2 ms | 76 to 104 ms | 42 to 454 ms |
-| call after one second without work, median | 14.8 to 16.8 ms | 24.4 to 28.6 ms | 21.1 to 36.8 ms | 59.6 to 160 ms |
+| Call, wall, median | 2.5 to 2.7 ms | 7.1 to 7.8 ms | 6.9 to 11.6 ms | 21.6 to 35.3 ms |
+| Call, wall, p95 | 4.1 to 6.4 ms | 17.7 to 24.2 ms | 76 to 104 ms | 42 to 454 ms |
+| Call after one second without work, median | 14.8 to 16.8 ms | 24.4 to 28.6 ms | 21.1 to 36.8 ms | 59.6 to 160 ms |
 | CPU per call | 15 to 16 ms | 27 to 30 ms | 168 to 345 ms | 29 to 146 ms |
-| memory between calls | 25 to 39 MB | 0 | 440 to 759 MB | 744 to 1,137 MB |
-| first answer that shows an edit of a file | 24 to 29 ms | 31 to 41 ms | 1.9 to 3.1 s, after it loads its index again | 7.5 to 10.4 s |
+| Memory between calls | 25 to 39 MB | 0 | 440 to 759 MB | 744 to 1,137 MB |
+| First answer that shows an edit of a file | 24 to 29 ms | 31 to 41 ms | 1.9 to 3.1 s, after it loads its index again | 7.5 to 10.4 s |
 
-- `ng mcp` against resident semble: -8.9 ms [-59.6, -6.5] on t3code, -5.6 [-11.1, -4.0] on juju, -4.2 [-6.4, -3.1] on
-  galaxy. Won on all 18 comparisons of wall time and all 18 of CPU time.
-- After a pause every tool is several times slower, because the cores of the VM sleep. An agent pauses between calls,
-  so this row is the realistic one.
-- `ng search` as a process against resident semble: won on t3code (-3.8 ms), ties on juju (-1.0 [-6.6, +0.6]) and
-  galaxy (+0.9 [-1.3, +2.3]).
-- Every answer of `ng` was compared with the disk. A resident semble answers from the index it loaded, and does not
-  show an edit until it loads again.
-- After 1,100 calls `ng mcp` has 45 to 48 MB.
+- Paired differences for `ng mcp` versus resident semble reached −8.9 ms [−59.6, −6.5] on t3code.
+  Juju gave −5.6 [−11.1, −4.0] and galaxy gave −4.2 [−6.4, −3.1].
+  It won all 18 wall time and 18 CPU comparisons.
+- Idle cores slowed each tool severalfold after a pause. The pause reflects an agent's time between calls.
+- Starting `ng search` per query still beat resident semble on t3code (−3.8 ms).
+  The results tied on juju (−1.0 [−6.6, +0.6]) and galaxy (+0.9 [−1.3, +2.3]).
+- Each `ng` call checked the disk. Resident semble needed a reload to show edits.
+- After 1,100 calls, `ng mcp` used 45 to 48 MB.
 
-## Why `ng` is faster with less memory
+## Where time and memory go
 
-The tools it is compared with do more work per query than the query needs. `ng` moves that work to an index and to
-build time. [ARCHITECTURE.md](ARCHITECTURE.md) has each path step by step.
+The [architecture guide](ARCHITECTURE.md) traces the work that `ng` moves to indexing and build time.
 
 ### Exact search
 
-1. **An index of trigrams says which files can match.** A regular expression is turned into a condition on three-byte
-   pieces that every matching file meets. `ng` opens only those files. ripgrep opens and reads every file. For a rare
-   word that is a handful of files instead of 35,000.
-2. **The index holds the list of files**, so there is no walk of the tree: no directory is listed and no ignore file
-   is parsed again.
-3. **The index is checked with `stat` only.** For every file the size, times and inode are compared with the disk.
-   A changed file is searched directly, a new one is found through its directory. Nothing is read to learn that
-   nothing changed.
-4. **Less memory, because less is open at a time:** eight threads at most, small buffers, one searcher per thread, the
-   number of threads chosen by the bytes to search, and the tables of the index read in blocks instead of whole.
-5. **Threads do not wait to print.** A thread hands over a token instead of holding a lock while it writes, and
-   sixteen small files are one task. That is what wins the queries that match in nearly every file.
-6. **Large files are searched in pieces on all cores**, cut at line ends.
-7. **Start-up:** a static binary needs no dynamic loader (0.2 ms and 1.3 MiB of every run), and the heap gets no 2 MB
-   pages.
+A rare literal can narrow 35,000 files to a short list of candidates through trigram postings.
+Ripgrep opens each file. The index supplies the list of paths without another walk or another pass over ignore rules.
+A `stat` call checks size, times, and inode. Changed directories reveal new files. Changed files get a fresh search.
+
+The byte count determines the number of threads, up to eight. Each uses one searcher and small buffers.
+The query reads index tables in blocks. Workers group up to 16 small files and split large files at line ends.
+Passing a token to the writer avoids holding a lock during output, which helps when most files match.
+Static linking saves the loader's 0.2 ms and 1.3 MiB per run. The heap avoids 2 MB pages.
 
 ### Structural search
 
-1. **Most files are never parsed.** A pattern such as `useEffect($$$)` can only match a file that contains
-   `useEffect`. `ng` derives that condition from the pattern or rule, asks the index for the files, and checks the
-   bytes of a file before it parses it. ast-grep parses every file of the language.
-2. **Faster parsers.** Ten of the largest grammars turn the optimizer off with a pragma. With the compiler here their
-   lexer then compares a state with hundreds of numbers per character. `ng` is built so that the pragma does not
-   apply: C++ parses 2.9 times faster.
-3. **Less memory:** fewer threads hold fewer syntax trees at a time, and output buffers are returned.
+A pattern such as `useEffect($$$)` requires `useEffect`. The index and a byte check rule out files before parsing.
+The reference tool parses each file of the language. Fewer active threads reduce the number of live syntax trees,
+and workers release output buffers.
+
+The source of ten large grammars includes a pragma that disables optimization. With that pragma, the lexers compare a state
+with hundreds of numbers per character. The build prevents the pragma from taking effect.
+C++ parsing ran 2.9 times faster.
 
 ### Semantic search
 
-1. **No interpreter and no model runtime.** semble starts Python, imports numpy and loads its models for every
-   process: 1.3 to 1.9 s. `ng` has both models in its binary as flat tables that are used in place, so a query starts
-   in the time a small program starts.
-2. **The models are static.** No neural network runs at query time. A token is looked up in a table.
-3. **The index is read in pieces.** A query reads the blocks of its own terms and the outlines of about a hundred
-   candidate files. The competitors load an index of hundreds of megabytes into memory.
-4. **One small vector per file, not one per chunk.** The dense model orders candidates that the lexical ranking
-   brought. That is why the index is 5 to 15 times smaller.
-5. **Changed files are laid over the index**, encoded at query time, instead of a rebuild. That is why an edit shows
-   in the next call.
-6. **Accuracy comes from knowing code, not from a larger model:** identifiers are split into words, a name weighs
-   more than a comment and a comment more than code, a symbol query shows the definition first, a name written in
-   another style still matches, and a file is ranked by fourteen properties. Chunks follow definitions.
+Starting Python and loading NumPy and models cost semble 1.3 to 1.9 s per process.
+The binary embeds static tables for token lookup without running a neural network.
+Queries read term blocks and about a hundred file outlines. Competitors load hundreds of megabytes of index data.
+
+The dense model reranks lexical candidates with one vector per file. Storing vectors per file
+cut index size by a factor of 5 to 15. Encoding edits at query time makes them visible on the next call.
+
+The ranker splits identifiers into words and scores 14 file features.
+Definition names outweigh comments and comments outweigh code.
+Chunks follow definitions. Symbol queries favor definitions and match names across naming styles.
 
 ## What `ng` pays
 
-1. **An index on disk and the time to build it.** On t3code the text index is 20 MB and takes 1.0 s (5.4 s of CPU,
-   121 MB), the index of hidden directories 37 MB more, the semantic index 72 MB and 2.7 s (18.9 s of CPU, 340 MB).
-   ripgrep and ast-grep need nothing on disk.
-2. **The first query in a repository is not faster.** It walks as ripgrep does and starts the build in the
-   background. The gain begins with the second query.
-3. **A background process** that takes processor time once per repository and again after many changes, and after
-   every change of the index format.
-4. **Every query calls `stat` on every file it covers.** That is cheap on a local disk with a warm cache. It was not
-   measured on a network file system or a cold cache.
-5. **A binary of 67 MB** against 4 MB for ripgrep: two models and 25 grammars are inside.
-6. **A build with conditions:** a static glibc where the build has `libc.a` (the load address then has 9 random bits
-   instead of 13), the macro `-D__clang__` under GCC so that the grammars are optimized, and `-fno-strict-aliasing`.
-   `build.rs` stops a build without these flags.
-7. **No memory map**, because the code has no `unsafe`. This is the cause of the lost CPU time on a named large file.
-8. **Longer answers.** The first result of `ng search` shows up to 40 lines around the chunk that matched, the second
-   up to 20. The top 5 has about 87 lines. That raises the share of the answer that the agent gets in one call, and it
-   costs tokens.
-9. **Tiny models only.** No larger model was used anywhere. For questions that share no word with the code this is
-   the limit: `nl-code` stays near the floor.
-10. **More code to keep right.** About 11,750 lines, with an index format, a freshness check and a prefilter that all
-    must give exactly the answer of a tool that has none of them. Three reviews found 47 defects of this kind
-    ([014](experiments/014-exact-path-review/README.md), [033](experiments/033-astra-review-mcp/README.md),
-    [046](experiments/046-astra-review-2/README.md)).
+- **Storage and build time.** On t3code the text index took 20 MB and 1.0 s to build (5.4 s CPU, 121 MB peak).
+  Hidden directories added 37 MB. The semantic index took 72 MB and 2.7 s (18.9 s CPU, 340 MB peak).
+  Ripgrep and ast-grep don't need a disk index.
+- **Startup and freshness.** The first query walks the tree and starts a background build.
+  A large batch of edits or a format change triggers more work.
+  Each query calls `stat` on the files in scope. Measurements cover a warm local disk.
+- **Binary size.** The binary includes two models and 25 grammars and takes 67 MB versus 4 MB for ripgrep.
+- **Build requirements.** With `libc.a`, static linking leaves 9 random bits for the load address instead of 13.
+  The build requires `-D__clang__` for grammar optimization under GCC and `-fno-strict-aliasing`.
+  The build script rejects missing flags. Avoiding `unsafe` rules out mapping large files and costs CPU time.
+- **Answer length.** Search gives the first hit up to 40 lines of context and the second up to 20.
+  The top 5 average about 87 lines. Extra context can answer more of the question at a higher token cost.
+- **Model size.** The small models struggle with `nl-code` queries that avoid words from the code.
+- **Maintenance.** The measured version had about 11,750 lines. Indexing, freshness checks, and prefilters must preserve
+  the reference results. Reviews [014](experiments/014-exact-path-review/README.md),
+  [033](experiments/033-astra-review-mcp/README.md), and [046](experiments/046-astra-review-2/README.md)
+  found 47 defects in these guarantees.
 
-## Where `ng` is worse than the tools it is compared with
+## Losses and ties
 
 ### Measured
 
-1. **CPU time of a named file from 4 MB on:** 1.05 to 2.40 times ripgrep's, text or binary. Wall time and memory are
-   won.
-2. **A large named file with context flags, `-U` or `--json`:** `-C2` 1.06 to 1.38 times ripgrep's wall time, `-U`
-   with a pattern over a line break 1.56 to 2.60, `--json` on a binary file with a match 1.36. `--json` on text with
-   many matches takes 1.40 times the memory.
-3. **A named file with one line of 13 MB, with `-o`, `-v` or a pattern without a bound on its length:** 2.6 to 2.8
-   times the wall time.
-4. **The walk without an index when little is printed:** a tie with ripgrep.
-5. **`ng search` as one process per query against a semble that stays in memory:** ties on two of three trees. After a
-   pause also a tie on the third against semble with all content. Against the daemon of zvec-grep the CPU time is a
-   tie on juju.
-6. **Classes `docs` and `nl-code`:** ties on every held-out set. `cross-lang-misc`: a tie on orchard + flow.
-   `config-error` at span level: a tie on orchard + flow. `symbol` at file level: a tie on iggy + galaxy and on
-   semble's benchmark, near the ceiling of .99.
-7. **`docs` on velox at span level:** lost to semble with all content, -.117 [-.231, -.016].
-8. **Whole tuning sets that are only ties:** velox at file level, otp at span level.
+1. On explicit file paths from 4 MB up, `ng` took 1.05 to 2.40 times ripgrep's CPU time for text or binary.
+   Plain output still won on wall time and memory.
+2. Large files with `-C2` took 1.06 to 1.38 times ripgrep's wall time.
+   With `-U` across a line break the ratio reached 1.56 to 2.60. A binary match with `--json` took 1.36 times as long.
+   Text with frequent matches and `--json` took 1.40 times the memory.
+3. A 13 MB line took 2.6 to 2.8 times the wall time with `-o`, `-v`, or an unbounded pattern.
+4. A walk with little output tied ripgrep.
+5. Starting `ng search` per query tied resident semble on two of three trees.
+   After a pause it also tied the all-content mode on the third. CPU time tied the zvec-grep daemon on juju.
+6. Held-out results tied for `docs` and `nl-code`. On orchard + flow, `cross-lang-misc` tied, as did `config-error`
+   at span level. The `symbol` file score tied on iggy + galaxy and on semble's benchmark near .99.
+7. On velox, the `docs` span difference from all-content semble reached −.117 [−.231, −.016].
+8. Training sets tied on velox at file level and otp at span level.
 
-The list by class for every single set is in
-[accuracy-not-won.txt](experiments/047-final-measurement/results/accuracy-not-won.txt).
+
+[The accuracy breakdown](experiments/047-final-measurement/results/accuracy-not-won.txt).
 
 ### By design
 
-1. **`ng ast` does not rewrite code.** `--rewrite` and `-U` are errors, and `sgconfig.yml` is not read. ast-grep is
-   also a refactoring tool, `ng ast` only finds.
-2. **`ng ast` prints another text format** without `--json`.
-3. **`ng grep` never reads standard input**, prints line numbers by default, and with an index prints files in the
-   order of their paths.
-4. **`ng search` has no library interface.** semble can be imported in Python.
-5. **zvec-grep returns whole definitions.** `ng search` returns chunks of at most 750 bytes plus context, which is
-   less for an agent that wants a whole class.
-6. **Several ripgrep flags do not use the index** and walk: `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d`,
-   `--max-filesize`.
-7. **`ng grep` does not accept every flag of ripgrep.** A flag that it does not know is an error, never a silent
-   difference. `--binary` is one of them.
+- The `ng ast` command rejects `--rewrite` and `-U`. It ignores `sgconfig.yml` and uses a different plain text format.
+  Use ast-grep for refactoring.
+- The `ng grep` command never reads standard input. It prints line numbers by default and uses path order with an index.
+  It rejects unknown flags such as `--binary`. The flags `--no-ignore-vcs`, `--no-ignore-parent`, `-L`, `-d`,
+  and `--max-filesize` force a walk.
+- The `ng search` command lacks a library interface like semble's Python API.
+  It returns chunks targeting 750 bytes plus context. The zvec-grep tool returns whole definitions,
+  which can help an agent that needs an entire class.
 
 ## Known defects and limits
 
-1. **Not built or run anywhere but aarch64 Linux with GCC 15 and glibc 2.43.** Clang, glibc below 2.36, musl, macOS
-   and x86-64 are unverified.
-2. **`-m 1 -C 2 -v` on a file larger than the buffer panics.** The defect is in the search library of ripgrep 16, and
-   ripgrep panics too.
-3. **A FIFO named `.gitignore` blocks every walk**, ripgrep's too.
-4. **`ng mcp` is lenient with the MCP revision of 2026-07-28:** it answers requests that lack required fields. Left on
-   purpose.
-5. **Paths that are not UTF-8 are not searched by `ng search`.**
-6. **Files over 1 MB and lock files are not in the semantic index.**
-7. **Two tests marked `ignored` fail when run:** they are tools of experiment 019 and need its cache.
-8. **`ng search` on `orchard` took 20 ms** in one early run and 8.6 ms later. The cause was not looked for.
-9. **Thresholds of the exact path** (sizes of pieces, number of threads) were chosen on the same checks that measure
-   them.
-10. **The peak memory of `ng search` varied from 14 to 53 MB between stages** of one measurement, without a known
-    cause.
+- Builds and measurements cover Arm64 Linux with GCC 15 and glibc 2.43.
+  Testing hasn't covered Clang, glibc before 2.36, musl, macOS, or x86-64.
+- Both search binaries panic with `-m 1 -C 2 -v` on a file larger than the buffer due to ripgrep 16's search library.
+  A named pipe called `.gitignore` blocks traversal in both tools.
+- The Model Context Protocol (MCP) server accepts requests without some fields the 2026-07-28 protocol requires.
+- Semantic search skips non-UTF-8 paths, files over 1 MB, and lock files.
+- Experiment 019 has two ignored tests that fail without its cache.
+- On orchard, `ng search` took 20 ms in an initial run and 8.6 ms later.
+  Peak memory varied from 14 to 53 MB across stages in one measurement. The causes remain unknown.
+- The exact search benchmarks also informed the choice of piece size and thread count.
 
 ## How far to trust these numbers
 
-1. **One machine, one architecture, warm page cache.**
-2. **One model wrote the queries, the first labels and the verdicts** of every accuracy set but semble's benchmark. No
-   person checked them. The agreement of the judges shows that a verdict can be repeated, not that it is right.
-3. **Four of the eight sets are tuning sets now.** juju and otp were held out until 037, gravitino and velox until
-   043. On the day they were held out, gravitino + velox was a tie: +.023 [-.003, +.048] at file level. Only iggy,
-   galaxy, orchard and flow count as evidence, and each recipe may run on them once.
-4. **150 or 210 queries per set** give about ±.04 or ±.03, and 25 or 35 per class about ±.1. A tie by class says that
-   the set cannot tell, not that the tools are equal.
-5. **About 1,900 intervals, no correction for their number.** A few verdicts at the edge are wrong by chance, in both
-   directions. Read a verdict that hangs on 1 or 2% as a tie.
-6. **The accuracy of the competitors was not measured again** for the final table. Their stored runs were used.
-7. **galaxy was asked the queries of juju in the cost measurement**, because its own are held out. Comparisons
-   between tools hold. Comparisons of galaxy with an earlier measurement do not.
-8. **zvec-grep reads C# as plain text**, so its distance on orchard says nothing about a language that it parses.
-9. **The judges saw the top 5, and NDCG looks at 10.** Unlabelled places at ranks 6 to 10 count as wrong for every
-   tool.
-10. **The named files are a choice of few** sizes and patterns.
+1. The measurements cover one machine and architecture with a warm page cache.
+2. Outside semble's public benchmark, one model wrote queries, initial labels, and verdicts without human review.
+   Judge agreement measures repeatability. It can't establish correctness.
+3. Tuning started on juju and otp in 037 and on gravitino and velox in 043.
+   While held out, gravitino + velox tied at file level with +.023 [−.003, +.048].
+   Use iggy, galaxy, orchard, and flow as held-out evidence. Each frozen recipe gets one run.
+4. Sets of 150 or 210 queries give about ±.04 or ±.03. Classes of 25 or 35 give about ±.1.
+   A tie by class can reflect limited evidence.
+5. About 1,900 intervals lack a correction for the number of comparisons. Chance can change close verdicts in either direction.
+   Treat a margin of 1 or 2% as a tie.
+6. The final accuracy table reuses stored competitor runs.
+7. To protect held-out queries, the galaxy cost run used juju queries.
+   Compare tools within that run. Avoid comparisons with earlier galaxy runs.
+8. The zvec-grep tool reads C# as plain text. Its gap on orchard needn't apply to languages it parses.
+9. Judges saw the top 5 while `NDCG` scores 10. Unlabeled results at ranks 6 to 10 count as misses for all tools.
+10. The explicit file suite samples a limited range of sizes and patterns.
 
 ## Measure again
 
-`mise install` installs ripgrep and ast-grep. semble and zvec-grep are installed and the trees are downloaded by the
-harness in [experiments/bench](experiments/bench/README.md) and by the experiments named below, into
-`experiments/_data` and `experiments/_cache`, which git ignores. `all.sh` expects the binary to measure at
-`experiments/_cache/049/ng`.
+Run `mise install` for ripgrep and ast-grep.
+The [harness](experiments/bench/README.md) and experiment scripts install semble and zvec-grep and download the trees.
+Git ignores their directories, `experiments/_data` and `experiments/_cache`.
+The script expects the binary at `experiments/_cache/049/ng`.
 
 ```bash
 mise run fetch-models && mise x -- cargo build --release
@@ -559,16 +521,15 @@ cd experiments/049-final-measurement-2
 ./all.sh equality    # tests, fuzzers, both reviews
 ```
 
-| what | where |
+| What | Where |
 | --- | --- |
-| the measuring tools: quiet machine, random order, intervals | [047](experiments/047-final-measurement/README.md): `stage.sh`, `measure.py`, `spawn.c` |
-| every sample of the baseline | `experiments/049-final-measurement-2/results/` |
-| accuracy harness, sets and rules for held-out data | [experiments/bench](experiments/bench/README.md) |
-| how a held-out set is built and judged | [042](experiments/042-heldout-sets-3/README.md), [041](experiments/041-blind-judging-2/README.md) |
-| the ranking recipe and how it was tuned | [043](experiments/043-tune-gravitino-velox/README.md), `src/search/recipe.rs` |
-| every method that was tried, kept or rejected | [experiments/JOURNAL.md](experiments/JOURNAL.md) |
-| the two reviews and their reproductions | [033](experiments/033-astra-review-mcp/README.md), [046](experiments/046-astra-review-2/README.md) |
+| The measuring tools: quiet machine, random order, intervals | [047](experiments/047-final-measurement/README.md): `stage.sh`, `measure.py`, `spawn.c` |
+| Baseline measurements | `experiments/049-final-measurement-2/results/` |
+| Accuracy harness, sets and rules for held-out data | [Benchmark harness](experiments/bench/README.md) |
+| Building and judging a held-out set | [042](experiments/042-heldout-sets-3/README.md), [041](experiments/041-blind-judging-2/README.md) |
+| Ranking recipe and tuning | [043](experiments/043-tune-gravitino-velox/README.md), `src/search/recipe.rs` |
+| Methods and decisions | [experiments/JOURNAL.md](experiments/JOURNAL.md) |
+| Reviews and reproductions | [033](experiments/033-astra-review-mcp/README.md), [046](experiments/046-astra-review-2/README.md) |
 
-To compare a new build with this baseline, change nothing but the binary, run the stages, and compare the tables of
-`results/` with those of 049. A held-out set may be run once per frozen recipe: read
-[experiments/bench](experiments/bench/README.md) first.
+Replace the binary and keep the rest unchanged. Repeat the stages and compare the tables in `results/` with those from 049.
+Read [the benchmark rules](experiments/bench/README.md) before using a held-out set. Run each frozen recipe once.
