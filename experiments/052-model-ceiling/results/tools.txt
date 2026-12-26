@@ -1,0 +1,22 @@
+707 queries, file / span NDCG@10. The last two columns: `ng` minus the best other mean
+
+| class | n | ng | semble | semble-all | zvec-grep | zvec-grep-short | file | span |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| all | 707 | 0.564 / 0.516 | 0.415 / 0.331 | 0.472 / 0.377 | 0.481 / 0.423 | 0.481 / 0.381 | +0.083 [+0.065, +0.102]* zvec-grep | +0.093 [+0.073, +0.114]* zvec-grep |
+| config-error | 117 | 0.612 / 0.535 | 0.438 / 0.328 | 0.464 / 0.346 | 0.486 / 0.400 | 0.486 / 0.266 | +0.126 [+0.082, +0.173]* zvec-grep | +0.135 [+0.089, +0.186]* zvec-grep |
+| cross-lang-misc | 119 | 0.286 / 0.260 | 0.148 / 0.119 | 0.188 / 0.156 | 0.123 / 0.101 | 0.123 / 0.080 | +0.098 [+0.052, +0.146]* semble-all | +0.104 [+0.059, +0.152]* semble-all |
+| docs | 117 | 0.427 / 0.340 | 0.084 / 0.070 | 0.363 / 0.283 | 0.346 / 0.241 | 0.346 / 0.222 | +0.063 [+0.009, +0.118]* semble-all | +0.057 [+0.000, +0.115]* semble-all |
+| nl-code | 119 | 0.141 / 0.113 | 0.113 / 0.061 | 0.105 / 0.064 | 0.117 / 0.080 | 0.117 / 0.069 | +0.025 [-0.018, +0.066] zvec-grep | +0.033 [-0.006, +0.074] zvec-grep |
+| nl-ident | 116 | 0.940 / 0.885 | 0.832 / 0.622 | 0.835 / 0.625 | 0.848 / 0.780 | 0.848 / 0.720 | +0.092 [+0.059, +0.130]* zvec-grep | +0.105 [+0.060, +0.150]* zvec-grep |
+| symbol | 119 | 0.986 / 0.969 | 0.881 / 0.790 | 0.885 / 0.793 | 0.971 / 0.940 | 0.971 / 0.935 | +0.014 [+0.002, +0.029]* zvec-grep | +0.028 [+0.005, +0.057]* zvec-grep |
+
+nl-code by tree, file / span
+  ng: fair 0.481 / 0.430, juju 0.096 / 0.058, otp 0.144 / 0.105, gravitino 0.026 / 0.013, velox 0.043 / 0.035
+  semble: fair 0.289 / 0.140, juju 0.086 / 0.040, otp 0.142 / 0.106, gravitino 0.036 / 0.015, velox 0.053 / 0.024
+  semble-all: fair 0.247 / 0.139, juju 0.063 / 0.040, otp 0.155 / 0.106, gravitino 0.030 / 0.016, velox 0.066 / 0.037
+  zvec-grep: fair 0.268 / 0.199, juju 0.129 / 0.059, otp 0.149 / 0.135, gravitino 0.024 / 0.009, velox 0.051 / 0.026
+  zvec-grep-short: fair 0.268 / 0.179, juju 0.129 / 0.059, otp 0.149 / 0.101, gravitino 0.024 / 0.004, velox 0.051 / 0.026
+
+first call with the build, s (shared machine): ng 18 9 6 18 14; semble 27 18 5 18 38; semble-all 38 14 5 14 25; zvec-grep 448 254 187 267 177; zvec-grep-short 9 5 3 4 5
+median query, ms (ng and zvec-grep: a process each; semble: in process): ng 41 30 28 55 33; semble 73 53 37 54 66; semble-all 62 31 15 17 28; zvec-grep 1962 2023 1304 1861 1956; zvec-grep-short 1062 2326 1207 2620 1892
+errors: ng 0, semble 0, semble-all 0, zvec-grep 0, zvec-grep-short 0

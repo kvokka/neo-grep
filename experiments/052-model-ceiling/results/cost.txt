@@ -1,0 +1,11 @@
+ng: binary 68 MB; build 2.65 s wall, 19.6 s CPU, 315 MB; index 52 MB; query 6.6 ms wall, 23.2 ms CPU, 30 MB (190 runs, a process each)
+
+| model | size | chunks per second | t3code, wall / CPU | its vectors, a byte per number | a question, wall / CPU | peak RSS |
+| --- | --- | --- | --- | --- | --- | --- |
+
+| edge | 17 MB | 326 | 15 min / 1.1 h | 1759 MB | 2.9 / 3 ms | 790 MB |
+| denserepr | 193 MB | 40 | 123 min / 11.7 h | 114 MB | 21.9 / 22 ms | 2132 MB |
+| lateon | 150 MB | 17 | 284 min / 16.7 h | 4537 MB | 30.2 / 27 ms | 1327 MB |
+| qwen | 639 MB | 1 | 3445 min / 107.7 h | 305 MB | 149.6 / 800 ms | 2018 MB |
+reranker: 639 MB, 281 ms wall and 1642 ms CPU per chunk, 1977 MB; a pool of 60 takes 16.9 s
+scan of all chunks with numpy: `edge`, 37 million vectors, 1.03 s; one vector of 384 numbers per chunk 6 ms
