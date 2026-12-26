@@ -1,0 +1,50 @@
+Fri Dec 25 11:28:32 PM +07 2026
+load (5.931640625, 20.9931640625, 25.0166015625) {'ng-main': 67517296, 'ng-4bit': 59521904, 'ng-copy': 67517296}
+t3code build, 8 pairs, wall ms: ng-main 3320.35 (p95 3687.27) | ng-4bit 3225.46 (p95 3654.01) ratio 0.9855 [0.9190, 1.0321] | ng-copy 3297.52 (p95 3772.64) ratio 0.9981 [0.8616, 1.0841]
+t3code build, 8 pairs, CPU ms: ng-main 20908.63 (p95 23005.34) | ng-4bit 21809.28 (p95 23096.01) ratio 1.0134 [0.9589, 1.0682] | ng-copy 20372.68 (p95 23550.01) ratio 1.0187 [0.9051, 1.0558]
+t3code build, 8 pairs, RSS KB: ng-main 350350.00 (p95 352082.20) | ng-4bit 332508.00 (p95 341879.40) ratio 0.9574 [0.9367, 0.9658] | ng-copy 343928.00 (p95 352888.60) ratio 0.9887 [0.9764, 1.0006]
+t3code index bytes {'ng-main': 52176292, 'ng-4bit': 52183589, 'ng-copy': 52172486}
+t3code query, 535 pairs, wall ms: ng-main 6.42 (p95 9.88) | ng-4bit 6.53 (p95 9.80) ratio 1.0216 [0.9916, 1.0449] | ng-copy 6.45 (p95 10.14) ratio 1.0007 [0.9794, 1.0281]
+t3code query, 535 pairs, CPU ms: ng-main 21.27 (p95 28.29) | ng-4bit 21.33 (p95 27.96) ratio 1.0098 [0.9974, 1.0186] | ng-copy 21.23 (p95 28.07) ratio 1.0017 [0.9909, 1.0115]
+t3code query, 535 pairs, RSS KB: ng-main 29868.00 (p95 36109.20) | ng-4bit 30020.00 (p95 36160.40) ratio 1.0029 [0.9927, 1.0145] | ng-copy 30116.00 (p95 36337.20) ratio 0.9944 [0.9838, 1.0118]
+juju build, 8 pairs, wall ms: ng-main 3146.44 (p95 4491.33) | ng-4bit 3367.61 (p95 5181.52) ratio 1.0648 [0.8012, 1.2580] | ng-copy 3435.98 (p95 4389.14) ratio 0.9173 [0.8670, 1.1244]
+juju build, 8 pairs, CPU ms: ng-main 13559.24 (p95 13986.47) | ng-4bit 13398.82 (p95 14598.37) ratio 0.9783 [0.9294, 1.0674] | ng-copy 13720.44 (p95 13922.11) ratio 0.9894 [0.9553, 1.0521]
+juju build, 8 pairs, RSS KB: ng-main 208408.00 (p95 214689.80) | ng-4bit 199942.00 (p95 206360.60) ratio 0.9493 [0.9367, 0.9894] | ng-copy 211132.00 (p95 214398.20) ratio 0.9982 [0.9925, 1.0376]
+juju index bytes {'ng-main': 32204335, 'ng-4bit': 32202442, 'ng-copy': 32206052}
+juju query, 750 pairs, wall ms: ng-main 13.27 (p95 29.79) | ng-4bit 13.24 (p95 28.77) ratio 0.9958 [0.9741, 1.0146] | ng-copy 13.08 (p95 28.79) ratio 0.9766 [0.9515, 1.0119]
+juju query, 750 pairs, CPU ms: ng-main 23.50 (p95 35.64) | ng-4bit 23.31 (p95 34.70) ratio 0.9958 [0.9849, 1.0059] | ng-copy 23.44 (p95 35.89) ratio 0.9989 [0.9878, 1.0078]
+juju query, 750 pairs, RSS KB: ng-main 25954.00 (p95 34024.60) | ng-4bit 25794.00 (p95 34075.40) ratio 0.9876 [0.9788, 0.9976] | ng-copy 26140.00 (p95 33766.80) ratio 1.0060 [0.9962, 1.0185]
+velox build, 8 pairs, wall ms: ng-main 4061.35 (p95 4424.31) | ng-4bit 3556.55 (p95 5677.06) ratio 1.0274 [0.7624, 1.0561] | ng-copy 3906.61 (p95 4424.30) ratio 0.9514 [0.7698, 1.0330]
+velox build, 8 pairs, CPU ms: ng-main 14786.42 (p95 15270.54) | ng-4bit 14814.03 (p95 16857.35) ratio 1.0093 [0.9946, 1.0458] | ng-copy 14874.32 (p95 15477.86) ratio 1.0058 [0.9794, 1.0461]
+velox build, 8 pairs, RSS KB: ng-main 231592.00 (p95 235769.00) | ng-4bit 222326.00 (p95 225282.20) ratio 0.9602 [0.9444, 0.9839] | ng-copy 231046.00 (p95 236747.60) ratio 0.9920 [0.9803, 1.0246]
+velox index bytes {'ng-main': 37165008, 'ng-4bit': 37180996, 'ng-copy': 37178591}
+velox query, 750 pairs, wall ms: ng-main 13.23 (p95 45.36) | ng-4bit 12.83 (p95 45.91) ratio 0.9889 [0.9504, 1.0333] | ng-copy 13.25 (p95 40.37) ratio 0.9944 [0.9631, 1.0336]
+velox query, 750 pairs, CPU ms: ng-main 19.02 (p95 39.59) | ng-4bit 18.76 (p95 35.79) ratio 0.9905 [0.9736, 1.0031] | ng-copy 18.90 (p95 34.76) ratio 0.9802 [0.9665, 0.9918]
+velox query, 750 pairs, RSS KB: ng-main 22314.00 (p95 30185.60) | ng-4bit 21896.00 (p95 30121.60) ratio 0.9935 [0.9809, 1.0007] | ng-copy 22256.00 (p95 30945.80) ratio 1.0002 [0.9915, 1.0123]
+load (41.88330078125, 30.53125, 27.26953125)
+Fri Dec 25 11:51:47 PM +07 2026
+more rounds: Fri Dec 25 11:51:59 PM +07 2026
+more rounds: load (22.5341796875, 23.68896484375, 18.47216796875) {'ng-main': 67517296, 'ng-4bit': 59521904, 'ng-copy': 67517296}
+more rounds: t3code build, 1 pairs, wall ms: ng-main 7212.65 (p95 7212.65) | ng-4bit 6959.55 (p95 6959.55) ratio 0.9649 [0.9649, 0.9649] | ng-copy 8443.58 (p95 8443.58) ratio 1.1707 [1.1707, 1.1707]
+more rounds: t3code build, 1 pairs, CPU ms: ng-main 23099.03 (p95 23099.03) | ng-4bit 22086.29 (p95 22086.29) ratio 0.9562 [0.9562, 0.9562] | ng-copy 24397.82 (p95 24397.82) ratio 1.0562 [1.0562, 1.0562]
+more rounds: t3code build, 1 pairs, RSS KB: ng-main 346408.00 (p95 346408.00) | ng-4bit 343856.00 (p95 343856.00) ratio 0.9926 [0.9926, 0.9926] | ng-copy 346928.00 (p95 346928.00) ratio 1.0015 [1.0015, 1.0015]
+more rounds: t3code index bytes {'ng-main': 52172524, 'ng-4bit': 52150008, 'ng-copy': 52201154}
+more rounds: t3code query, 2675 pairs, wall ms: ng-main 20.70 (p95 52.57) | ng-4bit 20.61 (p95 51.80) ratio 1.0033 [0.9814, 1.0215] | ng-copy 20.28 (p95 49.46) ratio 0.9822 [0.9622, 1.0028]
+more rounds: t3code query, 2675 pairs, CPU ms: ng-main 27.92 (p95 48.29) | ng-4bit 27.76 (p95 48.68) ratio 0.9933 [0.9874, 1.0021] | ng-copy 27.73 (p95 48.49) ratio 0.9993 [0.9910, 1.0083]
+more rounds: t3code query, 2675 pairs, RSS KB: ng-main 17420.00 (p95 31646.80) | ng-4bit 17204.00 (p95 31123.60) ratio 0.9912 [0.9879, 0.9932] | ng-copy 17432.00 (p95 31881.20) ratio 1.0012 [0.9990, 1.0036]
+more rounds: juju build, 1 pairs, wall ms: ng-main 4135.77 (p95 4135.77) | ng-4bit 3797.76 (p95 3797.76) ratio 0.9183 [0.9183, 0.9183] | ng-copy 4131.55 (p95 4131.55) ratio 0.9990 [0.9990, 0.9990]
+more rounds: juju build, 1 pairs, CPU ms: ng-main 13499.82 (p95 13499.82) | ng-4bit 13958.26 (p95 13958.26) ratio 1.0340 [1.0340, 1.0340] | ng-copy 13242.07 (p95 13242.07) ratio 0.9809 [0.9809, 0.9809]
+more rounds: juju build, 1 pairs, RSS KB: ng-main 204740.00 (p95 204740.00) | ng-4bit 196312.00 (p95 196312.00) ratio 0.9588 [0.9588, 0.9588] | ng-copy 209432.00 (p95 209432.00) ratio 1.0229 [1.0229, 1.0229]
+more rounds: juju index bytes {'ng-main': 32202378, 'ng-4bit': 32198563, 'ng-copy': 32204030}
+more rounds: juju query, 3750 pairs, wall ms: ng-main 17.66 (p95 41.86) | ng-4bit 17.66 (p95 44.79) ratio 1.0045 [0.9849, 1.0202] | ng-copy 17.90 (p95 42.43) ratio 1.0046 [0.9904, 1.0224]
+more rounds: juju query, 3750 pairs, CPU ms: ng-main 26.31 (p95 44.50) | ng-4bit 26.27 (p95 45.39) ratio 0.9964 [0.9894, 1.0038] | ng-copy 26.44 (p95 45.04) ratio 1.0014 [0.9933, 1.0106]
+more rounds: juju query, 3750 pairs, RSS KB: ng-main 14644.00 (p95 27431.00) | ng-4bit 14480.00 (p95 26894.60) ratio 0.9867 [0.9854, 0.9881] | ng-copy 14640.00 (p95 27290.20) ratio 0.9995 [0.9983, 1.0006]
+more rounds: velox build, 1 pairs, wall ms: ng-main 2818.30 (p95 2818.30) | ng-4bit 2692.13 (p95 2692.13) ratio 0.9552 [0.9552, 0.9552] | ng-copy 2382.91 (p95 2382.91) ratio 0.8455 [0.8455, 0.8455]
+more rounds: velox build, 1 pairs, CPU ms: ng-main 15931.36 (p95 15931.36) | ng-4bit 14357.15 (p95 14357.15) ratio 0.9012 [0.9012, 0.9012] | ng-copy 13928.35 (p95 13928.35) ratio 0.8743 [0.8743, 0.8743]
+more rounds: velox build, 1 pairs, RSS KB: ng-main 226332.00 (p95 226332.00) | ng-4bit 222268.00 (p95 222268.00) ratio 0.9820 [0.9820, 0.9820] | ng-copy 230636.00 (p95 230636.00) ratio 1.0190 [1.0190, 1.0190]
+more rounds: velox index bytes {'ng-main': 37167684, 'ng-4bit': 37187438, 'ng-copy': 37178659}
+more rounds: velox query, 3750 pairs, wall ms: ng-main 16.40 (p95 45.43) | ng-4bit 16.35 (p95 44.76) ratio 0.9984 [0.9771, 1.0142] | ng-copy 16.39 (p95 44.78) ratio 0.9894 [0.9726, 1.0110]
+more rounds: velox query, 3750 pairs, CPU ms: ng-main 22.14 (p95 41.07) | ng-4bit 22.01 (p95 41.38) ratio 0.9961 [0.9880, 1.0064] | ng-copy 22.11 (p95 40.96) ratio 0.9989 [0.9915, 1.0097]
+more rounds: velox query, 3750 pairs, RSS KB: ng-main 14728.00 (p95 21708.00) | ng-4bit 14604.00 (p95 21674.60) ratio 0.9885 [0.9868, 0.9899] | ng-copy 14736.00 (p95 21429.20) ratio 1.0005 [0.9992, 1.0016]
+more rounds: load (20.55810546875, 19.11669921875, 18.154296875)
+more rounds: Sat Dec 26 12:56:15 AM +07 2026

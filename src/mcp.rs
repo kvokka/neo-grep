@@ -64,10 +64,20 @@ const TOOLS: [Tool; 3] = [
     Tool {
         name: "search",
         description: "Find code, comments and documentation by meaning. Use it first when you do not know the exact \
-                      words: ask a question, or give keywords or a symbol name. Returns the best chunks, each as \
+                      words: ask a question, or give keywords or a symbol name. With a question in plain words, always \
+                      guess `names` too: they find code that uses other words than the question. Returns the best chunks, each as \
                       `path:start-end` (the path is relative to the searched directory) and its numbered lines.",
         params: &[
             param("query", Kind::Text, "", "A question, keywords or a symbol name"),
+            param(
+                "names",
+                Kind::Text,
+                "--names=",
+                "5 to 10 strings, one per line, that probably stand in the code or text that answers the question: names \
+                 of types, functions, fields and files, APIs of libraries, configuration keys, error or log messages, \
+                 as this code base would write them. Guesses are fine and count half. Ignored if the query has an \
+                 identifier",
+            ),
             param("path", Kind::Text, "", "Directory to search. Default: the working directory of the server"),
             param("k", Kind::Number, "-k", "Number of chunks. Default: 5"),
             param("hidden", Kind::Switch, "--hidden", HIDDEN),

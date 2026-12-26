@@ -1,0 +1,199 @@
+diff --git a/ARCHITECTURE.md b/ARCHITECTURE.md
+index 3ac0560..475f6b5 100644
+--- a/ARCHITECTURE.md
++++ b/ARCHITECTURE.md
+@@ -69,6 +69,8 @@ The command ignores `sgconfig.yml` and rejects rewrites.
+
+ The [ranking recipe](src/search/recipe.rs) defines weights and limits.
+ The [build script](build.rs) converts the two static models to tables for use in place inside the binary.
++It stores each value of the dense model in four bits instead of eight, which
++[ranks as well and saves 8 MB](experiments/053-model-choice/README.md).
+
+ ### Building the index
+
+diff --git a/README.md b/README.md
+index 54eb97f..109af3c 100644
+--- a/README.md
++++ b/README.md
+@@ -175,7 +175,7 @@ A checksum failure triggers the same recovery and a diagnostic on standard error
+ - Searching one large file by name costs more CPU time than ripgrep's memory mapping.
+   See [the measurements](BENCHMARKS.md) for wall time with context, multiline matches, and long lines,
+   including unbounded patterns such as `foo\w*`, `-o`, and `-v`.
+-- The binary takes about 67 MB, including language parsers and two model tables.
++- The binary takes about 60 MB, including language parsers and two model tables.
+
+ ## How it works
+
+diff --git a/build.rs b/build.rs
+index 3831288..0cfc31d 100644
+--- a/build.rs
++++ b/build.rs
+@@ -9,6 +9,9 @@ use std::path::Path;
+
+ use serde_json::Value;
+
++/// Of the dense model.
++const TOKENS: usize = 62_500;
++
+ fn main() {
+     println!("cargo::rerun-if-env-changed=CFLAGS");
+     let flags = std::env::var("CFLAGS").unwrap_or_default();
+@@ -28,8 +31,8 @@ fn main() {
+     let write = |name: &str, bytes: &[u8]| fs::write(Path::new(&out).join(name), bytes).unwrap();
+
+     let dense = read("models/blink-code-16M-int8/model.safetensors");
+-    write("dense.vocab", &vocab_table("models/blink-code-16M-int8/tokenizer.json", 62_500));
+-    write("dense.rows", tensor(&dense, "embeddings"));
++    write("dense.vocab", &vocab_table("models/blink-code-16M-int8/tokenizer.json", TOKENS));
++    write("dense.rows", &halves(tensor(&dense, "embeddings")));
+
+     let sparse = read("models/shimmer/model.safetensors");
+     write("sparse.vocab", &vocab_table("models/shimmer/tokenizer.json", 30_000));
+@@ -70,6 +73,25 @@ fn tensor<'a>(file: &'a [u8], name: &str) -> &'a [u8] {
+     &data[bound(0)..bound(1)]
+ }
+
++/// Four bits per value instead of eight, which ranks as well (experiments/053-model-choice): whole numbers from -7 to 7 for
++/// up to 3.5 standard deviations of the table. In every byte the lower half is from the first half of a row, and the
++/// upper half from the second.
++#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
++fn halves(rows: &[u8]) -> Vec<u8> {
++    let values = || rows.iter().map(|&value| f64::from(value.cast_signed()));
++    let count = rows.len() as f64;
++    let mean = values().sum::<f64>() / count;
++    let deviation = (values().map(|x| (x - mean).powi(2)).sum::<f64>() / count).sqrt();
++    let small = |value: u8| {
++        let scaled = f64::from(value.cast_signed()) * 7.0 / (3.5 * deviation);
++        (scaled.round_ties_even().clamp(-7.0, 7.0) as i8).cast_unsigned()
++    };
++    let rows = rows.as_chunks::<{ vocab::DIM }>().0;
++    assert_eq!(rows.len(), TOKENS, "not the pinned revision");
++    let pack = |(low, high): (&u8, &u8)| small(*low) & 15 | small(*high) << 4;
++    rows.iter().map(|row| row.split_at(vocab::DIM / 2)).flat_map(|(low, high)| low.iter().zip(high).map(pack)).collect()
++}
++
+ fn vocab_table(path: &str, size: usize) -> Vec<u8> {
+     let json: Value = serde_json::from_slice(&read(path)).unwrap();
+     let pieces = json["model"]["vocab"].as_object().unwrap();
+diff --git a/src/search/parity.rs b/src/search/parity.rs
+index 3e0479c..0f618d2 100644
+--- a/src/search/parity.rs
++++ b/src/search/parity.rs
+@@ -2,7 +2,8 @@
+ //! of experiments/017-consolidation (expected values: experiments/019-recipe-port/reference.py), that of a query is
+ //! recipe.py of experiments/024-one-recipe (experiments/028-recipe-024-port/reference.py) with the vectors of
+ //! experiments/037-tune-otp-juju, the names of experiments/040-symbol-repair and what final043.py of
+-//! experiments/043-tune-gravitino-velox adds. That of its results is final043.py too.
++//! experiments/043-tune-gravitino-velox adds. The vectors and the results are those of golden.py of
++//! experiments/053-model-choice.
+
+ use std::collections::{BTreeMap, BTreeSet};
+ use std::fs;
+@@ -172,23 +173,23 @@ fn is_close(a: &Value, b: &Value) -> bool {
+ fn every_stage_of_a_query_matches_the_reference() {
+     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
+     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
+-    let reference = read_json(&Path::new(FIXTURE).join("reference-043.json"));
++    let reference = read_json(&Path::new(FIXTURE).join("reference-053.json"));
+     for expected in reference["queries"].as_array().unwrap() {
+         let ours = stages(&index, expected["query"].as_str().unwrap());
+         for stage in ["terms", "gate", "bm25f", "files"] {
+             let (ours, expected_stage) = (&ours[stage], &expected[stage]);
+             let same = is_close(ours, expected_stage) || expected_stage.is_null();
+             assert!(same, "{}: {stage}\n{ours}\n{expected_stage}", expected["query"]);
+         }
+     }
+ }
+
+-/// The last step, against final043.py of experiments/043-tune-gravitino-velox.
++/// The last step, against golden.py of experiments/053-model-choice.
+ #[test]
+ fn the_results_match_the_prototype() {
+     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
+     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
+-    for (text, expected) in read_json(&Path::new(FIXTURE).join("results-043.json")).as_object().unwrap() {
++    for (text, expected) in read_json(&Path::new(FIXTURE).join("results-053.json")).as_object().unwrap() {
+         let hits = super::rank::search(&index, &Query::new(text), 10).unwrap().into_iter();
+         let hits = hits.map(|hit| json!([index.files[hit.file].path, hit.chunk.start_line, hit.chunk.end_line]));
+         assert_eq!(hits.collect::<Vec<_>>(), *expected.as_array().unwrap(), "{text}");
+diff --git a/src/search/store.rs b/src/search/store.rs
+index 8a11ac1..5ea5950 100644
+--- a/src/search/store.rs
++++ b/src/search/store.rs
+@@ -29,7 +29,7 @@ use crate::scope::trace;
+
+ /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
+ /// grammars, the fields, their weights, the stemmer, the dense model.
+-const MAGIC: [u8; 8] = *b"ngsem007";
++const MAGIC: [u8; 8] = *b"ngsem008";
+
+ /// Build time, the number of chunks.
+ const META: u32 = 1;
+diff --git a/src/search/vector.rs b/src/search/vector.rs
+index 5a07d4a..7db4d93 100644
+--- a/src/search/vector.rs
++++ b/src/search/vector.rs
+@@ -1,22 +1,32 @@
+ //! blink-code-16M-int8, a static dense model: the direction of a text is the mean of one row per token, read in place
+-//! from tables in the binary (see build.rs).
++//! from tables in the binary, which have four bits of every value (see build.rs).
+
+ // Counts of tokens are far below 2^24, and the scaled values of a vector fit i8.
+ #![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+
+ use super::tokens::tokens;
++pub use super::vocab::DIM;
+
+-pub const DIM: usize = 256;
+-
+-static ROWS: &[[u8; DIM]] = include_bytes!(concat!(env!("OUT_DIR"), "/dense.rows")).as_chunks::<DIM>().0;
++/// Two values in a byte: the lower half is from the first half of the row, the upper half from the second.
++static ROWS: &[[u8; DIM / 2]] = include_bytes!(concat!(env!("OUT_DIR"), "/dense.rows")).as_chunks::<{ DIM / 2 }>().0;
+ static VOCAB: &[[u8; 8]] = include_bytes!(concat!(env!("OUT_DIR"), "/dense.vocab")).as_chunks::<8>().0;
+
++fn row(token: u32) -> [i8; DIM] {
++    let mut row = [0; DIM];
++    let (low, high) = row.split_at_mut(DIM / 2);
++    for ((low, high), &both) in low.iter_mut().zip(high).zip(&ROWS[token as usize]) {
++        // The shift to the right fills up with the sign.
++        (*low, *high) = ((both << 4).cast_signed() >> 4, both.cast_signed() >> 4);
++    }
++    row
++}
++
+ /// The direction of a text, at length one. Zeros when it has no known token.
+ pub fn direction(text: &str) -> [f32; DIM] {
+     let mut sums = [0_i32; DIM];
+     for token in tokens(VOCAB, text) {
+-        for (sum, &value) in sums.iter_mut().zip(&ROWS[token as usize]) {
+-            *sum += i32::from(value.cast_signed());
++        for (sum, value) in sums.iter_mut().zip(row(token)) {
++            *sum += i32::from(value);
+         }
+     }
+     let vector = sums.map(|sum| sum as f32);
+@@ -36,8 +46,8 @@ pub fn of_file(text: &str) -> Vec<i8> {
+     let mut sums = [0.0_f32; DIM];
+     for same in tokens.chunk_by(PartialEq::eq) {
+         let weight = (same.len() as f32).sqrt();
+-        for (sum, &value) in sums.iter_mut().zip(&ROWS[same[0] as usize]) {
+-            *sum += weight * f32::from(value.cast_signed());
++        for (sum, value) in sums.iter_mut().zip(row(same[0])) {
++            *sum += weight * f32::from(value);
+         }
+     }
+     let max = sums.iter().fold(1e-9, |max: f32, x| max.max(x.abs()));
+diff --git a/src/search/vocab.rs b/src/search/vocab.rs
+index 371cac7..1ee2790 100644
+--- a/src/search/vocab.rs
++++ b/src/search/vocab.rs
+@@ -3,6 +3,9 @@
+ //! A slot is a `u64`: the high 48 bits of the piece's hash, then the token id in the low 16. The text of the pieces is
+ //! not stored: a false hit needs another string with the same 48 bits in the same probe run, about 1 in 10^14 lookups.
+
++/// The number of values in a row of the dense model.
++pub const DIM: usize = 256;
++
+ /// Hash state at the start of a word.
+ pub const WORD: u64 = 0xcbf2_9ce4_8422_2325;
+ /// Hash state inside a word: the `##` pieces live in the same table under their own seed.

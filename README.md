@@ -91,16 +91,29 @@ Other differences from ast-grep include the following.
 
 ## `ng search`
 
-Run `ng search [-k K] [--hidden] [--json] QUERY [PATH]` to rank chunks of code, documentation, and configuration.
+Run `ng search [-k K] [--names NAMES] [--hidden] [--json] QUERY [PATH]` to rank chunks of code, documentation, and configuration.
 Use a question, keywords, or a symbol name. Put `--` before a query that starts with `-`.
 
 | Flag | Effect |
 | --- | --- |
 | `-k K` | Return up to `K` results. The default gives five. |
+| `--names NAMES` | Add names that the answer probably contains. See [guessed names](#guessed-names). |
 | `--hidden` | Include hidden directories. The default includes hidden files and selected directories such as `.github`. |
 | `--json` | Print one JSON object per result with `path`, `start_line`, `end_line`, and `score`. |
 
 The search skips lock files and files over 1 MB.
+
+### Guessed names
+
+A question in plain words can miss code that uses other words. Guess 5 to 10 strings that the code might contain,
+such as names of types and functions, library calls, settings, or error messages. Pass them in one argument.
+
+```bash
+ng search --names 'tokenBucket rateLimiter retryAfter "too many requests"' 'slow down a client that asks too often'
+```
+
+A guess counts half as much as a word of the question. Wrong guesses can hide the answer, so leave out names from
+another topic. If the question contains an identifier such as `getUser`, the search ignores the guesses.
 
 ## `ng mcp`
 
@@ -121,7 +134,7 @@ The server searches its starting directory and resolves relative paths from ther
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
-| `search` | `query`, `path`, `k`, `hidden` | What `ng search` prints |
+| `search` | `query`, `names`, `path`, `k`, `hidden` | What `ng search` prints |
 | `grep` | `pattern`, `path`, `ignore_case`, `fixed_strings`, `word`, `context`, `glob`, `type`, `files_with_matches`, `count`, `multiline`, `hidden`, `max_results` | What `ng grep` prints |
 | `ast` | `pattern`, `lang`, `path` | What `ng ast` prints |
 

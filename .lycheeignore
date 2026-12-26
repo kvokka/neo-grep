@@ -3,3 +3,5 @@
 # The scripts substitute the language, model, revision and filename at runtime.
 ^https[:]//huggingface\.co/datasets/code-search-net/code_search_net/resolve/main/%7Blang%7D/train-00000-of-00001\.parquet$
 ^https[:]//huggingface\.co/minishlab/\$1/resolve/\$2/\$file$
+# 051 keeps the answers of the model as they came. This address is a guess of what some code contains.
+^http[:]//localhost/$

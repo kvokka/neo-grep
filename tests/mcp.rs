@@ -52,6 +52,7 @@ fn a_client_gets_its_answers() {
     let tools = server.ask("tools/list", &json!({}))["result"]["tools"].clone();
     let names: Vec<&str> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["search", "grep", "ast"]);
+    assert_eq!(tools[0]["inputSchema"]["required"], json!(["query"]));
     assert_eq!(tools[1]["inputSchema"]["required"], json!(["pattern"]));
     assert_eq!(tools[1]["inputSchema"]["properties"]["context"]["type"], "integer");
 
@@ -82,6 +83,10 @@ fn every_tool_prints_what_its_command_prints() {
     let calls = [
         (json!({ "query": "tax of a price" }), vec!["search", "tax of a price"]),
         (json!({ "query": "--total", "k": 1, "hidden": true }), vec!["search", "-k1", "--hidden", "--", "--total"]),
+        (
+            json!({ "query": "what the state takes", "names": "tax\n--total" }),
+            vec!["search", "--names", "tax\n--total", "what the state takes"],
+        ),
         (json!({ "pattern": "total" }), vec!["grep", "total"]),
         (
             json!({ "pattern": "-> u32", "fixed_strings": true, "path": "src", "context": 1 }),

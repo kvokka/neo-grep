@@ -4,7 +4,7 @@ use std::io;
 use memchr::{memchr2, memchr3};
 
 use super::{Corrections, Live, Part, Query, Search, within};
-use crate::search::recipe::{GATE, WEAK};
+use crate::search::recipe::{COMMON, GATE, GUESSED, WEAK};
 use crate::search::segment::{Lists, Segment};
 use crate::search::shimmer;
 use crate::search::words::{edits, exact_term, is_stopword, parts, stems, terms, words};
@@ -28,9 +28,34 @@ impl Query {
         let parts = found.iter().flat_map(|(_, word)| parts(word)).collect();
         let symbol = symbol_of(&text).map(str::to_owned);
         let shimmer = shimmer::Query::new(&text);
-        let mut query = Self { joints, words, parts, symbol, members: Vec::new(), shimmer, text };
+        let mut query = Self {
+            joints,
+            words,
+            parts,
+            symbol,
+            members: Vec::new(),
+            shimmer,
+            guessed: Vec::new(),
+            meaning: text.clone(),
+            text,
+        };
         query.members = query.members_of().into_iter().map(str::to_owned).collect();
         query
+    }
+
+    /// With names that the answer probably has. They find it and rank it, but only the query itself says what is asked for.
+    /// A query with a name of its own needs no guesses, which would only draw it away.
+    pub fn with_names(mut self, names: &str) -> Self {
+        if self.symbol.is_none() && self.wanted().is_empty() {
+            let names = Self::new(names);
+            self.shimmer.add(&names.shimmer, GUESSED);
+            // Not their exact forms and joints, which weigh next to nothing here and take as long to read.
+            for term in names.content().flat_map(|(_, stems)| terms(stems.clone())) {
+                *count_of(&mut self.guessed, term) += 1.0;
+            }
+            self.meaning = format!("{} {}", self.text, names.text);
+        }
+        self
     }
 
     /// The words that say what the query is about.
@@ -74,8 +99,13 @@ impl Query {
 
     /// Reads the lists of the terms, which the segment keeps. The search will see an error again.
     pub fn warm_up(&self, segment: &Segment) {
-        for (term, _) in self.terms(&HashMap::new()) {
+        for (term, _) in self.terms(&Corrections::new()) {
             let _ = segment.lists(&term);
+        }
+        for (term, _) in &self.guessed {
+            if segment.count(term).is_ok_and(|count| !is_common(segment.len.into(), count as f64)) {
+                let _ = segment.lists(term);
+            }
         }
     }
 
@@ -219,11 +249,18 @@ impl Search<'_> {
         Ok(rarity(self.totals.chunks, (in_text + in_path) as f64))
     }
 
-    /// The terms of the query and their weights: the root of the count, times how rare the term is.
+    /// The terms of the query and their weights: the root of the count, times how rare the term is. A guessed term counts
+    /// less, and without a correction: an unknown word is a wrong guess, not a typo.
     pub(super) fn terms(&self, corrections: &Corrections) -> io::Result<Vec<(String, f64)>> {
         let mut counts = self.query.terms(corrections);
         for (term, count) in &mut counts {
             *count = count.sqrt() * self.rarity(term)?;
+        }
+        for (term, count) in &self.query.guessed {
+            if is_common(self.totals.chunks, self.count_in_text(term)?) {
+                continue;
+            }
+            *count_of(&mut counts, term.clone()) += f64::from(GUESSED) * count.sqrt() * self.rarity(term)?;
         }
         Ok(counts)
     }
@@ -246,13 +283,17 @@ impl Search<'_> {
     /// `rarity`, but for a stopword: it is in few paths, and has the longest lists of all. The number of its chunks is in
     /// the dictionary.
     fn rarity_in_text(&self, term: &str) -> io::Result<f64> {
+        Ok(rarity(self.totals.chunks, self.count_in_text(term)?))
+    }
+
+    fn count_in_text(&self, term: &str) -> io::Result<f64> {
         let mut chunks = 0;
         for (live, segment) in self.totals.live.iter().zip(&self.index.segments) {
             // Some chunks can be of files that have changed.
             chunks +=
                 if live.gaps.is_empty() { segment.count(term)? } else { live.count(&segment.lists(term)?.chunks) };
         }
-        Ok(rarity(self.totals.chunks, chunks as f64))
+        Ok(chunks as f64)
     }
 }
 /// The set of letters in a word. Both cases of a letter are the same.
@@ -280,6 +321,11 @@ pub(super) fn can_begin_part(name: &str, start: &str) -> bool {
         name.len() - at >= start.len() && pairs.all(|(a, b)| a.to_ascii_lowercase() == *b)
     };
     (0..name.len()).any(|at| begins(at) && (at == 0 || !is_inside(name[at - 1], name[at])))
+}
+
+/// Whether a guessed term that `count` of `all` chunks have is left out.
+fn is_common(all: f64, count: f64) -> bool {
+    count > COMMON.0 && count > all * COMMON.1
 }
 
 /// How much a term says that `count` of `all` have.

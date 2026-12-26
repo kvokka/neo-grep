@@ -691,3 +691,30 @@ Rules:
 - `ARCHITECTURE.md` describes the path of a query through `ng grep`, `ng ast`, `ng search` and `ng mcp`.
 - The work stops here by decision of the owner. Not won, and not planned: CPU time of a named large file (the copy out of the page cache; mmap needs `unsafe`), context flags, `-U` and one very long line on such a file, the walk without an index when little is printed, `ng search` as a process against a resident semble,
   the classes `docs` and `nl-code`. Not verified: any build but aarch64 Linux with GCC 15 and glibc 2.43.
+
+## 051-agent-names — ADOPTED (`ng search --names`, argument `names` of the MCP tool): the caller guesses names, and `nl-code` leaves the floor
+- Question: `nl-code` fails because the question has no word of the code. Does it help when the calling agent adds 5 to 10 probable names, APIs and error texts, seeing only the question and the language?
+- Result, frozen, then one run on 720 closed queries: `nl-code` file .054 -> .350, **+.297 [+.236, +.359]**, span .032 -> .285, **+.254 [+.196, +.315]**; all classes +.126 / +.109. docs, config-error and cross-lang-misc gain at both levels, nl-ident and symbol are ties. Open sets, 119 `nl-code`: +.277 [+.215, +.341] / +.238 [+.180, +.298].
+- Recipe: words of the names at half weight in BM25F, Shimmer and the vector of the query, everything else (gate, quoted messages, names of definitions) reads the question alone. Dropped when the question has an identifier; words in more than 8% of the chunks do not count.
+- **Names in the question itself lose**: nl-ident, config-error, symbols and semble's benchmark, all proven, with the same gain on `nl-code`.
+- **Half of the gain is any second wording**: a paraphrase without names, the control, brings +.157 [+.105, +.212]. Names add +.12 to +.15 to that, proven.
+- **The model remembers public code**: definitions in files younger than its training gain +.238 [+.173, +.306], older ones +.448 [+.370, +.526]. Expect the first number at most on private code.
+- **The rivals gain as much** from the same names: on closed `nl-code` a tie with zvec-grep, +.016 [-.030, +.061]. With names `ng` wins every other class at both levels.
+- By caller, `nl-code`: Opus 5.6 +.277, Sonnet 5.6 +.176, Haiku 5.5 +.112. Names of another query cost .10 to .28 in the classes without an identifier. Spelling correction of names: no effect, off.
+- Cost: wall time -3% to +3%, CPU up to +1.5%, index, memory and binary the same, about 90 more tokens for the caller. Two earlier forms took +12% and +16% wall time on `velox` and were cut before the closed run.
+- Rejected: fusion of two result lists (loses three classes), guesses for the names of definitions and functions as features.
+- Lesson: give an expansion a control of the same length, and test memory with files younger than the model.
+- Open: a paraphrase next to the names; `iggy`, `galaxy`, `orchard`, `flow` have had the run of this recipe, and its new results were not judged, so the numbers are a lower bound.
+- Found: `a_big_binary_file` in `tests/grep_split.rs` fails under load on `main` too, because ripgrep loses a line in 9 of 250 runs. `ng` gave the same output in 250 of 250. Not changed.
+- Details: experiments/051-agent-names/README.md
+## 053-model-choice — REJECTED (no model is replaced): blink-code-16M-int8 and Shimmer stay; blink in four bits failed on the closed sets
+- Question: 009 chose the static models inside semble. Are they still right inside recipe 043, where blink gives one vector per file and Shimmer scores 64 texts? Would another published model, or a smaller form, do it?
+- Result, 1,524 open queries, NDCG@10 at file level, semble's dev half / five large trees. Without blink -.025 [-.039, -.012] / -.021 [-.029, -.015], without Shimmer +.003 / -.019 [-.027, -.011], without both -.044 / -.048. `docs` pays most.
+  27 dense tables of Hugging Face, up to 410 MB and 15 of them from July 2026 or later, in the place of blink: none has an interval above zero, also when every model gets its own fitted weights. The nearest are `miru-codev3-distill-fuse` -.002 / -.002 and `potion-code-16M-v2` -.005 / -.002. `shimmer-multilingual` is level with Shimmer and 30 times larger; tables made from code models with Shimmer's method are no better.
+- **Four bits per value for blink**: binary 67.5 -> 59.5 MB, RSS of a query -1%, of a build -4 to -5%, time the same. Open: +.0002 [-.0033, +.0037] / -.0004 [-.0016, +.0008], no class loses. Closed, one run: four trees -.0006 [-.0026, +.0011], but semble's test half -.0009 [-.0069, +.0048] against a limit of -.005, and `cross-lang-misc` span -.0021 [-.0050, -.0000]. Failed by the rule, so no code changed. `053-model-choice/four-bits.patch` has it.
+- Smaller still is measurably worse: 3 bits, 128 or fewer axes, 2 and 1 bits, blink-8M, potion-base 2M to 8M.
+- `iggy`, `galaxy`, `orchard`, `flow` and the test halves had one more run of a frozen recipe. No query was read.
+- Lesson: weights fitted on 1,524 queries are worse on the set left out than those of today (trees -.004), for the models of today too. Compare fitted with fitted, or today with today.
+- Lesson: 22 repositories know a difference to +-.006. A limit of -.005 there fails often when nothing is lost. Size the closed set for the limit before the run.
+- Lesson: ripgrep drops the output of a file in 2 of 400 runs of `rg -uuu -C1` on a large file with a late NUL byte, so `a_big_binary_file` can fail without a fault of `ng`.
+- Details: experiments/053-model-choice/README.md

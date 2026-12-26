@@ -1,0 +1,104 @@
+diff --git a/src/search/parity.rs b/src/search/parity.rs
+index 3e0479c..9e1594d 100644
+--- a/src/search/parity.rs
++++ b/src/search/parity.rs
+@@ -213,3 +213,30 @@ fn benchmark_queries() {
+         }
+     }
+ }
++
++/// TEMPORARY, experiments/053: `ASK=dir DUMP=dir cargo test --release dump_053 -- --ignored`. ASK has a file per tree:
++/// `{"root": ..., "queries": [...]}`.
++#[test]
++#[ignore = "dump"]
++fn dump_053() {
++    let (ask, dump) = (std::env::var("ASK").unwrap(), std::env::var("DUMP").unwrap());
++    fs::create_dir_all(&dump).unwrap();
++    for entry in fs::read_dir(ask).unwrap() {
++        let path = entry.unwrap().path();
++        let asked = read_json(&path);
++        let root = Path::new(asked["root"].as_str().unwrap()).canonicalize().unwrap();
++        let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
++        let mut texts = BTreeMap::new();
++        let mut queries = Vec::new();
++        for text in asked["queries"].as_array().unwrap() {
++            let query = Query::new(text.as_str().unwrap());
++            let mut found = Search::new(&index, &query).dump053(&mut texts);
++            let hits = super::rank::search(&index, &query, 10).unwrap().into_iter();
++            let hits = hits.map(|h| json!([index.files[h.file].path, h.chunk.start_line, h.chunk.end_line]));
++            found["hits"] = json!(hits.collect::<Vec<_>>());
++            queries.push(found);
++        }
++        let out = Path::new(&dump).join(path.file_name().unwrap());
++        fs::write(out, json!({"queries": queries, "texts": texts}).to_string()).unwrap();
++    }
++}
+diff --git a/src/search/rank/candidates.rs b/src/search/rank/candidates.rs
+index 2f91ffd..58768e0 100644
+--- a/src/search/rank/candidates.rs
++++ b/src/search/rank/candidates.rs
+@@ -426,3 +426,64 @@ fn best(scored: impl Iterator<Item = (Place, f32)>, count: usize) -> Vec<(Place,
+     kept.truncate(count);
+     kept
+ }
++
++/// TEMPORARY, experiments/053: everything that the ranking of a query needs, so that another model can take the place of
++/// `file_vec`, `path_vec` and `shimmer`. `texts` gets what the models read.
++#[cfg(test)]
++impl Search<'_> {
++    pub fn dump053(&self, texts: &mut std::collections::BTreeMap<String, serde_json::Value>) -> serde_json::Value {
++        use crate::search::recipe::{DEFINES, NAMED};
++        use serde_json::json;
++        let c = self.candidates().unwrap();
++        let wanted: Vec<&str> = c.wanted.iter().map(String::as_str).collect();
++        let is_symbol = self.query.symbol.is_some();
++        let whole = [self.query.text.as_str()];
++        let named = c.outlines.iter().any(|outline| outline.defines(if is_symbol { &wanted } else { &whole }));
++        let members: Vec<&str> = self.query.members.iter().map(String::as_str).collect();
++        let places = if c.outlines.iter().any(|outline| outline.defines(&members)) { &members } else { &wanted };
++        let near = self.texts(&c.files, &c.pool, &c.scores);
++        let files = c.files.iter().enumerate().map(|(i, &number)| {
++            let (file, outline, f) = (&self.index.files[number], &c.outlines[i], &c.features[i]);
++            let defines = is_symbol && outline.defines(places);
++            let stem = path_names(&file.path).0;
++            let is_named = defines && wanted.iter().any(|name| name.eq_ignore_ascii_case(stem));
++            // As in `rank`.
++            let best = c.scores[i].iter().copied().fold(f32::MIN, f32::max);
++            let in_text: Vec<f32> = c.scores[i].iter().map(|score| score / best).collect();
++            let (mut shares, mut seen) = (in_text.clone(), Vec::new());
++            for (name, line) in self.asked(&wanted, outline) {
++                let step = if seen.contains(&name) { 1.0 } else { 2.0 };
++                seen.push(name);
++                for (at, chunk) in outline.chunks.iter().enumerate() {
++                    if (chunk.start_line..=chunk.end_line).contains(&line) {
++                        shares[at] = shares[at].max(step + in_text[at]);
++                    }
++                }
++            }
++            let mut order: Vec<usize> = (0..shares.len()).filter(|&chunk| shares[chunk] > 0.0).collect();
++            order.sort_by(|&a, &b| shares[b].total_cmp(&shares[a]));
++            order.truncate(12);
++            let entry = texts.entry(file.path.clone()).or_insert_with(|| {
++                let chunks: Vec<_> = outline.chunks.iter().map(|chunk| (chunk.start_line, chunk.end_line)).collect();
++                let text = crate::search::encode::clean(std::fs::read(self.index.root.join(&file.path)).unwrap());
++                json!({"chunks": chunks, "path_words": path_words(&file.path), "text": text, "near": {}})
++            });
++            for &chunk in &near[i].0 {
++                let (stem, dirs) = path_names(&file.path);
++                let chunk_text = text(&self.index.root, file, &outline.chunks[chunk]).unwrap();
++                let chunk_text = format!("{}\n{chunk_text}", outline.header(&outline.chunks[chunk]));
++                entry["near"][chunk.to_string()] = json!(format!("{} {stem} {stem} {stem} {dirs}", chunk_text.trim()));
++            }
++            json!({
++                "path": file.path,
++                "f": [f.bm, f.dens, f.shimmer, f.file_vec, f.def_name, f.lang, f.is_test, f.ex_func, f.extra_frac,
++                      f.depth_frac, f.n_lines, f.path_vec, f.doc75, f.quoted],
++                "gain": [if is_named { NAMED } else { 0.0 }, if defines { DEFINES } else { 0.0 }],
++                "order": order,
++                "near": near[i].0,
++            })
++        });
++        let files: Vec<_> = files.collect();
++        json!({"query": self.query.text, "gate": c.gate, "named": named, "files": files})
++    }
++}

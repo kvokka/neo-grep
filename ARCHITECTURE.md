@@ -87,6 +87,8 @@ and one dense vector from `blink-code-16M-int8`. The index leaves the full sourc
 
 1. The [query parser](src/search/rank/query.rs) splits and stems terms as the encoder does.
    It can correct an unknown word when it finds a close match.
+   [Guessed names](README.md#guessed-names) add terms at half weight to BM25F, Shimmer, and the query vector, without correction.
+   The other features read the question alone. A question with an identifier drops the guesses.
 2. [Candidate selection](src/search/rank/candidates.rs) reads blocks for the query terms.
    BM25F scoring selects the top 128 chunks and the top 64 distinct files.
 3. The search reads candidate outlines from the index and the text of the top 64 chunks from disk.

@@ -24,9 +24,10 @@ Read the rules for your task, including when your client lacks Engineering Princ
 | Model Context Protocol | [Server](src/mcp.rs) handles `search` with `search::Kept` and runs `grep` and `ast` in child processes. |
 
 See [the architecture](ARCHITECTURE.md) for the query paths. For semantic search, trace the file and chunk rules to
-experiments 017 and 031, ranking to 024, file vectors to 037, and names to 040.
+experiments 017 and 031, ranking to 024, file vectors to 037, names to 040, and guessed names to 051.
 The [benchmark harness](experiments/bench/README.md) covers the semble and t3code query sets.
-Update [the baseline](BENCHMARKS.md) when a measurement replaces 049 or the results for explicit file paths from 050.
+Update [the baseline](BENCHMARKS.md) when a measurement replaces 049, the results for explicit file paths from 050,
+or the guessed names from 051.
 
 ## Checks
 

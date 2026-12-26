@@ -34,6 +34,12 @@ pub const LINES_SCALE: f64 = 8.0;
 /// What a stem of a name adds to it when no definition has it.
 pub const UNDEFINED: f64 = 0.1;
 
+/// What a word of the names that the caller guesses counts, next to a word of the query: experiments/051-agent-names.
+pub const GUESSED: f32 = 0.5;
+/// A guessed word that more chunks have than this number and this share of all, as `get` or `size`, does not count: it says
+/// little, and its lists are the longest.
+pub const COMMON: (f64, f64) = (100.0, 0.08);
+
 /// The files of this many best chunks are ranked.
 pub const POOL: usize = 128;
 /// And the files of this many best chunks of different files.

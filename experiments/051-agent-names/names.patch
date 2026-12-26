@@ -1,0 +1,232 @@
+diff --git a/src/search/mod.rs b/src/search/mod.rs
+index 14d056c..62f8bbb 100644
+--- a/src/search/mod.rs
++++ b/src/search/mod.rs
+@@ -45,6 +45,9 @@ pub struct Resident(Vec<(Rules, Kept)>);
+ pub struct SearchArgs {
+     /// What to look for: a question, keywords or a symbol name
+     query: String,
++    /// Names that the answer probably has, separated by line breaks
++    #[arg(long, allow_hyphen_values = true)]
++    names: Option<String>,
+     /// Directory to search
+     #[arg(default_value = ".")]
+     path: PathBuf,
+@@ -65,7 +68,7 @@ pub fn run(args: &SearchArgs) -> anyhow::Result<bool> {
+     let shown = || args.path.display().to_string();
+     let root = args.path.canonicalize().with_context(shown)?;
+     let rules = Rules::new(&root, args.hidden);
+-    let query = Query::new(&args.query);
++    let query = Query::new(&args.query).with_names(args.names.as_deref());
+     let in_memory = || answer(&Index::in_memory(&rules)?, &query, args);
+     let out = if std::env::var_os("NG_NO_INDEX").is_some() {
+         in_memory()
+@@ -105,7 +108,7 @@ pub fn resident(args: &SearchArgs, Resident(kept): &mut Resident) -> Option<Stri
+     }
+     trace("start");
+     let rules = Rules::new(&args.path.canonicalize().ok()?, args.hidden);
+-    let query = Query::new(&args.query);
++    let query = Query::new(&args.query).with_names(args.names.as_deref());
+     let known = kept.iter().position(|(known, _)| *known == rules);
+     let (rules, mut last) = known.map_or_else(|| (rules, Kept::default()), |at| kept.remove(at));
+     let out =
+diff --git a/src/search/rank.rs b/src/search/rank.rs
+index 112ec32..db87931 100644
+--- a/src/search/rank.rs
++++ b/src/search/rank.rs
+@@ -36,6 +36,13 @@ pub struct Query {
+     /// The joints of neighbours that have at most one character between them.
+     joints: Vec<String>,
+     shimmer: shimmer::Query,
++    /// One query per name that the caller expects in the answer.
++    names: Vec<Query>,
++}
++
++/// PROTOTYPE: a weight from the environment.
++pub fn knob(name: &str, default: f64) -> f64 {
++    std::env::var(name).ok().and_then(|value| value.parse().ok()).unwrap_or(default)
+ }
+
+ /// For a stem that no file has: the closest one that exists, and how close it is.
+@@ -161,6 +168,10 @@ struct Looked {
+ pub fn search(index: &Index, query: &Query, k: usize) -> io::Result<Vec<Hit>> {
+     let search = Search::new(index, query);
+     let candidates = search.candidates()?;
++    if std::env::var_os("NG_CANDIDATES").is_some() {
++        let paths: Vec<&str> = candidates.files.iter().map(|&file| index.files[file].path.as_str()).collect();
++        eprintln!("{}", serde_json::to_string(&paths)?);
++    }
+     let hits = search.rank(candidates, k);
+     trace("rank");
+     Ok(hits)
+diff --git a/src/search/rank/candidates.rs b/src/search/rank/candidates.rs
+index 2f91ffd..c6226f2 100644
+--- a/src/search/rank/candidates.rs
++++ b/src/search/rank/candidates.rs
+@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
+ use std::io;
+
+ use super::query::{can_begin_part, first_letters, had, letters, rarity, said, strings};
+-use super::{Candidates, Looked, Part, Place, Search, within};
++use super::{knob, Candidates, Looked, Part, Place, Search, within};
+ use crate::scope::{par_map, trace};
+ use crate::search::encode::{Encoded, file_name_stems, file_name_term, path_names};
+ use crate::search::index::text;
+@@ -72,7 +72,12 @@ impl Search<'_> {
+             gate = 0.0;
+         }
+         let paths: Vec<&str> = files.iter().map(|&file| self.index.files[file].path.as_str()).collect();
+-        let direction = vector::direction(&self.query.text);
++        let guessed: Vec<&str> = self.query.names.iter().map(|name| name.text.as_str()).collect();
++        let direction = if knob("NG_N_VEC", 0.0) > 0.0 && !guessed.is_empty() {
++            vector::direction(&format!("{} {}", self.query.text, guessed.join(" ")))
++        } else {
++            vector::direction(&self.query.text)
++        };
+         let of_files = if definers > 0 {
+             // A defined name says more by its count than by its meaning: the file that is about it has it most.
+             let sums: Vec<f64> = scores.iter().map(|chunks| chunks.iter().copied().map(f64::from).sum()).collect();
+@@ -90,26 +95,44 @@ impl Search<'_> {
+             unexplained = self.unexplained(&content, &paths)?;
+             trace("explain the file names");
+         }
++        let def_weight = knob("NG_N_DEF", 0.5);
++        let mut guesses = vec![0.0; files.len()];
++        if def_weight > 0.0 {
++            for name in &self.query.names {
++                let content = name.content_stems(&corrections);
++                if content.is_empty() {
++                    continue;
++                }
++                for (guess, outline) in guesses.iter_mut().zip(&outlines) {
++                    *guess = f64::max(*guess, def_weight * self.best_name(&content, outline)?.0);
++                }
++            }
++        }
++        let func_weight = knob("NG_N_FUNC", 0.5);
++        let is_guess = |name: &str| self.query.names.iter().any(|guess| guess.words.iter().any(|(word, _)| word == name));
+         let words: HashSet<String> = self.query.words.iter().map(|(word, _)| word.to_lowercase()).collect();
+         let asks_for_tests = words.iter().any(|word| is_word_for_tests(word));
+         let flag = |is_set| f64::from(u8::from(is_set));
+         // Per extension, of which there are few: the names of the languages are in one long list.
+         let mut asked: HashMap<String, bool> = HashMap::new();
+         let mut asks_for_language = |extension: String| {
+             let is_asked = |extension: &String| words.contains(extension) || words.contains(lang::name(extension));
+             *asked.entry(extension).or_insert_with_key(is_asked)
+         };
+         let features = paths.iter().enumerate().map(|(i, path)| {
+             let (dens, doc75) = density[i];
+             Features {
+                 bm: f64::from(scores[i].iter().copied().fold(f32::MIN, f32::max)) / 10.0,
+                 dens,
+                 shimmer: shimmer[i],
+                 file_vec: of_files[i],
+-                def_name: names[i].0,
++                def_name: f64::max(names[i].0, guesses[i]),
+                 lang: flag(asks_for_language(lang::extension(path))),
+                 is_test: flag(!asks_for_tests && is_test(path)),
+-                ex_func: flag(outlines[i].definitions().any(|(name, _, is_fn)| is_fn && wanted.contains(&name))),
++                ex_func: f64::max(
++                    flag(outlines[i].definitions().any(|(name, _, is_fn)| is_fn && wanted.contains(&name))),
++                    func_weight * flag(func_weight > 0.0 && outlines[i].definitions().any(|(name, _, is_fn)| is_fn && is_guess(name))),
++                ),
+                 extra_frac: gate * unexplained[i],
+                 depth_frac: gate * depth(path) / (self.totals.depth / self.totals.files + 1.0),
+                 n_lines: gate * f64::from(outlines[i].lines).ln_1p() / LINES_SCALE,
+diff --git a/src/search/rank/query.rs b/src/search/rank/query.rs
+index be854f1..492bc27 100644
+--- a/src/search/rank/query.rs
++++ b/src/search/rank/query.rs
+@@ -3,7 +3,7 @@ use std::io;
+
+ use memchr::{memchr2, memchr3};
+
+-use super::{Corrections, Live, Part, Query, Search, within};
++use super::{knob, Corrections, Live, Part, Query, Search, within};
+ use crate::search::recipe::{GATE, WEAK};
+ use crate::search::segment::{Lists, Segment};
+ use crate::search::shimmer;
+@@ -28,11 +28,24 @@ impl Query {
+         let parts = found.iter().flat_map(|(_, word)| parts(word)).collect();
+         let symbol = symbol_of(&text).map(str::to_owned);
+         let shimmer = shimmer::Query::new(&text);
+-        let mut query = Self { joints, words, parts, symbol, members: Vec::new(), shimmer, text };
++        let mut query = Self { joints, words, parts, symbol, members: Vec::new(), shimmer, text, names: Vec::new() };
+         query.members = query.members_of().into_iter().map(str::to_owned).collect();
+         query
+     }
+
++    /// A symbol says exactly what it wants, so names are for all other queries.
++    pub fn with_names(mut self, names: Option<&str>) -> Self {
++        let is_named = knob("NG_N_GUARD", 0.0) > 0.0 && !self.wanted().is_empty();
++        let Some(names) = names.filter(|_| self.symbol.is_none() && !is_named) else { return self };
++        self.names = names.lines().filter(|name| !name.trim().is_empty()).map(Self::new).collect();
++        let weight = knob("NG_N_SHIMMER", 0.5);
++        if weight > 0.0 {
++            #[allow(clippy::cast_possible_truncation)]
++            self.shimmer.add(&shimmer::Query::new(&names.replace('\n', " ")), weight as f32);
++        }
++        self
++    }
++
+     /// The words that say what the query is about.
+     fn content(&self) -> impl Iterator<Item = &(String, Vec<String>)> {
+         self.words.iter().filter(|(word, _)| !is_stopword(word))
+@@ -74,7 +87,7 @@ impl Query {
+
+     /// Reads the lists of the terms, which the segment keeps. The search will see an error again.
+     pub fn warm_up(&self, segment: &Segment) {
+-        for (term, _) in self.terms(&HashMap::new()) {
++        for (term, _) in self.terms(&HashMap::new()).into_iter().chain(self.names.iter().flat_map(|name| name.terms(&HashMap::new()))) {
+             let _ = segment.lists(&term);
+         }
+     }
+@@ -205,7 +218,8 @@ impl Search<'_> {
+
+     pub(super) fn corrections(&self) -> io::Result<Corrections> {
+         let mut corrections = HashMap::new();
+-        for stem in self.query.words.iter().flat_map(|(_, stems)| stems) {
++        let names = self.query.names.iter().filter(|_| knob("NG_N_FIX", 0.0) > 0.0);
++        for stem in std::iter::once(self.query).chain(names).flat_map(|query| &query.words).flat_map(|(_, stems)| stems) {
+             if let Some(correction) = self.correction(stem)? {
+                 corrections.insert(stem.clone(), correction);
+             }
+@@ -225,6 +239,17 @@ impl Search<'_> {
+         for (term, count) in &mut counts {
+             *count = count.sqrt() * self.rarity(term)?;
+         }
++        // A term counts once, by its best name: ten guesses about one thing share most of their words.
++        let mut guessed: Vec<(String, f64)> = Vec::new();
++        for (term, count) in self.query.names.iter().flat_map(|name| name.terms(corrections)) {
++            let known = count_of(&mut guessed, term);
++            *known = if knob("NG_N_SUM", 0.0) > 0.0 { *known + count } else { known.max(count) };
++        }
++        let weight = knob("NG_N_BM", 0.5);
++        for (term, count) in guessed {
++            let more = weight * count.sqrt() * self.rarity(&term)?;
++            *count_of(&mut counts, term) += more;
++        }
+         Ok(counts)
+     }
+
+diff --git a/src/search/shimmer.rs b/src/search/shimmer.rs
+index 6bcf4e2..1141ee4 100644
+--- a/src/search/shimmer.rs
++++ b/src/search/shimmer.rs
+@@ -41,6 +41,16 @@ impl Query {
+         Self(tokens.chunk_by(PartialEq::eq).map(weigh).collect())
+     }
+
++    /// With the tokens of another query, which count by `weight`.
++    pub fn add(&mut self, other: &Self, weight: f32) {
++        for &(token, more) in &other.0 {
++            match self.0.binary_search_by_key(&token, |(token, _)| *token) {
++                Ok(at) => self.0[at].1 += weight * more,
++                Err(at) => self.0.insert(at, (token, weight * more)),
++            }
++        }
++    }
++
+     pub fn score(&self, text: &str) -> f32 {
+         let (mut length, mut sums) = (0.0, vec![0.0; self.0.len()]);
+         for token in tokens(VOCAB, text) {

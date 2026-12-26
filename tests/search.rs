@@ -46,3 +46,29 @@ fn errors_and_empty_results_have_their_exit_codes() {
     assert_eq!(search(&["x", empty.to_str().unwrap()]).status.code(), Some(1));
     std::fs::remove_dir(empty).unwrap();
 }
+
+#[test]
+fn guessed_names_find_code_that_uses_other_words() {
+    let first = |args: &[&str]| {
+        let text = String::from_utf8(search(&[&["--json", "-k", "3"], args].concat()).stdout).unwrap();
+        serde_json::from_str::<serde_json::Value>(text.lines().next().unwrap_or("{}")).unwrap()["path"].clone()
+    };
+    let question = "be patient with a peer that is busy";
+    assert_ne!(first(&[question, "repo"]), "web/httpClient.ts");
+    // One right guess among wrong ones is enough, and an unknown word is no typo of a known one.
+    assert_eq!(first(&["--names", "isRetryable\nbackoffPolicy\nzzqueue", question, "repo"]), "web/httpClient.ts");
+    assert_eq!(first(&["--names=--wrong\nretry_policy", question, "repo"]), "web/httpClient.ts");
+}
+
+#[test]
+fn guessed_names_do_not_draw_a_query_away_from_its_own_name() {
+    for query in ["SessionStore", "SessionStore: when does an entry expire", "auth.Session"] {
+        let plain = search(&["--json", query, "repo"]).stdout;
+        assert_ne!(plain, [] as [u8; 0]);
+        assert_eq!(search(&["--json", "--names", "isRetryable HttpClient", query, "repo"]).stdout, plain, "{query}");
+    }
+    let question = "where does an entry expire";
+    let plain = search(&["--json", question, "repo"]).stdout;
+    assert_eq!(search(&["--json", "--names", "", question, "repo"]).stdout, plain);
+    assert_ne!(search(&["--json", "--names", "isRetryable HttpClient", question, "repo"]).stdout, plain);
+}

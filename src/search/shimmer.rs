@@ -41,6 +41,16 @@ impl Query {
         Self(tokens.chunk_by(PartialEq::eq).map(weigh).collect())
     }
 
+    /// Adds the tokens of another query, which count by `share`.
+    pub fn add(&mut self, other: &Self, share: f32) {
+        for &(token, weight) in &other.0 {
+            match self.0.binary_search_by_key(&token, |(token, _)| *token) {
+                Ok(at) => self.0[at].1 += share * weight,
+                Err(at) => self.0.insert(at, (token, share * weight)),
+            }
+        }
+    }
+
     pub fn score(&self, text: &str) -> f32 {
         let (mut length, mut sums) = (0.0, vec![0.0; self.0.len()]);
         for token in tokens(VOCAB, text) {
