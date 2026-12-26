@@ -18,6 +18,5 @@ nl-code by tree, file / span
   zvec-grep-short: fair 0.268 / 0.179, juju 0.129 / 0.059, otp 0.149 / 0.101, gravitino 0.024 / 0.004, velox 0.051 / 0.026
 
 first call with the build, s (shared machine): ng 18 9 6 18 14; semble 27 18 5 18 38; semble-all 38 14 5 14 25; zvec-grep 448 254 187 267 177; zvec-grep-short 9 5 3 4 5
-peak RSS, MB (semble: this process; the others: the largest child): ng 332 332 332 332 332; semble 2620 2620 2620 2620 2620; semble-all 2621 2621 2621 2621 2621; zvec-grep 2056 2056 2056 2209 2209; zvec-grep-short 676 676 676 676 676
 median query, ms (ng and zvec-grep: a process each; semble: in process): ng 41 30 28 55 33; semble 73 53 37 54 66; semble-all 62 31 15 17 28; zvec-grep 1962 2023 1304 1861 1956; zvec-grep-short 1062 2326 1207 2620 1892
 errors: ng 0, semble 0, semble-all 0, zvec-grep 0, zvec-grep-short 0

@@ -2,12 +2,17 @@
 import sys
 
 import numpy as np
-from encode import load
+from encode import load, shards
 from lab import CACHE, TREES
 
 
-def score(name, tree, block=1 << 16):
-    queries, chunks, ends, v = load(name, tree)
+def score(name, tree):
+    parts = [score_part(name, tree, n) for n in range(len(shards(name, tree)))]
+    return tuple(np.concatenate(x, axis=-1) for x in zip(*parts))
+
+
+def score_part(name, tree, part, block=1 << 16):
+    queries, chunks, ends, v = load(name, tree, part)
     if len(v) == len(chunks):
         return chunks, np.concatenate(queries) @ v.astype(np.float32).T
     out, starts, at = np.empty((len(queries), len(chunks)), np.float32), ends - np.diff(ends, prepend=0), 0

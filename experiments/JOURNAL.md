@@ -718,3 +718,17 @@ Rules:
 - Lesson: 22 repositories know a difference to +-.006. A limit of -.005 there fails often when nothing is lost. Size the closed set for the limit before the run.
 - Lesson: ripgrep drops the output of a file in 2 of 400 runs of `rg -uuu -C1` on a large file with a late NUL byte, so `a_big_binary_file` can fail without a fault of `ng`.
 - Details: experiments/053-model-choice/README.md
+
+## 052-model-ceiling — MEASURED: no code change. The queries are sound, a 149M model finds what `ng` misses, and the law keeps it out
+- Question: does `nl-code` need a large model? Is the loss in size, context, ranking, or in the queries and labels? 119 open queries, all of five trees encoded with LateOn-Code-edge (17M) and LateOn-Code (149M), denserepr-code (48M) and Qwen3-Embedding-0.6B on a declared sample of 17,231 chunks, Qwen3-Reranker-0.6B on one pool.
+- **Queries and labels are not to blame**: blind judges called 39 of 40 targets a full answer, and 4 of 563 unlabelled results.
+- **Retrieval is**: `ng` has the target file among its candidates for 29 of 119. File in the first 64 of the tree: BM25F .235, blink per chunk .319, 17M .261, **149M .504**. Ranking is second: with every target in the pool `ng` .152, 149M .377, Qwen3 .356, **reranker .507** file NDCG@10, best possible .922.
+- Context alone gives nothing: 17M with context is level with static vectors (file @64 +.067 [-.017, +.151] over MaxSim). Size does inside one family, 149M over 17M +.244 [+.151, +.336]. As embeddings 596M and 48M are level, +.015 [-.015, +.047] on the same pool.
+- `ng` + 149M, whole trees, weight chosen on the other trees: `nl-code` **+.084 [+.043, +.127] / +.047 [+.012, +.084]**, docs +.104 / +.100, cross-lang-misc +.095 / +.100, no class loses. The reranker alone on a pool of 54 chunks: +.071 [+.040, +.106] / +.031 [+.005, +.059]. `ng` + 17M: +.016 [-.002, +.035], not enough.
+- Price on t3code: 4.7 h of encoding and 4.5 GB of vectors for 149M, 15 min and 1.8 GB for 17M, 2.1 h and 114 MB for 48M, 17 s per query for the reranker. `ng`: 2.7 s, 52 MB, 6.6 ms.
+- Decision: the accuracy passes the threshold, the law on `tiny` does not, so nothing was built and the held-out sets were not run. An optional index with a larger model is a decision for the owner. The names of 051 bring three times as much on the same queries for free.
+- Lesson: a sample whose hard neighbours come from other signals flatters a new model by .08 to .10 at 10. Read one whole tree before believing it.
+- Lesson: a pool cannot judge the signals that chose it once the missed targets are put in.
+- Lesson: `ru_maxrss` of a child starts with the memory of its parent, and semble obeys the `.gitignore` of the current directory: from the root it finds no file and reports zero without an error.
+- Open: a model on top of the names; the 48M model on whole trees; 4B and 8B models.
+- Details: experiments/052-model-ceiling/README.md

@@ -41,12 +41,16 @@ def main(name, *trees):
                 print(folder, tree, at + len(part), "of", len(chunks), f"{len(part) / (time.time() - started):.0f}/s", flush=True)
 
 
-def load(name, tree):
-    """(vectors of the queries, chunks, vectors): a list of arrays per query, and the ends of every chunk when it has many."""
+def shards(name, tree):
+    return [p for p in sorted((CACHE / "vectors" / name / tree).glob("[0-9]*.npz")) if ".part" not in p.name]
+
+
+def load(name, tree, part=None):
+    """(vectors of the queries, chunks, vectors): a list of arrays per query, and the ends of every chunk when it has many. part: one shard, since all of `lateon` on t3code take 4.7 GB."""
     home = CACHE / "vectors" / name / tree
     q = np.load(home / "queries.npz")
     queries = np.split(q["v"].astype(np.float32), q["ends"][:-1])
-    parts = [np.load(p) for p in sorted(home.glob("[0-9]*.npz")) if ".part" not in p.name]
+    parts = [np.load(p) for p in shards(name, tree)[slice(None) if part is None else slice(part, part + 1)]]
     v, sizes = np.concatenate([p["v"] for p in parts]), np.concatenate([np.diff(p["ends"], prepend=0) for p in parts])
     return queries, np.concatenate([p["chunks"] for p in parts]), np.cumsum(sizes), v
 

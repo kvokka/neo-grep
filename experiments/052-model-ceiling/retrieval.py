@@ -28,12 +28,12 @@ def estimate(t, own, uniform, far, s, chunks, files):
     # Of files, the best of the sampled chunks: the target chunks and the 8 best by edge.
     best_file, best_chunk = np.nanmax(np.where(inside, s, np.nan)), np.nanmax(s[chunks])
     ranks = []
-    for best, by_file in ((best_file, True), (best_chunk, False)):
-        above = pool[s[pool] > best]
+    for limit, by_file in ((best_file, True), (best_chunk, False)):
+        above = pool[s[pool] > limit]
         n = 1 + (len(set(t.file[above]) - set(files)) if by_file else len(above))
         for stratum in own["strata"]:
-            n += stratum["of"] / len(stratum["chunks"]) * (s[stratum["chunks"]] > best).sum()
-        n += far / max(len(uniform), 1) * (s[uniform] > best).sum()
+            n += stratum["of"] / len(stratum["chunks"]) * (s[stratum["chunks"]] > limit).sum()
+        n += far / max(len(uniform), 1) * (s[uniform] > limit).sum()
         ranks.append(n)
     return tuple(ranks)
 
@@ -74,7 +74,7 @@ def whole(guess, tree_of):
         for n in names:
             print(f"| {n}, estimate | {row(guess[n][own])} | |")
         for a, b, why in (("edge-f32-whole", "maxsim", "context"), ("edge-f32-whole", "static", "context"), ("denserepr-whole", "static", "context, one vector"), ("lateon-whole", "edge-f32-whole", "size, one family"), ("lateon-whole", "denserepr-whole", "size"), ("lateon-whole", "static", "context and size"), ("lateon-whole", "bm25f", "")):
-            if a in true:
+            if a in true and b in true:
                 d = ndcg[a] - ndcg[b]
                 print(f"{a} - {b}: " + "; ".join(f"{w} @{k} {cell((true[a][:, j] <= k).astype(float) - (true[b][:, j] <= k))}" for j, w in enumerate(("file", "chunk")) for k in (10, 64, 256)) + f"; NDCG {cell(d[:, 0])} / {cell(d[:, 1])}", why)
 
