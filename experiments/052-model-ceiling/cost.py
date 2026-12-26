@@ -82,13 +82,18 @@ def reranker():
         print(f"reranker: {(HOME / FILES['reranker']).stat().st_size / 1e6:.0f} MB, {wall * 1000:.0f} ms wall and {spent * 1000:.0f} ms CPU per chunk, {of_process(pid)[1]:.0f} MB; a pool of 60 takes {wall * 60:.1f} s", flush=True)
 
 
+TIMED = """import os, subprocess, sys, time
+start = time.perf_counter()
+process = subprocess.Popen(sys.argv[1:], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+_, status, use = os.wait4(process.pid, 0)
+print(time.perf_counter() - start, use.ru_utime + use.ru_stime, use.ru_maxrss / 1024)
+sys.exit(status != 0)"""
+
+
 def timed(cmd, cwd=None, env=None):
-    """(wall, CPU, peak RSS in MB) of a process."""
-    start = time.perf_counter()
-    process = subprocess.Popen([str(c) for c in cmd], cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    _, status, use = os.wait4(process.pid, 0)
-    assert status == 0, cmd
-    return time.perf_counter() - start, use.ru_utime + use.ru_stime, use.ru_maxrss / 1024
+    """(wall, CPU, peak RSS in MB) of a process. It is started by a small one: Linux counts the memory of the parent at the start, and this process is large."""
+    out = subprocess.run([sys.executable, "-I", "-S", "-c", TIMED, *map(str, cmd)], cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
+    return tuple(map(float, out.split()))
 
 
 def ng():
@@ -98,6 +103,7 @@ def ng():
         subprocess.run(["rm", "-rf", index], check=True)
         builds.append(timed([exe, "index", root, "--only", "semantic"], env=env))
     size = sum(p.stat().st_size for p in index.rglob("*") if p.is_file())
+    subprocess.run([exe, "index", root], env=env, check=True, capture_output=True)  # the list of files is in the index for `ng grep`: a search without it walks the tree
     tree = [q["query"] for q in Tree("fair").queries if q["class"] == "nl-code"]
     laps = [timed([exe, "search", "--json", "-k", "10", "--", q], root, env) for q in tree[:1] * 5 + tree * 10][5:]
     b, q = np.median(builds, 0), np.median(laps, 0)

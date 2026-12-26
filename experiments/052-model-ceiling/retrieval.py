@@ -53,7 +53,8 @@ def alone(t, s, q):
 
 def whole(guess, tree_of):
     """The trees that the models of the sample have also seen whole: true ranks next to the estimate for the same queries."""
-    for names, trees in ((("edge-f32",), TREES), (("edge-f32", "denserepr", "lateon"), [t for t in TREES if all((CACHE / f"scores/{n}-whole-{t}.npz").exists() for n in ("denserepr", "lateon"))])):
+    for names in (("edge-f32", "lateon"), ("edge-f32", "denserepr", "lateon")):
+        trees = [t for t in TREES if all((CACHE / f"scores/{n}-whole-{t}.npz").exists() for n in names)]
         if not trees:
             continue
         true, ndcg = {}, {}
@@ -72,7 +73,7 @@ def whole(guess, tree_of):
             print(f"| {n} | {row(v)} | {ndcg[n][:, 0].mean():.3f} / {ndcg[n][:, 1].mean():.3f} |")
         for n in names:
             print(f"| {n}, estimate | {row(guess[n][own])} | |")
-        for a, b, why in (("edge-f32-whole", "maxsim", "context"), ("edge-f32-whole", "static", "context"), ("denserepr-whole", "static", "context, one vector"), ("lateon-whole", "edge-f32-whole", "size, one family"), ("lateon-whole", "denserepr-whole", "size"), ("lateon-whole", "bm25f", "")):
+        for a, b, why in (("edge-f32-whole", "maxsim", "context"), ("edge-f32-whole", "static", "context"), ("denserepr-whole", "static", "context, one vector"), ("lateon-whole", "edge-f32-whole", "size, one family"), ("lateon-whole", "denserepr-whole", "size"), ("lateon-whole", "static", "context and size"), ("lateon-whole", "bm25f", "")):
             if a in true:
                 d = ndcg[a] - ndcg[b]
                 print(f"{a} - {b}: " + "; ".join(f"{w} @{k} {cell((true[a][:, j] <= k).astype(float) - (true[b][:, j] <= k))}" for j, w in enumerate(("file", "chunk")) for k in (10, 64, 256)) + f"; NDCG {cell(d[:, 0])} / {cell(d[:, 1])}", why)

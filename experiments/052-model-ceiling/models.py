@@ -18,7 +18,7 @@ class Onnx:
 
     FILES = {"edge": "model_int8.onnx", "edge-f32": "model.onnx", "lateon": "model_int8.onnx", "lateon-f32": "model.onnx", "denserepr": "onnx/model.onnx"}
 
-    def __init__(self, name, workers=9):
+    def __init__(self, name, workers=6):  # with nine, `lateon` takes 2.8 GB
         import onnxruntime as ort
         from tokenizers import Tokenizer
 

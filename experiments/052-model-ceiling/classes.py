@@ -55,7 +55,7 @@ def main(model, names):
         new, picks = chosen({k: v for k, v in grid.items() if k[0] == join}, trees, names)
         d = new - now
         print(f"\n### `{model}` in the {'ranking of the candidates of ng' if join == 'ranking' else f'ranking, and its {JOIN} best files join the candidates'}\n")
-        print("chosen on the other four: " + ", ".join(f"{k} {v[1]} {v[2]}" for k, v in picks.items()) + "\n")
+        print("chosen on the other trees: " + ", ".join(f"{k} {v[1]} {v[2]}" for k, v in picks.items()) + "\n")
         print("| | n | now, file / span | file | span | better / worse | lines in the top 5 |\n|" + " --- |" * 7)
         for name, m in [("all", now[:, 0] > -1), *((c, classes == c) for c in sorted(set(classes))), *((s, trees == s) for s in names)]:
             print(f"| {name} | {m.sum()} | {now[m, 0].mean():.3f} / {now[m, 1].mean():.3f} | {cell(d[m, 0])} | {cell(d[m, 1])} | {(d[m, 0] > 1e-9).sum()} / {(d[m, 0] < -1e-9).sum()} | {now[m, 3].mean():.0f} -> {new[m, 3].mean():.0f} |")

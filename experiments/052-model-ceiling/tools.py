@@ -23,7 +23,6 @@ def main():
     for n in TOOLS:
         print(f"  {n}: " + ", ".join(f"{tree} " + " / ".join(f"{np.mean([q[k]['ndcg10'] for q in r['queries'] if q['class'] == 'nl-code']):.3f}" for k in ("file", "span")) for tree, r in runs[n]))
     print("\nfirst call with the build, s (shared machine): " + "; ".join(f"{n} " + " ".join(f"{r['build_s']:.0f}" for _, r in v) for n, v in runs.items()))
-    print("peak RSS, MB (semble: this process; the others: the largest child): " + "; ".join(f"{n} " + " ".join(str(r["rss_mb"]) for _, r in v) for n, v in runs.items()))
     print("median query, ms (ng and zvec-grep: a process each; semble: in process): " + "; ".join(f"{n} " + " ".join(f"{np.median([q['ms'] for q in r['queries']]):.0f}" for _, r in v) for n, v in runs.items()))
     print("errors: " + ", ".join(f"{n} {sum('error' in q for _, r in v for q in r['queries'])}" for n, v in runs.items()))
 
