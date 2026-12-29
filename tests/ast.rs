@@ -38,7 +38,9 @@ fn age(path: &Path) {
 /// The tree that the queries run on, in a new directory `tree` below the returned one, and its index.
 fn fixture(name: &str) -> PathBuf {
     let fixtures = Path::new(FIXTURES);
-    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
+    // `target` can be a link, and the index knows a file by its real path.
+    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).canonicalize().expect("find the target directory");
+    let work = target.join(format!("{name}-{}", std::process::id()));
     let tree = work.join("tree");
     copy(&fixtures.join("tree"), &tree);
     std::fs::create_dir(tree.join(".git")).expect("mark the root of the index");

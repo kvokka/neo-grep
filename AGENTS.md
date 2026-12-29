@@ -35,6 +35,6 @@ Run `mise install` and `mise run fetch-models` in a new checkout.
 Run `mise run check` for formatting, pedantic Clippy, dependency checks, and tests.
 Run `mise run docs` for prose and links.
 
-Use Conventional Commits. Both Git stages use [prek](.pre-commit-config.yaml).
-With access to `kvokka/engineering-principles`, run `mise x -- prek prepare-hooks`.
-If no hook manager handles `pre-commit` and `commit-msg`, run `mise x -- prek install`.
+Use Conventional Commits. Git runs the [hooks of this repository](hk.pkl) through hk,
+together with the [shared hooks](https://github.com/kvokka/dotfiles#git-hooks) that also install hk.
+Run `hk check --all` to check every file and `hk fix --all` to repair what the hooks can.

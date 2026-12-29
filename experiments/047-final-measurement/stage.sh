@@ -4,8 +4,8 @@
 X=$(cd "$(dirname "$0")/.." && pwd)
 C=${STAGE_CACHE:-$X/_cache/047r}
 M=$HOME/.local/share/mise/installs
-PATH=$(ls -d $M/ripgrep/16.0/ripgrep-*):$M/ast-grep/0.51:$M/hyperfine/latest/.mise-bins:$M/python/3.15/bin:$PATH
-export PATH NG=$C/ng SPAWN=$C/bin/spawn NG_INDEX_DIR=$C/idx NG_AUTO_INDEX=0
+PATH=$(ls -d "$M"/ripgrep/16.0/ripgrep-*):$M/ast-grep/0.51:$M/hyperfine/latest/.mise-bins:$M/python/3.15/bin:$PATH
+export PATH NG="$C/ng" SPAWN="$C/bin/spawn" NG_INDEX_DIR="$C/idx" NG_AUTO_INDEX=0
 name=$1; shift
 busy() { LC_ALL=C top -bn2 -d "${1:-3}" | awk '/^%Cpu/ {idle = $8} END {print int(100 - idle)}'; }
 log=$C/stages.log

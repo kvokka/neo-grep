@@ -3,15 +3,28 @@
   "mode": "full",
   "schedule": ["* * 24-31 12 *", "* * * * 0"],
   "updateNotScheduled": false,
-  "pre-commit": { "enabled": true },
   "packageRules": [
     {
-      "matchManagers": ["mise", "pre-commit"],
+      "matchManagers": ["mise"],
       "matchDatasources": ["github-tags", "github-releases"],
       "groupName": "{{{packageName}}}"
+    },
+    {
+      "description": "The workflow and the checks come from one commit. Run `mise lock` on the branch: Renovate can't",
+      "matchDepNames": ["kvokka/gh-workflows"],
+      "groupName": "kvokka/gh-workflows"
     }
   ],
   "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^mise\\.toml$/"],
+      "matchStrings": ["\"http:gh-workflows\" = \\{ version = \"(?<currentDigest>[a-f0-9]{40})\""],
+      "depNameTemplate": "kvokka/gh-workflows",
+      "packageNameTemplate": "https://github.com/kvokka/gh-workflows",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    },
     {
       "customType": "regex",
       "managerFilePatterns": ["/(^|/)\\.vale\\.ini$/"],
