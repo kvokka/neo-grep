@@ -22,5 +22,5 @@ List new `ng` variables in [the user guide](../../README.md#environment-variable
 👑 Keep the 500-line source limit. Use 300 seconds per test and 600 seconds for the full check.
 Use the defaults in [mise.toml](../../mise.toml) unless the caller supplies a budget.
 
-👑 Run private Engineering Principles hooks on developer machines.
-Use public tools for Rust and documentation in [GitHub Actions](../../.github/workflows/checks.yml).
+👑 Run the checks of [kvokka/gh-workflows](https://github.com/kvokka/gh-workflows) on a commit and in CI.
+Use public tools for Rust and documentation in [GitHub Actions](../../.github/workflows).
