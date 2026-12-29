@@ -21,13 +21,7 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-          fetch-depth: 0
       - uses: jdx/mise-action@v5.7.0
-      - name: Scan incoming commits
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: mise exec -- gitleaks git --redact --log-opts="--diff-merges=first-parent $BASE..$HEAD_SHA"
       - name: Check documentation
         if: ${{ !cancelled() }}
         run: mise run docs --offline

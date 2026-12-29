@@ -3,10 +3,9 @@
   "mode": "full",
   "schedule": ["* * 24-31 12 *", "* * * * 0"],
   "updateNotScheduled": false,
-  "pre-commit": { "enabled": true },
   "packageRules": [
     {
-      "matchManagers": ["mise", "pre-commit"],
+      "matchManagers": ["mise"],
       "matchDatasources": ["github-tags", "github-releases"],
       "groupName": "{{{packageName}}}"
     }

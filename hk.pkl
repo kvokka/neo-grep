@@ -1,0 +1,47 @@
+/// The Git hooks of this repository alone. hk adds the ones that every repository of the owner shares:
+/// https://github.com/kvokka/dotfiles#git-hooks. A step of the same name here replaces the shared one.
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// The tests read these files byte by byte.
+local fixtures = "tests/{fixtures,recipe}/**"
+
+steps {
+  ["mixed_line_ending"] = (Builtins.mixed_line_ending) { exclude = fixtures }
+  ["newlines"] = (Builtins.newlines) { exclude = fixtures }
+  ["trailing_whitespace"] = (Builtins.trailing_whitespace) { exclude = fixtures }
+
+  // The labels of 042 stay as the judges gave them.
+  ["check_added_large_files"] = (Builtins.check_added_large_files) {
+    exclude = "experiments/042-heldout-sets-3/pooled_{flow,orchard}.jsonl"
+  }
+
+  // These scripts produced the published measurements and stay as they ran. Many split unquoted variables on purpose.
+  // Without patches, like the shared step: they would add those quotes.
+  ["shellcheck"] = (Builtins.shellcheck) {
+    check_diff = null
+    check_after_diff = false
+    exclude = List(
+      "experiments/047-final-measurement/{accuracy,equality,exact,index,rss,semantic}.sh",
+      "experiments/048-named-paths/{equality,named}.sh",
+      "experiments/049-final-measurement-2/{accuracy,equality,exact,semantic}.sh",
+      "experiments/050-named-files/equality.sh"
+    )
+  }
+
+  // The experiments are packages of their own, and `cargo fmt` of the check leaves them out too.
+  ["rustfmt"] = (Builtins.rustfmt) {
+    glob = List("build.rs", "src/**/*.rs", "tests/**/*.rs")
+    exclude = fixtures
+  }
+  ["check"] {
+    glob = List(
+      "build.rs", "src/**", "tests/**", ".cargo/**", "scripts/**",
+      "{Cargo,mise}.{toml,lock}", "{deny,rustfmt,tasks}.toml"
+    )
+    depends = "rustfmt"
+    check = "mise run check"
+    // CI runs the check as a job of its own, in checks.yml.
+    step_condition = "env('CI') != 'true'"
+  }
+}
