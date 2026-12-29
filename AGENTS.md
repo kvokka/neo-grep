@@ -37,5 +37,6 @@ Run `mise run docs` for prose and links, or `mise run docs --offline` to leave o
 Run `mise x -- report-laws` to see what the branch changes in laws, owner decisions, and documents.
 
 Use Conventional Commits. Git runs the [hooks of this repository](hk.pkl) through hk,
-together with the [shared hooks](https://github.com/kvokka/dotfiles#git-hooks) that also install hk.
-Run `hk check --all` to check every file and `hk fix --all` to repair what the hooks can.
+and CI adds the [shared hooks](https://github.com/kvokka/dotfiles#git-hooks), such as Gitleaks.
+If Git has no `core.hooksPath`, run `mise exec -- hk install` once.
+Run `mise exec -- hk check --all` to check every file and `mise exec -- hk fix --all` to repair what the hooks can.

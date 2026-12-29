@@ -14,7 +14,7 @@ Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
-You need [mise](https://mise.jdx.dev) and a C compiler.
+You need [mise](https://mise.jdx.dev), a C compiler, and `curl`.
 
 ```bash
 mise install               # the Rust toolchain and the tools from mise.toml
