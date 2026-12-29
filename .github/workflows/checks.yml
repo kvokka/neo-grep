@@ -22,9 +22,6 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       - uses: jdx/mise-action@v5.7.0
-      - name: Check documentation
-        if: ${{ !cancelled() }}
-        run: mise run docs --offline
       - name: Fetch embeddings
         if: ${{ !cancelled() }}
         run: mise run fetch-models

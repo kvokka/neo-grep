@@ -1,0 +1,15 @@
+name: Laws and documentation
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  pull_request_target:
+    types: [opened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  laws-and-docs:
+    uses: kvokka/gh-workflows/.github/workflows/laws-and-docs.yml@2dd9164ac31662acdc1151b8f90a5653e895c50a # main

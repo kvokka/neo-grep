@@ -33,7 +33,8 @@ or the guessed names from 051.
 
 Run `mise install` and `mise run fetch-models` in a new checkout.
 Run `mise run check` for formatting, pedantic Clippy, dependency checks, and tests.
-Run `mise run docs` for prose and links.
+Run `mise run docs` for prose and links, or `mise run docs --offline` to leave out links to the web.
+Run `mise x -- report-laws` to see what the branch changes in laws, owner decisions, and documents.
 
 Use Conventional Commits. Git runs the [hooks of this repository](hk.pkl) through hk,
 together with the [shared hooks](https://github.com/kvokka/dotfiles#git-hooks) that also install hk.

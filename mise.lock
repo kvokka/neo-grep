@@ -95,24 +95,24 @@ url = "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/cargo-m
 url_api = "https://api.github.com/repos/bnjbvr/cargo-machete/releases/assets/752038849"
 
 [[tools."http:gh-workflows"]]
-version = "5730564ef321d8b8e01d8d0f46a0210c03875359"
+version = "2dd9164ac31662acdc1151b8f90a5653e895c50a"
 backend = "http:gh-workflows"
-specifiers = ["5730564ef321d8b8e01d8d0f46a0210c03875359"]
+specifiers = ["2dd9164ac31662acdc1151b8f90a5653e895c50a"]
 
 [tools."http:gh-workflows".options]
 strip_components = "1"
 
 [tools."http:gh-workflows"."platforms.linux-arm64"]
-checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
-url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+checksum = "sha256:41c42c8875141a234a6a4f5157a8ed3024052301a3dd96b2c23fddc16f4c8865"
+url = "https://github.com/kvokka/gh-workflows/archive/2dd9164ac31662acdc1151b8f90a5653e895c50a.tar.gz"
 
 [tools."http:gh-workflows"."platforms.linux-x64"]
-checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
-url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+checksum = "sha256:41c42c8875141a234a6a4f5157a8ed3024052301a3dd96b2c23fddc16f4c8865"
+url = "https://github.com/kvokka/gh-workflows/archive/2dd9164ac31662acdc1151b8f90a5653e895c50a.tar.gz"
 
 [tools."http:gh-workflows"."platforms.macos-arm64"]
-checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
-url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+checksum = "sha256:41c42c8875141a234a6a4f5157a8ed3024052301a3dd96b2c23fddc16f4c8865"
+url = "https://github.com/kvokka/gh-workflows/archive/2dd9164ac31662acdc1151b8f90a5653e895c50a.tar.gz"
 
 [[tools.hyperfine]]
 version = "2.0.0"
@@ -256,3 +256,26 @@ checksum = "sha256:1fb26df729afdce1c932b22bcbaea08bedbec8d81d45dbf7760ffe371f836
 checksum_source = "mise-versions"
 url = "https://github.com/vale-cli/vale/releases/download/v3.33.1/vale_3.33.1_macOS_arm64.tar.gz"
 url_api = "https://api.github.com/repos/vale-cli/vale/releases/assets/924166132"
+
+[[tools.yq]]
+version = "4.55.1"
+backend = "aqua:mikefarah/yq"
+specifiers = ["4.55.1"]
+
+[tools.yq."platforms.linux-arm64"]
+checksum = "sha256:69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9"
+url = "https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_linux_arm64"
+url_api = "https://api.github.com/repos/mikefarah/yq/releases/assets/872912767"
+provenance = "cosign"
+
+[tools.yq."platforms.linux-x64"]
+checksum = "sha256:6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9"
+url = "https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_linux_amd64"
+url_api = "https://api.github.com/repos/mikefarah/yq/releases/assets/872912761"
+provenance = "cosign"
+
+[tools.yq."platforms.macos-arm64"]
+checksum = "sha256:62907c8dd0e5b1679716271c7f9b1e21f09678f0a2d3b02cbad27d86b3189c13"
+url = "https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_darwin_arm64"
+url_api = "https://api.github.com/repos/mikefarah/yq/releases/assets/872912765"
+provenance = "cosign"

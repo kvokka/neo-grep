@@ -8,10 +8,11 @@ python = "3.15"
 
 vale = "3.33.1"
 lychee = "0.24.2"
+yq = "4.55.1"
 cargo-nextest = "0.9.154"
 cargo-deny = "0.22.3"
 "github:bnjbvr/cargo-machete" = "0.10.1"
-"http:gh-workflows" = { version = "5730564ef321d8b8e01d8d0f46a0210c03875359", url = "https://github.com/kvokka/gh-workflows/archive/{{ version }}.tar.gz", strip_components = 1, bin_path = "checks/bin" }
+"http:gh-workflows" = { version = "2dd9164ac31662acdc1151b8f90a5653e895c50a", url = "https://github.com/kvokka/gh-workflows/archive/{{ version }}.tar.gz", strip_components = 1, bin_path = "checks/bin" }
 
 [env]
 CI_BUDGET_SECONDS = { default = "600" }

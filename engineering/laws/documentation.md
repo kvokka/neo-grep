@@ -3,7 +3,7 @@ type: Laws
 title: Project documentation
 description: Decide where to publish conclusions and which files Vale checks.
 groups: [docs]
-files: ["**/*.md", "**/*.markdown", ".vale.ini", "tasks.toml", "scripts/docs.py"]
+files: ["**/*.md", "**/*.markdown", ".vale.ini", "tasks.toml"]
 ---
 
 👑 Apply Vale to project documentation. Include published conclusions even when the evidence comes from experiments.
