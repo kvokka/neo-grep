@@ -94,6 +94,26 @@ checksum_source = "mise-versions"
 url = "https://github.com/bnjbvr/cargo-machete/releases/download/v0.10.1/cargo-machete-v0.10.1-aarch64-apple-darwin.tar.gz"
 url_api = "https://api.github.com/repos/bnjbvr/cargo-machete/releases/assets/752038849"
 
+[[tools."http:gh-workflows"]]
+version = "5730564ef321d8b8e01d8d0f46a0210c03875359"
+backend = "http:gh-workflows"
+specifiers = ["5730564ef321d8b8e01d8d0f46a0210c03875359"]
+
+[tools."http:gh-workflows".options]
+strip_components = "1"
+
+[tools."http:gh-workflows"."platforms.linux-arm64"]
+checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
+url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+
+[tools."http:gh-workflows"."platforms.linux-x64"]
+checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
+url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+
+[tools."http:gh-workflows"."platforms.macos-arm64"]
+checksum = "sha256:daa51a809168e937e9829bf4a9f57d3ede81fbccb1d76180d96dd643db664391"
+url = "https://github.com/kvokka/gh-workflows/archive/5730564ef321d8b8e01d8d0f46a0210c03875359.tar.gz"
+
 [[tools.hyperfine]]
 version = "2.0.0"
 backend = "aqua:sharkdp/hyperfine"

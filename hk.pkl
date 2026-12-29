@@ -34,6 +34,9 @@ steps {
     glob = List("build.rs", "src/**/*.rs", "tests/**/*.rs")
     exclude = fixtures
   }
+  ["markers"] { check = "check-markers" }
+  ["file_lines"] { check = "check-file-lines {{files}}" }
+  ["changelog"] { check = "check-changelog" }
   ["check"] {
     glob = List(
       "build.rs", "src/**", "tests/**", ".cargo/**", "scripts/**",
