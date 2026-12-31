@@ -5,6 +5,10 @@ edition = "2024"
 license = "MIT"
 description = "Code search for AI agents: exact, structural and semantic, in one fast binary"
 
+[package.metadata.cargo-shear]
+# Experiments are separate programs. The recipe repository is input data searched by ng.
+ignored-paths = ["experiments/**/*.rs", "tests/recipe/repo/**/*.rs"]
+
 [[bin]]
 name = "ng"
 path = "src/main.rs"
