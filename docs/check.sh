@@ -1,13 +1,11 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Check both link formats at the same path that GitHub Pages serves.
-set -euo pipefail
+set -eu
 cd "$(dirname "$0")"
-address=$(yq -p toml -oy ".address" site.toml)
-if [[ ! $address =~ ^https://[^/]+/([[:alnum:]_-]+)$ ]]; then
-  echo "Expected a GitHub Pages project address in site.toml, got $address" >&2
+if ! base=$(yq -e -p toml -oy '.address | capture("^https://[^/]+/(?P<base>[a-zA-Z0-9_-]+)$").base' site.toml); then
+  echo "Expected a GitHub Pages project address in site.toml" >&2
   exit 1
 fi
-base=${BASH_REMATCH[1]}
 ./site.sh build
 root=$(mktemp -d)
 site="$root/$base"
