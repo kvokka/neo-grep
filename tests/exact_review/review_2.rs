@@ -59,7 +59,7 @@ fn review_2_finding_03_pieces_have_no_start_and_no_end() {
             let split = f.ng(&args);
             assert!(split.indexed, "{args:?}");
             assert!(split.output == f.ng_in("", &args, &[("NG_NO_SPLIT", "1")]).output, "{args:?}");
-            assert!(!has_rg() || split.output == f.rg_in("", &args), "{args:?}");
+            assert!(split.output == f.rg_in("", &args), "{args:?}");
         }
     }
 }
@@ -226,9 +226,9 @@ fn review_2_finding_14_the_limit_for_ignored_directories() {
 fn review_2_finding_16_a_named_pipe() {
     let f = Fixture::new("r2-16");
     let pipe = f.root.join("pipe");
-    let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+    let made = f.command("mkfifo", "").arg(&pipe).status();
     assert!(made.unwrap().success());
-    for program in [env!("CARGO_BIN_EXE_ng"), "rg"].into_iter().take(1 + usize::from(has_rg())) {
+    for program in [env!("CARGO_BIN_EXE_ng"), "rg"] {
         let mut command = f.command(program, "");
         if program != "rg" {
             command.arg("grep");

@@ -1,6 +1,6 @@
 //! `ng mcp`, driven as a client does. That it finds what `ng search` finds is tested in `search_index.rs`.
 
-mod common;
+pub mod common;
 
 use std::process::Command;
 use std::time::Duration;
@@ -159,7 +159,7 @@ fn an_error_tells_what_is_wrong() {
 fn a_slow_call_does_not_hold_up_the_next_ones() {
     let f = fixture("mcp-slow");
     let pipe = f.root.join("pipe");
-    assert!(Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+    assert!(f.command("mkfifo", "").arg(&pipe).status().unwrap().success());
     let mut server = Server::start(command(&f));
     let (answered, wait) = std::sync::mpsc::channel::<()>();
     let writer = std::thread::spawn(move || {
@@ -186,7 +186,7 @@ fn a_slow_call_does_not_hold_up_the_next_ones() {
 #[test]
 fn a_cancelled_call_ends_without_an_answer() {
     let f = fixture("mcp-cancel");
-    assert!(Command::new("mkfifo").arg(f.root.join("pipe")).status().unwrap().success());
+    assert!(f.command("mkfifo", "").arg(f.root.join("pipe")).status().unwrap().success());
     let mut server = Server::start(command(&f));
     let call = |id: u32| {
         let params = json!({ "name": "grep", "arguments": { "pattern": "total", "path": "pipe" } });
@@ -215,10 +215,11 @@ fn a_client_that_is_gone_leaves_no_server() {
     use std::io::Write;
     use std::process::Stdio;
     let f = fixture("mcp-gone");
-    assert!(Command::new("mkfifo").arg(f.root.join("pipe")).status().unwrap().success());
+    assert!(f.command("mkfifo", "").arg(f.root.join("pipe")).status().unwrap().success());
     let mut command = command(&f);
-    let mut server =
-        command.arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let server = command.arg("mcp").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut process = common::ServerProcess(server);
+    let server = &mut process.0;
     let mut input = server.stdin.take().unwrap();
     let params = json!({ "name": "grep", "arguments": { "pattern": "total", "path": "pipe" } });
     writeln!(input, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params })).unwrap();
@@ -232,7 +233,6 @@ fn a_client_that_is_gone_leaves_no_server() {
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    server.kill().unwrap();
     panic!("the server waits for a search that nobody ends");
 }
 

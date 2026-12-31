@@ -140,8 +140,8 @@ fn stages(index: &Index, text: &str) -> Value {
     let candidates = search.candidates().unwrap();
     let path = |file: usize| index.files[file].path.as_str();
     let best = candidates.pool.iter().take(10).map(|&((file, chunk), score)| {
-        let chunk = &index.outline(file as usize).unwrap().chunks[chunk as usize];
-        json!([path(file as usize), chunk.start_line, chunk.end_line, score])
+        let chunk = &index.outline(file).unwrap().chunks[chunk];
+        json!([path(file), chunk.start_line, chunk.end_line, score])
     });
     let best: Vec<Value> = best.collect();
     let features = candidates.files.iter().zip(&candidates.features).map(|(&file, f)| {

@@ -6,6 +6,8 @@ mod grep;
 mod index;
 mod litquery;
 mod mcp;
+#[cfg(test)]
+mod reference;
 mod scope;
 mod search;
 
@@ -27,15 +29,20 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Exact search: regex or literal, same results as ripgrep
+    /// Find lines by regular expression or literal text
+    #[command(after_help = "Find every mention of a payment.\n\n    ng grep -F charge shop.rs")]
     Grep(Box<grep::GrepArgs>),
-    /// Structural search: code patterns and rules, same results as ast-grep
+    /// Match code by syntax or YAML rules
+    #[command(after_help = "Find the checkout name in Rust code.\n\n    ng ast -l rust -p checkout shop.rs")]
     Ast(Box<ast::AstArgs>),
-    /// Build or rebuild the indexes of a repository: for `ng grep`, and for `ng search`
+    /// Build text and semantic indexes for a directory
+    #[command(after_help = "Build both indexes here.\n\n    ng index .")]
     Index(IndexArgs),
-    /// Search by meaning: ranked code chunks for a question, keywords or a symbol name
+    /// Rank passages by question, keywords or symbol name
+    #[command(after_help = "Rank passages about payments.\n\n    ng search payment .")]
     Search(search::SearchArgs),
-    /// Serve search, grep and ast to an AI agent through the Model Context Protocol, on standard input and output
+    /// Serve three search tools over the Model Context Protocol
+    #[command(after_help = "Serve a local client over standard input and output.\n\n    ng mcp")]
     Mcp,
 }
 

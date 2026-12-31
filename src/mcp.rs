@@ -117,6 +117,10 @@ const TOOLS: [Tool; 3] = [
     },
 ];
 
+pub(super) fn schemas() -> Vec<Value> {
+    TOOLS.iter().map(Tool::schema).collect()
+}
+
 impl Tool {
     fn schema(&self) -> Value {
         let property = |param: &Param| {
@@ -411,7 +415,7 @@ fn answer(
         }),
         "tools/list" => json!({
             "resultType": "complete",
-            "tools": TOOLS.iter().map(Tool::schema).collect::<Vec<_>>(),
+            "tools": schemas(),
             "ttlMs": 3_600_000,
             "cacheScope": "public",
         }),

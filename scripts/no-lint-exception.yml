@@ -1,0 +1,13 @@
+id: no-lint-exception
+language: Rust
+severity: error
+message: Fix the cause, or correct the rule for the whole crate.
+rule:
+  kind: identifier
+  regex: ^(allow|expect)$
+  precedes: { kind: token_tree }
+  inside:
+    stopBy: end
+    any:
+      - { kind: attribute, regex: '^(allow|expect|cfg_attr)\b' }
+      - { kind: token_tree, regex: '^\[\s*(allow|expect|cfg_attr)\b', follows: { regex: '^#$' } } # In a macro

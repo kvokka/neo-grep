@@ -6,6 +6,15 @@ import "hk:/Builtins.pkl"
 // The tests read these files byte by byte.
 local fixtures = "tests/{fixtures,recipe}/**"
 
+local buildInputs = List(
+  "build.rs", "src/**", "tests/**", ".cargo/**", "scripts/**",
+  "{Cargo,mise}.{toml,lock}", "{deny,rustfmt,tasks}.toml"
+)
+local guides = List("README.md", "docs/*.md", "docs/reference.py")
+
+// checks.yml runs these tasks in CI.
+local localOnly = "env('CI') != 'true'"
+
 steps {
   ["mixed_line_ending"] = (Builtins.mixed_line_ending) { exclude = fixtures }
   ["newlines"] = (Builtins.newlines) { exclude = fixtures }
@@ -37,13 +46,21 @@ steps {
   ["markers"] { check = "check-markers" }
   ["file_lines"] { check = "check-file-lines {{files}}" }
   ["check"] {
-    glob = List(
-      "build.rs", "src/**", "tests/**", ".cargo/**", "scripts/**",
-      "{Cargo,mise}.{toml,lock}", "{deny,rustfmt,tasks}.toml"
-    )
+    glob = buildInputs
     depends = "rustfmt"
     check = "mise run check"
-    // CI runs the check as a job of its own, in checks.yml.
-    step_condition = "env('CI') != 'true'"
+    step_condition = localOnly
+  }
+  ["examples"] {
+    glob = buildInputs + guides + List("docs/test_examples.py")
+    depends = "rustfmt"
+    check = "mise run test:examples"
+    step_condition = localOnly
+  }
+  // A guide can also contain a command outside the executable walkthroughs.
+  ["guide_commands"] {
+    glob = guides
+    check = "mise run test -- -E 'test(=reference::examples_parse)'"
+    step_condition = localOnly
   }
 }

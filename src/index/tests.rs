@@ -3,9 +3,9 @@ use crate::litquery::LitQuery;
 
 /// Files with an old modification time: a file written now counts as changed, and the search would find it even if
 /// the index had lost it.
-fn temp_repo(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join(format!("ng-index-test-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn temp_repo(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new().prefix(name).tempdir().unwrap();
+    let root = dir.path().join("root");
     std::fs::create_dir_all(root.join("src/deep")).unwrap();
     std::fs::write(root.join("src/a.rs"), "fn useEffect() {}\n").unwrap();
     std::fs::write(root.join("src/deep/b.rs"), "const KELVIN: &str = \"\u{212A}iss\";\n").unwrap();
@@ -14,7 +14,7 @@ fn temp_repo(name: &str) -> PathBuf {
     for path in ["src/a.rs", "src/deep/b.rs", "c.txt", "utf16.txt", "src/deep", "src", ""] {
         age(&root.join(path));
     }
-    root
+    (dir, root)
 }
 
 fn age(path: &Path) {
@@ -45,7 +45,7 @@ fn literal(index: &Index, literal: &str) -> Option<Vec<String>> {
 
 #[test]
 fn literal_candidates_fold_case_and_stop_at_nul() {
-    let root = temp_repo("literal");
+    let (_dir, root) = temp_repo("literal");
     let index = open(&root);
     assert_eq!(literal(&index, "useeffect").unwrap(), ["src/a.rs"]);
     assert_eq!(literal(&index, "kiss").unwrap(), ["src/deep/b.rs"]);
@@ -57,12 +57,11 @@ fn literal_candidates_fold_case_and_stop_at_nul() {
     );
     let always = (0..index.len).filter(|id| is_unknown(index.files.flags(*id), false));
     assert_eq!(names(&index, always), ["utf16.txt"]);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn trigrams_between_two_chunks() {
-    let root = temp_repo("chunks");
+    let (_dir, root) = temp_repo("chunks");
     for cut in 0..12 {
         // The end of a chunk cuts this at every place.
         let text = format!("{}ab\u{212A}\u{17F}cd\n", "x".repeat((256 << 10) - cut));
@@ -70,13 +69,12 @@ fn trigrams_between_two_chunks() {
     }
     let expected: Vec<String> = (0..12).map(|cut| format!("src/{cut:02}")).collect();
     assert_eq!(literal(&open(&root), "xabkscd").unwrap(), expected);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// What is outside of the searched directory does not count, except for the rules on the way to it.
 #[test]
 fn delta_of_one_directory() {
-    let root = temp_repo("below");
+    let (_dir, root) = temp_repo("below");
     std::fs::create_dir_all(root.join("other")).unwrap();
     std::fs::write(root.join("other/.ignore"), "x\n").unwrap();
     for path in ["other/.ignore", "other", ""] {
@@ -94,12 +92,11 @@ fn delta_of_one_directory() {
     assert!(delta.changed.is_empty(), "a file that is searched anyway needs no look");
     std::fs::write(root.join(".ignore"), "src/a.rs\n").unwrap();
     assert!(index.delta_below(&["src"], &files).is_none());
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn delta_sees_modified_removed_and_added_files() {
-    let root = temp_repo("delta");
+    let (_dir, root) = temp_repo("delta");
     let index = open(&root);
     let delta = index.delta().unwrap();
     assert!(delta.changed.is_empty() && delta.gone.is_empty() && delta.added.is_empty(), "{delta:?}");
@@ -119,12 +116,11 @@ fn delta_sees_modified_removed_and_added_files() {
 
     std::fs::write(root.join(".ignore"), "fresh/\n").unwrap();
     assert!(index.delta().is_none(), "a new ignore file can hide any file below it");
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
 fn records_why_a_file_is_skipped() {
-    let root = temp_repo("flags");
+    let (_dir, root) = temp_repo("flags");
     std::fs::write(root.join(".ignore"), "c.txt\n/src/deep/\n").unwrap();
     std::fs::write(root.join(".hidden.rs"), "").unwrap();
     let index = open(&root);
@@ -138,13 +134,12 @@ fn records_why_a_file_is_skipped() {
     ];
     assert_eq!(flags, expected);
     assert_eq!(index.pruned.iter().map(|dir| dir.path).collect::<Vec<_>>(), ["src/deep"]);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 /// A damaged index must give the right answer or none. Every byte is damaged once, and every length is tried.
 #[test]
 fn damage_never_changes_an_answer() {
-    let root = temp_repo("damage");
+    let (_dir, root) = temp_repo("damage");
     std::fs::remove_file(root.join("src/a.rs")).unwrap();
     std::fs::write(root.join("src/a.rs"), "abc abd\n").unwrap();
     let sound = open(&root);
@@ -190,7 +185,6 @@ fn damage_never_changes_an_answer() {
     }
     assert!(used > 0, "damage in the dictionary or the postings shows only when they are read");
     std::fs::remove_file(&at).unwrap();
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]
@@ -204,12 +198,12 @@ fn a_wrong_posting_is_not_trusted() {
 
 #[test]
 fn one_build_at_a_time() {
-    let at = std::env::temp_dir().join(format!("ng-index-test-lock-{}.idx", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let at = dir.path().join("test.idx");
     let held = lock(&at).unwrap();
     assert!(held.is_some() && lock(&at).unwrap().is_none());
     drop(held);
     assert!(lock(&at).unwrap().is_some(), "a lock file without an owner does not block");
-    std::fs::remove_file(at.with_extension("lock")).unwrap();
 }
 
 #[test]

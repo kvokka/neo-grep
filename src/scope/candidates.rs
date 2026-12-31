@@ -96,17 +96,16 @@ impl Scope {
     }
 
     /// Calls `each` with the files that can satisfy `query`, sorted by path. Returns whether the filters select any file.
-    #[allow(clippy::too_many_lines)] // one decision, with many ways to say no
     pub(super) fn candidates(
         &self,
         paths: &[PathBuf],
         query: &LitQuery,
         types: &Types,
         past_nul: bool,
-        mut each: impl FnMut(Target),
+        each: impl FnMut(Target),
     ) -> Result<Option<bool>> {
         // What some of the ignore files skip is not known, only what all of them do.
-        let widened = self.follow || !self.no_ignore() && (self.no_ignore_vcs || self.no_ignore_parent);
+        let widened = self.follow || !self.no_ignore() && (self.ignore.vcs || self.ignore.parent);
         let narrowed = self.max_depth.is_some() || self.max_filesize.is_some();
         if widened || narrowed || std::env::var_os("NG_NO_INDEX").is_some() {
             return Ok(None);
@@ -116,31 +115,8 @@ impl Scope {
         let absolute = paths.first().filter(|path| path.is_absolute());
         let root = index::find_root(&absolute.map_or(cwd.clone(), |path| path.components().collect()));
         let Some(mut roots) = search_roots(paths, &cwd, &root) else { return Ok(None) };
-        let unusable = |err: &std::io::Error| {
-            eprintln!("ng: the index is not used: {err}");
-            rebuild(&root, &[]);
-        };
-        let (parts, missing) = match self.open(&root, &roots) {
-            Ok(Some(opened)) => opened,
-            Ok(None) => return Ok(None),
-            Err(err) => {
-                unusable(&err);
-                return Ok(None);
-            }
-        };
-        if !missing.is_empty() {
-            // Walk this time and have the index ready for the next query.
-            rebuild(&root, &missing);
-            return Ok(None);
-        }
+        let Some(parts) = self.covered(&root, &roots, &cwd) else { return Ok(None) };
         let wanted: Vec<Part> = parts.iter().map(|part| part.part).collect();
-        trace("index open");
-        // No ignore rule counts, so it does not matter where the search starts.
-        let is_covered =
-            |dir: &str| if self.no_ignore() { knows(&parts, dir) } else { Index::covers(&parts, &cwd, dir) };
-        if !roots.iter().all(|root| is_covered(&root.dir)) {
-            return Ok(None);
-        }
         // `None` when the walk shows the globs absolute paths.
         let base = cwd.strip_prefix(&root).ok().and_then(Path::to_str);
         let base = base.filter(|base| roots.iter().all(|root| root.dir == *base || is_below(&root.dir, base)));
@@ -161,30 +137,10 @@ impl Scope {
         let (mut to_walk, mut has_new) = (Vec::new(), false);
         for index in &parts {
             let mut rows = index.files();
-            // `ids` are searched, whatever is in them now, and `skipped` only if they have changed.
-            let mut pick = || {
-                let picked = index.candidates(query)?;
-                let (mut ids, mut skipped) = (Vec::new(), Vec::new());
-                for dir in &dirs {
-                    let mut last = (String::new(), true);
-                    for id in index.below(dir)? {
-                        let file = rows.at(id)?;
-                        let flags = file.flags(id);
-                        if filters.select(file.path(id), flags, dir, &mut last) {
-                            let is_picked = picked.as_ref().is_none_or(|picked| picked.binary_search(&id).is_ok());
-                            let is_searched = is_picked || index::is_unknown(flags, past_nul);
-                            if is_searched { &mut ids } else { &mut skipped }.push(id);
-                        }
-                    }
-                }
-                ids.sort_unstable();
-                skipped.sort_unstable();
-                Ok((ids, skipped))
-            };
-            let (mut ids, skipped) = match pick() {
+            let (mut ids, skipped) = match filters.pick(index, &mut rows, &dirs, query, past_nul) {
                 Ok(picked) => picked,
                 Err(err) => {
-                    unusable(&err);
+                    unusable(&root, &err);
                     return Ok(None);
                 }
             };
@@ -243,28 +199,30 @@ impl Scope {
         more.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         any |= !more.is_empty();
         trace("candidates");
-        // No start directory is inside of another, so what is below one comes before all that is below the next.
-        roots.sort_unstable_by(|a, b| a.shown.cmp(&b.shown));
-        let mut more = more.into_iter().peekable();
-        for root in &roots {
-            for part in &mut picks {
-                part.start(root)?;
-            }
-            while let Some(first) =
-                picks.iter_mut().filter(|part| part.next.is_some()).min_by(|a, b| a.next_path().cmp(&b.next_path()))
-            {
-                let Some(target) = first.advance(root)? else { break };
-                while let Some(more) = more.next_if(|more| more.path <= target.path) {
-                    // The walk below a hidden directory also finds the ignored ones there that a part has.
-                    if more.path != target.path {
-                        each(more);
-                    }
-                }
-                each(target);
-            }
-        }
-        more.for_each(each);
+        merge(&mut roots, &mut picks, more, each)?;
         Ok(Some(any))
+    }
+
+    /// An index can answer only if it covers every requested root.
+    fn covered(&self, root: &Path, roots: &[Root], cwd: &Path) -> Option<Vec<Index>> {
+        let (parts, missing) = match self.open(root, roots) {
+            Ok(Some(opened)) => opened,
+            Ok(None) => return None,
+            Err(err) => {
+                unusable(root, &err);
+                return None;
+            }
+        };
+        if !missing.is_empty() {
+            // Walk this time and have the index ready for the next query.
+            rebuild(root, &missing);
+            return None;
+        }
+        trace("index open");
+        // No ignore rule counts, so it does not matter where the search starts.
+        let is_covered =
+            |dir: &str| if self.no_ignore() { knows(&parts, dir) } else { Index::covers(&parts, cwd, dir) };
+        roots.iter().all(|root| is_covered(&root.dir)).then_some(parts)
     }
 
     /// The parts of the index of the repository `root` that a search in `roots` needs, and the ones that are missing.
@@ -299,6 +257,43 @@ impl Scope {
         Ok(Some((parts, missing)))
     }
 }
+
+fn unusable(root: &Path, err: &std::io::Error) {
+    eprintln!("ng: the index is not used: {err}");
+    rebuild(root, &[]);
+}
+
+/// Merge the sorted results of the index parts and the walk in path order.
+fn merge(
+    roots: &mut [Root],
+    picks: &mut [Picks<'_>],
+    more: Vec<Target>,
+    mut each: impl FnMut(Target),
+) -> std::io::Result<()> {
+    // No start directory is inside of another, so what is below one comes before all that is below the next.
+    roots.sort_unstable_by(|a, b| a.shown.cmp(&b.shown));
+    let mut more = more.into_iter().peekable();
+    for root in roots {
+        for part in &mut *picks {
+            part.start(root)?;
+        }
+        while let Some(first) =
+            picks.iter_mut().filter(|part| part.next.is_some()).min_by(|a, b| a.next_path().cmp(&b.next_path()))
+        {
+            let Some(target) = first.advance(root)? else { break };
+            while let Some(more) = more.next_if(|more| more.path <= target.path) {
+                // The walk below a hidden directory also finds the ignored ones there that a part has.
+                if more.path != target.path {
+                    each(more);
+                }
+            }
+            each(target);
+        }
+    }
+    more.for_each(each);
+    Ok(())
+}
+
 /// Whether one of the `parts` has what is in the directory `dir`.
 fn knows(parts: &[Index], dir: &str) -> bool {
     parts.iter().any(|part| part.dirs.position(dir).is_some())
@@ -347,6 +342,34 @@ struct Filters<'a> {
 }
 
 impl Filters<'_> {
+    /// Search the first list unconditionally and the second only if a file changed.
+    fn pick(
+        &self,
+        index: &Index,
+        rows: &mut index::Files<'_>,
+        dirs: &[&str],
+        query: &LitQuery,
+        past_nul: bool,
+    ) -> std::io::Result<(Vec<u32>, Vec<u32>)> {
+        let picked = index.candidates(query)?;
+        let (mut ids, mut skipped) = (Vec::new(), Vec::new());
+        for dir in dirs {
+            let mut last = (String::new(), true);
+            for id in index.below(dir)? {
+                let file = rows.at(id)?;
+                let flags = file.flags(id);
+                if self.select(file.path(id), flags, dir, &mut last) {
+                    let is_picked = picked.as_ref().is_none_or(|picked| picked.binary_search(&id).is_ok());
+                    let is_searched = is_picked || index::is_unknown(flags, past_nul);
+                    if is_searched { &mut ids } else { &mut skipped }.push(id);
+                }
+            }
+        }
+        ids.sort_unstable();
+        skipped.sort_unstable();
+        Ok((ids, skipped))
+    }
+
     /// `path` as the globs see it. They cut the current directory off an absolute path themselves.
     fn glob_path<'a>(&self, path: &'a str) -> Cow<'a, Path> {
         match self.base {

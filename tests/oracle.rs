@@ -1,6 +1,6 @@
 //! `ng grep ARGS` must print what `rg -n ARGS` prints, from the index and without it, also after any change on disk.
 
-mod common;
+pub mod common;
 #[path = "oracle/edits.rs"]
 mod edits;
 #[path = "oracle/indexed.rs"]
@@ -12,7 +12,7 @@ use std::fs;
 use std::os::unix::fs::symlink;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use common::{Fixture, has_rg, set_old};
+use common::{Fixture, set_old};
 use indexed::INDEXED;
 use paths::{DIRECTORIES, HIDDEN, IN_HIDDEN, REFUSED, UNRESTRICTED, WALKED};
 
@@ -166,9 +166,6 @@ fn in_parallel(lists: &[&str], check: impl Fn(&str) + Sync) {
 
 #[test]
 fn prints_what_ripgrep_prints() {
-    if !has_rg() {
-        return;
-    }
     let fixture = tree("oracle");
     fixture.index_all();
     in_parallel(INDEXED, |args| {
@@ -272,9 +269,6 @@ const ABSOLUTE_WALKED: &[&str] = &[
 
 #[test]
 fn absolute_paths() {
-    if !has_rg() {
-        return;
-    }
     let fixture = tree("absolute");
     symlink("root", fixture.root.join("../alias")).unwrap();
     fixture.index_all();
@@ -336,9 +330,6 @@ fn an_absolute_path_gets_its_index() {
 /// A hidden directory that is new since the last build is covered by the next one, which keeps the index of the rest.
 #[test]
 fn a_build_finds_new_hidden_directories() {
-    if !has_rg() {
-        return;
-    }
     let fixture = tree("new-hidden");
     fixture.index_all();
     let built = fs::metadata(fixture.index_file()).unwrap().modified().unwrap();
@@ -358,9 +349,6 @@ fn a_build_finds_new_hidden_directories() {
 /// `--sort` by a time reads it at the search. The index is older than the times here.
 #[test]
 fn sorts_by_time() {
-    if !has_rg() {
-        return;
-    }
     let fixture = Fixture::new("sort-time");
     let names = ["b.rs", "a/x.rs", ".h/y.rs", "a.rs", "c.rs", ".z.rs", "a/b/z.rs"];
     for name in names {
@@ -422,5 +410,6 @@ fn too_much_is_ignored() {
     assert_eq!(run.output.lines, ["a.rs\\n", "data/a\\n"]);
     assert_eq!(fs::metadata(fixture.index_file_named("ignored")).unwrap().len(), 0);
     fs::remove_dir_all(fixture.root.join("data")).unwrap();
-    assert!(fixture.index_all().ng(&["-u", "needle"]).indexed);
+    fixture.index_all();
+    assert!(fixture.ng(&["-u", "needle"]).indexed);
 }

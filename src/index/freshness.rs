@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 
 use super::listing::{global_excludes, list};
 use super::table::{Entry, Files, Stamp, find};
-use super::{BLOCK, Delta, FLAG_ALWAYS, FLAG_BINARY, Index, KIND_DIR, KIND_FILE, RULE_GLOBAL, RULE_LOCAL, RULES_MASK};
+use super::{
+    BLOCK_ROWS, Delta, FLAG_ALWAYS, FLAG_BINARY, Index, KIND_DIR, KIND_FILE, RULE_GLOBAL, RULE_LOCAL, RULES_MASK,
+};
 use crate::scope::{is_below, trace};
 
 impl Index {
@@ -143,7 +145,7 @@ impl Index {
         for (path, flags) in children.files {
             let block = self.blocks.partition_point(|first| first <= &*path).checked_sub(1);
             let known = match block {
-                Some(block) => find(rows.at(block * BLOCK as u32).ok()?, &path),
+                Some(block) => find(rows.at(block * BLOCK_ROWS).ok()?, &path),
                 None => None,
             };
             match known {

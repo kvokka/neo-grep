@@ -36,12 +36,18 @@ pub(super) struct Posting {
     data: Vec<u8>,
 }
 
+/// The dictionary stores the low four bytes of each posting checksum.
+pub(super) fn posting_sum(gram: u32, data: &[u8]) -> u32 {
+    let [a, b, c, d, ..] = checksum(u64::from(gram), data).to_le_bytes();
+    u32::from_le_bytes([a, b, c, d])
+}
+
 pub fn push_varint(out: &mut Vec<u8>, mut n: u32) {
     while n >= 0x80 {
-        out.push(n as u8 | 0x80);
+        out.push(n.to_le_bytes()[0] | 0x80);
         n >>= 7;
     }
-    out.push(n as u8);
+    out.push(n.to_le_bytes()[0]);
 }
 
 /// `None` when the bytes at `pos` are not a whole varint.
@@ -163,7 +169,7 @@ pub(super) fn build_postings(root: &Path, files: &mut [Entry]) -> Vec<Vec<(u32, 
                 if flag != 0 {
                     flags.push((id, flag));
                 }
-                let id = id as u32;
+                let id = u32::try_from(id).expect("build checked the file count");
                 for gram in grams.found.drain(..) {
                     grams.seen[(gram >> 6) as usize] = 0;
                     let posting = postings.entry(gram).or_default();
@@ -274,7 +280,7 @@ impl Index {
     fn posting(&self, place: &Place, among: Option<Vec<u32>>) -> io::Result<Vec<u32>> {
         let at = self.post_off.saturating_add(place.offset);
         let data = read_range(&self.file, at, u64::from(place.len), self.dict_off)?;
-        if checksum(u64::from(place.gram), &data) as u32 != place.sum {
+        if posting_sum(place.gram, &data) != place.sum {
             return Err(invalid("damaged index posting"));
         }
         let (mut pos, mut last) = (0, None::<u32>);

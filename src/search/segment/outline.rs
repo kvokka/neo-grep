@@ -1,8 +1,8 @@
 use std::io;
 use std::ops::Range;
 
-use super::{bytes, damaged, number};
-use crate::index::push_varint;
+use super::{bytes, count_with_flag, damaged, number, size};
+use crate::index::{push_varint, read_varint};
 use crate::search::vector::DIM;
 
 /// Where the outline of a file is among the ones of its segment.
@@ -65,8 +65,9 @@ impl Outline {
 
     pub(super) fn read(data: &[u8]) -> io::Result<Self> {
         let mut at = 0;
-        let lines = number(data, &mut at)? as u32;
-        let (count, mut start, mut line) = (number(data, &mut at)?, number(data, &mut at)? as u32, 1);
+        let value = |at: &mut usize| read_varint(data, at).ok_or_else(damaged);
+        let lines = value(&mut at)?;
+        let (count, mut start, mut line) = (number(data, &mut at)?, value(&mut at)?, 1);
         // A chunk takes 5 bytes at least, and a definition most often more than 16.
         let mut chunks: Vec<Chunk> = Vec::with_capacity(count.min(data.len() / 5));
         let mut definitions = Vec::with_capacity(data.len() / 16);
@@ -74,7 +75,7 @@ impl Outline {
         let mut text = Vec::with_capacity(2 * data.len());
         let mut last = 0..0;
         for _ in 0..count {
-            let mut next = || number(data, &mut at).map(|n| n as u32);
+            let mut next = || value(&mut at);
             let sum = |a: u32, b: u32| a.checked_add(b).ok_or_else(damaged);
             let start_line = sum(line, next()?)?;
             let (end_line, end) = (sum(start_line, next()?)?, sum(start, next()?)?);
@@ -91,7 +92,7 @@ impl Outline {
             vector.extend(bytes(data, &mut at, DIM)?.iter().map(|b| b.cast_signed()));
         }
         while at < data.len() {
-            let (line, len) = (number(data, &mut at)? as u32, number(data, &mut at)?);
+            let (line, len) = (value(&mut at)?, number(data, &mut at)?);
             let name = text.len();
             text.extend(bytes(data, &mut at, len / 2)?);
             definitions.push((name..text.len(), line, len % 2 == 1));
@@ -104,9 +105,9 @@ impl Outline {
         Ok(Self { lines, chunks, definitions, text, vector })
     }
 
-    pub fn write(&self, out: &mut Vec<u8>) {
+    pub fn write(&self, out: &mut Vec<u8>) -> io::Result<()> {
         let start = self.chunks.first().map_or(0, |chunk| chunk.start);
-        for n in [self.lines, self.chunks.len() as u32, start] {
+        for n in [self.lines, size(self.chunks.len())?, start] {
             push_varint(out, n);
         }
         let (mut line, mut last) = (1, "");
@@ -114,18 +115,19 @@ impl Outline {
             let Chunk { start, end, start_line, end_line, .. } = chunk;
             let header = self.header(chunk);
             let shared = last.bytes().zip(header.bytes()).take_while(|(a, b)| a == b).count();
-            for n in [start_line - line, end_line - start_line, end - start, shared as u32] {
+            for n in [start_line - line, end_line - start_line, end - start, size(shared)?] {
                 push_varint(out, n);
             }
-            push_varint(out, (header.len() - shared) as u32);
+            push_varint(out, size(header.len() - shared)?);
             out.extend(&header.as_bytes()[shared..]);
             (line, last) = (end_line + 1, header);
         }
         out.extend(self.vector.iter().map(|x| x.cast_unsigned()));
         for (name, line, is_function) in self.definitions() {
             push_varint(out, line);
-            push_varint(out, name.len() as u32 * 2 + u32::from(is_function));
+            push_varint(out, count_with_flag(name.len(), is_function)?);
             out.extend(name.as_bytes());
         }
+        Ok(())
     }
 }

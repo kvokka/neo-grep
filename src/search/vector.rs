@@ -1,8 +1,7 @@
 //! blink-code-16M-int8, a static dense model: the direction of a text is the mean of one row per token, read in place
 //! from tables in the binary (see build.rs).
 
-// Counts of tokens are far below 2^24, and the scaled values of a vector fit i8.
-#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+use num_traits::ToPrimitive;
 
 use super::tokens::tokens;
 
@@ -19,7 +18,7 @@ pub fn direction(text: &str) -> [f32; DIM] {
             *sum += i32::from(value.cast_signed());
         }
     }
-    let vector = sums.map(|sum| sum as f32);
+    let vector = sums.map(|sum| sum.to_f32().unwrap());
     let norm = length(vector.iter().copied());
     vector.map(|x| x / norm)
 }
@@ -35,13 +34,13 @@ pub fn of_file(text: &str) -> Vec<i8> {
     tokens.sort_unstable();
     let mut sums = [0.0_f32; DIM];
     for same in tokens.chunk_by(PartialEq::eq) {
-        let weight = (same.len() as f32).sqrt();
+        let weight = same.len().to_f32().unwrap().sqrt();
         for (sum, &value) in sums.iter_mut().zip(&ROWS[same[0] as usize]) {
             *sum += weight * f32::from(value.cast_signed());
         }
     }
     let max = sums.iter().fold(1e-9, |max: f32, x| max.max(x.abs()));
-    sums.iter().map(|x| (x * 127.0 / max).round_ties_even() as i8).collect()
+    sums.iter().map(|x| (x * 127.0 / max).round_ties_even().to_i8().expect("normalized to ±127")).collect()
 }
 
 /// The cosine of two directions.

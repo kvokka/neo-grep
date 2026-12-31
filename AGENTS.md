@@ -33,7 +33,13 @@ or the guessed names from 051.
 
 Run `mise install` and `mise run fetch-models` in a new checkout.
 Run `mise run check` for formatting, pedantic Clippy, dependency checks, and tests.
-Run `mise run docs` for prose and links, or `mise run docs --offline` to leave out links to the web.
+To repeat the order of a Rust or example test run, set `TEST_SEED` to the value that run printed.
+[The Rust test runner](scripts/test.py) shuffles the queue. Parallel tests can finish in any order.
+Run `mise run docs` for the site, examples, prose and links, or `mise run docs --offline` to leave out links to the web.
+Run `mise run docs:check` to build the site and check links in the HTML and Markdown copies.
+Use `mise run docs:preview` to build and view the site. `mise run video` renders the films alone.
+The commit hooks run the examples when the binary or guides change. Run `mise run test:examples` to repeat them.
+To test an installed `ng`, put it on your path and run `mise x -- python -B -m unittest docs/test_examples.py`.
 Run `mise x -- report-laws` to see what the branch changes in laws, owner decisions, and documents.
 
 Use Conventional Commits. Git runs the [hooks of this repository](hk.pkl) through hk,

@@ -1,0 +1,21 @@
+<template>
+  <style>.function pre {font-size: 56px; line-height: 1.32} .function .command {margin: 24px 0}</style>
+  <div id="root" data-composition-id="context" data-width="1920" data-height="1080"
+    data-composition-variables='[{"id":"fact_name","type":"string","label":"Project","default":"?"},{"id":"fact_file","type":"string","label":"File","default":"?"},{"id":"fact_search","type":"string","label":"Search","default":"?"},{"id":"fact_body","type":"string","label":"Body","default":"?"}]'>
+    <div class="stage light function" id="context-stage">
+      <header><div><span data-var-text="fact_name">?</span> / Example</div><span data-var-text="fact_file">?</span></header>
+      <p data-hold>Ask for the surrounding code</p>
+      <div class="lines">
+        <pre id="context-search" class="command" data-var-text="fact_search">?</pre>
+        <pre id="context-body" class="result mark" data-var-text="fact_body">?</pre>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = editor()
+    typeLine(tl, "#context-search", 0.2, 1.4)
+    tl.fromTo("#context-body", {clipPath:"inset(0 0 100% 0)"},
+      {clipPath:"inset(0 0 0% 0)", duration:1.5, ease:"steps(5)"}, 2.5)
+    window.__timelines["context"] = tl
+  </script>
+</template>

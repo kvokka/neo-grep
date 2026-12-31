@@ -296,7 +296,7 @@ impl<'a> Worker<'a> {
 
     /// Whether the rest of the files cannot change the result any more.
     pub(super) fn is_done(&self) -> bool {
-        self.args.quiet && self.found.load(Ordering::Relaxed)
+        self.args.messages.quiet && self.found.load(Ordering::Relaxed)
     }
 
     pub(super) fn search(&mut self, path: &Path, shown: &Path, may_be_gone: bool) {

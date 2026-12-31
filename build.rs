@@ -10,6 +10,7 @@ use std::path::Path;
 use serde_json::Value;
 
 fn main() {
+    println!("cargo::rerun-if-changed=.cargo/rustc.sh");
     println!("cargo::rerun-if-env-changed=CFLAGS");
     let flags = std::env::var("CFLAGS").unwrap_or_default();
     for (flag, harm) in [("-fno-strict-aliasing", "corrupt memory"), ("-D__clang__", "are slow")] {

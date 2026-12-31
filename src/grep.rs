@@ -1,25 +1,23 @@
 //! Exact search. It runs ripgrep's own library crates, so the results match ripgrep.
 
+mod options;
 mod pattern;
 mod piece;
 mod printer;
 mod schedule;
 mod worker;
 
-use std::cmp::Reverse;
 use std::ffi::OsString;
 use std::fs::Metadata;
-use std::io::{self, IsTerminal};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use anyhow::{Result, bail};
-use grep_printer::{ColorSpecs, SummaryKind, UserColorSpec, default_color_specs};
+use grep_printer::UserColorSpec;
 use ignore::DirEntry;
-use termcolor::ColorChoice;
 
 use crate::index::Stamp;
 use crate::litquery::LitQuery;
@@ -30,7 +28,6 @@ use schedule::{search_targets, sort_targets, walk_and_search};
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
-#[allow(clippy::struct_excessive_bools)] // one bool per ripgrep flag
 pub struct GrepArgs {
     /// PATTERN, then paths. With -e, all of them are paths
     args: Vec<OsString>,
@@ -40,6 +37,55 @@ pub struct GrepArgs {
     /// Treat patterns as literal strings
     #[arg(short = 'F', long)]
     fixed_strings: bool,
+    #[command(flatten)]
+    case: CaseFlags,
+    #[command(flatten)]
+    matching: MatchFlags,
+    #[command(flatten)]
+    lines: LineBreaks,
+    #[command(flatten)]
+    summary: SummaryFlags,
+    /// Print only the found parts
+    #[arg(short = 'o', long)]
+    only_matching: bool,
+    #[command(flatten)]
+    numbers: LineOutput,
+    #[command(flatten)]
+    paths: PathOutput,
+    #[command(flatten)]
+    headings: Headings,
+    #[command(flatten)]
+    display: DisplayFlags,
+    /// Print this text in place of each match; `$1` and `$name` stand for groups
+    #[arg(short = 'r', long, value_name = "TEXT", allow_hyphen_values = true)]
+    replace: Option<String>,
+    /// When to use color
+    #[arg(long, value_enum, value_name = "WHEN", default_value_t = When::Auto)]
+    color: When,
+    /// Change a color, as in `match:fg:blue`; may be given several times
+    #[arg(long, value_name = "SPEC")]
+    colors: Vec<UserColorSpec>,
+    #[command(flatten)]
+    messages: MessageFlags,
+    /// Sort the results by path, one directory level after the other, or by a time of the file
+    #[arg(long, value_enum, value_name = "KEY", overrides_with = "sortr")]
+    sort: Option<SortKey>,
+    /// --sort, in descending order
+    #[arg(long, value_enum, value_name = "KEY")]
+    sortr: Option<SortKey>,
+    #[command(flatten)]
+    output: OutputFlags,
+    /// Search binary files as text
+    #[arg(short = 'a', long)]
+    text: bool,
+    #[command(flatten)]
+    listing: ListFlags,
+    #[command(flatten)]
+    scope: Scope,
+}
+
+#[derive(clap::Args)]
+struct CaseFlags {
     /// Case-insensitive search
     #[arg(short = 'i', long, overrides_with_all = ["smart_case", "case_sensitive"])]
     ignore_case: bool,
@@ -47,9 +93,12 @@ pub struct GrepArgs {
     #[arg(short = 'S', long, overrides_with_all = ["ignore_case", "case_sensitive"])]
     smart_case: bool,
     /// Case-sensitive search (the default)
-    #[arg(short = 's', long)]
-    #[expect(dead_code, reason = "only undoes -i and -S")]
-    case_sensitive: bool,
+    #[arg(short = 's', id = "case_sensitive", long = "case-sensitive")]
+    _case_sensitive: bool,
+}
+
+#[derive(clap::Args)]
+struct MatchFlags {
     /// Match only at word boundaries
     #[arg(short = 'w', long)]
     word_regexp: bool,
@@ -59,6 +108,10 @@ pub struct GrepArgs {
     /// Print the lines that do not match
     #[arg(short = 'v', long)]
     invert_match: bool,
+}
+
+#[derive(clap::Args)]
+struct LineBreaks {
     /// Treat `\r\n` as a line break: `$` matches before it
     #[arg(long)]
     crlf: bool,
@@ -68,6 +121,10 @@ pub struct GrepArgs {
     /// With -U, let `.` match a line break
     #[arg(long)]
     multiline_dotall: bool,
+}
+
+#[derive(clap::Args)]
+struct SummaryFlags {
     /// Print only the paths that have a match
     #[arg(short = 'l', long, overrides_with_all = ["count", "json", "count_matches", "files"])]
     files_with_matches: bool,
@@ -77,19 +134,23 @@ pub struct GrepArgs {
     /// Print the number of matching lines per file, with -o the number of matches
     #[arg(short = 'c', long, overrides_with_all = ["files_with_matches", "json", "count_matches", "files"])]
     count: bool,
-    /// Print only the found parts
-    #[arg(short = 'o', long)]
-    only_matching: bool,
+}
+
+#[derive(clap::Args)]
+struct LineOutput {
     /// Print line numbers (the default)
-    #[arg(short = 'n', long)]
-    #[expect(dead_code, reason = "only undoes -N")]
-    line_number: bool,
+    #[arg(short = 'n', id = "line_number", long = "line-number")]
+    _line_number: bool,
     /// Do not print line numbers
     #[arg(short = 'N', long, overrides_with = "line_number")]
     no_line_number: bool,
     /// Print the column of the first match
     #[arg(long)]
     column: bool,
+}
+
+#[derive(clap::Args)]
+struct PathOutput {
     /// Print the byte offset of each line, with -o of each match
     #[arg(short = 'b', long)]
     byte_offset: bool,
@@ -99,6 +160,10 @@ pub struct GrepArgs {
     /// Do not print the path with each match
     #[arg(short = 'I', long, overrides_with = "with_filename")]
     no_filename: bool,
+}
+
+#[derive(clap::Args)]
+struct Headings {
     /// Print the path once, above the matches of its file (the default on a terminal)
     #[arg(long)]
     heading: bool,
@@ -108,6 +173,10 @@ pub struct GrepArgs {
     /// Print a line for each match, with its line and column number
     #[arg(long)]
     vimgrep: bool,
+}
+
+#[derive(clap::Args)]
+struct DisplayFlags {
     /// Print a NUL byte after each path
     #[arg(short = '0', long)]
     null: bool,
@@ -120,15 +189,10 @@ pub struct GrepArgs {
     /// Remove the white space at the start of each line
     #[arg(long)]
     trim: bool,
-    /// Print this text in place of each match; `$1` and `$name` stand for groups
-    #[arg(short = 'r', long, value_name = "TEXT", allow_hyphen_values = true)]
-    replace: Option<String>,
-    /// When to use color
-    #[arg(long, value_enum, value_name = "WHEN", default_value_t = When::Auto)]
-    color: When,
-    /// Change a color, as in `match:fg:blue`; may be given several times
-    #[arg(long, value_name = "SPEC")]
-    colors: Vec<UserColorSpec>,
+}
+
+#[derive(clap::Args)]
+struct MessageFlags {
     /// Print nothing; the exit code tells whether there is a match
     #[arg(short = 'q', long)]
     quiet: bool,
@@ -136,15 +200,12 @@ pub struct GrepArgs {
     #[arg(long)]
     no_messages: bool,
     /// Has no effect: the output of each file is printed at once
-    #[arg(long)]
-    #[expect(dead_code, reason = "accepted for ripgrep's users")]
-    line_buffered: bool,
-    /// Sort the results by path, one directory level after the other, or by a time of the file
-    #[arg(long, value_enum, value_name = "KEY", overrides_with = "sortr")]
-    sort: Option<SortKey>,
-    /// --sort, in descending order
-    #[arg(long, value_enum, value_name = "KEY")]
-    sortr: Option<SortKey>,
+    #[arg(id = "line_buffered", long = "line-buffered")]
+    _line_buffered: bool,
+}
+
+#[derive(clap::Args)]
+struct OutputFlags {
     /// Print results as JSON Lines, in ripgrep's format but without its last record, the summary
     #[arg(long, overrides_with_all = ["files_with_matches", "count", "count_matches", "files"])]
     json: bool,
@@ -163,17 +224,16 @@ pub struct GrepArgs {
     /// Print the lines that do not match too
     #[arg(long, alias = "passthrough", overrides_with_all = ["after_context", "before_context", "context"])]
     passthru: bool,
-    /// Search binary files as text
-    #[arg(short = 'a', long)]
-    text: bool,
+}
+
+#[derive(clap::Args)]
+struct ListFlags {
     /// Print the number of matches per file
     #[arg(long, overrides_with_all = ["files_with_matches", "count", "json", "files"])]
     count_matches: bool,
     /// Print the files that would be searched, and search nothing
     #[arg(long, overrides_with_all = ["files_with_matches", "count", "json", "count_matches"])]
     files: bool,
-    #[command(flatten)]
-    scope: Scope,
 }
 
 #[derive(Clone, Copy, PartialEq, clap::ValueEnum)]
@@ -193,102 +253,6 @@ enum SortKey {
     None,
 }
 
-impl GrepArgs {
-    fn context(&self) -> (usize, usize) {
-        let side = |side: Option<usize>| side.or(self.context).unwrap_or(0);
-        (side(self.before_context), side(self.after_context))
-    }
-
-    /// The kind of summary to print, or `None` to print matches.
-    fn summary(&self) -> Option<SummaryKind> {
-        let kind = if self.files_with_matches {
-            Some(SummaryKind::PathWithMatch)
-        } else if self.files_without_match {
-            Some(SummaryKind::PathWithoutMatch)
-        } else if self.count_matches && !self.invert_match || self.count && self.only_matching {
-            Some(SummaryKind::CountMatches)
-        } else {
-            (self.count || self.count_matches).then_some(SummaryKind::Count)
-        };
-        match kind {
-            Some(SummaryKind::PathWithoutMatch) if self.quiet => Some(SummaryKind::QuietWithoutMatch),
-            _ if self.quiet => Some(SummaryKind::QuietWithMatch),
-            kind => kind,
-        }
-    }
-
-    /// Counting line breaks costs time, and a summary does not show them.
-    fn has_line_numbers(&self) -> bool {
-        !self.no_line_number && self.summary().is_none()
-    }
-
-    fn has_heading(&self) -> bool {
-        !self.vimgrep && !self.no_heading && (self.heading || io::stdout().is_terminal())
-    }
-
-    fn line_limit(&self) -> Option<u64> {
-        self.max_columns.filter(|&limit| limit > 0)
-    }
-
-    fn color_choice(&self) -> ColorChoice {
-        match self.color {
-            When::Never => ColorChoice::Never,
-            When::Auto if !io::stdout().is_terminal() => ColorChoice::Never,
-            When::Auto => ColorChoice::Auto,
-            When::Always => ColorChoice::Always,
-            When::Ansi => ColorChoice::AlwaysAnsi,
-        }
-    }
-
-    fn color_specs(&self) -> ColorSpecs {
-        ColorSpecs::new(&[default_color_specs(), self.colors.clone()].concat())
-    }
-
-    /// Whether `--sort` or `--sortr` decides the order.
-    fn is_sorted(&self) -> bool {
-        self.sort.or(self.sortr).is_some_and(|key| key != SortKey::None)
-    }
-
-    /// Puts `files` into the order of `--sort modified` and the like. Files with the same time stay as they are.
-    /// Returns whether a time decides the order.
-    fn sort_by_time<T>(&self, files: &mut [T], path: impl Fn(&T) -> &Path) -> bool {
-        let read: fn(&Metadata) -> io::Result<SystemTime> = match self.sort.or(self.sortr) {
-            Some(SortKey::Modified) => Metadata::modified,
-            Some(SortKey::Accessed) => Metadata::accessed,
-            Some(SortKey::Created) => Metadata::created,
-            _ => return false,
-        };
-        let key = |file: &T| {
-            let time = path(file).metadata().and_then(|meta| read(&meta)).ok();
-            (time.is_none(), time) // what has no time comes last
-        };
-        if self.sortr.is_some() {
-            files.sort_by_cached_key(|file| Reverse(key(file)));
-        } else {
-            files.sort_by_cached_key(key);
-        }
-        true
-    }
-
-    /// Whether one match in a file is enough.
-    fn stops_at_match(&self) -> bool {
-        self.files_with_matches || self.quiet
-    }
-
-    /// Whether `Output::print_piece` can format the results. It does so by hand, for the plain output modes only.
-    fn is_plain(&self) -> bool {
-        !(self.json || self.column || self.vimgrep || self.byte_offset)
-            && !(self.files_without_match || self.multiline || self.crlf)
-            && !((self.only_matching || self.count_matches) && self.invert_match)
-            && !(self.only_matching && self.line_limit().is_some())
-            && !(self.trim || self.passthru || self.max_columns_preview || self.has_heading())
-            && self.replace.is_none()
-            && self.max_count.is_none()
-            && self.context() == (0, 0)
-            && self.color_choice() == ColorChoice::Never
-    }
-}
-
 /// Whether something went wrong. The search goes on, and the exit code is 2 at the end.
 static FAILED: AtomicBool = AtomicBool::new(false);
 /// `--no-messages`
@@ -304,19 +268,19 @@ fn report(err: impl std::fmt::Display) {
 /// Exit codes follow ripgrep: 0 = match, 1 = no match, 2 = an error on the way, which counts less than a match with `-q`.
 pub fn run(args: &GrepArgs) -> Result<ExitCode> {
     trace("start");
-    SILENT.store(args.no_messages, Ordering::Relaxed);
+    SILENT.store(args.messages.no_messages, Ordering::Relaxed);
     let (patterns, paths) = split_patterns_and_paths(args)?;
     if paths.iter().any(|path| path == "-") {
         bail!("stdin is not supported");
     }
-    let found = if args.files {
+    let found = if args.listing.files {
         list_files(args, &paths)?
-    } else if args.max_count == Some(0) {
+    } else if args.output.max_count == Some(0) {
         false // ripgrep does not even look at the paths
     } else {
         search(args, &patterns, &paths)?
     };
-    if FAILED.load(Ordering::Relaxed) && !(found && args.quiet) {
+    if FAILED.load(Ordering::Relaxed) && !(found && args.messages.quiet) {
         report("the result is not complete");
         return Ok(ExitCode::from(2));
     }
@@ -325,12 +289,12 @@ pub fn run(args: &GrepArgs) -> Result<ExitCode> {
 
 fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<bool> {
     // These search past a NUL byte, where the index did not look.
-    let past_nul = args.multiline || args.text || args.scope.unrestricted >= 3;
+    let past_nul = args.lines.multiline || args.text || args.scope.unrestricted >= 3;
     let sees_ends = sees_file_ends(args, patterns);
     // Named files are searched whatever the index says, so it is not even opened.
     let only_files = !paths.is_empty() && paths.iter().all(|path| path.is_file());
     // What ripgrep prints for both depends on how much it holds in memory.
-    let sees_size = args.invert_match && args.max_count.is_some();
+    let sees_size = args.matching.invert_match && args.output.max_count.is_some();
     let stream_min = stream_min(paths, sees_ends || sees_size);
     let (matcher, query, in_scope) = if only_files {
         args.scope.walker(paths)?; // reports a wrong glob or type, though none applies to these files
@@ -354,7 +318,7 @@ fn search(args: &GrepArgs, patterns: &[String], paths: &[PathBuf]) -> Result<boo
     let (matcher, in_scope) = (matcher?, in_scope?);
     // ripgrep prints no path when the only target is one file.
     let is_one_file = paths.len() == 1 && !paths[0].is_dir();
-    let with_path = args.with_filename || !args.no_filename && (args.vimgrep || !is_one_file);
+    let with_path = args.paths.with_filename || !args.paths.no_filename && (args.headings.vimgrep || !is_one_file);
     let writer = FileWriter::new(args, with_path);
     trace("setup");
     let (found, searched) = match in_scope {

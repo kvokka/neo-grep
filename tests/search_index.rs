@@ -1,11 +1,10 @@
 //! `ng search` from the index on disk must print what the in-memory pipeline prints, whatever happened to the files.
 
-mod common;
+pub mod common;
 
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use common::{Fixture, Server, age};
@@ -244,7 +243,7 @@ fn what_became_something_else_is_gone() {
 
     for path in ["src/session_store.py", "notes.md"] {
         fs::remove_file(at(path)).unwrap();
-        assert!(Command::new("mkfifo").arg(at(path)).status().unwrap().success());
+        assert!(f.command("mkfifo", "").arg(at(path)).status().unwrap().success());
         check(&f, &mut server, &format!("a pipe in place of {path}"));
     }
     server.stop();

@@ -1,0 +1,16 @@
+#!/usr/bin/env bun
+// The Shop tests run these exact examples and compare all three answers.
+const { package: { name } } = Bun.TOML.parse(await Bun.file("../../Cargo.toml").text())
+const tutorial = await Bun.file("../../docs/first-search.md").text()
+const blocks = [...tutorial.matchAll(/^```(sh|text)\n([\s\S]+?)\n```$/gm)]
+if (blocks.map(m => m[1]).join() !== "sh,sh,text,sh,text,sh,text") {
+  throw Error("Expected the Rust example followed by three commands and answers in first-search.md")
+}
+const [sample, grep, hits, ast, call, search, body] = blocks.map(m => m[2])
+const file = sample.match(/^cat > (\S+) /)[1]
+const [comment, statement] = sample.split("\n").slice(2, 4).map(line => line.trim())
+const [first, second] = hits.split("\n")
+if (!first.includes(comment) || !second.includes(statement) || !body.includes(statement)) {
+  throw Error("The payment lines no longer match the answers in first-search.md")
+}
+console.log(JSON.stringify({name, file, comment, statement, grep, first, second, ast, call, search, body}))

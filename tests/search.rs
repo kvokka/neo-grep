@@ -1,11 +1,15 @@
 //! `ng search` as a user runs it, on the repo in tests/recipe.
 
+#[path = "common/environment.rs"]
+mod environment;
+
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 fn search(args: &[&str]) -> Output {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/recipe");
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ng"));
+    let home = tempfile::tempdir().unwrap();
+    let mut command = environment::command(env!("CARGO_BIN_EXE_ng"), home.path());
     // In memory, and no index of this repository in the cache of whoever runs the tests.
     command.env("NG_NO_INDEX", "1").current_dir(dir).arg("search").args(args).output().unwrap()
 }
@@ -41,10 +45,8 @@ fn the_number_of_results_can_touch_its_flag_and_a_query_can_look_like_one() {
 fn errors_and_empty_results_have_their_exit_codes() {
     assert_eq!(search(&["x", "no/such/dir"]).status.code(), Some(2));
     assert_eq!(search(&[" ", "repo"]).status.code(), Some(2));
-    let empty = std::env::temp_dir().join(format!("ng-search-empty-{}", std::process::id()));
-    std::fs::create_dir_all(&empty).unwrap();
-    assert_eq!(search(&["x", empty.to_str().unwrap()]).status.code(), Some(1));
-    std::fs::remove_dir(empty).unwrap();
+    let empty = tempfile::tempdir().unwrap();
+    assert_eq!(search(&["x", empty.path().to_str().unwrap()]).status.code(), Some(1));
 }
 
 #[test]

@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 
+use num_traits::AsPrimitive;
+
 use super::query::{can_begin_part, first_letters, had, letters, rarity, said, strings};
 use super::{Candidates, Looked, Part, Place, Search, within};
 use crate::scope::{par_map, trace};
@@ -15,40 +17,19 @@ use crate::search::stem::start;
 use crate::search::words::{parts, stems, words};
 use crate::search::{lang, vector};
 
+struct Selection {
+    pool: Vec<(Place, f32)>,
+    files: Vec<usize>,
+    scores: Vec<Vec<f32>>,
+}
+
 impl Search<'_> {
     pub fn candidates(&self) -> io::Result<Candidates> {
         let corrections = self.corrections()?;
         let terms = self.terms(&corrections)?;
         trace("find the terms");
         let (scores, in_paths) = self.bm25f(&terms)?;
-        let scores_of = |file: usize| {
-            let Encoded { first, count, .. } = self.index.files[file].encoded;
-            let in_text = &scores[self.index.files[file].segment][first as usize..(first + count) as usize];
-            let in_path = in_paths[file];
-            in_text.iter().map(move |score| score + in_path)
-        };
-        // The best chunk of every file. Without these one long file could take all places in the pool.
-        let top = |file: usize| {
-            let Encoded { first, count, .. } = self.index.files[file].encoded;
-            let in_text = &scores[self.index.files[file].segment][first as usize..(first + count) as usize];
-            // No score is negative, so their bits have the same order, and integers are compared many at a time.
-            f32::from_bits(in_text.iter().map(|score| score.to_bits()).fold(0, u32::max)) + in_paths[file]
-        };
-        let all_tops: Vec<f32> = (0..self.index.files.len()).map(top).collect();
-        let found = (0..).zip(&all_tops).filter(|(_, score)| **score > 0.0);
-        let mut tops = best(found.map(|(file, score)| ((file, 0), *score)), POOL);
-        // That many chunks are at least this good, so only a few files have chunks for the pool.
-        let floor = tops.get(POOL - 1).map_or(0.0, |(_, score)| *score);
-        tops.truncate(FILE_POOL);
-        let chunks = |file: usize| (0..).zip(scores_of(file)).map(move |(chunk, score)| ((file as u32, chunk), score));
-        let near = (0..all_tops.len()).filter(|&file| all_tops[file] >= floor);
-        let pool = best(near.flat_map(chunks).filter(|(_, score)| *score > 0.0), POOL);
-        trace("score the chunks");
-
-        let mut files: Vec<usize> = pool.iter().chain(&tops).map(|((file, _), _)| *file as usize).collect();
-        files.sort_unstable();
-        files.dedup();
-        let scores: Vec<Vec<f32>> = files.iter().map(|&file| scores_of(file).collect()).collect();
+        let Selection { pool, files, scores } = self.select(&scores, &in_paths);
         let content = self.query.content_stems(&corrections);
         let mut gate = self.gate(&content)?;
         let parts = self.parts()?;
@@ -120,7 +101,50 @@ impl Search<'_> {
         });
         let features = features.collect();
         let wanted = wanted.into_iter().map(str::to_owned).collect();
-        Ok(Candidates { terms, pool, gate, files, outlines, wanted, scores, features })
+        Ok(Candidates {
+            #[cfg(test)]
+            terms,
+            #[cfg(test)]
+            pool,
+            #[cfg(test)]
+            gate,
+            files,
+            outlines,
+            wanted,
+            scores,
+            features,
+        })
+    }
+
+    /// Keep the strongest chunks and the scores of all chunks in their files.
+    fn select(&self, scores: &[Vec<f32>], in_paths: &[f32]) -> Selection {
+        let text_scores = |file: usize| {
+            let file = &self.index.files[file];
+            let Encoded { first, count, .. } = file.encoded;
+            &scores[file.segment][first as usize..(first + count) as usize]
+        };
+        let scores_of = |file: usize| text_scores(file).iter().map(move |score| score + in_paths[file]);
+        // The best chunk of every file. Without these one long file could take all places in the pool.
+        let top = |file: usize| {
+            // No score is negative, so their bits have the same order, and integers are compared many at a time.
+            f32::from_bits(text_scores(file).iter().map(|score| score.to_bits()).fold(0, u32::max)) + in_paths[file]
+        };
+        let all_tops: Vec<f32> = (0..self.index.files.len()).map(top).collect();
+        let found = all_tops.iter().enumerate().filter(|(_, score)| **score > 0.0);
+        let mut tops = best(found.map(|(file, score)| ((file, 0), *score)), POOL);
+        // That many chunks are at least this good, so only a few files have chunks for the pool.
+        let floor = tops.get(POOL - 1).map_or(0.0, |(_, score)| *score);
+        tops.truncate(FILE_POOL);
+        let chunks = |file: usize| scores_of(file).enumerate().map(move |(chunk, score)| ((file, chunk), score));
+        let near = (0..all_tops.len()).filter(|&file| all_tops[file] >= floor);
+        let pool = best(near.flat_map(chunks).filter(|(_, score)| *score > 0.0), POOL);
+        trace("score the chunks");
+
+        let mut files: Vec<usize> = pool.iter().chain(&tops).map(|((file, _), _)| *file).collect();
+        files.sort_unstable();
+        files.dedup();
+        let kept = files.iter().map(|&file| scores_of(file).collect()).collect();
+        Selection { pool, files, scores: kept }
     }
 
     /// Per file, the chunks to score by their text, and how many of them are among the best of all. The others are there
@@ -128,16 +152,16 @@ impl Search<'_> {
     fn texts(&self, files: &[usize], pool: &[(Place, f32)], scores: &[Vec<f32>]) -> Vec<(Vec<usize>, usize)> {
         let mut texts = vec![(Vec::new(), 0); files.len()];
         for &((file, chunk), _) in pool.iter().take(TEXT_POOL) {
-            let (chunks, count) = &mut texts[files.partition_point(|&other| other < file as usize)];
-            chunks.push(chunk as usize);
+            let (chunks, count) = &mut texts[files.partition_point(|&other| other < file)];
+            chunks.push(chunk);
             *count += 1;
         }
         let is_document = |file: usize| self.query.symbol.is_none() && lang::is_document(&self.index.files[file].path);
         for (at, (chunks, _)) in texts.iter_mut().enumerate().filter(|(at, _)| is_document(files[*at])) {
-            let sections = (0..).zip(&scores[at]).map(|(chunk, score)| ((0, chunk), *score));
+            let sections = scores[at].iter().enumerate().map(|(chunk, score)| ((0, chunk), *score));
             for ((_, chunk), _) in best(sections.filter(|(_, score)| *score > 0.0), SECTIONS) {
-                if !chunks.contains(&(chunk as usize)) {
-                    chunks.push(chunk as usize);
+                if !chunks.contains(&chunk) {
+                    chunks.push(chunk);
                 }
             }
         }
@@ -191,7 +215,7 @@ impl Search<'_> {
             self.index.segments.iter().map(|segment| vec![0.0; segment.len as usize]).collect();
         let mut in_paths = vec![0.0; self.index.files.len()];
         // As in the reference, the sums are kept in 32 bits and added to in 64.
-        let add = |sum: &mut f32, more: f64| *sum = (f64::from(*sum) + more) as f32;
+        let add = |sum: &mut f32, more: f64| *sum = (f64::from(*sum) + more).as_();
         for (term, rarity) in terms {
             let gains: Vec<f64> =
                 (0..=255).map(|weight| rarity * (K1 + 1.0) * unpack(weight) / (unpack(weight) + K1)).collect();
@@ -271,7 +295,7 @@ impl Search<'_> {
         let rarity_of = |stem: &str| {
             Ok::<f64, io::Error>(match self.definers(stem)? {
                 0 if self.is_known(stem)? => (2.0 * self.totals.files + 2.0).ln(),
-                definers => rarity(self.totals.files, definers as f64),
+                definers => rarity(self.totals.files, definers.as_()),
             })
         };
         let mut asked: Vec<(&str, f64)> = Vec::new();
@@ -345,7 +369,7 @@ impl Search<'_> {
                 let rarity = if let Some(rarity) = rarities.get(&stem) {
                     *rarity
                 } else {
-                    rarity(self.totals.files, self.definers(&file_name_term(&stem))? as f64)
+                    rarity(self.totals.files, self.definers(&file_name_term(&stem))?.as_())
                 };
                 all += rarity;
                 extra += if is_explained || explained.contains(&stem) { 0.0 } else { rarity };

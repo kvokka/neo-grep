@@ -15,7 +15,7 @@ jobs:
   checks:
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -28,3 +28,9 @@ jobs:
       - name: Check Rust and dependencies
         if: ${{ !cancelled() }}
         run: mise run check
+      - name: Run the examples with the binary from the integration tests
+        if: ${{ !cancelled() }}
+        run: mise run test:examples
+      - name: Render the introduction and check the site
+        if: ${{ !cancelled() }}
+        run: mise run docs:check

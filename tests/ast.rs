@@ -1,8 +1,11 @@
 //! The literal prefilter and the index must not change a result: every query of `tests/fixtures/ast/queries.jsonl` gives
 //! the same output with them and without. `expected_matches` is the count from ast-grep 0.51.3 on the same tree.
 
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+#[path = "common/environment.rs"]
+mod environment;
+
+use std::path::Path;
+use std::process::Output;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
@@ -36,11 +39,12 @@ fn age(path: &Path) {
 }
 
 /// The tree that the queries run on, in a new directory `tree` below the returned one, and its index.
-fn fixture(name: &str) -> PathBuf {
+fn fixture(name: &str) -> tempfile::TempDir {
     let fixtures = Path::new(FIXTURES);
     // `target` can be a link, and the index knows a file by its real path.
     let target = Path::new(env!("CARGO_TARGET_TMPDIR")).canonicalize().expect("find the target directory");
-    let work = target.join(format!("{name}-{}", std::process::id()));
+    let dir = tempfile::Builder::new().prefix(name).tempdir_in(target).unwrap();
+    let work = dir.path();
     let tree = work.join("tree");
     copy(&fixtures.join("tree"), &tree);
     std::fs::create_dir(tree.join(".git")).expect("mark the root of the index");
@@ -71,15 +75,15 @@ fn fixture(name: &str) -> PathBuf {
     // The change time cannot be set; the index waits out one tick of the clock.
     std::thread::sleep(Duration::from_millis(50));
 
-    assert!(ng(&work, &["index"], "NG_TRACE").status.success());
-    work
+    assert!(ng(work, &["index"], "NG_TRACE").status.success());
+    dir
 }
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/ast");
 
 /// `ng` with the environment variable `env` set to 1.
 fn ng(work: &Path, args: &[&str], env: &str) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_ng"));
+    let mut command = environment::command(env!("CARGO_BIN_EXE_ng"), work);
     command
         .args(args)
         .current_dir(work.join("tree"))
@@ -105,8 +109,9 @@ fn arguments(query: &Value) -> Vec<&str> {
 
 #[test]
 fn prefilter_and_index_do_not_change_the_result() {
-    let work = fixture("ast");
-    let ng = |args: &[&str], env: &str| ng(&work, args, env);
+    let dir = fixture("ast");
+    let work = dir.path();
+    let ng = |args: &[&str], env: &str| ng(work, args, env);
     let traced = ng(&["ast", "-l", "ts", "-p", "Effect"], "NG_TRACE");
     assert!(String::from_utf8_lossy(&traced.stderr).contains("candidates"), "the index is not used");
 
@@ -148,7 +153,6 @@ fn prefilter_and_index_do_not_change_the_result() {
     let found = ng(&["ast", "-l", "ts", "-p", "console.log(1)", "--hidden"], "NG_TRACE");
     assert!(String::from_utf8_lossy(&found.stderr).contains("candidates"), "the index is not used");
     assert!(String::from_utf8_lossy(&found.stdout).contains("src/.cache/inside.ts"));
-    std::fs::remove_dir_all(&work).expect("remove the test tree");
 }
 
 /// Argument lists that `queries.jsonl` has nothing like. A list is split at spaces; `~` stands for a space inside an
@@ -213,11 +217,8 @@ fn records(output: &Output) -> (Vec<String>, Option<i32>) {
 
 #[test]
 fn prints_what_ast_grep_prints() {
-    if Command::new("ast-grep").arg("--version").output().is_err() {
-        eprintln!("ast-grep is not on PATH: the comparison with it is skipped");
-        return;
-    }
-    let work = fixture("ast-grep");
+    let dir = fixture("ast-grep");
+    let work = dir.path();
     for (path, rule) in RULES {
         std::fs::create_dir_all(work.join(path).parent().unwrap()).expect("create a directory");
         write(&work.join(path), rule.as_bytes());
@@ -260,29 +261,37 @@ fn prints_what_ast_grep_prints() {
             scope.spawn(|| {
                 while let Some(args) = lists.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-                    let expected = Command::new("ast-grep").args(&args).current_dir(work.join("tree")).output();
-                    let expected = records(&expected.expect("run ast-grep"));
+                    let expected =
+                        environment::command("ast-grep", work).args(&args).current_dir(work.join("tree")).output();
+                    let reference = expected.expect("run ast-grep");
+                    let expected = records(&reference);
                     matched.fetch_add(usize::from(!expected.0.is_empty()), Ordering::Relaxed);
                     for env in ["NG_NO_INDEX", "NG_WITH_INDEX"] {
-                        let got = ng(&work, &[&["ast"], &args[..]].concat(), env);
-                        assert_eq!(records(&got), expected, "{args:?} {env}\n{}", String::from_utf8_lossy(&got.stderr));
+                        let got = ng(work, &[&["ast"], &args[..]].concat(), env);
+                        assert_eq!(
+                            records(&got),
+                            expected,
+                            "{args:?} {env}\nng: {}\nast-grep: {}",
+                            String::from_utf8_lossy(&got.stderr),
+                            String::from_utf8_lossy(&reference.stderr)
+                        );
                     }
                 }
             });
         }
     });
     eprintln!("{} argument lists, {} with matches", lists.len(), matched.into_inner());
-    std::fs::remove_dir_all(&work).expect("remove the test tree");
 }
 
 /// Byte for byte the line of ast-grep 0.51.3, with its order of the keys.
 #[test]
 fn a_rule_prints_the_json_of_ast_grep() {
-    let work = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("ast-json-{}", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let work = dir.path();
     std::fs::create_dir_all(work.join("tree")).expect("create a directory");
     write(&work.join("tree/a.cpp"), b"v.push_back(1);\n");
     let rule = r#"{id: r, language: cpp, note: n, message: "found $V", fix: "$V.emplace_back($$$A)", labels: {V: {style: secondary, message: m}}, rule: {pattern: "$V.push_back($$$A)"}}"#;
-    let printed = ng(&work, &["ast", "scan", "--inline-rules", rule, "--json=stream", "a.cpp"], "NG_NO_INDEX");
+    let printed = ng(work, &["ast", "scan", "--inline-rules", rule, "--json=stream", "a.cpp"], "NG_NO_INDEX");
     let expected = concat!(
         r#"{"text":"v.push_back(1)","range":{"byteOffset":{"start":0,"end":14},"start":{"line":0,"column":0},"end":{"line":0,"column":14}},"#,
         r#""file":"a.cpp","lines":"v.push_back(1);","charCount":{"leading":0,"trailing":1},"#,
@@ -298,8 +307,10 @@ fn a_rule_prints_the_json_of_ast_grep() {
 
 #[test]
 fn rewriting_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    copy(&Path::new(FIXTURES).join("tree"), &dir.path().join("tree"));
     for flag in ["--rewrite=x", "-rx", "-U", "--update-all"] {
-        let output = ng(Path::new(FIXTURES), &["ast", "-p", "x", flag], "NG_NO_INDEX");
+        let output = ng(dir.path(), &["ast", "-p", "x", flag], "NG_NO_INDEX");
         assert_eq!(output.status.code(), Some(2), "{flag}");
         assert!(String::from_utf8_lossy(&output.stderr).contains("only searches"), "{flag}");
     }

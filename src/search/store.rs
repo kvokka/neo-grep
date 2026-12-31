@@ -8,9 +8,6 @@
 //!
 //! The store numbers its chunks on its own: an incremental build keeps the old ones in order and appends the new ones.
 
-// Files are at most 1 MB, and 2^32 chunks are out of reach.
-#![allow(clippy::cast_possible_truncation)]
-
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::fs;
@@ -166,7 +163,7 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     trace("list files");
     let reused = old.map_or_else(|| vec![None; found.len()], |old| reusable(&old.files, &found, old.built));
     let missing: Vec<usize> = (0..found.len()).filter(|&i| reused[i].is_none()).collect();
-    let (segments, made) = encode(rules, &missing.iter().map(|&i| &found[i]).collect::<Vec<_>>());
+    let (segments, made) = encode(rules, &missing.iter().map(|&i| &found[i]).collect::<Vec<_>>())?;
     trace("encode files");
 
     // The place of every file in its source. A file that could not be read has none, so every query tries again.
@@ -186,18 +183,19 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     // Chunks stay in the order of their source, so that their lists stay sorted.
     let mut order: Vec<usize> = (0..found.len()).filter(|&i| places[i].is_some()).collect();
     order.sort_by_key(|&i| places[i].map(|(source, encoded)| (source, encoded.first)));
-    let (mut chunks, mut outlines) = (0, Vec::new());
+    let (mut chunks, mut outlines) = (0u32, Vec::new());
     for i in order {
         let Some((source, encoded)) = &mut places[i] else { continue };
         let Source { segment, numbers } = &mut sources[*source];
-        for (number, old) in (chunks..).zip(encoded.first..encoded.first + encoded.count) {
+        let end = chunks.checked_add(encoded.count).ok_or_else(|| invalid("too many chunks in the semantic index"))?;
+        for (number, old) in (chunks..end).zip(encoded.first..encoded.first + encoded.count) {
             numbers[old as usize] = Some(number);
         }
         let outline = segment.outline_bytes(&encoded.outline)?;
         encoded.first = chunks;
         encoded.outline.at = outlines.len() as u64;
         outlines.extend(outline);
-        chunks += encoded.count;
+        chunks = end;
     }
     let terms = join(&sources)?;
     trace("join the segments");
@@ -205,7 +203,7 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     let mut files = Vec::new();
     for (Found { path, stamp }, place) in found.into_iter().zip(&places) {
         let Some((_, Encoded { first, count, words, outline })) = place else { continue };
-        Entry { path: path.into_owned(), stamp, flags: 0 }.write(&mut files);
+        Entry { path: path.into_owned(), stamp, flags: 0 }.write(&mut files)?;
         files.extend([first, count, words].into_iter().flat_map(|n| n.to_le_bytes()));
         files.extend(outline.at.to_le_bytes());
         files.extend(outline.len.to_le_bytes());
@@ -225,7 +223,7 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     let path = store_path(rules);
     let tmp = path.with_extension("sem.tmp");
     let mut head = MAGIC.to_vec();
-    head.extend((sections.len() as u32).to_le_bytes());
+    head.extend(u32::try_from(sections.len()).expect("fixed section count").to_le_bytes());
     let mut at = (head.len() + sections.len() * DIR_ENTRY + 8) as u64;
     for (id, data) in &sections {
         head.extend(id.to_le_bytes());
@@ -275,7 +273,7 @@ fn join(sources: &[Source]) -> io::Result<Writer> {
         cursors[i].add_to(&term, &mut joined, |chunk| sources[i].numbers[chunk as usize])?;
         if heap.peek().is_none_or(|Reverse((next, _))| *next != term) {
             if !joined.is_empty() {
-                writer.add(&term, &joined);
+                writer.add(&term, &joined)?;
             }
             joined.clear();
         }
@@ -283,6 +281,6 @@ fn join(sources: &[Source]) -> io::Result<Writer> {
             heap.push(Reverse((term, i)));
         }
     }
-    writer.finish();
+    writer.finish()?;
     Ok(writer)
 }

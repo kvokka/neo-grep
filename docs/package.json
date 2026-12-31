@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "python -B reference.py && vitepress build .",
+    "preview": "python -B reference.py && vitepress dev .",
+    "check": "./check.sh"
+  },
+  "devDependencies": {
+    "mdast-util-from-markdown": "2.1.0",
+    "vitepress": "2.0.0-alpha.21",
+    "vitepress-plugin-llms": "1.16.0",
+    "vue": "3.5.48"
+  }
+}

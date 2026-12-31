@@ -1,13 +1,13 @@
 //! A big file is searched in pieces on all cores. The output must not depend on that.
 
-mod common;
+pub mod common;
 
 use std::fmt::Write as _;
 use std::io::Read;
 use std::os::unix::fs::{FileExt, PermissionsExt};
 use std::process::Stdio;
 
-use common::{Fixture, has_rg};
+use common::Fixture;
 
 #[test]
 fn split_search_prints_what_whole_file_search_prints() {
@@ -178,7 +178,7 @@ fn a_named_file_too_big_to_read_unseen() {
         let run = fixture.ng(args);
         assert_eq!(run.output.lines.len(), 1);
         assert!(!run.output.lines[0].contains("binary"), "{:?}", run.output.lines);
-        assert!(!has_rg() || run.output == fixture.rg_in("", args));
+        assert_eq!(run.output, fixture.rg_in("", args));
     }
 }
 
@@ -186,7 +186,7 @@ fn a_named_file_too_big_to_read_unseen() {
 fn same_as_ripgrep(fixture: &Fixture, args: &[&str]) {
     let split = fixture.ng(args).output;
     assert!(split == fixture.ng_in("", args, &[("NG_NO_SPLIT", "1")]).output, "{args:?} depends on the pieces");
-    assert!(!has_rg() || split == fixture.rg_in("", args), "{args:?} differs from ripgrep");
+    assert!(split == fixture.rg_in("", args), "{args:?} differs from ripgrep");
 }
 
 /// `text` with `inserted` at each of the places.

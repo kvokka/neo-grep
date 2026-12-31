@@ -1,0 +1,22 @@
+<template>
+  <style>.location pre.result {font-size: 80px}</style>
+  <div id="root" data-composition-id="syntax" data-width="1920" data-height="1080"
+    data-composition-variables='[{"id":"fact_name","type":"string","label":"Project","default":"?"},{"id":"fact_file","type":"string","label":"File","default":"?"},{"id":"fact_ast","type":"string","label":"Ast","default":"?"},{"id":"fact_call","type":"string","label":"Call","default":"?"}]'>
+    <div class="stage location" id="syntax-stage">
+      <header><div><span data-var-text="fact_name">?</span> / Example</div><span data-var-text="fact_file">?</span></header>
+      <p data-hold>Syntax finds the call</p>
+      <div class="lines">
+        <pre id="syntax-ast" class="command" data-var-text="fact_ast">?</pre>
+        <pre id="syntax-call" class="result mark" data-var-text="fact_call">?</pre>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = editor()
+    typeLine(tl, "#syntax-ast", 0.2, 1.2)
+    tl.fromTo("#syntax-call", {clipPath:"inset(0 100% 0 0)"},
+      {clipPath:"inset(0 0% 0 0)", duration:0.4, ease:"power2.inOut"}, 2.5)
+    tl.to("#syntax-stage", {backgroundColor:"var(--mint)", color:"var(--ink)", duration:0.4, ease:"power2.inOut"}, 5.55)
+    window.__timelines["syntax"] = tl
+  </script>
+</template>

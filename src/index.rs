@@ -13,9 +13,6 @@
 //! table a block at a time: whole, it was a third of the memory of most queries (experiments/038). Every part carries a
 //! checksum that is verified when the part is read: a damaged index must not hide a match.
 
-// `build` checks the number of files against u32; the format bounds the rest.
-#![allow(clippy::cast_possible_truncation)]
-
 mod build;
 mod freshness;
 mod listing;
@@ -46,7 +43,8 @@ const HEADER_LEN: usize = 8 + 8 * 15;
 /// path in the path bytes u32.
 const ROW: usize = 8 * 5 + 2 + 4;
 /// Dict entries per block, and rows of the file table.
-const BLOCK: usize = 256;
+const BLOCK_ROWS: u32 = 256;
+const BLOCK: usize = BLOCK_ROWS as usize;
 /// Dict entry: trigram u32, posting bytes u32, posting offset u64, posting checksum u32.
 const DICT_ENTRY: usize = 20;
 /// Top entry: first trigram of a block u32, checksum of the block u64.
@@ -228,7 +226,9 @@ pub fn index_path(root: &Path) -> PathBuf {
 }
 
 pub fn now_ns() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
 }
 
 /// Finds damage, not attacks. Every step maps the state one to one, so data with one changed word never has the same
@@ -304,8 +304,8 @@ impl Index {
     }
 
     fn read_block(&self, block: u32) -> io::Result<Table> {
-        let first = block * BLOCK as u32;
-        let len = (self.len - first).min(BLOCK as u32) as usize;
+        let first = block * BLOCK_ROWS;
+        let len = (self.len - first).min(BLOCK_ROWS) as usize;
         // With the end of the row in front: there the paths of this block start.
         let at = self.files_off + u64::from(first) * ROW as u64 - 4;
         let mut rows = read_range(&self.file, at, (4 + len * ROW) as u64, self.state.size)?;
@@ -330,7 +330,7 @@ impl Index {
         let from = |start: &str| {
             let block = self.blocks.partition_point(|first| first < start);
             let Some(before) = block.checked_sub(1) else { return Ok(0) };
-            Ok::<_, io::Error>(self.files().at(before * BLOCK as u32)?.partition_point(|path| path < start))
+            Ok::<_, io::Error>(self.files().at(before * BLOCK_ROWS)?.partition_point(|path| path < start))
         };
         Ok(from(&format!("{dir}/"))?..from(&format!("{dir}0"))?)
     }
@@ -430,7 +430,7 @@ impl Index {
             root: root.to_path_buf(),
             part,
             built,
-            len: fields[0] as u32,
+            len: u32::try_from(fields[0]).expect("validated table length"),
             files: Table::default(),
             blocks,
             files_off,
@@ -439,7 +439,7 @@ impl Index {
             pruned,
             rules,
             top,
-            dict_entries: dict_entries as usize,
+            dict_entries: usize::try_from(dict_entries).map_err(|_| invalid("too many dictionary entries"))?,
             dict_off: at,
             post_off,
         }))
