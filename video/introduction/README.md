@@ -20,7 +20,7 @@ the last film stays.
 
 Ask Claude Code or Codex to edit the scenes with the
 [project-video plugin](https://github.com/kvokka/kvokka-harness-plugins/tree/main/plugins/project-video#install)
-and the HyperFrames skills. If the agent lacks either dependency, the agent must stop and share the installation link above.
+and the HyperFrames skills. If the agent lacks either dependency, the agent must stop and share the installation link.
 
 ## Film files
 
@@ -37,5 +37,5 @@ and the HyperFrames skills. If the agent lacks either dependency, the agent must
 | `package.json`, `bun.lock` | HyperFrames release and update tool commit |
 
 Commit the files in the table. The update also writes `film.mp4` and `film.lock.json`.
-The lock file records the inputs for each part of the film. Git ignores both files.
-The documentation site build creates both files and the site stores them.
+The lock file records the inputs for each part of the film. Git ignores these outputs.
+The documentation site builds and stores the film and its lock file.

@@ -1,6 +1,6 @@
 # Finding the payment call
 
-🧩 The agent chose Two hits because a reader can repeat every search in the tutorial.
+🧩 The agent chose the editor scene because a reader can repeat every search in the tutorial.
 
 ## Two hits
 
