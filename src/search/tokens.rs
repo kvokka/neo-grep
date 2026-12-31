@@ -66,18 +66,17 @@ fn longest_piece(vocab: &Vocab, seed: u64, text: &[u8]) -> Option<(u32, usize)> 
     longest
 }
 
-// The mask and the low 16 bits are what the casts keep.
-#[allow(clippy::cast_possible_truncation)]
 fn lookup(vocab: &Vocab, hash: u64) -> Option<u32> {
     let mask = vocab.len() - 1;
-    let mut slot = hash as usize & mask;
+    let mut slot = usize::try_from(hash & mask as u64).unwrap();
     loop {
         let entry = u64::from_le_bytes(vocab[slot]);
         if entry == EMPTY {
             return None;
         }
         if entry >> 16 == hash >> 16 {
-            return Some(u32::from(entry as u16));
+            let [a, b, ..] = vocab[slot];
+            return Some(u32::from(u16::from_le_bytes([a, b])));
         }
         slot = (slot + 1) & mask;
     }

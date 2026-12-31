@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 
 use memchr::{memchr2, memchr3};
+use num_traits::ToPrimitive;
 
 use super::{Corrections, Live, Part, Query, Search, within};
 use crate::search::recipe::{COMMON, GATE, GUESSED, WEAK};
@@ -103,7 +104,7 @@ impl Query {
             let _ = segment.lists(&term);
         }
         for (term, _) in &self.guessed {
-            if segment.count(term).is_ok_and(|count| !is_common(segment.len.into(), count as f64)) {
+            if segment.count(term).is_ok_and(|count| !is_common(segment.len.into(), count.to_f64().unwrap())) {
                 let _ = segment.lists(term);
             }
         }
@@ -230,7 +231,7 @@ impl Search<'_> {
                 best = Some(best.map_or(key.clone(), |best: (usize, _, _)| best.min(key)));
             }
         }
-        Ok(best.map(|(edits, _, term)| (term, 1.0 - edits as f64 / len as f64)))
+        Ok(best.map(|(edits, _, term)| (term, 1.0 - edits.to_f64().unwrap() / len.to_f64().unwrap())))
     }
 
     pub(super) fn corrections(&self) -> io::Result<Corrections> {
@@ -246,7 +247,7 @@ impl Search<'_> {
     /// How rare a term is among the chunks.
     fn rarity(&self, term: &str) -> io::Result<f64> {
         let (in_text, in_path) = self.chunks_with(term)?;
-        Ok(rarity(self.totals.chunks, (in_text + in_path) as f64))
+        Ok(rarity(self.totals.chunks, (in_text + in_path).to_f64().unwrap()))
     }
 
     /// The terms of the query and their weights: the root of the count, times how rare the term is. A guessed term counts
@@ -293,7 +294,7 @@ impl Search<'_> {
             chunks +=
                 if live.gaps.is_empty() { segment.count(term)? } else { live.count(&segment.lists(term)?.chunks) };
         }
-        Ok(chunks as f64)
+        Ok(chunks.to_f64().unwrap())
     }
 }
 /// The set of letters in a word. Both cases of a letter are the same.

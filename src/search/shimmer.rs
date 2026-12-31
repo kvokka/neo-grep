@@ -1,8 +1,7 @@
 //! Shimmer, a static sparse model: the sum of one row per token, read in place from tables in the binary (see
 //! build.rs). It scores the text of the best chunks; experiments/001-semble has the formula.
 
-// Token counts and ids are far below the 2^24 that f32 holds exactly.
-#![allow(clippy::cast_precision_loss)]
+use num_traits::ToPrimitive;
 
 use super::tokens::tokens;
 
@@ -22,11 +21,9 @@ const K1: f32 = 0.2;
 const POOL_EXPONENT: f32 = 0.7;
 const LENGTH_EXPONENT: f32 = 0.4;
 
-// The casts take the two halves.
-#[allow(clippy::cast_possible_truncation)]
 fn u32_f32(record: [u8; 8]) -> (u32, f32) {
-    let bits = u64::from_le_bytes(record);
-    (bits as u32, f32::from_bits((bits >> 32) as u32))
+    let (id, value) = record.split_at(4);
+    (u32::from_le_bytes(id.try_into().unwrap()), f32::from_le_bytes(value.try_into().unwrap()))
 }
 
 /// The different tokens of a query, sorted, with their weights.
@@ -37,7 +34,7 @@ impl Query {
         let mut tokens = tokens(VOCAB, text);
         tokens.sort_unstable();
         // A token of a query stands only for itself.
-        let weigh = |same: &[u32]| (same[0], (same.len() as f32).sqrt() * u32_f32(TOKENS[same[0] as usize]).1);
+        let weigh = |same: &[u32]| (same[0], same.len().to_f32().unwrap().sqrt() * u32_f32(TOKENS[same[0] as usize]).1);
         Self(tokens.chunk_by(PartialEq::eq).map(weigh).collect())
     }
 

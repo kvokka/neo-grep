@@ -3,9 +3,6 @@
 //! what experiments/020-semble-gap/recipe.py, experiments/024-one-recipe/README.md, experiments/031-accuracy-ties,
 //! experiments/037-tune-otp-juju, experiments/040-symbol-repair and experiments/043-tune-gravitino-velox add.
 
-// Counts are far below 2^52, and chunks and files far below 2^32.
-#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-
 mod candidates;
 mod query;
 
@@ -46,7 +43,7 @@ pub struct Query {
 pub type Corrections = HashMap<String, (String, f64)>;
 
 /// A file and a chunk in it, by number.
-type Place = (u32, u32);
+type Place = (usize, usize);
 
 pub struct Hit {
     pub file: usize,
@@ -130,12 +127,14 @@ pub struct Search<'a> {
 }
 
 /// The candidates of a query, and what is known about them.
-#[cfg_attr(not(test), expect(dead_code, reason = "the parity test looks at every stage"))]
 pub struct Candidates {
     /// The terms of the query with their weights.
+    #[cfg(test)]
     pub terms: Vec<(String, f64)>,
     /// The best chunks, best first.
+    #[cfg(test)]
     pub pool: Vec<(Place, f32)>,
+    #[cfg(test)]
     pub gate: f64,
     /// The numbers of the files, ascending.
     pub files: Vec<usize>,
@@ -256,7 +255,7 @@ impl<'a> Search<'a> {
             if hits.len() == k || is_shown(chunk) {
                 continue;
             }
-            let range = with_context(chunks, chunk, CONTEXT / (hits.len() as u32 + 1), is_shown);
+            let range = with_context(chunks, chunk, CONTEXT as usize / (hits.len() + 1), is_shown);
             let (first, last) = (&chunks[range.start], &chunks[range.end - 1]);
             let chunk = Chunk { end: last.end, end_line: last.end_line, ..first.clone() };
             hits.push(Hit { file: files[file], chunk, score });
@@ -267,13 +266,13 @@ impl<'a> Search<'a> {
 }
 
 /// The chunk with its neighbours, the smaller one first, up to `lines` lines.
-fn with_context(chunks: &[Chunk], chunk: usize, lines: u32, is_shown: impl Fn(usize) -> bool) -> Range<usize> {
+fn with_context(chunks: &[Chunk], chunk: usize, lines: usize, is_shown: impl Fn(usize) -> bool) -> Range<usize> {
     let mut range = chunk..chunk + 1;
     loop {
         let before = range.start.checked_sub(1).filter(|&at| !is_shown(at)).map(|at| at..range.end);
         let after = (range.end < chunks.len() && !is_shown(range.end)).then(|| range.start..range.end + 1);
         let size = |range: &Range<usize>| chunks[range.end - 1].end_line + 1 - chunks[range.start].start_line;
-        match before.into_iter().chain(after).min_by_key(size).filter(|range| size(range) <= lines) {
+        match before.into_iter().chain(after).min_by_key(size).filter(|range| size(range) as usize <= lines) {
             Some(wider) => range = wider,
             None => return range,
         }
