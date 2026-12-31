@@ -9,13 +9,16 @@ run = 'mise run --continue-on-error "lint:*"'
 run = "cargo fmt --all --check"
 
 ["lint:clippy"]
-run = "cargo clippy --locked --workspace --all-targets -- -D warnings"
+run = "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings"
 
 ["lint:unused"]
 run = "cargo machete"
 
 ["lint:advisories"]
-run = "cargo deny --locked check advisories"
+run = "cargo deny --locked check advisories --warn vulnerability"
+
+["lint:cli"]
+run = "python -B docs/reference.py validate"
 
 [test]
 run = "sh scripts/test.sh"
@@ -25,5 +28,29 @@ description = "Download the pinned embedding models that build.rs bundles into n
 run = "sh scripts/fetch-models.sh"
 
 [docs]
-description = "Check documentation with Vale and links with Lychee"
+description = "Check the site, examples, prose and links"
+depends = ["docs:check", "test:examples"]
 run = "check-docs"
+
+["docs:build"]
+description = "Build the site, including the command reference and introduction"
+run = "./docs/site.sh build"
+
+["docs:check"]
+description = "Build the site and check links in HTML and Markdown"
+run = "./docs/check.sh"
+
+["docs:preview"]
+description = "Serve the built site locally"
+depends = ["docs:build"]
+dir = "docs"
+run = "bun run --bun vitepress preview . --strictPort"
+
+[video]
+description = "Update the films and their posters"
+run = "./docs/site.sh videos"
+
+["test:examples"]
+description = "Run the published examples on the local build"
+run = ["cargo build --locked", "python -B -m unittest docs/test_examples.py"]
+env = { PATH_FOR_NG = "target/debug" }

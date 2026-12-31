@@ -14,3 +14,11 @@ or try the [first search](first-search.md) with an existing binary.
 The [site settings](site.toml) give the GitHub Pages address for links.
 The [build command](site.sh) uses the project-site tool.
 Keep generated pages, dependencies, and rendered media out of Git.
+
+## Build and preview
+
+After downloading the models, run `mise run docs:build` from the project root.
+On Linux Arm64 set `HYPERFRAMES_BROWSER_PATH` to Chromium or Chrome Headless Shell.
+The build generates command pages from the Rust parser and renders the [introduction](../video/introduction/README.md).
+Use `mise run docs:preview` to build and serve the site locally.
+Run `mise run docs:check` to build and check both HTML and Markdown links.

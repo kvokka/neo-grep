@@ -11,6 +11,16 @@ const page = (text, name) => ({ text, link: '/' + name + '.md' })
 const start = page('First search', 'first-search')
 const commands = page('Commands and exit codes', 'commands')
 
+const tree = JSON.parse(readFileSync('.vitepress/commands.json', 'utf8')).cmd
+function branch(cmd) {
+  return Object.values(cmd.subcommands).filter(child => !child.hide).map(child => {
+    const name = child.full_cmd.join('/')
+    const entry = page('ng ' + child.full_cmd.join(' '), 'cli/' + (name === 'index' ? 'build-index' : name))
+    const items = branch(child)
+    return items.length ? { ...entry, collapsed: true, items } : entry
+  })
+}
+
 export default defineConfig({
   title: 'neo-grep',
   description: 'Search code by text, syntax or meaning with ng.',
@@ -21,6 +31,11 @@ export default defineConfig({
   vite: { plugins: [llms()] },
   vue: { template: { transformAssetUrls: { includeAbsolute: false } } },
   head: [['link', { rel: 'icon', href: site.pathname + 'mark.svg' }]],
+  transformPageData({ relativePath, frontmatter }) {
+    const source = relativePath.startsWith('cli/ast/') ? 'ast' : 'main'
+    const path = /^cli[/.]/.test(relativePath) ? 'src/' + source + '.rs' : 'docs/' + relativePath
+    frontmatter.editUrl = repository + '/edit/main/' + path
+  },
   transformHead({ pageData, title, description }) {
     const path = pageData.relativePath
     if (path === '404.md') return
@@ -44,7 +59,7 @@ export default defineConfig({
     logo: '/mark.svg',
     outline: [2, 3],
     search: { provider: 'local' },
-    editLink: { pattern: repository + '/edit/main/docs/:path' },
+    editLink: { pattern: ({ frontmatter }) => frontmatter.editUrl },
     socialLinks: [{ icon: 'github', link: repository }],
     nav: [start, commands, { text: 'v' + version, link: repository + '/releases' }],
     sidebar: [
@@ -53,7 +68,10 @@ export default defineConfig({
         page('Choose a search', 'queries'), page('Connect an agent', 'agents'),
         page('Troubleshooting', 'troubleshooting')
       ] },
-      { text: 'Reference', items: [commands, page('Indexes and settings', 'indexes')] }
+      { text: 'Reference', items: [
+        { ...page('Command reference', 'cli'), collapsed: true, items: branch(tree) },
+        commands, page('Indexes and settings', 'indexes')
+      ] }
     ]
   }
 })

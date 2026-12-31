@@ -33,9 +33,9 @@ or the guessed names from 051.
 
 Run `mise install` and `mise run fetch-models` in a new checkout.
 Run `mise run check` for formatting, pedantic Clippy, dependency checks, and tests.
-Run `mise run docs` for prose and links, or `mise run docs --offline` to leave out links to the web.
-Run `mise -C docs x -- bun run check` to build the site and check links in the HTML and Markdown copies.
-Use `mise -C docs x -- bun run --bun preview` to view the site after the build.
+Run `mise run docs` for the site, examples, prose and links, or `mise run docs --offline` to leave out links to the web.
+Run `mise run docs:check` to build the site and check links in the HTML and Markdown copies.
+Use `mise run docs:preview` to build and view the site. `mise run video` renders the films alone.
 To check the examples, put the new `ng` on your path and run `mise x -- python -B -m unittest docs/test_examples.py`.
 Run `mise x -- report-laws` to see what the branch changes in laws, owner decisions, and documents.
 

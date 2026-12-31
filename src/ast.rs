@@ -36,8 +36,10 @@ pub struct AstArgs {
 #[derive(clap::Subcommand)]
 enum AstCommand {
     /// Search with one pattern (the default)
+    #[command(after_help = "Match a Rust name.\n\n    ng ast run -l rust -p checkout shop.rs")]
     Run(RunArgs),
     /// Search with YAML rules
+    #[command(after_help = "Apply the rules in a YAML file.\n\n    ng ast scan --rule rules.yml shop.rs")]
     Scan(ScanArgs),
 }
 
@@ -71,10 +73,10 @@ struct RunArgs {
 
 #[derive(clap::Args)]
 struct ScanArgs {
-    /// A YAML file with one rule or more
+    /// A YAML rule file. Use either this or `--inline-rules`
     #[arg(short, long, value_name = "FILE")]
     rule: Option<PathBuf>,
-    /// The text of the rules, separated by `---`
+    /// YAML rules separated by `---`. Omit `--rule` when using this option
     #[arg(long, required_unless_present = "rule", conflicts_with = "rule")]
     inline_rules: Option<String>,
     #[command(flatten)]
@@ -83,7 +85,7 @@ struct ScanArgs {
 
 #[derive(clap::Args)]
 struct CommonArgs {
-    /// Print the matches as JSON Lines, in ast-grep's format
+    /// Print matches as JSON Lines with `--json=stream`. The equals sign is required
     #[arg(long, require_equals = true)]
     json: Option<JsonStyle>,
     /// Files and directories to search

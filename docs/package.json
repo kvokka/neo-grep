@@ -2,8 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vitepress build .",
-    "preview": "vitepress dev .",
+    "build": "python -B reference.py && vitepress build .",
+    "preview": "python -B reference.py && vitepress dev .",
     "check": "./check.sh"
   },
   "devDependencies": {

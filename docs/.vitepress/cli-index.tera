@@ -1,0 +1,5 @@
+{# The overview would otherwise overwrite the command named index in multi-page mode. #}
+{% set cmd = spec.cmd.subcommands.index %}
+# `ng index`
+
+{% include "cmd_template.md.tera" %}

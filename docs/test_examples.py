@@ -111,6 +111,19 @@ class Shop(unittest.TestCase):
             ".hidden.rs", self.run_ng("ng grep --hidden -F 'charge(' .").stdout
         )
 
+    def test_documented_settings(self):
+        source = DOCS.parent / "src"
+        names = set()
+        for file in source.rglob("*.rs"):
+            runtime = file.read_text().split("#[cfg(test)]\nmod tests")[0]
+            if file.name != "reference.rs":
+                names.update(re.findall(r'env::var_os\("(NG_[A-Z_]+)"\)', runtime))
+        self.assertIn("NG_AUTO_INDEX", names)
+        settings = (DOCS / "indexes.md").read_text()
+        self.assertEqual(names, set(re.findall(r"^### (NG_\w+)", settings, re.M)))
+        readme = (DOCS.parent / "README.md").read_text()
+        self.assertEqual(names, set(re.findall(r"^\| `(NG_\w+)", readme, re.M)))
+
     def test_agent(self):
         config, params = map(json.loads, blocks("agents.md", "json"))
         server = config["mcpServers"]["ng"]
@@ -142,6 +155,16 @@ class Shop(unittest.TestCase):
                                 [item["name"] for item in result["tools"]],
                                 ["search", "grep", "ast"],
                             )
+                            readme = (DOCS.parent / "README.md").read_text()
+                            for tool in result["tools"]:
+                                name, schema = tool["name"], tool["inputSchema"]
+                                params_line = next(
+                                    line for line in readme.splitlines()
+                                    if line.startswith(f"| `{name}` |")
+                                )
+                                names = re.findall(r"`(\w+)`", params_line.split("|")[2])
+                                self.assertEqual(names, list(schema["properties"]))
+                                self.assertEqual(names[:1], schema["required"])
                         else:
                             self.assertIn(
                                 "shop.rs:3:5: charge(order)",
