@@ -27,7 +27,7 @@ on your search path. It contains both models and the language parsers.
 
 The project supplies the C flags for the parsers. If you set `CFLAGS`, include
 `-fno-strict-aliasing -D__clang__`. To link glibc statically, install `libc6-dev` on Debian or Ubuntu
-or `glibc-static` on Fedora. If you link against glibc 2.36 or later at runtime, you need a compatible version on the target machine.
+or `glibc-static` on Fedora. If the binary loads glibc 2.36 or later at runtime, the target machine needs a compatible version.
 
 If the build reports a missing file under `models/`, check that the download finished for both models.
 A network error leaves the files that already downloaded in place. Restore access and repeat

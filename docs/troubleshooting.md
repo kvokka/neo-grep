@@ -22,7 +22,7 @@ A glob or file type can also select a file in a directory the search already vis
 Review what those options expose before sharing results with an agent.
 
 Semantic search takes a directory. It includes hidden files and some settings directories such as
-`.github` by default. Semantic search excludes lock files, minified JavaScript, and files larger than 1,000,000 bytes.
+`.github` by default. `ng` skips lock files, minified JavaScript, and files larger than 1,000,000 bytes.
 It also skips version control directories such as `.git` even with `--hidden`.
 Use exact search on a specific file to check its contents.
 

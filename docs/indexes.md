@@ -42,7 +42,7 @@ also takes effect with an empty value. Unset it to restore the default.
 
 ### NG_INDEX_DIR
 
-Specify a directory to override the default cache. Otherwise `ng` uses the `neo-grep`
+Use this variable to choose a different cache directory. Otherwise `ng` uses the `neo-grep`
 directory under `XDG_CACHE_HOME`, falling back to `.cache` under `HOME`.
 
 ### NG_AUTO_INDEX
