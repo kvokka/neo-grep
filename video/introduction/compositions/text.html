@@ -13,6 +13,10 @@
   </div>
   <script>
     const tl = editor()
+    typeLine(tl, "#text-grep", 0.2, 1)
+    typeLine(tl, "#text-first", 2)
+    typeLine(tl, "#text-second", 3.5)
+    tl.to("#text-first", {color:"#92b8ae", duration:0.4}, 4.4)
     window.__timelines["text"] = tl
   </script>
 </template>

@@ -13,6 +13,10 @@
   </div>
   <script>
     const tl = editor()
+    tl.fromTo("#order-comment", {backgroundColor:"transparent"}, {backgroundColor:"var(--gold)", duration:0.4}, 0.6)
+    tl.to("#order-comment", {backgroundColor:"transparent", duration:0.4}, 2.4)
+    tl.fromTo("#order-statement", {backgroundColor:"transparent"}, {backgroundColor:"var(--gold)", duration:0.4}, 2.5)
+    tl.to("#order-stage", {backgroundColor:"var(--ink)", color:"var(--mint)", duration:0.4, ease:"power2.inOut"}, 4.55)
     window.__timelines["order"] = tl
   </script>
 </template>

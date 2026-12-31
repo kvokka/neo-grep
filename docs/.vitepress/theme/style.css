@@ -38,7 +38,8 @@
 .front { max-width: 1200px; margin: auto; padding: 0 4vw; }
 .front section { display: grid; gap: 36px; padding: 42px 0; align-items: center; }
 .front section + section { border-top: 1px solid var(--vp-c-divider); }
-.lead, .setup { grid-template-columns: 4fr 5fr; }
+.front video { width: 100%; height: auto; border-radius: 14px; }
+.lead, .film, .setup { grid-template-columns: 4fr 5fr; }
 .front .lead { padding: clamp(44px, 6vw, 86px) 0; }
 .front h1 { font-size: clamp(36px, 4.3vw, 56px); line-height: 1.03; letter-spacing: -.052em; font-weight: 730; }
 .front h1 span { color: var(--vp-c-brand-1); }

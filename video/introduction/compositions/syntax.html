@@ -13,6 +13,10 @@
   </div>
   <script>
     const tl = editor()
+    typeLine(tl, "#syntax-ast", 0.2, 1.2)
+    tl.fromTo("#syntax-call", {clipPath:"inset(0 100% 0 0)"},
+      {clipPath:"inset(0 0% 0 0)", duration:0.4, ease:"power2.inOut"}, 2.5)
+    tl.to("#syntax-stage", {backgroundColor:"var(--mint)", color:"var(--ink)", duration:0.4, ease:"power2.inOut"}, 5.55)
     window.__timelines["syntax"] = tl
   </script>
 </template>

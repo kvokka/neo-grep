@@ -7,7 +7,8 @@
     {
       "customType": "regex",
       "managerFilePatterns": [
-        "/^docs/site\\.sh$/"
+        "/^docs/site\\.sh$/",
+        "/^video/[^/]+/package\\.json$/"
       ],
       "matchStrings": [
         "kvokka-harness-plugins@(?<currentDigest>[a-f0-9]{40})#subdirectory=plugins/project-video"

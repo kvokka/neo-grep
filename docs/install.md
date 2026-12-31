@@ -1,9 +1,13 @@
 ---
+type: How-to
+tags: [installation, linux, build]
 title: Installation
 description: Build ng on Linux and put the binary on your shell’s search path.
 ---
 
 # Installation
+
+Verified `2026-12-31T02:43:43Z` on version `0.1.0`.
 
 Build from source on Linux with Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, and curl.
 The build downloads Rust dependencies and two models from Hugging Face. Start in an empty directory. Review the repository before you trust it.

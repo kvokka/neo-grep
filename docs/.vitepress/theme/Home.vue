@@ -46,6 +46,13 @@ async function copy() {
         </div>
       </div>
     </section>
+    <section class="film">
+      <div>
+        <h2>Which line charges the order?</h2>
+        <p>Watch the three searches or <a :href="withBase('/first-search.html')">read the example</a> step by step.</p>
+      </div>
+      <slot />
+    </section>
     <section class="setup">
       <div>
         <h2>Build from source</h2>
