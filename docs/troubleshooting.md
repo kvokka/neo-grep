@@ -15,20 +15,20 @@ ng grep --files .
 In the [first search](first-search.md), the list includes `./shop.rs`.
 If the file appears, check the pattern. Otherwise check the path and ignore rules.
 
-## A file is missing
+## Missing files
 
 For text and syntax searches, try `--hidden` for a dotfile or `--no-ignore` for an ignored directory.
 A glob or file type can also select a file in a directory the search already visits.
 Review what those options expose before sharing results with an agent.
 
 Semantic search takes a directory. It includes hidden files and some settings directories such as
-`.github` by default. Even with `--hidden`, it skips version control directories such as `.git`.
-It skips files larger than 1,000,000 bytes and filters out lock files and minified JavaScript.
+`.github` by default. Semantic search excludes lock files, minified JavaScript, and files larger than 1,000,000 bytes.
+It also skips version control directories such as `.git` even with `--hidden`.
 Use exact search on a specific file to check its contents.
 
 ## A pattern fails
 
-A lone opening parenthesis can make a regular expression invalid. Try `-F` to search for that text literally.
+An unmatched opening parenthesis can make a regular expression invalid. Try `-F` to match the exact text.
 To keep a shell from expanding a syntax pattern, put it in single quotes.
 Check the language with `-l` and use a complete expression as the pattern.
 Read the [exit codes](commands.md#exit-codes) before treating empty output as a failed command.
@@ -36,7 +36,7 @@ Read the [exit codes](commands.md#exit-codes) before treating empty output as a 
 ## A query returns nothing
 
 An empty question produces `ng: the query is empty`. Use a nonempty query and a positive result count.
-A count of zero requests no results. For a query that starts with a hyphen,
+With a count of zero, `ng` skips all results. For a query that starts with a hyphen,
 put `--` before the query. A ranking can miss the right passage.
 Try a [guessed name](queries.md#from-a-question) or check a known spelling with text search.
 

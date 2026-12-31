@@ -1,13 +1,13 @@
 ---
 type: Guide
 title: Connect an agent
-description: Give an MCP client access to text, syntax and semantic search over standard input and output.
+description: Give a Model Context Protocol client access to text, syntax, and semantic search over standard input and output.
 ---
 
 # Connect an agent
 
 Start `ng mcp` in the directory the agent should search. A client that reads an
-`mcpServers` object can start it with this configuration if `ng` is on the client’s search path.
+`mcpServers` object can start it with this configuration if `ng` appears on the client’s search path.
 
 ```json
 {
@@ -17,7 +17,7 @@ Start `ng mcp` in the directory the agent should search. A client that reads an
 }
 ```
 
-The client sends one JSON-RPC message per line. It should see `search`, `grep` and `ast` in
+The client sends one `JSON-RPC` message per line. It should see `search`, `grep`, and `ast` in
 `tools/list`. That response supplies the input schema of each tool.
 If the client reports a missing executable, check the path in the environment that starts the client.
 
@@ -25,11 +25,11 @@ If the client reports a missing executable, check the path in the environment th
 
 | Tool | Required string | Use it for |
 | --- | --- | --- |
-| `search` | `query` | Passages that answer a question. Supply likely names in `names`, one per line. |
+| `search` | `query` | Passages that answer a question. Supply candidate names in `names`, one per line. |
 | `grep` | `pattern` | A regular expression or, with `fixed_strings` set to true, literal text |
 | `ast` | `pattern` | A code pattern, with an optional language in `lang` |
 
-For example, with the server in the [sample directory](first-search.md), these parameters for
+With the server in the [tutorial directory](first-search.md), these parameters for
 `tools/call` find the Rust call on line 3.
 
 ```json

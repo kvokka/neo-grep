@@ -20,8 +20,8 @@ Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
-From the checkout, you need Git, [mise](https://mise.jdx.dev), a C compiler and curl.
-See [installation](docs/install.md) for the build requirements and how to set your path.
+From the checkout, you need Git, [mise](https://mise.jdx.dev), a C compiler, and curl.
+See [installation](docs/install.md) for the build requirements and how to add `ng` to your path.
 
 ```sh
 mise install
@@ -32,7 +32,7 @@ export PATH="$PWD/target/release:$PATH"
 
 ## First search
 
-In an empty directory, create a sample file and find the payment call.
+In an empty directory, create a Rust file and find the payment call.
 The first command overwrites `shop.rs` if it exists.
 
 ```sh
@@ -49,7 +49,7 @@ ng ast -l rust -p 'charge($A)' shop.rs
 shop.rs:3:5: charge(order)
 ```
 
-Only the call on line 3 matches. [Compare the three searches](docs/first-search.md)
+The pattern matches the call on line 3 and skips the comment. [Compare the three searches](docs/first-search.md)
 on the same file or see [commands and exit codes](docs/commands.md).
 
 ## `ng grep`

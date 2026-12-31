@@ -15,12 +15,12 @@ Run `ng --help` to list commands. Add `--help` after a command for its arguments
 | `ng ast scan` | Matches of rules from a file or inline YAML |
 | `ng search` | Ranked passages with paths and line ranges |
 | `ng index` | [Cache files](indexes.md) and their paths on standard error |
-| `ng mcp` | An [MCP server](agents.md) on standard input and output |
+| `ng mcp` | A [Model Context Protocol server](agents.md) on standard input and output |
 
 ## Machine output
 
-The three searches can print JSON Lines. Each line holds one object.
-Use the [sample shop](first-search.md) to compare their records.
+Each search command can print JSON Lines with one object per line.
+Use the [shop example](first-search.md) to compare their records.
 
 | Command | What to read |
 | --- | --- |
@@ -38,9 +38,9 @@ Read the source at the reported range to see the code.
 | 0 | A match, a successful scan, or successful completion of another command |
 | 1 | No search result, or a scan that found a rule violation with severity `error` |
 | 2 | An argument or execution error, including a scan without a rule |
-| 8 | A pattern or rule that the structural search could not load, including a missing rule file |
+| 8 | A pattern or rule that the structural search couldn’t load, including a missing rule file |
 
-Two cases need special care in scripts. A quiet text search with `-q` can succeed on a match despite a read error.
+In scripts, a quiet text search with `-q` can succeed on a match despite a read error.
 A syntax pattern with an explicit language can parse with errors. If it finds nothing,
 the command can warn on standard error and return 0.
 Check the diagnostic before you [change the search](troubleshooting.md).

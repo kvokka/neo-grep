@@ -5,7 +5,7 @@ description: Build ng on Linux and put the binary on your shell’s search path.
 
 # Installation
 
-Build from source on Linux with Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler and curl.
+Build from source on Linux with Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, and curl.
 The build downloads Rust dependencies and two models from Hugging Face. Start in an empty directory. Review the repository before you trust it.
 
 ```sh
@@ -27,7 +27,7 @@ on your search path. It contains both models and the language parsers.
 
 The project supplies the C flags for the parsers. If you set `CFLAGS`, include
 `-fno-strict-aliasing -D__clang__`. To link glibc statically, install `libc6-dev` on Debian or Ubuntu
-or `glibc-static` on Fedora. A dynamic build on glibc 2.36 or later requires a compatible runtime.
+or `glibc-static` on Fedora. If you link against glibc 2.36 or later at runtime, you need a compatible version on the target machine.
 
 If the build reports a missing file under `models/`, check that the download finished for both models.
 A network error leaves the files that already downloaded in place. Restore access and repeat
