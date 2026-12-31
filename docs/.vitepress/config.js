@@ -11,6 +11,14 @@ const page = (text, name) => ({ text, link: '/' + name + '.md' })
 const start = page('First search', 'first-search')
 const commands = page('Commands and exit codes', 'commands')
 
+// The llms plugin puts nested groups last and drops the site base from their links.
+// Give it the same reading order without nesting the command pages.
+function entries({ text, link, items = [] }) {
+  return [{ text, link }, ...items.flatMap(entries)]
+}
+
+const sidebar = sections => sections.map(({ text, items }) => ({ text, items: items.flatMap(entries) }))
+
 const tree = JSON.parse(readFileSync('.vitepress/commands.json', 'utf8')).cmd
 function branch(cmd) {
   return Object.values(cmd.subcommands).filter(child => !child.hide).map(child => {
@@ -28,7 +36,7 @@ export default defineConfig({
   markdown: { anchor: { slugify: text => text.trim().toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").replace(/ +/g, "-") } },
   srcExclude: ['README.md'],
   sitemap: { hostname: site.href },
-  vite: { plugins: [llms()] },
+  vite: { plugins: [llms({ sidebar })] },
   vue: { template: { transformAssetUrls: { includeAbsolute: false } } },
   head: [['link', { rel: 'icon', href: site.pathname + 'mark.svg' }]],
   transformPageData({ relativePath, frontmatter }) {

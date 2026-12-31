@@ -24,11 +24,14 @@ export function fixBundle(dir, site, pages) {
   const bundle = readFileSync(file, 'utf8')
   const sections = bundle.split(/(?=^---\nurl: )/m)
   ok(sections.length && bundle.startsWith('---\nurl: '), 'Missing page metadata')
+  const index = links(readFileSync(join(dir, 'llms.txt'), 'utf8'))
+  deepStrictEqual(index.length, sections.length, 'Page count in llms.txt')
   const remaining = new Set(pages)
-  const fixed = sections.map(section => {
+  const fixed = sections.map((section, i) => {
     const name = section.split('\n', 2)[1].slice('url: '.length)
     const page = new URL(name, site)
     ok(page.href.startsWith(site.href), 'Unexpected page URL ' + page)
+    deepStrictEqual(new URL(index[i].url, site).href, page.href, 'Expected sidebar order in llms.txt')
     const path = page.pathname.slice(site.pathname.length)
     ok(remaining.delete(path), 'Unexpected or duplicate page ' + path)
     const copy = readFileSync(join(dir, path), 'utf8')
