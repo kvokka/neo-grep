@@ -1,0 +1,13 @@
+name: Publish documentation
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  site:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: kvokka/kvokka-harness-plugins/.github/workflows/docs-site.yml@5ce9357fe97335232ff5c6de132e593f88bea9b4 # main

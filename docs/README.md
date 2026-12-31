@@ -11,8 +11,9 @@ or try the [first search](first-search.md) with an existing binary.
 | Read output in a script | [Commands and exit codes](commands.md) |
 | Choose what stays on disk | [Indexes and settings](indexes.md) |
 
-The [site settings](site.toml) give the GitHub Pages address for links.
-The [build command](site.sh) uses the project-site tool.
+On each push to `main`, the [publication workflow](../.github/workflows/docs-site.yml)
+builds the site and its introduction and publishes them to GitHub Pages.
+The [site settings](site.toml) give the public address.
 Keep generated pages, dependencies, and rendered media out of Git.
 
 ## Build and preview
