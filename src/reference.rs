@@ -2,7 +2,9 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::process::Command;
+
+#[path = "../tests/common/environment.rs"]
+mod environment;
 
 use clap::{CommandFactory, Parser, error::ErrorKind};
 use clap_usage::usage::SpecCommand;
@@ -62,13 +64,8 @@ fn command_reference() {
 #[test]
 fn examples_parse() {
     let home = tempfile::tempdir().unwrap();
-    let output = Command::new("python")
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap())
-        .env("HOME", home.path())
-        .args(["-B", "docs/reference.py", "examples"])
-        .output()
-        .unwrap();
+    let output =
+        environment::command("python", home.path()).args(["-B", "docs/reference.py", "examples"]).output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     let mut examples: Vec<(bool, Vec<String>)> = serde_json::from_slice(&output.stdout).unwrap();
     assert_ne!(examples.len(), 0, "no examples in README.md or docs");

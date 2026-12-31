@@ -263,11 +263,18 @@ fn prints_what_ast_grep_prints() {
                     let args: Vec<&str> = args.iter().map(String::as_str).collect();
                     let expected =
                         environment::command("ast-grep", work).args(&args).current_dir(work.join("tree")).output();
-                    let expected = records(&expected.expect("run ast-grep"));
+                    let reference = expected.expect("run ast-grep");
+                    let expected = records(&reference);
                     matched.fetch_add(usize::from(!expected.0.is_empty()), Ordering::Relaxed);
                     for env in ["NG_NO_INDEX", "NG_WITH_INDEX"] {
                         let got = ng(work, &[&["ast"], &args[..]].concat(), env);
-                        assert_eq!(records(&got), expected, "{args:?} {env}\n{}", String::from_utf8_lossy(&got.stderr));
+                        assert_eq!(
+                            records(&got),
+                            expected,
+                            "{args:?} {env}\nng: {}\nast-grep: {}",
+                            String::from_utf8_lossy(&got.stderr),
+                            String::from_utf8_lossy(&reference.stderr)
+                        );
                     }
                 }
             });

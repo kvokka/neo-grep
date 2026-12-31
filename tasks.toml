@@ -21,7 +21,7 @@ run = "cargo deny --locked check advisories --warn vulnerability"
 run = "python -B docs/reference.py validate"
 
 [test]
-run = "sh scripts/test.sh"
+run = "python -B scripts/test.py"
 
 [fetch-models]
 description = "Download the pinned embedding models that build.rs bundles into ng"

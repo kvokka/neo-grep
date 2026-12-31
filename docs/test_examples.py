@@ -2,17 +2,28 @@
 
 import json
 import os
+import random
 import re
+import secrets
 import selectors
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 
 DOCS = Path(__file__).parent
+
+
+def load_tests(loader, tests, pattern):
+    seed = int(os.getenv("TEST_SEED") or secrets.randbits(64))
+    print(f"TEST_SEED={seed}", file=sys.stderr)
+    order = [test for suite in tests for test in suite]
+    random.Random(seed).shuffle(order)
+    return unittest.TestSuite(order)
 
 
 def blocks(page, language):

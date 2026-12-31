@@ -33,6 +33,8 @@ or the guessed names from 051.
 
 Run `mise install` and `mise run fetch-models` in a new checkout.
 Run `mise run check` for formatting, pedantic Clippy, dependency checks, and tests.
+To repeat the order of a Rust or example test run, set `TEST_SEED` to the value that run printed.
+[The Rust test runner](scripts/test.py) shuffles the queue. Parallel tests can finish in any order.
 Run `mise run docs` for the site, examples, prose and links, or `mise run docs --offline` to leave out links to the web.
 Run `mise run docs:check` to build the site and check links in the HTML and Markdown copies.
 Use `mise run docs:preview` to build and view the site. `mise run video` renders the films alone.
