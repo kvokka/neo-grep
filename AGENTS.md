@@ -38,7 +38,8 @@ To repeat the order of a Rust or example test run, set `TEST_SEED` to the value 
 Run `mise run docs` for the site, examples, prose and links, or `mise run docs --offline` to leave out links to the web.
 Run `mise run docs:check` to build the site and check links in the HTML and Markdown copies.
 Use `mise run docs:preview` to build and view the site. `mise run video` renders the films alone.
-To check the examples, put the new `ng` on your path and run `mise x -- python -B -m unittest docs/test_examples.py`.
+The commit hooks run the examples when the binary or guides change. Run `mise run test:examples` to repeat them.
+To test an installed `ng`, put it on your path and run `mise x -- python -B -m unittest docs/test_examples.py`.
 Run `mise x -- report-laws` to see what the branch changes in laws, owner decisions, and documents.
 
 Use Conventional Commits. Git runs the [hooks of this repository](hk.pkl) through hk,
