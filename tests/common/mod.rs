@@ -30,7 +30,6 @@ pub struct Run {
 }
 
 impl Fixture {
-    ///
     /// # Panics
     /// Fails the test if the temporary tree cannot be created.
     #[must_use]
@@ -94,7 +93,6 @@ impl Fixture {
         self.index_file_named("idx")
     }
 
-    ///
     /// # Panics
     /// Fails the test if the cache lacks a matching file.
     #[must_use]
@@ -164,7 +162,6 @@ pub fn age(dir: &Path) {
     set_old(dir);
 }
 
-///
 /// # Panics
 /// Fails the test if an open file rejects the timestamp.
 pub fn set_old(path: &Path) {
@@ -198,7 +195,6 @@ pub struct Server {
 }
 
 impl Server {
-    ///
     /// # Panics
     /// Fails the test if the server fails to start.
     #[must_use]
@@ -209,21 +205,18 @@ impl Server {
         Self { process: ServerProcess(process), answers }
     }
 
-    ///
     /// # Panics
     /// Fails the test if the server closes its input.
     pub fn send(&mut self, line: &str) {
         writeln!(self.process.0.stdin.as_mut().unwrap(), "{line}").unwrap();
     }
 
-    ///
     /// # Panics
     /// Fails the test if the server closes its output or writes invalid JSON.
     pub fn read(&mut self) -> Value {
         serde_json::from_str(&self.answers.next().expect("the server has ended").unwrap()).unwrap()
     }
 
-    ///
     /// # Panics
     /// Fails the test if the reply has the wrong ID or protocol version.
     pub fn ask(&mut self, method: &str, params: &Value) -> Value {
