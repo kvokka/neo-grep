@@ -33,6 +33,10 @@ The project supplies the C flags for the parsers. If you set `CFLAGS`, include
 `-fno-strict-aliasing -D__clang__`. To link glibc statically, install `libc6-dev` on Debian or Ubuntu
 or `glibc-static` on Fedora. If the binary loads glibc 2.36 or later at runtime, the target machine needs a compatible version.
 
+Static builds use the LLD linker that comes with Rust. Set `HOME` to your home directory
+so `ng` can find your global Git ignore rules. Without it, a user lookup can still need
+shared libraries from the glibc version that built the binary.
+
 If the build reports a missing file under `models/`, check that the download finished for both models.
 A network error leaves the files that already downloaded in place. Restore access and repeat
 `mise run fetch-models` before building again.
