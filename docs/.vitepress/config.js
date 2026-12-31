@@ -32,7 +32,8 @@ export default defineConfig({
   vue: { template: { transformAssetUrls: { includeAbsolute: false } } },
   head: [['link', { rel: 'icon', href: site.pathname + 'mark.svg' }]],
   transformPageData({ relativePath, frontmatter }) {
-    const source = relativePath.startsWith('cli/ast/') ? 'ast' : 'main'
+    const command = relativePath.match(/^cli\/([^/.]+)/)?.[1]
+    const source = { ast: 'ast', grep: 'grep', search: 'search/mod', mcp: 'mcp' }[command] ?? 'main'
     const path = /^cli[/.]/.test(relativePath) ? 'src/' + source + '.rs' : 'docs/' + relativePath
     frontmatter.editUrl = repository + '/edit/main/' + path
   },
