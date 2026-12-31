@@ -11,15 +11,6 @@ const source = sample.split('\n').slice(1, -1).join('\n')
 const results = block(tutorial, 'text')
 const build = block(install, 'sh')[0]
 const mode = ref(1)
-const status = ref('Copy')
-async function copy() {
-  try {
-    await navigator.clipboard.writeText(build)
-    status.value = 'Copied'
-  } catch {
-    status.value = 'Select the commands and copy them'
-  }
-}
 </script>
 
 <template>
@@ -59,7 +50,7 @@ async function copy() {
         <p>Start with <a :href="withBase('/install.html')">the prerequisites</a> and an empty directory.</p>
       </div>
       <div class="snippet">
-        <button @click="copy" aria-live="polite">{{ status }}</button>
+        <button class="copy">Copy</button>
         <pre><code>{{ build }}</code></pre>
       </div>
     </section>

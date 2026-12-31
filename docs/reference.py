@@ -71,6 +71,20 @@ def validate(spec):
         raise ValueError(missing)
 
 
+def example_first(body, cmd, title):
+    # Clap puts examples after the flags. Show them above long flag lists on the site.
+    help_text = cmd.get("after_help", "")
+    if "\n    ng " not in help_text:
+        if cmd["subcommands"]:
+            return body
+        raise ValueError(f"{title} needs an example")
+    main, lead, example = body.rpartition("\n" + help_text.splitlines()[0] + "\n")
+    if not lead or "\n```\nng " not in example:
+        raise ValueError(f"{title} missing its generated example")
+    intro, heading, options = main.partition("\n## ")
+    return f"{intro.rstrip()}\n{lead}\n{example.strip()}\n{heading}{options}"
+
+
 def generate(out):
     spec = export(out)
     run("usage", "generate", "markdown", "--multi", "--file", spec, "--out-dir", out / "cli",
@@ -86,6 +100,7 @@ def generate(out):
         title = "ng " + " ".join(parts)
         name = "cli/" + "/".join(parts) + ".md"
         body = (out / name).read_text().split("\n", 1)[1]
+        body = example_first(body, cmd, title)
         if name == "cli/index.md":
             name = "cli/build-index.md"
         if parts == ("mcp",):
@@ -100,8 +115,6 @@ def generate(out):
                 if label not in body:
                     raise ValueError(f"{title} missing {label}")
                 body = body.replace(label, label + " (required)")
-        if not cmd["subcommands"] and "\n    ng " not in cmd.get("after_help", ""):
-            raise ValueError(f"{title} needs an example")
         files[name] = page(title, description, re.sub(r"^```\n(?=ng )", "```sh\n", body, flags=re.M))
     overview.extend(["", "## Global flags", ""])
     overview.extend(f"- `{flag['usage']}` — {flag['help']}" for flag in root["flags"])
