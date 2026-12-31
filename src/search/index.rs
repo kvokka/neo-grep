@@ -51,7 +51,7 @@ impl Index {
     /// Everything in memory.
     pub fn in_memory(rules: &Rules) -> io::Result<Self> {
         let found = rules.walk()?;
-        let (segments, places) = encode(rules, &found.iter().collect::<Vec<_>>());
+        let (segments, places) = encode(rules, &found.iter().collect::<Vec<_>>())?;
         let mut index = Self::new(rules, Vec::new(), Vec::new());
         index.replace(found, &vec![None; places.len()], segments, places)?;
         Ok(index)
@@ -212,7 +212,7 @@ impl Opened {
         let reused = reusable(&self.index.files, &found, self.built);
         let missing: Vec<&Found> = found.iter().zip(&reused).filter(|(_, r)| r.is_none()).map(|(f, _)| f).collect();
         trace(&format!("chunk {} files", missing.len()));
-        let (segments, places) = encode(rules, &missing);
+        let (segments, places) = encode(rules, &missing)?;
         self.index.replace(found, &reused, segments, places)?;
         let files = &self.index.files;
         self.overlay = files.iter().filter(|f| f.segment > 0).map(|f| f.stamp.size.min(MAX_FILE_BYTES)).sum();

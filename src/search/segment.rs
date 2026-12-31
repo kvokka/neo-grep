@@ -4,9 +4,6 @@
 //! Terms are sorted and cut into blocks of about 4 KB, each with a checksum. The first term of every block is in memory.
 //! Short lists are in the block; a long one is in a place of its own, with a checksum.
 
-// A file is at most 1 MB, and 2^32 chunks are out of reach.
-#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-
 mod outline;
 
 use std::collections::HashMap;
@@ -14,6 +11,8 @@ use std::fs::File;
 use std::io;
 use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use num_traits::AsPrimitive;
 
 use crate::index::{Reader, checksum, invalid, push_varint, read_range, read_varint};
 pub use outline::{Chunk, Outline, Outlined};
@@ -39,7 +38,7 @@ pub struct Lists {
 
 /// One byte for the weight of a term in a chunk: an eighth of a power of two.
 pub fn pack(weight: f64) -> u8 {
-    ((weight.log2() + 4.0) * 8.0).round_ties_even().clamp(0.0, 255.0) as u8
+    ((weight.log2() + 4.0) * 8.0).round_ties_even().clamp(0.0, 255.0).as_()
 }
 
 pub fn unpack(weight: u8) -> f64 {
@@ -57,7 +56,9 @@ impl Data {
         let end = at.checked_add(len as u64).ok_or_else(|| invalid("a range outside of the index"))?;
         match self {
             Self::Memory(data) => {
-                data.get(at as usize..end as usize).map(<[u8]>::to_vec).ok_or_else(|| invalid("no such range"))
+                let start = usize::try_from(at).map_err(|_| damaged())?;
+                let end = usize::try_from(end).map_err(|_| damaged())?;
+                data.get(start..end).map(<[u8]>::to_vec).ok_or_else(|| invalid("no such range"))
             }
             Self::Disk { file, range } => read_range(file, range.start.saturating_add(at), len as u64, range.end),
         }
@@ -344,6 +345,18 @@ impl Cursor<'_> {
     }
 }
 
+pub(super) fn size(n: usize) -> io::Result<u32> {
+    u32::try_from(n).map_err(|_| invalid("semantic index field exceeds 32 bits"))
+}
+
+/// The low bit stores the file-list flag or, for a name, whether it defines a function.
+fn count_with_flag(n: usize, flag: bool) -> io::Result<u32> {
+    size(n)?
+        .checked_mul(2)
+        .map(|count| count | u32::from(flag))
+        .ok_or_else(|| invalid("too many entries in a semantic index list"))
+}
+
 /// Writes terms, which must come in order.
 #[derive(Default)]
 pub struct Writer {
@@ -357,26 +370,26 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub fn add(&mut self, term: &[u8], lists: &Lists) {
+    pub fn add(&mut self, term: &[u8], lists: &Lists) -> io::Result<()> {
         self.body.clear();
         lists.write(&mut self.body);
         if self.terms.len() - self.block.0 >= BLOCK {
-            self.end_block();
+            self.end_block()?;
         }
         let is_first = self.terms.len() == self.block.0;
         let last = &self.block.3;
         let shared = if is_first { 0 } else { last.iter().zip(term).take_while(|(a, b)| a == b).count() };
         let out = &mut self.terms;
-        push_varint(out, shared as u32);
-        push_varint(out, (term.len() - shared) as u32);
+        push_varint(out, size(shared)?);
+        push_varint(out, size(term.len() - shared)?);
         out.extend(&term[shared..]);
         let of_files = !lists.paths.is_empty() || !lists.definers.is_empty();
-        push_varint(out, lists.chunks.len() as u32 * 2 + u32::from(of_files));
+        push_varint(out, count_with_flag(lists.chunks.len(), of_files)?);
         if of_files {
-            push_varint(out, lists.paths.len() as u32);
-            push_varint(out, lists.definers.len() as u32);
+            push_varint(out, size(lists.paths.len())?);
+            push_varint(out, size(lists.definers.len())?);
         }
-        push_varint(out, self.body.len() as u32);
+        push_varint(out, size(self.body.len())?);
         if self.body.len() <= MAX_INLINE {
             out.extend(&self.body);
         } else {
@@ -388,88 +401,26 @@ impl Writer {
             term.clone_into(&mut self.block.2);
         }
         term.clone_into(&mut self.block.3);
+        Ok(())
     }
 
-    fn end_block(&mut self) {
+    fn end_block(&mut self) -> io::Result<()> {
         let (start, number, first, _) = &mut self.block;
         let block = &self.terms[*start..];
         if !block.is_empty() {
-            self.top.extend((block.len() as u32).to_le_bytes());
+            self.top.extend(size(block.len())?.to_le_bytes());
             self.top.extend(checksum(*number, block).to_le_bytes());
-            self.top.extend((first.len() as u32).to_le_bytes());
+            self.top.extend(size(first.len())?.to_le_bytes());
             self.top.extend(&*first);
             (*start, *number) = (self.terms.len(), *number + 1);
         }
+        Ok(())
     }
 
-    pub fn finish(&mut self) {
-        self.end_block();
+    pub fn finish(&mut self) -> io::Result<()> {
+        self.end_block()
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::search::vector::DIM;
-
-    #[test]
-    fn weights_take_one_byte() {
-        assert_eq!((pack(1.0), pack(0.0001), pack(1e9)), (32, 0, 255));
-        assert!((unpack(32) - 1.0).abs() < 1e-12 && (unpack(pack(5.0)) / 5.0 - 1.0).abs() < 0.05);
-    }
-
-    #[test]
-    fn a_segment_gives_back_what_was_written() {
-        let list = |n: u32| Lists {
-            chunks: (0..n).map(|i| i * 3).collect(),
-            weights: (0..n).map(|i| i as u8).collect(),
-            paths: (0..n / 50).map(|i| (i, 1.5)).collect(),
-            definers: (0..n / 20).collect(),
-        };
-        let mut terms: Vec<(String, Lists)> =
-            (0..3000).map(|n| (format!("t{}", n * 7919 % 10_007), list(n % 130))).collect();
-        terms.push(("é".to_owned(), list(1)));
-        terms.sort_by(|a, b| a.0.cmp(&b.0));
-        let mut writer = Writer::default();
-        for (term, lists) in &terms {
-            writer.add(term.as_bytes(), lists);
-        }
-        writer.finish();
-        let memory = Data::Memory;
-        let segment =
-            Segment::new(&writer.top, memory(writer.terms), memory(writer.lists), memory(Vec::new()), 1000).unwrap();
-        assert!(segment.blocks.len() > 5);
-        let (mut cursor, mut at, mut all) = (segment.cursor(0), Vec::new(), Vec::new());
-        while cursor.next(&mut at).unwrap() {
-            let mut lists = Lists::default();
-            cursor.add_to(&at, &mut lists, Some).unwrap();
-            all.push((String::from_utf8(at.clone()).unwrap(), lists));
-        }
-        assert_eq!(all, terms);
-        for (term, lists) in &terms {
-            assert_eq!(*segment.lists(term).unwrap(), *lists);
-        }
-        assert!(["", "t", "t99999", "zz", "ё"].iter().all(|term| segment.lists(term).unwrap().is_empty()));
-        for start in ["t1", "t99", "é", "x", "t"] {
-            let mut found = Vec::new();
-            segment.terms_with(start, |term| found.push(term.to_owned())).unwrap();
-            let expected: Vec<_> = terms.iter().map(|t| t.0.clone()).filter(|term| term.starts_with(start)).collect();
-            assert_eq!(found, expected, "{start}");
-        }
-    }
-
-    #[test]
-    fn an_outline_gives_back_what_was_written() {
-        let mut outline = Outline { lines: 300, vector: vec![-1; DIM], ..Outline::default() };
-        for (start, end, start_line, end_line, header) in
-            [(7, 200, 3, 9, ""), (200, 900, 10, 12, "class Ä {"), (900, 901, 15, 15, "class Ö {")]
-        {
-            outline.add_chunk(Chunk { start, end, start_line, end_line, header: 0..0 }, header);
-        }
-        outline.add_definition("Ä", 10, true);
-        let mut data = Vec::new();
-        outline.write(&mut data);
-        assert_eq!(Outline::read(&data).unwrap(), outline);
-        assert!((0..data.len()).all(|len| Outline::read(&data[..len]).is_err() || len > data.len() - 6));
-    }
-}
+mod tests;

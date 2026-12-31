@@ -4,7 +4,9 @@ use std::ops::Range;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use super::{BLOCK, Index, KIND_DIR, KIND_FILE, KIND_OTHER, RACY_NS, ROW, TICK_NS, checksum, invalid, read_section};
+use super::{
+    BLOCK, BLOCK_ROWS, Index, KIND_DIR, KIND_FILE, KIND_OTHER, RACY_NS, ROW, TICK_NS, checksum, invalid, read_section,
+};
 
 /// The identity and the state of a path. The default value, with kind 0, means that there is nothing at the path.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -70,10 +72,11 @@ pub struct Entry<P = String> {
 }
 
 impl Entry {
-    pub fn write(&self, out: &mut Vec<u8>) {
+    pub fn write(&self, out: &mut Vec<u8>) -> io::Result<()> {
         let Self { path, stamp, flags } = self;
-        write_row(out, stamp, *flags, path.len() as u32);
+        write_row(out, stamp, *flags, u32::try_from(path.len()).map_err(|_| invalid("path too long"))?);
         out.extend_from_slice(path.as_bytes());
+        Ok(())
     }
 }
 
@@ -99,6 +102,7 @@ pub struct Table {
 
 impl Table {
     pub(super) fn new(entries: &[Entry]) -> io::Result<Self> {
+        u32::try_from(entries.len()).map_err(|_| invalid("too many rows"))?;
         let mut table = Self::default();
         for Entry { path, stamp, flags } in entries {
             table.paths.push_str(path);
@@ -114,7 +118,7 @@ impl Table {
             let rows = &self.rows[first as usize * ROW..];
             let rows = &rows[..rows.len().min(BLOCK * ROW)];
             let start = if first == 0 { 0 } else { self.end(first - 1) };
-            let end = self.end(first + (rows.len() / ROW) as u32 - 1);
+            let end = self.end(first + u32::try_from(rows.len() / ROW).expect("one block") - 1);
             let sum = checksum(checksum(u64::from(first), rows), &self.paths.as_bytes()[start..end]);
             Entry { path: self.path(first).to_owned(), stamp: Stamp { size: sum, ..Stamp::default() }, flags: 0 }
         });
@@ -142,7 +146,7 @@ impl Table {
 
     /// `build` and `open` check that it fits.
     pub fn len(&self) -> u32 {
-        (self.rows.len() / ROW) as u32
+        u32::try_from(self.rows.len() / ROW).expect("validated row count")
     }
 
     fn ids(&self) -> Range<u32> {
@@ -219,7 +223,7 @@ impl Files<'_> {
             return Ok(&self.index.files);
         }
         if !self.block.ids().contains(&id) {
-            self.block = self.index.read_block(id / BLOCK as u32)?;
+            self.block = self.index.read_block(id / BLOCK_ROWS)?;
         }
         Ok(&self.block)
     }

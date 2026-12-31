@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::freshness::par_filter_map;
 use super::listing::{git_rules, global_excludes, list, utf8};
-use super::postings::{build_postings, join_postings};
+use super::postings::{build_postings, join_postings, posting_sum};
 use super::table::{Entry, Stamp, Table};
 use super::{
     BLOCK, DICT_ENTRY, DIR_GIT, DIR_HIDDEN, FLAG_HIDDEN, HEADER_LEN, IGNORE_FILES, Index, MAGIC, MAX_IGNORED_BYTES,
@@ -183,7 +183,7 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], part: Part) -> io::R
         dict.extend_from_slice(&gram.to_le_bytes());
         dict.extend_from_slice(&len.to_le_bytes());
         dict.extend_from_slice(&offset.to_le_bytes());
-        dict.extend_from_slice(&(checksum(u64::from(gram), data) as u32).to_le_bytes());
+        dict.extend_from_slice(&posting_sum(gram, data).to_le_bytes());
         offset += data.len() as u64;
         out.write_all(data)
     })?;
