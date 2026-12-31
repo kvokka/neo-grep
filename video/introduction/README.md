@@ -33,7 +33,7 @@ and the HyperFrames skills. If the agent lacks either dependency, the agent must
 | `facts` | Script that prints the current values |
 | `index.html` | Scene order and duration, sound, and values from the update |
 | `compositions/` | One file per scene |
-| `lib/`, `assets/` | Shared code, pictures, and sound |
+| `lib/` | Shared styles and animation code |
 | `package.json`, `bun.lock` | HyperFrames release and update tool commit |
 
 Commit the files in the table. The update also writes `film.mp4` and `film.lock.json`.
