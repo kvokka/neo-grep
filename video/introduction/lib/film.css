@@ -1,0 +1,35 @@
+@font-face {
+  font-family: Display;
+  font-weight: 700;
+  src: url("../node_modules/@fontsource/inter/files/inter-latin-700-normal.woff2");
+}
+@font-face {
+  font-family: Code;
+  font-weight: 500;
+  src: url("../node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2");
+}
+* { box-sizing: border-box; margin: 0; }
+body { overflow: hidden; background: #082d29; }
+.stage {
+  position: absolute;
+  inset: 0;
+  padding: 120px 200px;
+  background: var(--ink);
+  color: var(--mint);
+  font: 700 94px/1.15 Display;
+  letter-spacing: -.04em;
+}
+.light { background: var(--mint); color: var(--ink); }
+header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 42px;
+  letter-spacing: -.025em;
+  border-bottom: 3px solid;
+  padding-bottom: 20px;
+  margin-bottom: 48px;
+}
+pre { font: 500 54px/1.5 Code; letter-spacing: -.025em; }
+.command { font-size: 56px; margin: 56px 0 80px; }
+.result { width: fit-content; padding: 0 18px; margin-bottom: 24px; }
+.mark { color: var(--ink); background: var(--gold); }

@@ -1,0 +1,18 @@
+<template>
+  <style>.function pre {font-size: 46px} .function .command {margin: 32px 0}</style>
+  <div id="root" data-composition-id="context" data-width="1920" data-height="1080"
+    data-composition-variables='[{"id":"fact_name","type":"string","label":"Project","default":"?"},{"id":"fact_file","type":"string","label":"File","default":"?"},{"id":"fact_search","type":"string","label":"Search","default":"?"},{"id":"fact_body","type":"string","label":"Body","default":"?"}]'>
+    <div class="stage light function" id="context-stage">
+      <header><div><span data-var-text="fact_name">?</span> / Example</div><span data-var-text="fact_file">?</span></header>
+      <p data-hold>Ask for the surrounding code</p>
+      <div class="lines">
+        <pre id="context-search" class="command" data-var-text="fact_search">?</pre>
+        <pre id="context-body" class="result mark" data-var-text="fact_body">?</pre>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = editor()
+    window.__timelines["context"] = tl
+  </script>
+</template>

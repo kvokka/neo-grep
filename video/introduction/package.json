@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "hyperframes": "DO_NOT_TRACK=1 HYPERFRAMES_NO_UPDATE_CHECK=1 HYPERFRAMES_NO_WARM_CHECK=1 bun --bun node_modules/.bin/hyperframes",
+    "update": "uvx --from \"git+https://github.com/kvokka/kvokka-harness-plugins@5ce9357fe97335232ff5c6de132e593f88bea9b4#subdirectory=plugins/project-video\" project-video",
+    "facts": "bun run --silent update --facts"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-mono": "6.0.2",
+    "@fontsource/inter": "6.0.1",
+    "gsap": "3.15.1",
+    "hyperframes": "0.10.81"
+  }
+}

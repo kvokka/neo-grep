@@ -1,0 +1,18 @@
+<template>
+  <div id="root" data-composition-id="text" data-width="1920" data-height="1080"
+    data-composition-variables='[{"id":"fact_name","type":"string","label":"Project","default":"?"},{"id":"fact_file","type":"string","label":"File","default":"?"},{"id":"fact_grep","type":"string","label":"Grep","default":"?"},{"id":"fact_first","type":"string","label":"First","default":"?"},{"id":"fact_second","type":"string","label":"Second","default":"?"}]'>
+    <div class="stage " id="text-stage">
+      <header><div><span data-var-text="fact_name">?</span> / Example</div><span data-var-text="fact_file">?</span></header>
+      <p data-hold>Text finds both lines</p>
+      <div class="lines">
+        <pre id="text-grep" class="command" data-var-text="fact_grep">?</pre>
+        <pre id="text-first" class="result" data-var-text="fact_first">?</pre>
+        <pre id="text-second" class="result" data-var-text="fact_second">?</pre>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = editor()
+    window.__timelines["text"] = tl
+  </script>
+</template>

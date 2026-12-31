@@ -1,0 +1,18 @@
+<template>
+  <style>.lines {margin-top: 120px} .lines pre {font-size: 68px}</style>
+  <div id="root" data-composition-id="order" data-width="1920" data-height="1080"
+    data-composition-variables='[{"id":"fact_name","type":"string","label":"Project","default":"?"},{"id":"fact_file","type":"string","label":"File","default":"?"},{"id":"fact_comment","type":"string","label":"Comment","default":"?"},{"id":"fact_statement","type":"string","label":"Statement","default":"?"}]'>
+    <div class="stage light" id="order-stage">
+      <header><div><span data-var-text="fact_name">?</span> / Example</div><span data-var-text="fact_file">?</span></header>
+      <p data-hold>Which line charges the order?</p>
+      <div class="lines">
+        <pre id="order-comment" class="result" data-var-text="fact_comment">?</pre>
+        <pre id="order-statement" class="result mark" data-var-text="fact_statement">?</pre>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = editor()
+    window.__timelines["order"] = tl
+  </script>
+</template>

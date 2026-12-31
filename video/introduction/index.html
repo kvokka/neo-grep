@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" data-composition-variables='[
+  {"id":"ink","type":"color","label":"Ink","default":"#082d29"},
+  {"id":"mint","type":"color","label":"Mint","default":"#defdf4"},
+  {"id":"gold","type":"color","label":"Selection","default":"#ffda6c"}
+]'>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="lib/film.css" />
+    <script src="node_modules/gsap/dist/gsap.min.js"></script>
+    <script src="lib/film.js"></script>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-start="0"
+      data-duration="24"
+      data-fps="30"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div id="order" data-composition-id="order" data-composition-src="compositions/order.html"
+        data-start="0" data-duration="5" data-track-index="1" data-track-kind="graphics"
+        data-variable-values='{"fact_name": "neo-grep", "fact_file": "shop.rs", "fact_comment": "// charge(order) after validation", "fact_statement": "charge(order);"}' data-width="1920" data-height="1080"></div>
+      <div id="text" data-composition-id="text" data-composition-src="compositions/text.html"
+        data-start="5" data-duration="6" data-track-index="1" data-track-kind="graphics"
+        data-variable-values='{"fact_name": "neo-grep", "fact_file": "shop.rs", "fact_grep": "ng grep -F &#39;charge(&#39; shop.rs", "fact_first": "2:    // charge(order) after validation", "fact_second": "3:    charge(order);"}' data-width="1920" data-height="1080"></div>
+      <div id="syntax" data-composition-id="syntax" data-composition-src="compositions/syntax.html"
+        data-start="11" data-duration="6" data-track-index="1" data-track-kind="graphics"
+        data-variable-values='{"fact_name": "neo-grep", "fact_file": "shop.rs", "fact_ast": "ng ast -l rust -p &#39;charge($A)&#39; shop.rs", "fact_call": "shop.rs:3:5: charge(order)"}' data-width="1920" data-height="1080"></div>
+      <div id="context" data-composition-id="context" data-composition-src="compositions/context.html"
+        data-start="17" data-duration="7" data-track-index="1" data-track-kind="graphics"
+        data-variable-values='{"fact_name": "neo-grep", "fact_file": "shop.rs", "fact_search": "ng search -k 1 &#39;where do we charge an order&#39; .", "fact_body": "shop.rs:1-4\n1: fn checkout() {\n2:     // charge(order) after validation\n3:     charge(order);\n4: }"}' data-width="1920" data-height="1080"></div>
+    </div>
+    <script>
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>
