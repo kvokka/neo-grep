@@ -34,6 +34,9 @@ or the guessed names from 051.
 Run `mise install` and `mise run fetch-models` in a new checkout.
 Run `mise run check` for formatting, pedantic Clippy, dependency checks, and tests.
 Run `mise run docs` for prose and links, or `mise run docs --offline` to leave out links to the web.
+Run `mise -C docs x -- bun run check` to build the site and check links in the HTML and Markdown copies.
+Use `mise -C docs x -- bun run --bun preview` to view the site after the build.
+To check the examples, put the new `ng` on your path and run `mise x -- python -B -m unittest docs/test_examples.py`.
 Run `mise x -- report-laws` to see what the branch changes in laws, owner decisions, and documents.
 
 Use Conventional Commits. Git runs the [hooks of this repository](hk.pkl) through hk,

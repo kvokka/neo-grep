@@ -1,4 +1,21 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>kvokka/gh-workflows"]
+  "extends": [
+    "github>kvokka/gh-workflows"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^docs/site\\.sh$/"
+      ],
+      "matchStrings": [
+        "kvokka-harness-plugins@(?<currentDigest>[a-f0-9]{40})#subdirectory=plugins/project-video"
+      ],
+      "depNameTemplate": "project-video",
+      "packageNameTemplate": "https://github.com/kvokka/kvokka-harness-plugins",
+      "currentValueTemplate": "main",
+      "datasourceTemplate": "git-refs"
+    }
+  ]
 }

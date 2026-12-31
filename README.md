@@ -1,6 +1,12 @@
 # Code search with neo-grep
 
-Use `ng` to search a codebase from a terminal or an AI coding agent. One binary handles three kinds of queries.
+![neo-grep](docs/public/mark.svg)
+
+Use `ng` to search a codebase from a terminal or an AI coding agent.
+Start with a question when you don’t know the name. Once you find a call,
+search for its syntax to skip comments that mention it.
+
+[Install ng](docs/install.md) · [First search](docs/first-search.md) · [User guides](docs/README.md)
 
 | Command | Finds | Reference tool |
 | --- | --- | --- |
@@ -14,51 +20,37 @@ Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
-You need [mise](https://mise.jdx.dev), a C compiler, and `curl`.
+From the checkout, you need Git, [mise](https://mise.jdx.dev), a C compiler and curl.
+See [installation](docs/install.md) for the build requirements and how to set your path.
 
-```bash
-mise install               # the Rust toolchain and the tools from mise.toml
-mise run fetch-models      # two small model files, bundled into the binary
-mise x -- cargo build --release
+```sh
+mise install
+mise run fetch-models
+mise x -- cargo build --locked --release
+export PATH="$PWD/target/release:$PATH"
 ```
-
-Find the binary at `target/release/ng`. Add `target/release` to your `PATH` to run the examples.
-If the build reports missing files under `models/`, run `mise run fetch-models`.
-
-The C grammars require `-fno-strict-aliasing -D__clang__`. If you set `CFLAGS`, include both flags.
-[Cargo configuration](.cargo/config.toml) supplies the defaults and explains why.
 
 ## First search
 
-Run these in a Git repository.
+In an empty directory, create a sample file and find the payment call.
+The first command overwrites `shop.rs` if it exists.
 
-```bash
-ng grep 'fn find_root' src
-```
-
-```text
-src/index.rs:195:pub fn find_root(dir: &Path) -> PathBuf {
-```
-
-```bash
-ng ast -l rust -p 'pub fn find_root($$$) -> $T { $$$ }' src
-```
-
-```text
-src/index.rs:195:1: pub fn find_root(dir: &Path) -> PathBuf {
-    dir.ancestors().find(|d| d.join(".git").exists()).unwrap_or(dir).to_path_buf()
+```sh
+cat > shop.rs <<'RUST'
+fn checkout() {
+    // charge(order) after validation
+    charge(order);
 }
+RUST
+ng ast -l rust -p 'charge($A)' shop.rs
 ```
 
-```bash
-ng search -k 2 'where is the index checked for freshness'
+```text
+shop.rs:3:5: charge(order)
 ```
 
-Each result starts with `path:start-end` and includes numbered lines.
-Result *n* gets up to 40 / *n* lines of context. The first two get up to 40 and 20 lines.
-A longer match keeps its full chunk.
-
-Run `ng index` to build the index before the first query.
+Only the call on line 3 matches. [Compare the three searches](docs/first-search.md)
+on the same file or see [commands and exit codes](docs/commands.md).
 
 ## `ng grep`
 
@@ -102,6 +94,8 @@ Use a question, keywords, or a symbol name. Put `--` before a query that starts 
 | `--json` | Print one JSON object per result with `path`, `start_line`, `end_line`, and `score`. |
 
 The search skips lock files and files over 1 MB.
+Each result starts with `path:start-end` and includes numbered lines.
+Result *n* gets up to 40 / *n* lines of context. A longer match keeps its full chunk.
 
 ### Guessed names
 
@@ -117,17 +111,17 @@ another topic. If the question contains an identifier such as `getUser`, the sea
 
 ## `ng mcp`
 
-Register `ng mcp` as an MCP server over standard input and output.
-In Claude Code, run the following command with the path to your binary.
+[Connect an agent](docs/agents.md) to `ng mcp` over standard input and output.
+In Claude Code, run the following command with `ng` on the client’s search path.
 
 ```bash
-claude mcp add ng -- /path/to/ng mcp
+claude mcp add ng -- ng mcp
 ```
 
 For other clients, add the command to their configuration file.
 
 ```json
-{ "mcpServers": { "ng": { "command": "/path/to/ng", "args": ["mcp"] } } }
+{ "mcpServers": { "ng": { "command": "ng", "args": ["mcp"] } } }
 ```
 
 The server searches its starting directory and resolves relative paths from there.
@@ -151,7 +145,7 @@ Cancel a request with `notifications/cancelled` to end the call without a respon
 Run `ng index [--only text|semantic] [--hidden] [--no-ignore] [DIR]` to build or rebuild indexes.
 Outside a Git repository, run this command yourself. Otherwise each search walks the tree.
 
-The cache directory defaults to `$XDG_CACHE_HOME/neo-grep` or `~/.cache/neo-grep`.
+The [cache directory](docs/indexes.md) defaults to `neo-grep` under `XDG_CACHE_HOME` or the user’s cache directory.
 It holds a text index for `ng grep` and `ng ast`, plus a semantic index for `ng search`.
 The default setup leaves the repository untouched.
 
@@ -168,6 +162,8 @@ A change to an ignore file triggers a walk and a background rebuild.
 A checksum failure triggers the same recovery and a diagnostic on standard error.
 
 ## Environment variables
+
+See [settings and defaults](docs/indexes.md#environment-variables) for how to set and reset each variable.
 
 | Variable | Effect |
 | --- | --- |
