@@ -11,6 +11,9 @@ run = "cargo fmt --all --check"
 ["lint:clippy"]
 run = "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings"
 
+["lint:exceptions"]
+run = "ast-grep scan --rule scripts/no-lint-exception.yml build.rs src tests"
+
 ["lint:unused"]
 run = "cargo machete"
 

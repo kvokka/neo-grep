@@ -27,12 +27,12 @@ pub(super) enum Printer {
 
 impl Printer {
     pub(super) fn new(args: &GrepArgs, buffer: Buffer, with_path: bool) -> Self {
-        let path_terminator = args.null.then_some(0);
+        let path_terminator = args.display.null.then_some(0);
         if let Some(kind) = args.summary() {
             let mut builder = SummaryBuilder::new();
             builder.kind(kind).path(with_path).path_terminator(path_terminator).color_specs(args.color_specs());
             Self::Summary(builder.build(buffer))
-        } else if args.json {
+        } else if args.output.json {
             Self::Json(JSONBuilder::new().replacement(args.replace.clone().map(Into::into)).build(buffer))
         } else {
             Self::Standard(
@@ -40,14 +40,14 @@ impl Printer {
                     .heading(args.has_heading())
                     .path(with_path)
                     .path_terminator(path_terminator)
-                    .column(args.column || args.vimgrep)
-                    .byte_offset(args.byte_offset)
+                    .column(args.numbers.column || args.headings.vimgrep)
+                    .byte_offset(args.paths.byte_offset)
                     .only_matching(args.only_matching)
-                    .per_match(args.vimgrep)
+                    .per_match(args.headings.vimgrep)
                     .per_match_one_line(true)
                     .max_columns(args.line_limit())
-                    .max_columns_preview(args.max_columns_preview)
-                    .trim_ascii(args.trim)
+                    .max_columns_preview(args.display.max_columns_preview)
+                    .trim_ascii(args.display.trim)
                     .replacement(args.replace.clone().map(Into::into))
                     .color_specs(args.color_specs())
                     .build(buffer),
@@ -206,11 +206,11 @@ pub(super) struct FileWriter {
 
 impl FileWriter {
     pub(super) fn new(args: &GrepArgs, with_path: bool) -> Self {
-        let has_lines = !args.json && args.summary().is_none();
+        let has_lines = !args.output.json && args.summary().is_none();
         let separator = if args.has_heading() { Some("") } else { (args.context() != (0, 0)).then_some("--") };
         let is_one_printer = args.is_sorted() || args.scope.threads() == 1;
         // The printer ends this line as any other, several threads always with `\n`.
-        let end = if args.crlf && is_one_printer { "\r\n" } else { "\n" };
+        let end = if args.lines.crlf && is_one_printer { "\r\n" } else { "\n" };
         Self {
             writer: BufferWriter::stdout(args.color_choice()),
             separator: separator.filter(|_| has_lines).map(|separator| [separator, end].concat().into_bytes()),
@@ -298,12 +298,12 @@ pub(super) fn list_files(args: &GrepArgs, paths: &[PathBuf]) -> Result<bool> {
     // Printed as they come: all the paths together are the most memory of this search.
     let mut printer = PathPrinterBuilder::new()
         .color_specs(args.color_specs())
-        .terminator(if args.null { 0 } else { b'\n' })
+        .terminator(if args.display.null { 0 } else { b'\n' })
         .build(BufferedStandardStream::stdout(args.color_choice()));
     let mut any = false;
     let mut print = |path: &Path| {
         any = true;
-        if !args.quiet {
+        if !args.messages.quiet {
             let _ = printer.write(path); // an error: stdout is closed
         }
     };

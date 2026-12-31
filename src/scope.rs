@@ -19,7 +19,6 @@ use crate::litquery::LitQuery;
 
 /// Flags keep ripgrep's names and meaning.
 #[derive(clap::Args)]
-#[allow(clippy::struct_excessive_bools)] // one bool per ripgrep flag
 pub struct Scope {
     #[command(flatten)]
     types: TypeFlags,
@@ -32,15 +31,8 @@ pub struct Scope {
     /// Search hidden files
     #[arg(short = '.', long)]
     hidden: bool,
-    /// Do not respect ignore files
-    #[arg(long)]
-    no_ignore: bool,
-    /// Do not respect the ignore files of git
-    #[arg(long)]
-    no_ignore_vcs: bool,
-    /// Do not respect ignore files in the directories above
-    #[arg(long)]
-    no_ignore_parent: bool,
+    #[command(flatten)]
+    ignore: IgnoreFlags,
     /// Follow symbolic links
     #[arg(short = 'L', long)]
     follow: bool,
@@ -56,6 +48,19 @@ pub struct Scope {
     /// Worker threads (default and 0: number of cores, at most 8)
     #[arg(short = 'j', long)]
     threads: Option<usize>,
+}
+
+#[derive(clap::Args)]
+struct IgnoreFlags {
+    /// Do not respect ignore files
+    #[arg(long = "no-ignore")]
+    all: bool,
+    /// Do not respect the ignore files of git
+    #[arg(long = "no-ignore-vcs")]
+    vcs: bool,
+    /// Do not respect ignore files in the directories above
+    #[arg(long = "no-ignore-parent")]
+    parent: bool,
 }
 
 /// ripgrep's format of a size.
@@ -155,7 +160,7 @@ impl Scope {
     }
 
     fn no_ignore(&self) -> bool {
-        self.no_ignore || self.unrestricted >= 1
+        self.ignore.all || self.unrestricted >= 1
     }
 
     fn types(&self) -> Result<Types> {
@@ -193,10 +198,10 @@ impl Scope {
         let mut builder = base_walker(paths, self.hidden(), !self.no_ignore());
         builder.threads(self.threads()).types(self.types()?).overrides(self.overrides()?);
         builder.follow_links(self.follow).max_depth(self.max_depth).max_filesize(self.max_filesize);
-        if self.no_ignore_vcs {
+        if self.ignore.vcs {
             builder.git_ignore(false).git_global(false).git_exclude(false);
         }
-        if self.no_ignore_parent {
+        if self.ignore.parent {
             builder.parents(false);
         }
         Ok(builder)

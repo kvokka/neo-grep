@@ -22,7 +22,7 @@ pub(super) struct Pattern {
 
 /// A condition that the folded content of every matching file meets, for the index to pick candidates.
 pub(super) fn prefilter(args: &GrepArgs, patterns: &[String]) -> LitQuery {
-    if args.invert_match || args.files_without_match || args.passthru {
+    if args.matching.invert_match || args.summary.files_without_match || args.output.passthru {
         return LitQuery::All; // a file without a match has something to print
     }
     // `-w`, `-x`, `--crlf` and the line terminator only restrict where a match can be, so the plain pattern is a safe superset.
@@ -34,7 +34,7 @@ pub(super) fn prefilter(args: &GrepArgs, patterns: &[String]) -> LitQuery {
         parser.build().parse(&pattern).map_or(LitQuery::All, |hir| litquery::from_hir(&hir, 3))
     };
     // Smart case decides on all patterns together. Neither case implies the other: `[a--A]` is empty without case.
-    let cases: &[bool] = if args.smart_case { &[false, true] } else { &[args.ignore_case] };
+    let cases: &[bool] = if args.case.smart_case { &[false, true] } else { &[args.case.ignore_case] };
     let mut queries: Vec<_> = cases.iter().flat_map(|&case| patterns.iter().map(move |p| query(p, case))).collect();
     queries.sort_unstable();
     queries.dedup();
@@ -47,7 +47,7 @@ pub(super) fn longest_match(args: &GrepArgs, patterns: &[String]) -> Option<usiz
         let pattern = if args.fixed_strings { regex_syntax::escape(pattern) } else { pattern.clone() };
         let mut parser = regex_syntax::ParserBuilder::new();
         // A letter in the other case can be longer.
-        parser.utf8(false).multi_line(true).case_insensitive(args.ignore_case || args.smart_case);
+        parser.utf8(false).multi_line(true).case_insensitive(args.case.ignore_case || args.case.smart_case);
         parser.build().parse(&pattern).ok()?.properties().maximum_len()
     };
     patterns.iter().map(longest).try_fold(0, |max, len| Some(max.max(len?)))
@@ -69,7 +69,7 @@ pub(super) fn sees_file_ends(args: &GrepArgs, patterns: &[String]) -> bool {
 /// The patterns and the paths. No path means the current directory.
 pub(super) fn split_patterns_and_paths(args: &GrepArgs) -> Result<(Vec<String>, Vec<PathBuf>)> {
     let mut rest = args.args.iter();
-    let patterns = if args.files {
+    let patterns = if args.listing.files {
         Vec::new()
     } else if args.regexps.is_empty() {
         vec![rest.next().context("no pattern given")?.to_str().context("the pattern is not UTF-8")?.to_owned()]
@@ -82,21 +82,21 @@ pub(super) fn split_patterns_and_paths(args: &GrepArgs) -> Result<(Vec<String>, 
 pub(super) fn build_matcher(args: &GrepArgs, patterns: &[String]) -> Result<RegexMatcher> {
     let mut builder = RegexMatcherBuilder::new();
     builder
-        .case_insensitive(args.ignore_case)
-        .case_smart(args.smart_case)
-        .word(args.word_regexp)
-        .whole_line(args.line_regexp)
+        .case_insensitive(args.case.ignore_case)
+        .case_smart(args.case.smart_case)
+        .word(args.matching.word_regexp)
+        .whole_line(args.matching.line_regexp)
         .fixed_strings(args.fixed_strings)
         .multi_line(true);
-    if args.multiline {
-        builder.dot_matches_new_line(args.multiline_dotall).crlf(args.crlf);
-        if args.crlf {
+    if args.lines.multiline {
+        builder.dot_matches_new_line(args.lines.multiline_dotall).crlf(args.lines.crlf);
+        if args.lines.crlf {
             builder.line_terminator(None);
         }
     } else {
         // Lets the searcher work line by line with no match spanning lines: ripgrep's fast path.
         builder.line_terminator(Some(b'\n'));
-        if args.crlf {
+        if args.lines.crlf {
             builder.crlf(true); // replaces the line terminator
         }
     }
@@ -157,14 +157,14 @@ pub(super) fn build_searcher(args: &GrepArgs, bom_sniffing: bool) -> Searcher {
     let (before, after) = args.context();
     SearcherBuilder::new()
         .line_number(args.has_line_numbers())
-        .line_terminator(if args.crlf { LineTerminator::crlf() } else { LineTerminator::byte(b'\n') })
-        .invert_match(args.invert_match)
-        .passthru(args.passthru)
-        .multi_line(args.multiline)
+        .line_terminator(if args.lines.crlf { LineTerminator::crlf() } else { LineTerminator::byte(b'\n') })
+        .invert_match(args.matching.invert_match)
+        .passthru(args.output.passthru)
+        .multi_line(args.lines.multiline)
         .binary_detection(binary_detection(args, false))
         .bom_sniffing(bom_sniffing)
         .before_context(before)
         .after_context(after)
-        .max_matches(args.max_count)
+        .max_matches(args.output.max_count)
         .build()
 }

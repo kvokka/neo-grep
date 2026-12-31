@@ -233,7 +233,7 @@ impl Output<'_> {
     fn print_piece(&self, progress: &mut Progress, path: &str, piece: &Piece, text: &[u8]) -> io::Result<()> {
         let mut out = io::BufWriter::new(io::stdout().lock());
         let is_counted = self.args.summary().is_some();
-        let path_end = |end| if self.args.null { '\0' } else { end };
+        let path_end = |end| if self.args.display.null { '\0' } else { end };
         let write_path = |out: &mut dyn Write| {
             if self.writer.with_path { write!(out, "{path}{}", path_end(':')) } else { Ok(()) }
         };
@@ -292,7 +292,7 @@ impl Output<'_> {
                 out.write_all(b"\n")?; // the last line of a file may lack it; the printer adds it too
             }
         }
-        if self.args.files_with_matches && progress.count == 0 && piece.count > 0 {
+        if self.args.summary.files_with_matches && progress.count == 0 && piece.count > 0 {
             write!(out, "{path}{}", path_end('\n'))?;
         }
         if let Some(at) = piece.nul.filter(|_| !progress.is_over) {
@@ -303,7 +303,7 @@ impl Output<'_> {
         progress.newlines += piece.newlines;
         progress.count += piece.count;
         if piece.is_last {
-            if (self.args.count || self.args.count_matches) && progress.count > 0 {
+            if (self.args.summary.count || self.args.listing.count_matches) && progress.count > 0 {
                 write_path(&mut out)?;
                 writeln!(out, "{}", progress.count)?;
             }
@@ -316,7 +316,7 @@ impl Output<'_> {
 /// The units of work of a search in `targets`, in order.
 fn tasks_for(args: &GrepArgs, writer: &FileWriter, targets: &[Target], sees_ends: bool, is_named: bool) -> Vec<Task> {
     let plain = args.is_plain() && !sees_ends && std::env::var_os("NG_NO_SPLIT").is_none();
-    let past_nul = args.scope.unrestricted >= 3 && !args.text && !args.invert_match;
+    let past_nul = args.scope.unrestricted >= 3 && !args.text && !args.matching.invert_match;
     let past_nul = past_nul && (args.summary().is_none() || args.stops_at_match());
     // ripgrep prints something between two files, and so does the writer between two buffers.
     let max_group = if writer.separator.is_some() { 1 } else { MAX_GROUP };
@@ -391,7 +391,8 @@ pub(super) fn search_targets(
             let mut worker = Worker::new(args, &pattern.matcher, writer, found);
             worker.needles = needles;
             // These look at the line as a whole, or need every match in it.
-            worker.is_bounded = pattern.is_bounded && !(args.invert_match || args.only_matching || args.count_matches);
+            worker.is_bounded =
+                pattern.is_bounded && !(args.matching.invert_match || args.only_matching || args.listing.count_matches);
             if let Some(min) = stream_min {
                 worker.stream_min = min;
                 worker.detection = binary_detection(args, true);

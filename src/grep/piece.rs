@@ -169,7 +169,7 @@ impl Sink for Collect<'_> {
             }
         };
         let is_by_match = matches!(self.summary, None | Some(SummaryKind::CountMatches));
-        if is_by_match && (self.args.only_matching || self.args.count_matches) {
+        if is_by_match && (self.args.only_matching || self.args.listing.count_matches) {
             // As the printer does it: without the line break, and the whole line when there is no match to be found.
             let text = &found.buffer()[..line.end];
             let text = text.strip_suffix(b"\n").unwrap_or(text);
