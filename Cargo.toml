@@ -18,7 +18,7 @@ anyhow = "1"
 # The version of the ast-grep that the results are checked against: 0.51.4 matches differently in Markdown. It brings the
 # grammars, also those of `ng search`; Cargo.lock has their versions from the lock file of ast-grep 0.51.3, and the runtime
 # below has it too: 0.27.3 repairs some syntax errors in another way.
-ast-grep-config = "=0.51.3"
+ast-grep-config = "=0.51.4"
 ast-grep-core = "=0.51.4"
 ast-grep-language = "=0.51.3"
 clap = { version = "4.6", features = ["derive"] }
