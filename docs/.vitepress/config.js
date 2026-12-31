@@ -24,7 +24,12 @@ export default defineConfig({
   transformHead({ pageData, title, description }) {
     const path = pageData.relativePath
     if (path === '404.md') return
-    if (!pageData.frontmatter.description?.trim()) throw new Error(path + ' needs a description')
+    const { description: summary, type, tags } = pageData.frontmatter
+    if (!summary?.trim()) throw new Error(path + ' needs a description')
+    // Engineering Principles indexes typed pages when a session starts.
+    if (type && (!Array.isArray(tags) || !tags.length || !tags.every(tag => typeof tag === 'string' && tag.trim()))) {
+      throw new Error(path + ' needs a nonempty list of tags')
+    }
     const address = new URL(path === 'index.md' ? '' : path.replace(/\.md$/, '.html'), site).href
     const social = { title, description, url: address, image: new URL('mark.svg', site).href, type: 'website' }
     return [

@@ -2,6 +2,7 @@
 type: Tutorial
 title: First search
 description: Separate a payment call from a comment and find the function that contains it.
+tags: [search, tutorial, rust]
 ---
 
 # First search

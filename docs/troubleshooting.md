@@ -2,6 +2,7 @@
 type: Guide
 title: Troubleshooting
 description: Check file selection, missing matches, query errors and unexpected index rebuilds.
+tags: [troubleshooting, search, file-selection]
 ---
 
 # Troubleshooting

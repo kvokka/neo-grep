@@ -2,6 +2,7 @@
 type: Reference
 title: Indexes and settings
 description: Control index builds, cache location and the files each search can read.
+tags: [indexing, cache, environment]
 ---
 
 # Indexes and settings

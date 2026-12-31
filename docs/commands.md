@@ -2,6 +2,7 @@
 type: Reference
 title: Commands and exit codes
 description: Choose a command, interpret its output and handle a search that returns nothing.
+tags: [cli, output, exit-codes]
 ---
 
 # Commands and exit codes

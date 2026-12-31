@@ -2,6 +2,7 @@
 type: Guide
 title: Connect an agent
 description: Give a Model Context Protocol client access to text, syntax, and semantic search over standard input and output.
+tags: [mcp, agents, tools]
 ---
 
 # Connect an agent

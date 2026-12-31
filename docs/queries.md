@@ -2,6 +2,7 @@
 type: Guide
 title: Choose a search
 description: Decide when to use a literal, a pattern, a rule or a question.
+tags: [search, patterns, ranking]
 ---
 
 # Choose a search
