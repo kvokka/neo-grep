@@ -1,7 +1,7 @@
-# Film
+# Introduction film
 
-A film about this project. It is made of HTML scenes that [HyperFrames](https://github.com/heygen-com/hyperframes)
-renders. Never edit `film.mp4`: change its source here and render it again.
+[HyperFrames](https://github.com/heygen-com/hyperframes) renders the introduction to neo-grep from HTML scenes.
+To change the film, edit the source here and render it again. Never edit `film.mp4` directly.
 
 ## Bring it up to date
 
@@ -18,23 +18,24 @@ the last film stays.
 
 ## Change what it shows
 
-Ask Claude Code or Codex. The agent needs the plugin
-[project-video](https://github.com/kvokka/kvokka-harness-plugins/tree/main/plugins/project-video#install) with the skills
-of HyperFrames. An agent that does not have them stops here and gives the user that link.
+Ask Claude Code or Codex to edit the scenes with the
+[project-video plugin](https://github.com/kvokka/kvokka-harness-plugins/tree/main/plugins/project-video#install)
+and the HyperFrames skills. If the agent lacks either dependency, the agent must stop and share the installation link above.
 
-## What is here
+## Film files
 
-| Path | What it holds |
+| Path | Contents |
 |---|---|
-| `STORYBOARD.md` | each scene: what it shows, for how long, and the source of every value on screen |
-| `DECISIONS.md` | who made the choices and when |
-| `STORYLINES.md`, `SPEC.md`, `REVIEW.md` | the stories to choose from, the look in numbers, the notes of the last review |
-| `boards/stills/` | the sketches the agent chose |
-| `facts` | the script that prints the current values |
-| `index.html` | the order and length of the scenes, the sound, and the values, which the update writes |
-| `compositions/` | one file for each scene |
-| `lib/`, `assets/` | what scenes share; pictures and sound |
-| `package.json`, `bun.lock` | the release of HyperFrames and the commit of the update tool |
+| `STORYBOARD.md` | Scene descriptions and durations, with sources for each value on screen |
+| `DECISIONS.md` | Who made each choice and when |
+| `STORYLINES.md`, `SPEC.md`, `REVIEW.md` | Story options, design measurements, and notes from the last review |
+| `boards/stills/` | Sketches the agent chose |
+| `facts` | Script that prints the current values |
+| `index.html` | Scene order and duration, sound, and values from the update |
+| `compositions/` | One file per scene |
+| `lib/`, `assets/` | Shared code, pictures, and sound |
+| `package.json`, `bun.lock` | HyperFrames release and update tool commit |
 
-Commit all of it. The update also writes `film.mp4` and `film.lock.json`, which says what each part of the film was
-rendered from. Git ignores both: the build of the documentation site makes them, and the site keeps them.
+Commit the files in the table. The update also writes `film.mp4` and `film.lock.json`.
+The lock file records the inputs for each part of the film. Git ignores both files.
+The documentation site build creates both files and the site stores them.
