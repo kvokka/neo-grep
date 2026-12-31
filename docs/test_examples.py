@@ -29,11 +29,11 @@ class Shop(unittest.TestCase):
         self.shop.mkdir()
         self.home = base / "home"
         self.home.mkdir()
-        self.binary = shutil.which("ng", path=os.environ.get("PATH_FOR_NG"))
-        self.assertIsNotNone(self.binary, "Build ng and put it on PATH")
+        binary = shutil.which("ng", path=os.environ.get("PATH_FOR_NG"))
+        self.assertIsNotNone(binary, "Build ng and put it on PATH")
         self.env = {
             "HOME": str(self.home),
-            "PATH": str(Path(self.binary).resolve().parent),
+            "PATH": str(Path(binary).absolute().parent),
         }
         setup, *self.commands = blocks("first-search.md", "sh")
         self.assertTrue(setup.startswith("cat > shop.rs <<'RUST'\n"))
@@ -101,11 +101,12 @@ class Shop(unittest.TestCase):
         (build,) = blocks("indexes.md", "sh")
         self.assertEqual(self.run_ng(listing).stdout, "./shop.rs\n")
         self.assertIn("index written", self.run_ng(build).stderr)
-        self.assertEqual(self.run_ng(self.commands[0]).stdout.count("charge("), 2)
+        query = "ng grep -F 'charge(' ."
+        self.assertEqual(self.run_ng(query).stdout.count("charge("), 2)
         (self.shop / "shop.rs").write_text("fn empty() {}\n")
-        self.assertEqual(self.run_ng(self.commands[0], 1).stdout, "")
+        self.assertEqual(self.run_ng(query, 1).stdout, "")
         (self.shop / ".hidden.rs").write_text(self.source)
-        self.run_ng("ng grep -F 'charge(' .", 1)
+        self.run_ng(query, 1)
         self.assertIn(
             ".hidden.rs", self.run_ng("ng grep --hidden -F 'charge(' .").stdout
         )
