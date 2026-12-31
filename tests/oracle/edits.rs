@@ -228,9 +228,6 @@ fn edit_and_compare(fixture: &Fixture, (what, stays, edit): &Edit, seen: Seen) {
 
 #[test]
 fn follows_every_change_on_disk() {
-    if !has_rg() {
-        return;
-    }
     for (name, edits, seen) in [
         ("edits", EDITS, Seen::Always),
         ("edits-hidden", HIDDEN_EDITS, Seen::WithHidden),
@@ -250,9 +247,6 @@ fn follows_every_change_on_disk() {
 
 #[test]
 fn follows_many_changes_on_one_index() {
-    if !has_rg() {
-        return;
-    }
     let fixture = tree("edits-together");
     fixture.index_all();
     for (edits, seen) in [(IGNORED_EDITS, Seen::WithIgnored), (HIDDEN_EDITS, Seen::WithHidden), (EDITS, Seen::Always)] {

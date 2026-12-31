@@ -407,18 +407,24 @@ mod tests {
     /// A file can become a pipe or a link between the list of files and this.
     #[test]
     fn only_regular_files_are_opened() {
-        let dir = std::env::temp_dir().join(format!("ng-open-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let [file, link, pipe] = ["file", "link", "pipe"].map(|name| dir.join(name));
         std::fs::write(&file, "text").unwrap();
         std::os::unix::fs::symlink(&file, &link).unwrap();
-        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        assert!(
+            std::process::Command::new("mkfifo")
+                .env_clear()
+                .env("PATH", std::env::var_os("PATH").unwrap())
+                .arg(&pipe)
+                .status()
+                .unwrap()
+                .success()
+        );
         assert_eq!(open(&file).unwrap().1, Stamp::lstat(&file).unwrap());
         assert_eq!(read_text(&file).unwrap().0, "text");
-        for other in [&dir, &link, &pipe, &dir.join("gone")] {
+        for other in [dir, &link, &pipe, &dir.join("gone")] {
             assert!(open(other).is_err() && read_text(other).is_err(), "{}", other.display());
         }
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

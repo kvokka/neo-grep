@@ -1,7 +1,7 @@
 //! One test per finding of experiments/014-exact-path-review, with the output of ripgrep 16 written out. The ones with
 //! `review_2` are from experiments/046-astra-review-2.
 
-mod common;
+pub mod common;
 #[path = "exact_review/review_2.rs"]
 mod review_2;
 
@@ -9,7 +9,7 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{PermissionsExt, symlink};
 
-use common::{Fixture, Output, has_rg, set_old};
+use common::{Fixture, Output, set_old};
 
 /// Runs `args` from the index, from the index without splitting big files, and by a walk.
 #[track_caller]
@@ -27,9 +27,7 @@ fn check_in(fixture: &Fixture, cwd: &str, args: &[&str], code: i32, expected: &[
         indexed |= run.indexed;
     }
     // The written expectation must not be wrong itself.
-    if has_rg() {
-        same(&fixture.rg_in(cwd, args), "ripgrep");
-    }
+    same(&fixture.rg_in(cwd, args), "ripgrep");
     indexed
 }
 

@@ -279,8 +279,8 @@ mod tests {
 
     #[test]
     fn the_scope_is_that_of_ripgrep_with_some_hidden_files() {
-        let root = std::env::temp_dir().join(format!("ng-scope-test-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
         let files = [
             (".gitignore", "gen/\n*.lua\n"),
             (".git/hooks/a.py", ""),
@@ -331,6 +331,5 @@ mod tests {
         all.sort_unstable();
         assert_eq!(walk("", true), all);
         assert_eq!(walk(".repos/vendored", false), [".github/a.yml", "a.py"]);
-        fs::remove_dir_all(root).unwrap();
     }
 }

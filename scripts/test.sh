@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-# The comparison tests skip missing reference tools when run directly with Cargo.
+# Fail before building if either reference tool is missing.
 rg --version
 ast-grep --version
 case "$TEST_BUDGET_SECONDS" in
