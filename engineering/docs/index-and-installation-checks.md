@@ -14,77 +14,101 @@ See [new reproductions and concurrent runs](index-recovery-regressions.md) for t
 ## Linux installation records
 
 The [disposable installation](../../docs/install.md#verify-a-disposable-installation) of
-[2cf01fb](https://github.com/kvokka/neo-grep/commit/2cf01fb3ee7e170f37b89eb429903a68d99e5421)
-finished at `2027-01-01T18:45:21Z` on version `0.1.0`.
-The [published results](https://github.com/kvokka/neo-grep/tree/ccaa712eebafbd71249587bd659e80155dd3409f)
-belong to that fresh run. The offline check recorded Coordinated Universal Time (UTC) after the last comparison.
+[71b7ad5](https://github.com/kvokka/neo-grep/commit/71b7ad5b6bfaede4ff69c294a04c5e728fa99649)
+finished at `2027-01-01T22:04:29Z` on version `0.1.0`.
+The entry relies on [the four results](https://github.com/kvokka/neo-grep/tree/9ab13fe8e768a396d5ceb12616596a8dc1e525c3)
+from run 14-2 alone. The supervisor checked the saved file [after cleanup](#check-the-saved-bytes).
 
-The [stand](../../scripts/stand.py) cloned the local worktree with `git clone --no-local --no-checkout`,
-checked out the exact commit and ran `mise install --locked`.
-The opening example clones from GitHub and runs `mise install`. The recorded run covers the disposable procedure.
-The diff from the candidate to `a4d8814` contains one roadmap edit. Run `git diff 2cf01fb HEAD` before
-reusing the record. A change to prerequisites, steps, defaults, or expected results requires a new run.
+Run `git diff 71b7ad5 HEAD` in neo-grep. The diff through `9a5ec4f` contains one roadmap edit.
+This review changes the confirmation, its check, and the engineering notes.
+Leave verification open for any procedure whose prerequisites, steps, defaults, or expected results change.
+The [stand](../../scripts/stand.py) used a fresh Linux profile, a local `git clone --no-local --no-checkout`,
+the exact candidate, and `mise install --locked`. The opening GitHub clone and plain `mise install` remain unverified by this run.
 
 ### Tools and release
 
-1. In the [tool selections](https://github.com/kvokka/neo-grep/blob/ccaa712eebafbd71249587bd659e80155dd3409f/linux-project-tools.txt),
-   the parent configuration specifies jq 1.7, `OUTSIDE = "ancestor"`, and `jobs = 47`.
-   Look for one `Configuration STAND/neo-grep/mise.toml` and compare all 19 requested versions
-   with [mise.toml](../../mise.toml). Each active version matches its [lock](../../mise.lock).
-   The Python entry shows `3.15` requested and `3.15.3` locked and active. The parent’s jq never appears in the selection.
-2. The shell excludes parent, user, and system settings. Before and after installation, it compares
-   `mise.toml`, `mise.lock`, `tasks.toml`, and `Cargo.lock` with Git.
-   The [tool check](../../scripts/verify_tools.py) requires that one source, identical tool names,
-   and one installed, active selection from the candidate per tool.
-3. The [release result](https://github.com/kvokka/neo-grep/blob/ccaa712eebafbd71249587bd659e80155dd3409f/linux-release.txt)
-   shows exit 1 without curl and no downloads. After data arrived, the interrupt gave exit 130.
-   The [download check](../../scripts/check_downloads.py) confirmed that the interruption left neither partial files nor replacements.
-   Compare the four retry digests with the [pins](../../scripts/fetch-models.sh).
-   The task checks each file before renaming it. The build ran `mise x -- cargo build --locked --release`.
-4. Compare `Build lookup` with `Offline lookup` in the [offline result](https://github.com/kvokka/neo-grep/blob/ccaa712eebafbd71249587bd659e80155dd3409f/linux-offline-identity.txt).
-   Both show `STAND/neo-grep/target/release/ng` for the expected and selected paths, `Paths match`, and `ng 0.1.0`.
-   The stand requires both the absolute path from `command -v ng` and its resolved path to match the release.
-   It compares the commit, path, version, and executable `SHA-256` across the build, index checks, and offline shell.
-   The public files replace the private prefix with `STAND` and omit the binary digest.
+1. The [build and index results](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/recovery-commands.txt)
+   start with one configuration, `STAND/neo-grep/mise.toml`. The [tool check](../../scripts/verify_tools.py)
+   requires the same tool names and one installed, active version per name from that file.
+   Compare the 19 rows from ast-grep through yq with [requests](../../mise.toml) and [locks](../../mise.lock).
+   Each active version equals its lock. Python resolves from `3.15` to `3.15.3` and
+   hyperfine from `latest` to `2.0.0`. The stand compares the manifest, lock, `tasks.toml`, and `Cargo.lock` with Git.
+2. Without curl, the task exited 1 before downloading. Interrupting the first Shimmer transfer after data
+   arrived gave exit 130. The [controller](../../scripts/check_downloads.py) confirmed that the interruption left neither partial files nor replacements.
+   The retry produced all four [pinned digests](../../scripts/fetch-models.sh) for the Shimmer and Blink
+   weights and tokenizers. The build ran `mise x -- cargo build --locked --release`.
+3. In the [saved record](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/recovery-record.txt),
+   compare `Build lookup` and `Offline lookup`. Both expected and selected paths show
+   `STAND/neo-grep/target/release/ng` with the private prefix replaced. The stand checks the absolute
+   and resolved paths. Both stages identify the same candidate, `ng 0.1.0`, and binary `SHA-256`
+   `1379fa4c3490308bb40885ddb36970e05d3932f3bef8de06233f0abfc5b2a4e1`.
 
 ### Indexes and offline answers
 
-Read the [index results](https://github.com/kvokka/neo-grep/blob/ccaa712eebafbd71249587bd659e80155dd3409f/index-collisions.txt)
-beside the [index checks](../../scripts/check_indexes.py). Both trees use an empty `NG_INDEX_DIR` and `NG_AUTO_INDEX=0`.
+For each of the 19 queries, compare the quoted `Indexed` and `Walked` lines byte for byte.
+The [controller](../../scripts/check_indexes.py) sets an empty `NG_INDEX_DIR` and `NG_AUTO_INDEX=0`.
+It requires one `candidates` trace for exact search or one `read the semantic index` trace for semantic search.
+It rejects a walk or any diagnostic outside the trace, even after a successful read.
+Each independent walk sets `NG_NO_INDEX=1`. Both answers must match the fixture with `shop.rs` and `charge(order)`.
 
-- `files 1` and `files 2` cover separate ordinary files at the old `.idx.tmp` and `.sem.tmp` paths.
-  `links 1` and `links 2` cover symlinks to separate targets. The check compares inode, change time,
-  mode, and file bytes or link destination for the fixtures, targets, unrelated file, and source.
-  The result reports `unchanged` and `Source unchanged`. It omits the snapshots.
-- Each rebuild gives new inodes for the nonempty text and semantic indexes, both at mode `0600`.
-  Look for `candidates` and `read the semantic index`. The check rejects a fallback walk even after a read.
-  Each `Indexed` answer matches its `Walked` answer with `NG_NO_INDEX=1` byte for byte.
-  All eight pairs contain `shop.rs` and `charge(order)`.
-- In the second tree, the right writer exited 0 while the left still held the lock.
-  The check requires the busy diagnostic and compares both old indexes and the source before releasing the left writer.
-  The output reports both unchanged indexes, then exit 0 on the left and two new inodes at mode `0600`.
-  That run compared the exact root query with a walk and skipped the semantic query.
+| Result | Comparisons | Files and outcomes |
+| --- | --- | --- |
+| `files 1` through `links 2` in the build results | 8 | Each query passed twice with ordinary files and twice with symlinks at the old `.idx.tmp` and `.sem.tmp` paths. Each build replaced both indexes and preserved the fixtures, link targets, unrelated file, and source. |
+| `shared passed` in the same file | 2 | The right writer reported contention and exited 0 while the left held the lock. The right writer left both indexes unchanged. The left exited 0 and replaced both. Both root queries passed. |
+| [Failed writes](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/write-errors.txt) | 6 | Both queries passed before failure, after failure, and after retry. With a zero file size limit and `SIGXFSZ` ignored, `ng index` reported separate `File too large` errors for text and semantic writes and exited 2. Retrying without the limit replaced both indexes. |
+| [Interrupted write](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/semantic-interrupt.txt) | 3 | Semantic search passed before interruption, after it, and after retry. `SIGXFSZ` stopped `ng index --only semantic` with a 128-byte partial file at mode `0600`. The retry replaced the semantic index and kept the text index and partial file unchanged. |
 
-The earlier run recorded a read and matching answers for each of four semantic queries. A late error can discard the result
-and return the same answer from memory without a walk trace. The [current procedure](../../docs/install.md#verify-a-disposable-installation)
-checks all diagnostics and compares both queries after contention too. The earlier timestamp identifies the recorded run. Keep the [entry check](../../scripts/test_checks.py) and timestamp together until
-a fresh installation completes.
+Both failures preserved both prior indexes, the source, and unrelated files. The retries also preserved
+the source and unrelated files. The controller compares inodes, change times, modes, and contents or link destinations.
+It requires a new inode and a nonempty regular file at mode `0600` for each replacement.
+The record gives the results and inode changes. It omits the private snapshots and raw diagnostics.
 
-The [Rust regression](../../src/index/tests.rs) `a_substituted_temporary_file_is_never_published_or_removed`
-covers a separate failure in [publication](../../src/index/build.rs). It substitutes an unrelated file
-at the temporary path. When the write also fails, the error keeps the original kind and `write failed`
-alongside the cleanup error. The old index and substitute remain intact. A retry replaces the index and leaves the substitute intact.
-This case ran in automation outside the installation.
+The [fault tests](../../docs/index_failures.py) reject missing traces and late read errors even when answers agree.
+See `test_printed_read_error`, both `test_printed_missing_` cases, and `test_printed_bad_recovery`.
+[The walk test](../../docs/index_builds.py) changes a Git rule after indexing and rejects fallback after a semantic read.
+The [save test](../../scripts/test_isolation.py) rejects missing, truncated, or reordered evidence before publication.
 
-In the offline result, the host denied `unshare`. The operator confirmed `net  outbound blocked` inside
-the shell opened by `nono run --profile default --block-net`. The network namespace route remains untested.
-Compare the [first search](../../docs/first-search.md) with the three answers.
-Exact search found the comment and call on lines 2 and 3. Structural search matched the call at
-`shop.rs:3:5: charge(order)`. Semantic search returned the whole function at `shop.rs:1-4`.
-The stand calculated the `SHA-256` checksum of `shop.rs` before searching. The file shows the result of
-`sha256sum -c -`, `shop.rs: OK`, without the digest.
+The saved record confirms `net  outbound blocked` in the [nono fallback](../../docs/install.md#check-offline-use).
+It leaves the `unshare` namespace route open. Compare the [first search](../../docs/first-search.md)
+with the offline answers. Exact search found the comment and call on lines 2 and 3.
+Structural search matched `shop.rs:3:5: charge(order)`. Semantic search returned the function at `shop.rs:1-4`.
+The source checksum passed (`shop.rs: OK`) before the final candidate, version, and Coordinated Universal Time (UTC).
+
+### Check the saved bytes
+
+Download the raw [recovery-record.txt](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/recovery-record.txt). Run this in its directory.
+Keep the line feed after the time. Exclude the opening description and final checksum line.
+
+```sh
+python3 - <<'PYTHON'
+from hashlib import sha256
+from pathlib import Path
+
+lines = Path("recovery-record.txt").read_bytes().splitlines(keepends=True)
+saved = b"".join(lines[1:-1])
+print(len(saved), sha256(saved).hexdigest())
+PYTHON
+```
+
+Expect `9018` and `d9740fb548719eab5c34a7c290b3874de15af4429efcdfac21784bc66c1230e7`.
+The published checksum precedes cleanup. After the workflow removed the stand in `stand-down-14-2`,
+the [supervisor](https://github.com/kvokka/neo-grep/issues/43#issuecomment-8292345559)
+ran `LC_ALL=C sha256sum -c` with that checksum and observed `OK` at `2027-01-01T22:06:19Z`.
+
+In automation, [test_isolated_inputs](../../scripts/test_isolation.py) runs the printed `CLEANUP` and `VERIFY`
+commands on disposable inputs without inherited stand settings. It repeats cleanup, checks the saved bytes
+and a neighboring stand, then rejects a truncated or missing record.
+A later attempt on identical code failed while formatting the Git transcript. Its T3 step holds the details.
+This confirmation excludes that attempt.
 
 ### Earlier installations
+
+The [run](https://github.com/kvokka/neo-grep/tree/ccaa712eebafbd71249587bd659e80155dd3409f) on [2cf01fb](https://github.com/kvokka/neo-grep/commit/2cf01fb3ee7e170f37b89eb429903a68d99e5421)
+finished at `2027-01-01T18:45:21Z` on version `0.1.0`. The tool list excluded the parent’s jq.
+The operator verified the retry digests, release lookups, nono answers, and source checksum.
+The [earlier review](https://github.com/kvokka/neo-grep/blob/71b7ad5b6bfaede4ff69c294a04c5e728fa99649/engineering/docs/index-and-installation-checks.md#linux-installation-records) links each result. The public files omit the binary digest.
+All eight collision pairs matched. The contention check skipped semantic search.
+The traces for the four semantic reads couldn’t rule out a late fallback to memory. See the [later regression](index-recovery-regressions.md#new-comparisons).
 
 The [earlier Linux run](https://github.com/kvokka/neo-grep/blob/39f7611a44732876acc0aeb6248c938061361eb0/installation-time.txt)
 on [d4011d8](https://github.com/kvokka/neo-grep/commit/d4011d8efc9ac510244b14377b6bc48840c05283)
@@ -117,15 +141,17 @@ nonempty match. The checks compared the replacement and the source byte for byte
 ### Verification and resume checks
 
 Run `mise run test:checks -- -k test_linux_build -k test_home_build -k test_profile -k test_reuse_and_shutdown`.
-To check [the installation entry](../../scripts/test_checks.py), select `-k test_linux_build` alone.
+The [entry checks](../../scripts/test_checks.py) under `-k test_linux_build` require the exact line after the title.
+They reject the previous time, either adjacent second, version `0.1.1`, omission, duplication,
+an HTML comment, and placement after the first instruction. Select `-k test_stand_guide` for the recovery steps.
+
 With the guide from `658f6bb` and the check from `a4d8814`, the check failed at the old time.
 On `658f6bb` the guide passed. Repeat with one change per disposable copy. Each change failed the check.
 
 - Restore `2027-01-01T14:41:11Z`, change the seconds to `20` or `22`, or change the version to `0.1.1`.
 - Delete the line, append a second copy, wrap the line in an HTML comment, or move it below the first instruction.
 
-On `3ef6cae`, the old check accepted the December record
-after the first instruction if it still came before the shell block.
+On `3ef6cae`, the old check accepted the December record after the first instruction if it still came before the shell block.
 
 - On `a264a12`, `test_linux_build` accepted the January record. It failed without the line, with a second copy
   at the end, inside an HTML comment, after the first instruction, or after the first shell command.
@@ -147,13 +173,13 @@ identifies the target. The [old record](https://github.com/kvokka/neo-grep/blob/
 at `affe840` names `6077f40866279a3433fc75ae4cef91c192e58c26`.
 Its child [e3acce7](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819f7ae6c3b866b78571ed199)
 changed the [record](../../.engineering-principles.toml).
-In the Engineering Principles marketplace clone, `git rev-parse HEAD` matched the record at
-`e6c2cd11e69bfeff036a497b73de03359f2cf5a6` during the review. The installed plugin cache can lack Git metadata.
+In the installed Engineering Principles checkout, `git rev-parse HEAD` returned
+`e6c2cd11e69bfeff036a497b73de03359f2cf5a6`, the same value as `record.appliedCommit`.
+The [local results](#local-checks-before-the-revision-change) precede the change to the record.
 
 For the project changes, run `git diff --stat affe840 HEAD` in neo-grep at the build under review.
 Use `git diff affe840 e3acce7` to isolate the record and `git log --oneline e3acce7..HEAD` for later work.
-The [project laws](../laws/README.md) stayed the same. The [earlier results](#earlier-review-scope)
-show what reviewers could trace before the record changed.
+The [project laws](../laws/README.md) and the recorded revision haven’t changed since `e3acce7`.
 
 ### Shared revision changes
 
@@ -180,10 +206,10 @@ The shared environment catalog and workflow release didn’t change.
 | `common.md`, `verification.md`, `agent-briefs.md` | Start with the failed step. Keep the log and check delegated findings on the same revision. The [results by revision](#results-by-revision) separate compiler failures from missing evidence. The session hook now points to [lychee.toml](../../lychee.toml) for exceptions. Each entry explains a machine input or local asset. Reader links stay in scope. |
 | `configuration.md`, `mise.md`, `tasks.toml` | [Project settings](../../mise.toml) preserve caller budgets and include [tasks](../../tasks.toml) that [CI](../../.github/workflows/checks.yml) calls by name. The stand pairs `stand:up` with `stand:down`. [Stand tests](../../scripts/test_stand.py) require exit 75 and recovery advice for missing prerequisites. The project omits the optional `worktree:setup`, `stand:build`, and `stand:e2e` tasks. |
 | `development.md`, `integrations.md` | [Transfers](../../scripts/fetch-models.sh) limit curl time and retries and verify each file before replacement. [Transfer tests](../../scripts/test_tasks.py) cover missing tools, interruption, invalid bytes, and retry. Both index writers share [publication](../../src/index/build.rs). See the [writer checks](#indexes-and-offline-answers). |
-| `tests.md` | The [Rust runner](../../scripts/test.py) and [Python runner](../../docs/test_examples.py) shuffle by seed and enforce the test budget. [Process checks](#repeated-process-checks) cover concurrency under load. [Disposable inputs](../../scripts/test_isolation.py) replace network and build tools while running the printed shell. |
+| `tests.md` | The [Rust runner](../../scripts/test.py) and [Python runner](../../docs/test_examples.py) shuffle by seed and enforce the test budget. [Rust commands](../../tests/common/environment.rs) clear the environment and use a private home. The examples give ng a temporary home and a path to the test binary. [Process checks](#repeated-process-checks) cover concurrency under load. [Disposable inputs](../../scripts/test_isolation.py) replace network and build tools while running the printed shell. |
 | `documentation.md`, `writing.md`, `product-docs.md`, `readmes.md` | The [introduction](../../README.md) leads to the [user guides](../../docs/README.md). [Engineering](../README.md) keeps review evidence separate. Check the [settings reference](../../docs/indexes.md#environment-variables) for defaults, precedence, and the effects of empty values and `0`. Run `test_documented_settings`, `test_build_switches`, and `test_cache_locations` in the [examples](../../docs/test_examples.py). |
 | `writing-laws.md` | The [code rules](../laws/code.md) state the limits. The [agent instructions](../../AGENTS.md#linux-installation-checks) link to the installation guide for the procedure. |
-| `owner.md`, `standards/README.md`, removed `t3-workflows.md` | The agent client handles preset headers. The task catalog replaces the separate workflow configuration. The project has neither `t3.json` nor a preset override. The comment in `config/presets.toml` changed. The default `interactive`, `coder`, and `writer` presets run documentation checks. The fixed `utility` preset skips them. |
+| `owner.md`, `standards/README.md`, removed `t3-workflows.md` | The agent client handles preset headers. The task catalog replaces the separate workflow configuration. The project has neither `t3.json` nor a preset override. The change to `config/presets.toml` clarifies when the client uses `interactive` by default. The values didn’t change. The default `interactive`, `coder`, and `writer` presets run documentation checks. The fixed `utility` preset skips them. |
 
 ### Shared checks
 
@@ -191,6 +217,7 @@ Review these files at the checked commit.
 
 - **Checks, dependencies, Git hooks, shared repositories, and the shared checks standard.**
   The plugin and [project tools](../../mise.toml) pin `kvokka/gh-workflows` at `v0.1.0`.
+  The [lock](../../mise.lock) selects `0.1.0`. Both shared workflows use `@v0.1.0`.
   [Renovate](../../renovate.json) extends its preset. [`test_shared_pins`](../../scripts/test_checks.py)
   checks the workflow tags and lock, Vale download versions, ast-grep crate pins, and the site and video builder revision.
   The [commit hooks](../../hk.pkl) run `check-markers` and `check-file-lines`. Changes to installation inputs
@@ -219,7 +246,7 @@ Review these files at the checked commit.
   prompts, control characters, and synthetic credentials.
 - **Documentation, Vale, and the document catalog.** The [project scope](../laws/documentation.md)
   covers root pages, agent instructions, laws, guides, and published [measurements](../../BENCHMARKS.md).
-  [Vale settings](../../.vale.ini) pin the Guide release and digest and exclude experiments, scripts, and fixtures.
+  [Vale settings](../../.vale.ini) pin Guide `v0.2.1` and its digest and exclude experiments, scripts, and fixtures.
   The [experiment rules](../laws/experiments.md) and shared experiments law apply to new measurements.
   This review reuses existing results. The [model pins](../../scripts/fetch-models.sh) still select
   Shimmer and Blink within the [`tiny` size limit](../laws/code.md).
@@ -264,16 +291,29 @@ Test code shows coverage. Use the results for each revision to see which tests r
   The same change strengthened rewrite and protocol checks and aligned the examples with Cargo’s test build.
   `test_examples_keep_the_integration_binary` checks that the examples keep the same executable.
 - [Commit e798b0b](https://github.com/kvokka/neo-grep/commit/e798b0b2a7380fcb6abd7965621c187bae022b57)
-  added the [combined error case](#indexes-and-offline-answers).
-  `test_printed_shared_index` checks the nine answer pairs. `test_printed_semantic_fallback`
+  added the [combined write and cleanup case](index-recovery-regressions.md#write-and-cleanup).
+  At that revision `test_printed_shared_index` checked nine answer pairs. `test_printed_semantic_fallback`
   changes a Git rule and requires rejection of a walk after a semantic read.
   `test_isolated_inputs` tries a wrong commit, an edited lockfile, foreign settings, a different Bun version,
   missing and extra tool names, and a save before completion. [`test_incomplete_offline_check`](../../scripts/test_stand.py)
   rejects a different executable at the same version, changed bytes, uncertain isolation, wrong answers,
   a source edit, and a resumed run.
-- The installation clarifications through `2cf01fb` precede the [fresh run](#linux-installation-records).
-  The [entry checks](#verification-and-resume-checks) followed it. This build updates the expected time with the guide.
-  The procedure and product interfaces remain unchanged.
+- The [earlier installations](#earlier-installations) cover the procedure through `2cf01fb`.
+  See the [new comparisons](index-recovery-regressions.md#new-comparisons) for the following repairs.
+  [Commit e321f21](https://github.com/kvokka/neo-grep/commit/e321f218c69a9dadc4a1eb1676abc4ead0080a50)
+  restored ShellCheck coverage for archived scripts in experiments 047 through 050.
+  [Commit 7d95656](https://github.com/kvokka/neo-grep/commit/7d9565673b730b642b68f0b1bbf396653ec40b4c)
+  reports each failed or skipped index. Semantic preparation can retry without damaged input.
+  Publication runs once. [Commit d4b2c3d](https://github.com/kvokka/neo-grep/commit/d4b2c3dd7d47ec053f4e58aa85bf5ce2d6f1c377)
+  made `test_damaged_reuse` corrupt the source outline and require `0 files reused, 1 made`.
+- [Commit d27df08](https://github.com/kvokka/neo-grep/commit/d27df081abfa4a3a4cb8ca444bd67c0e6b91d0e1)
+  stops the download and waits for its workers on timeout, interruption, or launcher exit.
+  [Commit f7e2bce](https://github.com/kvokka/neo-grep/commit/f7e2bce0c64ec180cde20561b220179612d66b06)
+  extended the writer check to ten pairs and rejected fallback and incomplete saves. It also corrected
+  [reference counts](../../src/search/parity.rs) for files without definitions.
+- [Commit 0766bd4](https://github.com/kvokka/neo-grep/commit/0766bd492801d7fb137b50be0f08c6117e5a2fae)
+  added [nine recovery pairs](#indexes-and-offline-answers). `test_printed_recovery` checks the errors,
+  retries, and files. [71b7ad5](#check-the-saved-bytes) made cleanup and verification repeatable from a fresh shell.
 
 The verification standard applies to [installation](../../docs/install.md) and the unchanged
 [first search tutorial](../../docs/first-search.md). The [index reference](../../docs/indexes.md)
@@ -452,4 +492,8 @@ With matching artifacts on `ba1fd23`, both reference tests passed locally.
 mise run test -- -E 'test(=reference::examples_parse) | test(=reference::command_reference)'
 ```
 
-Keep each revision’s results together. These checks can’t confirm a clean installation or network isolation.
+Keep local counts and timings with the checked commit in the review report.
+The default suite skips [benchmark_trees and benchmark_queries](../../src/search/parity.rs).
+At handoff, compare the base and final head on the same [pinned inputs](../../experiments/bench/README.md)
+in default and hidden modes. Report differences with the [historical reference](../../experiments/019-recipe-port/README.md#files)
+apart from changes since the base. Check the hosted results on that final head.

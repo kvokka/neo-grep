@@ -62,7 +62,7 @@ The fix preserved the kind, both messages, the prior index, and the substitute t
 - [Reference mutations](index-and-installation-checks.md#new-negative-checks) identify the tests and
   missing inputs on `c1a5e64`. [The installation entry and resume checks](index-and-installation-checks.md#verification-and-resume-checks)
   cover the build instructions, confirmation time, and second shell.
-- [The Linux records](index-and-installation-checks.md#linux-installation-records) describe the checks on `2cf01fb`.
+- [The Linux records](index-and-installation-checks.md#earlier-installations) describe the checks on `2cf01fb`.
   They can’t establish a fresh installation of this revision or recover discarded diagnostics.
 
 ## New comparisons

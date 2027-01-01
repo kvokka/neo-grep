@@ -7,7 +7,7 @@ description: Build ng on Linux and put the binary on your shell’s search path.
 
 # Installation
 
-Verified `2027-01-01T18:45:21Z` on version `0.1.0`.
+Verified `2027-01-01T22:04:29Z` on version `0.1.0`.
 
 On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and standard shell utilities including `sha256sum`.
 After you trust the checkout, `mise install` supplies Rust, Cargo, and the other tools in `mise.toml`.

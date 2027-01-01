@@ -154,13 +154,33 @@ class Example(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn("home page build", result.stdout)
 
-    def test_linux_build(self):
-        guide = (ROOT / "docs/install.md").read_text()
-        entry = "Verified `2027-01-01T18:45:21Z` on version `0.1.0`."
+    def assert_installation_entry(self, guide):
+        entry = "Verified `2027-01-01T22:04:29Z` on version `0.1.0`."
         # Keep the record visible between the title and the first instruction.
         body = guide.partition("\n---\n")[2]
         self.assertEqual(body.strip().split("\n\n", 2)[:2], ["# Installation", entry])
         self.assertEqual(guide.count("Verified"), 1)
+
+    def test_linux_build_record_changes(self):
+        guide = (ROOT / "docs/install.md").read_text()
+        entry, = [line for line in guide.splitlines() if line.startswith("Verified")]
+        instruction = next(line for line in guide.splitlines() if line.startswith("On Linux, install"))
+        for change in (
+            "Verified `2027-01-01T18:45:21Z` on version `0.1.0`.",
+            entry.replace("29Z", "28Z"),
+            entry.replace("29Z", "30Z"),
+            entry.replace("0.1.0", "0.1.1"),
+            "",
+            f"{entry}\n\n{entry}",
+            f"<!-- {entry} -->",
+        ):
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                self.assert_installation_entry(guide.replace(entry, change))
+        with self.assertRaises(AssertionError):
+            self.assert_installation_entry(guide.replace(f"{entry}\n\n{instruction}", f"{instruction}\n\n{entry}"))
+
+    def test_linux_build(self):
+        self.assert_installation_entry((ROOT / "docs/install.md").read_text())
         requirements = (
             "On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), "
             "a C compiler, curl, and standard shell utilities including `sha256sum`."
