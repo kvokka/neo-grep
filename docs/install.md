@@ -46,7 +46,7 @@ If the download reports a missing tool, install it and check that your shell can
 For curl, run `command -v curl` to see its path.
 
 The task checks the `SHA-256` checksum of each model and tokenizer before replacing the file.
-`Invalid download` means the task could not find the file or its contents differed from the pinned revision.
+`Invalid download` means the task couldn’t find the file or its contents differed from the pinned revision.
 The task stops there. As with a network error or Ctrl-C, it removes the temporary file,
 keeps any previous copy and leaves completed downloads in `models/`.
 

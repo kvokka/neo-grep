@@ -27,7 +27,7 @@ The installed revision matches the [record](../../.engineering-principles.toml),
 [Commit e3acce7](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819f7ae6c3b866b78571ed199)
 changed the recorded revision and nothing else. Its message reports that project checks, web documentation and shared hooks
 passed on its parent `affe840`. The GitHub Actions and check run queries for that parent returned zero runs.
-The available evidence lacks the original logs, totals, times, and itemized review. A later run cannot verify the earlier execution.
+The available evidence lacks the original logs, totals, times, and itemized review. A later run can’t verify the earlier execution.
 
 The [offline transcript](https://github.com/kvokka/neo-grep/blob/955ec35765e64fb5eb9cf2244bb7bfb609eb2a4e/offline-host-copy.txt)
 shows version `0.1.0`, blocked outbound traffic, three searches and a matching source checksum at
@@ -91,5 +91,5 @@ mise run test -- -E 'test(=a_cancelled_call_ends_without_an_answer) | test(=an_i
 From `12:19:21 UTC` to `12:19:51 UTC`, all 100 writer and 40 [Model Context Protocol test](../../tests/mcp.rs) executions passed.
 The Rust filter skipped 122 tests per round. The writer waits at a named pipe in its private Git configuration.
 The tests check that it still runs when competitors finish. The [client](../../tests/common/mod.rs) checks reply
-IDs and drains output on shutdown. The server did not reply to cancelled queued or running calls. Four new children could run.
+IDs and drains output on shutdown. The server didn’t reply to cancelled queued or running calls. The server could run four new child processes.
 A direct indexed answer preceded cancellation with all four slots busy.
