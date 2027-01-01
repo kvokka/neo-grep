@@ -18,7 +18,7 @@ import unittest
 from pathlib import Path
 
 from docs.index_builds import IndexBuilds, prepare_release, printed_block
-from docs.index_failures import IndexFailures
+from docs.index_failures import IndexFailures, stage_recovery
 
 
 DOCS = Path(__file__).parent
@@ -168,7 +168,7 @@ class Shop(IndexBuilds, IndexFailures, TimedCase):
         profile, env, instructions = self.printed_stand()
         search = profile / "search"
         record = prepare_release(profile, env, instructions)
-        shutil.copy(record / "identity", record / "checked")
+        stage_recovery(record)
         release = profile / "neo-grep/target/release"
         env.update(PATH=f"{release}:{os.defpath}", host_net="net:[0]")
         block = printed_block(instructions, "OFFLINE")

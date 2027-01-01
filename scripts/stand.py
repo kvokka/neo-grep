@@ -81,9 +81,13 @@ def instructions(root, repo, head, fresh):
     records = {
         "built": "identity tools downloads build",
         "compared": "identity checked collisions shared",
-        "completed": "identity offline",
+        "recovered": "identity checked failed interrupted",
+        "completed": "identity recovered offline",
     }
-    verify = "\n".join(f'test "$(sha256sum {parts})" = "$(cat {name})"' for name, parts in records.items())
+    verify = {name: f'sums=$(sha256sum {parts})\ntest "$sums" = "$(cat {name})"'
+              for name, parts in records.items()}
+    verify_all = "\n".join(verify.values())
+    results = "tools downloads build collisions shared failed interrupted offline"
     revision = f"""commit=$(git rev-parse HEAD)
 printf 'Candidate %s\\n' "$commit"
 test "$commit" = {head}"""
@@ -193,8 +197,42 @@ printf '%s\\n' "$identity" > "$TMPDIR/run/checked"
 (cd "$TMPDIR/run" && sha256sum {records["compared"]} > compared)
 INDEXES
 
+# In the same checkout, paste through RECOVERY. Stop on any error or interruption.
+# Each command uses a new Git tree, NG_INDEX_DIR empty and NG_AUTO_INDEX=0.
+# Only the child writer gets the limit. Compare indexed answers with NG_NO_INDEX=1
+# before failure, after failure and after retry. Expect nonempty 0600 replacements.
+sh -eC <<'RECOVERY'
+test ! -e "$TMPDIR/resumed" && test ! -L "$TMPDIR/resumed" || exit 1
+test "$TMPDIR" = {quote(str(root / "tmp"))}
+{revision}
+export PATH="$PWD/target/release:$PATH"
+python=$(mise which python)
+{identify}
+record="$TMPDIR/run"
+test "$identity" = "$(cat "$record/identity")"
+test "$identity" = "$(cat "$record/checked")"
+
+# Failed index writes
+# ng index must exit 2 with a file size error for each index. Retry replaces both.
+"$python" -Iu scripts/check_indexes.py failed > "$record/failed"
+cat "$record/failed"
+case "$(cat "$record/failed")" in *"Combined retry passed.") ;; *) exit 1 ;; esac
+failed=$(sha256sum < "$record/failed")
+test "$digest" = "$(sha256sum < "$actual")"
+
+# Interrupted semantic write
+# Expect SIGXFSZ during ng index --only semantic and a private 128-byte partial file.
+# Retry replaces only the semantic index and leaves the partial file in place.
+"$python" -Iu scripts/check_indexes.py interrupted > "$record/interrupted"
+cat "$record/interrupted"
+case "$(cat "$record/interrupted")" in *"Semantic retry passed.") ;; *) exit 1 ;; esac
+test "$failed" = "$(sha256sum < "$record/failed")"
+test "$digest" = "$(sha256sum < "$actual")"
+(cd "$record" && sha256sum {records["recovered"]} > recovered)
+RECOVERY
+
 # Offline use
-# After both checks pass, start a shell in a new network namespace.
+# After all index checks pass, start a shell in a new network namespace.
 export PATH="$PWD/target/release:$PATH"
 cd "$HOME/../search"
 host_net=$(readlink /proc/self/ns/net)
@@ -235,6 +273,10 @@ fi
 {identify}
 test "$identity" = "$(cat "$TMPDIR/run/identity")"
 test "$identity" = "$(cat "$TMPDIR/run/checked")"
+(
+cd "$TMPDIR/run"
+{verify["recovered"]}
+)
 cat > shop.rs <<'RUST'
 fn checkout() {{
     // charge(order) after validation
@@ -267,13 +309,19 @@ OFFLINE
 sh -eC <<'SAVE'
 cd {quote(str(root / "tmp/run"))}
 test ! -e ../resumed && test ! -L ../resumed || exit 1
-for part in tools downloads build collisions shared offline identity checked built compared completed; do
+for part in {results} identity checked {" ".join(records)}; do
     test -f "$part" && test -s "$part" && test ! -L "$part" || exit 1
 done
 test "$(cat identity)" = "$(cat checked)"
-{verify}
+{{
+    read -r candidate
+    IFS= read -r release
+}} < identity
+test "$candidate" = {head}
+test "$release" = {binary}
+{verify_all}
 saved=$(mktemp -d {quote(str(root.parent / 'evidence-XXXXXXXX'))})
-cat tools downloads build collisions shared offline > "$saved/pending"
+cat {results} > "$saved/pending"
 mv "$saved/pending" "$saved/run.txt"
 printf 'Inspect %s/run.txt before sharing. Keep diagnostics private.\\n' "$saved"
 SAVE

@@ -100,7 +100,32 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
    Waiting after the build can’t change what the index recorded.
 6. In a separate tree, the second writer must exit 0 without publishing while the first holds the lock.
    The first must then replace both indexes. The same comparisons must pass for the exact and semantic
-   queries at the root. Compare the source bytes before and after the builds. Continue with [offline use](#check-offline-use).
+   queries at the root. Compare the source bytes before and after the builds.
+
+### Check index recovery
+
+In the same shell and checkout, paste the whole `RECOVERY` block from `mise run stand:up`.
+It compares the candidate and release with those from the locked build.
+Each command builds both indexes in a separate Git tree with an empty `NG_INDEX_DIR` and `NG_AUTO_INDEX=0`.
+The file size limit applies to the child writer. Your shell keeps its original limit.
+
+1. **Failed index writes.** The `check_indexes.py failed` command runs `ng index` without a path.
+   The child shell ignores `SIGXFSZ` and sets the limit to zero.
+   Expect exit 2 and a separate `File too large` error for each index.
+   The retry runs without that limit and must replace both indexes.
+2. **Interrupted semantic write.** The `check_indexes.py interrupted` command runs `ng index --only semantic`.
+   Expect `SIGXFSZ` after 128 bytes and a partial file with mode `0600`.
+   Leave it in place. The retry must replace the semantic index and preserve the text index and partial file.
+
+Both failures must leave the previous indexes, source, and unrelated files intact.
+Look for a new inode and mode `0600` for each nonempty replacement.
+Before failure, after failure and after retry, check the exact and semantic answers for the first case
+and the semantic answer for the second. Each must show the same index evidence and match the same walk as before.
+
+The block must succeed despite both child failures.
+Look for `Combined retry passed.` and `Semantic retry passed.` before [offline use](#check-offline-use).
+Stop if you lack a prerequisite or any result differs.
+After any failure or interruption of the block, keep the profile for inspection and start fresh with a new ID.
 
 ### Recover a run
 
@@ -126,7 +151,8 @@ Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-g
 Compare the candidate and binary `SHA-256` at the locked build and offline search.
 For each file and link rebuild and the separate competing writers, look for both query commands,
 their index evidence, the result of checking all diagnostics and agreement with the walk.
-The file keeps answers as JSON strings to preserve spaces.
+Check both [recovery results](#check-index-recovery) for the expected errors, surviving files,
+replacements, and comparisons. The file keeps answers as JSON strings to preserve spaces.
 The save step compares each file’s checksum with the value from its stage.
 If a check fails, keep the profile for inspection and start a fresh run.
 Keep the line feeds and leave out terminal prompts, controls, credentials, and private diagnostics.

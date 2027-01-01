@@ -1,10 +1,11 @@
-"""Check collision safety and competing writers in independent disposable repositories."""
+"""Check collisions, competing writers and recovery in independent disposable repositories."""
 
 import errno
 import json
 import os
 from pathlib import Path
 import re
+import resource
 import signal
 import stat
 import subprocess
@@ -22,8 +23,8 @@ def snapshot(paths):
     return {path: entry(path) for path in paths}
 
 
-def build(repo):
-    subprocess.run(["ng", "index"], cwd=repo, check=True, timeout=30, stdout=sys.stderr)
+def build(repo, *flags):
+    subprocess.run(["ng", "index", *flags], cwd=repo, check=True, timeout=30, stdout=sys.stderr)
 
 
 def outputs(repo):
@@ -32,11 +33,19 @@ def outputs(repo):
     return text, semantic
 
 
-def published(paths, before):
+def private_files(paths):
     current = snapshot(paths)
-    for path, (inode, _, mode, data) in current.items():
-        assert stat.S_ISREG(mode) and stat.S_IMODE(mode) == 0o600 and data
-        assert inode != before[path][0]
+    for path, (_, _, mode, data) in current.items():
+        if not stat.S_ISREG(mode) or stat.S_IMODE(mode) != 0o600 or not data:
+            sys.exit(f"Expected a nonempty regular file with mode 0600 at {path.name}.")
+    return current
+
+
+def published(paths, before):
+    current = private_files(paths)
+    for path, (inode, _, mode, _) in current.items():
+        if inode == before[path][0]:
+            sys.exit(f"Build did not replace {path.name}.")
         print(f"{path.name} mode {stat.S_IMODE(mode):04o} inode {before[path][0]} -> {inode}")
     return current
 
@@ -158,6 +167,89 @@ def shared(repo, source):
     compare(repo, original | replacement, semantic=True)
 
 
+def failed_writes(repo, text):
+    result = subprocess.run(
+        ["/bin/sh", "-ec", 'trap "" XFSZ; ulimit -f 0; exec ng index'],
+        cwd=repo, capture_output=True, timeout=30,
+    )
+    sys.stderr.buffer.write(result.stderr)
+    error = "File too large (os error 27)"
+    expected = (f"ng: cannot build text index {text.name}: {error}\n"
+                f"ng: cannot build semantic index for {repo}: {error}\n")
+    if result.returncode != 2 or result.stdout or result.stderr != os.fsencode(expected):
+        sys.exit("Expected exit 2 and separate file size errors for the text and semantic indexes.")
+    print("ng index with a zero file size limit and SIGXFSZ ignored exited 2.")
+    print("Text index write failed. File too large.")
+    print("Semantic index write failed. File too large.")
+
+
+def interrupted_write(repo, names):
+    # Linux delivers SIGXFSZ on the write following the short write.
+    size = 128
+
+    def limit():
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
+
+    result = subprocess.run(
+        ["ng", "index", "--only", "semantic"], cwd=repo, preexec_fn=limit,
+        capture_output=True, timeout=30,
+    )
+    if result.returncode != -signal.SIGXFSZ or result.stdout or result.stderr:
+        sys.exit("Expected SIGXFSZ during the semantic write.")
+    partial, = set(repo.iterdir()) - names
+    saved = private_files([partial])
+    if not partial.name.startswith(".ng-") or len(saved[partial][3]) != size:
+        sys.exit("Expected a partial index at the file size limit.")
+    print(f"SIGXFSZ stopped ng index --only semantic. Partial file {size} bytes, mode 0600.")
+    return saved
+
+
+def recovery(repo, source, *, interrupt):
+    protected = snapshot([source])
+    for name in ("keep", "notes"):
+        other = repo / name
+        other.write_bytes(b"unrelated")
+        protected.update(snapshot([other]))
+    # Create the lock and let Git rules and directory timestamps settle before indexing.
+    build(repo)
+    time.sleep(3)
+    build(repo)
+    text, semantic = outputs(repo)
+    prior = private_files([text, semantic])
+    names = set(repo.iterdir())
+
+    def check_answers(indexes):
+        expected = protected | indexes
+        if snapshot(expected) != expected or set(repo.iterdir()) != names:
+            sys.exit("Unexpected change to the indexes, source, partial file or unrelated data.")
+        if not interrupt:
+            compare(repo, expected)
+        compare(repo, expected, semantic=True)
+
+    print("Before the interruption" if interrupt else "Before the failed writes")
+    check_answers(prior)
+    if interrupt:
+        partial = interrupted_write(repo, names)
+        protected.update(partial)
+        names.update(partial)
+    else:
+        failed_writes(repo, text)
+    check_answers(prior)
+    print("Both indexes, source and unrelated files unchanged.")
+    print("Retry ng index --only semantic" if interrupt else "Retry ng index")
+    time.sleep(3)
+    if interrupt:
+        build(repo, "--only", "semantic")
+        replacement = published([semantic], prior)
+        check_answers(prior | replacement)
+        print("Retry replaced the semantic index. Text index and partial file unchanged.")
+    else:
+        build(repo)
+        check_answers(published([text, semantic], prior))
+        print("Retry replaced both indexes.")
+
+
 if __name__ == "__main__":
     signal.signal(signal.SIGHUP, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
@@ -168,5 +260,10 @@ if __name__ == "__main__":
     subprocess.run(["git", "init", "-q", repo], check=True, timeout=10, stdout=sys.stderr)
     source = repo / "shop.rs"
     source.write_bytes(b"fn checkout() { charge(order); }\n")
-    {"collisions": collisions, "shared": shared}[sys.argv[1]](repo, source)
-    print(sys.argv[1], "passed. Source unchanged.")
+    case, = sys.argv[1:]
+    if case in ("failed", "interrupted"):
+        recovery(repo, source, interrupt=case == "interrupted")
+        print("Semantic retry passed." if case == "interrupted" else "Combined retry passed.")
+    else:
+        {"collisions": collisions, "shared": shared}[case](repo, source)
+        print(case, "passed. Source unchanged.")

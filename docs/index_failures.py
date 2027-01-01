@@ -4,10 +4,27 @@ import ctypes
 import errno
 import os
 import resource
+import shutil
 import subprocess
 import sys
 import time
 import unittest
+
+from docs.index_builds import printed_block
+
+
+def recovery_checksums(record):
+    return subprocess.check_output(
+        ["sha256sum", "identity", "checked", "failed", "interrupted"], cwd=record, timeout=10,
+    )
+
+
+def stage_recovery(record):
+    # The offline tests start with a completed index check.
+    shutil.copy(record / "identity", record / "checked")
+    (record / "failed").write_text("Combined retry passed.\n")
+    (record / "interrupted").write_text("Semantic retry passed.\n")
+    (record / "recovered").write_bytes(recovery_checksums(record))
 
 
 def forbid_removal():
@@ -237,3 +254,146 @@ exec "$REAL_NG" "$@"
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(f"Missing or ambiguous index evidence for {kind}", result.stderr)
         self.assertFalse((record / "checked").exists())
+
+    def test_printed_recovery(self):
+        profile, env, instructions = self.printed_stand()
+        # Repeat the revision check against a real checkout. Use the test executable
+        # behind a release that observes the arguments, settings and independent walks.
+        clone = subprocess.run(["sh", "-ec", printed_block(instructions, "CLONE")], cwd=profile,
+                               env=env, capture_output=True, timeout=30)
+        self.assertEqual(clone.returncode, 0, clone.stderr)
+        (profile / "bin/ng").write_text("""#!/bin/sh
+set -e
+if [ "$1" != --version ]; then
+    test "$0" = "${TMPDIR%/tmp}/neo-grep/target/release/ng"
+    test "${NG_INDEX_DIR-unset}" = "" && test "$NG_AUTO_INDEX" = 0 || exit 4
+    test -d .git && test -f shop.rs || exit 5
+    case "$1" in
+        index)
+            case "$*" in
+                index|'index --only semantic') ;;
+                *) exit 6 ;;
+            esac
+            if [ -s ./.ng-* ]; then
+                test "$*" = 'index --only semantic'
+                echo retry >> "$TMPDIR/queries"
+            fi ;;
+        grep|search)
+            echo "$1 $NG_TRACE $NG_NO_INDEX" >> "$TMPDIR/queries" ;;
+    esac
+fi
+exec "$REAL_NG" "$@"
+""")
+        record = self.stage_indexes(profile, env, instructions)
+        shutil.copy(record / "identity", record / "checked")
+        block = printed_block(instructions, "RECOVERY")
+        other = self.home / "other"
+        other.mkdir()
+        result = self.run_indexes(profile, dict(env, TMPDIR=str(other)), block)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(list(other.iterdir()))
+        release = profile / "neo-grep/target/release/ng"
+        original = release.read_bytes()
+        with release.open("a") as file:
+            file.write("# changed without changing the version\n")
+        result = self.run_indexes(profile, env, block)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((record / "failed").exists())
+        release.write_bytes(original)
+        head = instructions.splitlines()[0].split()[-1]
+        result = self.run_indexes(profile, env, block.replace(head, "0" * len(head)))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, f"Candidate {head}\n")
+        self.assertFalse((record / "failed").exists())
+
+        result = self.run_indexes(profile, env, block)
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        self.assertEqual(result.stderr.count("cannot build text index"), 1)
+        self.assertEqual(result.stderr.count("cannot build semantic index"), 1)
+        self.assertEqual(result.stderr.count("File too large"), 2)
+        self.assertNotIn("ng trace: walk", result.stderr)
+        self.assertFalse(list((profile / "search").iterdir()))
+        exact = ["grep 1 ", "grep  1"]
+        semantic = ["search 1 ", "search  1"]
+        self.assertEqual((profile / "tmp/queries").read_text().splitlines(),
+                         (exact + semantic) * 3 + semantic * 2 + ["retry"] + semantic)
+        repos = list((profile / "tmp").glob("*/repo"))
+        self.assertEqual(len(repos), 2)
+        partial, = (profile / "tmp").glob("*/repo/.ng-*")
+        self.assertEqual(partial.stat().st_size, 128)
+        self.assertEqual(partial.stat().st_mode & 0o777, 0o600)
+        for repo in repos:
+            interrupted = repo == partial.parent
+            name = "interrupted" if interrupted else "failed"
+            report = (record / name).read_text()
+            self.assertIn(report, result.stdout)
+            self.assertNotIn(str(profile), report)
+            self.assertNotIn("ng trace:", report)
+            self.assertIn("Both indexes, source and unrelated files unchanged.", report)
+            self.assertTrue(report.endswith("Semantic retry passed.\n" if interrupted else "Combined retry passed.\n"))
+            for other in ("keep", "notes"):
+                self.assertEqual((repo / other).read_bytes(), b"unrelated")
+            self.assertEqual((repo / "shop.rs").read_text(), "fn checkout() { charge(order); }\n")
+            self.assertEqual(report.count("Index evidence: candidates."), 0 if interrupted else 3)
+            self.assertEqual(report.count("Index evidence: read the semantic index."), 3)
+            self.assertEqual(report.count("Answer matches NG_NO_INDEX=1."), 3 if interrupted else 6)
+            self.assertEqual(report.count("mode 0600 inode"), 1 if interrupted else 2)
+            index, = repo.glob("*.idx")
+            for path in (index, index.with_suffix(".sem")):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertGreater(path.stat().st_size, 0)
+                if path.suffix == ".sem" or not interrupted:
+                    self.assertIn(f" -> {path.stat().st_ino}\n", report)
+            if interrupted:
+                self.assertIn("SIGXFSZ stopped ng index --only semantic. Partial file 128 bytes, mode 0600.", report)
+                self.assertIn("Text index and partial file unchanged.", report)
+            else:
+                self.assertIn("exited 2", report)
+                self.assertIn("Text index write failed", report)
+                self.assertIn("Semantic index write failed", report)
+                self.assertIn("Retry replaced both indexes.", report)
+        self.assertEqual((record / "recovered").read_bytes(), recovery_checksums(record))
+
+    def test_printed_bad_recovery(self):
+        profile, env, instructions = self.printed_stand()
+        # Change one outcome at a time. The real binary still produces the files
+        # and answers, including the limited and interrupted writes.
+        wrapper = profile / "bin/ng"
+        wrapper.write_text("""#!/bin/sh
+set -e
+if [ "$1" = index ]; then
+    if [ "$(ulimit -f)" = 0 ] && [ "$FAULT" = error ]; then
+        "$REAL_NG" "$@" 2> /dev/null || test "$?" = 2
+        set -- *.idx
+        echo "ng: cannot build text index $1: File too large (os error 27)" >&2
+        exit 2
+    fi
+    if [ -s ./.ng-* ]; then
+        case "$FAULT" in
+            partial) chmod 644 ./.ng-* ;;
+            retry) exit 0 ;;
+            interrupt) kill -INT "$PPID"; exit 1 ;;
+        esac
+    fi
+elif [ "$FAULT" = fallback ] && [ "$1" = search ] && [ "$NG_TRACE" = 1 ] && [ -s ./.ng-* ]; then
+    echo 'ng: the semantic index is not used: read error' >&2
+fi
+exec "$REAL_NG" "$@"
+""")
+        wrapper.chmod(0o700)
+        record = profile / "tmp/run"
+        record.mkdir()
+        env.update(PATH=f"{wrapper.parent}:{env['PATH']}", REAL_NG=os.path.join(self.env["PATH"], "ng"),
+                   record=str(record))
+        for fault, error in (("error", "separate file size errors"), ("partial", "Unexpected change"),
+                             ("retry", "did not replace"), ("interrupt", "KeyboardInterrupt"),
+                             ("fallback", "Fallback or unexpected diagnostic")):
+            with self.subTest(fault=fault):
+                case = "failed" if fault == "error" else "interrupted"
+                command, = [line for line in instructions.splitlines() if f"check_indexes.py {case} " in line]
+                result = self.run_indexes(profile, dict(env, FAULT=fault), command)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn(error, result.stderr)
+                report = record / case
+                self.assertNotIn("passed.", report.read_text())
+                report.unlink()

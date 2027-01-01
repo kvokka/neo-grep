@@ -194,6 +194,10 @@ class Example(unittest.TestCase):
         self.assertIn("both indexes", guide)
         self.assertIn("Build lookup", guide)
         self.assertIn("Offline lookup", guide)
+        self.assertRegex(guide, r"(?s)RECOVERY.*NG_AUTO_INDEX=0.*check_indexes.py failed.*SIGXFSZ.*zero.*exit 2.*"
+                         r"File too large.*replace both indexes.*check_indexes.py interrupted.*ng index --only semantic.*"
+                         r"SIGXFSZ.*128 bytes.*0600.*replace the semantic index.*preserve the text index and partial file.*new ID")
+        self.assertIn("install.md#check-index-recovery", (ROOT / "docs/indexes.md").read_text())
 
     def test_offline_instructions(self):
         guide = (ROOT / "docs/install.md").read_text().split("## Check offline use")[1]

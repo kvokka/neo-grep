@@ -11,6 +11,7 @@ import sys
 import tomllib
 
 from docs.index_builds import printed_block
+from docs.index_failures import recovery_checksums, stage_recovery
 from docs.test_examples import blocks
 from scripts.test_tasks import CURL, PAYLOADS, ROOT
 
@@ -155,6 +156,8 @@ if os.environ.get("CURL_HOME"):
         path, data = self.check_saved_run(instructions, record)
         resumed = self.task("up").stdout
         self.assertIn(expected[-1], shell(printed_block(resumed, "RESUME")).stdout)
+        shell(printed_block(instructions, "SAVE"), 1)
+        self.assertEqual(list(self.state.glob("evidence-*/run.txt")), [path])
         self.task("up", STAND_ID="other")
         other = self.state / "neo-grep-other/search/keep"
         other.write_bytes(b"unrelated")
@@ -172,13 +175,17 @@ if os.environ.get("CURL_HOME"):
                "STAND_NONO": "1", "PS1": "private prompt> "}
         for name in ("collisions", "shared"):
             (record / name).write_text(json.dumps([name, "match  "]) + "\n")
-        shutil.copy(record / "identity", record / "checked")
+        stage_recovery(record)
         (record / "compared").write_bytes(subprocess.check_output(
             ["sha256sum", "identity", "checked", "collisions", "shared"], cwd=record, timeout=10,
         ))
-        failed = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True)
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertFalse(list(self.state.glob("evidence-*/run.txt")))
+
+        def refuse():
+            failed = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True)
+            self.assertNotEqual(failed.returncode, 0)
+            self.assertFalse(list(self.state.glob("evidence-*/run.txt")))
+
+        refuse()
         confirmation, = [line for line in instructions.splitlines() if line.startswith("export outbound_blocked=")]
         result = subprocess.run(["sh", "-i"], cwd=search, env=env, text=True, capture_output=True, timeout=10,
                                 input=confirmation + "\n" + printed_block(instructions, "OFFLINE") + "\nexit $?\n")
@@ -187,25 +194,36 @@ if os.environ.get("CURL_HOME"):
         self.assertIn("private credential", result.stderr)
         # A nonempty fragment or diagnostic copied into a finished run
         # must invalidate it before SAVE creates a public file.
-        for part in ("tools", "downloads", "build", "collisions", "shared", "offline", "identity", "checked",
-                     "built", "compared", "completed"):
+        results = ("tools", "downloads", "build", "collisions", "shared", "failed", "interrupted", "offline")
+        for part in (*results, "identity", "checked", "built", "compared", "recovered", "completed"):
             with self.subTest(part=part):
                 target = record / part
                 original = target.read_bytes()
-                target.write_bytes(original[:10] + b"private credential\n")
                 try:
-                    failed = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True)
-                    self.assertNotEqual(failed.returncode, 0)
-                    self.assertFalse(list(self.state.glob("evidence-*/run.txt")))
+                    target.unlink()
+                    refuse()
+                    target.write_bytes(original[:10] + b"private credential\n")
+                    refuse()
                 finally:
                     target.write_bytes(original)
+        # Even a replacement pair with fresh checksums did not precede the offline run.
+        failed, interrupted = record / "failed", record / "interrupted"
+        first, second = failed.read_bytes(), interrupted.read_bytes()
+        recovered = record / "recovered"
+        original = recovered.read_bytes()
+        failed.write_bytes(second)
+        interrupted.write_bytes(first)
+        recovered.write_bytes(recovery_checksums(record))
+        refuse()
+        failed.write_bytes(first)
+        interrupted.write_bytes(second)
+        recovered.write_bytes(original)
         saved = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True, text=True)
         self.assertEqual(saved.returncode, 0, saved.stderr)
         path, = self.state.glob("evidence-*/run.txt")
         self.assertIn(str(path), saved.stdout)
         data = path.read_bytes()
-        self.assertEqual(data, b"".join((record / name).read_bytes() for name in
-                                       ("tools", "downloads", "build", "collisions", "shared", "offline")))
+        self.assertEqual(data, b"".join((record / name).read_bytes() for name in results))
         digest = hashlib.sha256((release / "ng").read_bytes()).hexdigest()
         self.assertEqual(data.count(f"Binary SHA-256 {digest}\n".encode()), 2)
         self.assertNotIn(str(self.base).encode(), data)

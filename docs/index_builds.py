@@ -86,7 +86,7 @@ class IndexBuilds:
     def run_indexes(self, profile, env, commands):
         checkout = profile / "neo-grep"
         scripts = checkout / "scripts"
-        scripts.mkdir(parents=True)
+        scripts.mkdir(parents=True, exist_ok=True)
         shutil.copy(Path(__file__).resolve().parents[1] / "scripts/check_indexes.py", scripts)
         with subprocess.Popen(["sh", "-ec", commands], cwd=checkout, env=env, start_new_session=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
@@ -101,7 +101,7 @@ class IndexBuilds:
                 raise
         return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
-    def check_release_indexes(self, profile, env, instructions):
+    def stage_indexes(self, profile, env, instructions):
         wrapper = profile / "bin/ng"
         wrapper.chmod(0o700)
         env.update(REAL_NG=os.path.join(self.env["PATH"], "ng"), PATH=f"{wrapper.parent}:{env['PATH']}")
@@ -109,6 +109,10 @@ class IndexBuilds:
         mise = profile / "bin/mise"
         mise.write_text('#!/bin/sh\ntest "$*" = "which python" && echo "$python"\n')
         mise.chmod(0o700)
+        return record
+
+    def check_release_indexes(self, profile, env, instructions):
+        record = self.stage_indexes(profile, env, instructions)
         return record, self.run_indexes(profile, env, printed_block(instructions, "INDEXES"))
 
     def test_printed_shared_index(self):

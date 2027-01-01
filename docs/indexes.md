@@ -81,6 +81,10 @@ An interruption can leave a private file as large as the index beside it.
 Each retry uses a new name starting with `.ng-`. The name alone can’t tell you who created a file.
 Never use a `.ng-` prefix or `.tmp` suffix alone to decide whether to remove a file or link.
 
+On Linux, [check index recovery](install.md#check-index-recovery) with the disposable installation.
+Its `RECOVERY` block tests a failed write to both indexes and an interruption during a semantic write.
+Keep the file size limits inside those checks.
+
 After closing agents and stopping searches and builds, you can delete the index and lock files.
 Removing the entire cache discards indexes for every project in it. Keep the directory
 unless you created it for this purpose. Never delete a source directory that contains cache files.

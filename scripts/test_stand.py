@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from docs.index_builds import printed_block, write_identity
+from docs.index_failures import stage_recovery
 from docs.test_examples import blocks
 from scripts.test_isolation import Isolation
 from scripts.test_tasks import ROOT, TaskCase
@@ -92,6 +93,10 @@ class Stand(Isolation, TaskCase):
         self.assertIn("# File and link collisions", instructions)
         self.assertIn("# Shared index", instructions)
         self.assertIn("# Offline use", instructions)
+        before_offline = instructions.split("\nBUILD\n", 1)[1].split("# Offline use", 1)[0]
+        for label, case in (("Failed index writes", "failed"), ("Interrupted semantic write", "interrupted")):
+            with self.subTest(case=case):
+                self.assertRegex(before_offline, rf"(?s)# {label}.*scripts/check_indexes.py {case} ")
         self.assertFalse(list((self.root / "home").iterdir()))
         self.assertFalse(list((self.root / "search").iterdir()))
         self.assertFalse((self.root / "neo-grep").exists())
@@ -131,6 +136,7 @@ command -v curl
         self.assertIn("# Fresh profile", instructions)
         self.assertIn("# Resumed profile", reopened)
         self.assertNotIn("git clone", reopened)
+        self.assertNotIn("RECOVERY", reopened)
         self.assertNotIn("OFFLINE", reopened)
         self.assertRegex(reopened, r"(?s)cd neo-grep.*git rev-parse HEAD.*git diff.*verify_tools.py.*export PATH=")
         self.assertEqual(work.read_text(), "unfinished")
@@ -197,13 +203,17 @@ esac
         record.mkdir()
         env = {"PATH": f"{ng.parent}:{os.defpath}", "TMPDIR": str(record.parent)}
         write_identity(record, ng, instructions, env)
-        shutil.copy(record / "identity", record / "checked")
+        stage_recovery(record)
 
         def run(**settings):
             return subprocess.run(["sh", "-c", block], cwd=search, text=True, capture_output=True, timeout=10,
                                   env={**env, **settings})
 
         confirmed = dict(STAND_NONO="1", outbound_blocked="yes")
+        (record / "interrupted").unlink()
+        self.assertNotEqual(run(**confirmed).returncode, 0)
+        self.assertFalse(list(search.iterdir()))
+        stage_recovery(record)
         (search / ".keep").write_text("unrelated")
         self.assertNotEqual(run(**confirmed).returncode, 0)
         self.assertEqual((search / ".keep").read_text(), "unrelated")
