@@ -54,7 +54,7 @@ Run `mise exec -- hk check --all` to check every file and `mise exec -- hk fix -
 
 ## Linux installation checks
 
-Set `STAND_ID` to a unique name using only `A-Z`, `a-z`, `0-9`, `.`, `_`, and `-`.
+Set `STAND_ID` to a unique name. Limit it to `A-Z`, `a-z`, `0-9`, `.`, `_`, and `-`.
 Set `STAND_STATE` to a private directory outside the worktrees and `STAND_REPO_PLATFORM` to the candidate worktree.
 If you omit the latter, the task reads `STAND_REPO_NEO_GREP`.
 
