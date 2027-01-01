@@ -1,0 +1,6 @@
+Command: stand-printed nono run --block-net --allow [profile] -- env -i HOME=[profile]/home TMPDIR=[profile]/tmp PATH=[profile]/neo-grep/target/release:[profile]/bin:[profile]/no-curl:/bin:/usr/bin /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
+Host setting: XDG_STATE_HOME=[private audit directory]
+
+  nono v0.84.0
+nono: Sandbox initialization failed: Refusing to grant '[private path]' (source: Profile) because it overlaps protected nono state root '[private path]'.
+Exit status: 1
