@@ -15,20 +15,28 @@
 
 🧩 Let Linux testers finish the [first search](docs/first-search.md) when the host denies a network namespace.
 
-1. Update the [stand instructions](scripts/stand.py) to explain how to block outbound connections for the installed
-   binary with a sandbox on the host. Leave offline use unverified if neither method can enforce isolation.
-2. Check all three results and compare the example source before and after the searches.
-   Use the independent result for [the tested build](https://github.com/kvokka/neo-grep/commit/01f5666ef1f0cb52629e6d393154fb7675f14ecc).
-   After the full procedure succeeds, record the tested version and the time it finished in Coordinated Universal Time
-   in the [installation guide](docs/install.md).
-3. Make the [stand](AGENTS.md#linux-installation-checks) safe to restart or remove after an interruption
-   while it records ownership or removes the profile. Test both interruptions and protect other directories.
+1. Give testers a [command to run on the host](scripts/stand.py) when they need a process sandbox.
+   Run the printed command with a substitute launcher in the build tests. Check the candidate, private profile,
+   and separate search directory. Leave offline use unverified if neither method can block outbound connections.
+2. Use the [example checks](docs/test_examples.py) for the version, three results, and unchanged source.
+   Distinguish the independent results on [the same binary](https://github.com/kvokka/neo-grep/commit/01f5666ef1f0cb52629e6d393154fb7675f14ecc)
+   from the namespace denial. Leave the [installation record](docs/install.md) unchanged during the build.
+3. Keep ownership of every [stand](AGENTS.md#linux-installation-checks) resource verifiable through startup and cleanup.
+   Test interruptions at each step that changes state. Protect unrelated directories and other stands,
+   including those whose names resemble temporary files.
 4. Run `mise run check`, `mise run docs` with web links and the shared hooks.
    Link each correction to its evidence for reviewers.
+5. After the build passes, QA runs the [first search](docs/first-search.md) with the installed release
+   outside the checkout. Confirm that the host blocks outbound connections. Check all three results
+   and compare the source byte for byte before and after the searches.
 
 ## Final review
 
-After verification, put the results in [pull request 29](https://github.com/kvokka/neo-grep/pull/29).
+After QA, update the [installation record](docs/install.md) with the tested version and the completion time
+in Coordinated Universal Time if the evidence covers the full procedure from a clean installation.
+Keep the previous record if any step or the completion time remains unverified.
+
+Run the checks on the final changes and put the results in [pull request 29](https://github.com/kvokka/neo-grep/pull/29).
 Mark it ready for review once it contains the final commit. Check the [project](.github/workflows/checks.yml),
 [hooks](.github/workflows/git-hooks.yml), and [documentation](.github/workflows/laws-and-docs.yml) jobs on that commit.
 Resolve failures and link the results before handing the open pull request to the owner.
