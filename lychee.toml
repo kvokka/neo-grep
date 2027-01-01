@@ -4,13 +4,12 @@ exclude_path = [
   # The scripts substitute language, model, revision and filename at run time.
   '^experiments/035-nl-code-recall/translate[.]py$',
   '^scripts/fetch-models[.]sh$',
+  '^scripts/test_tasks[.]py$',
   # Raw guesses about source text include a localhost URL.
   '^experiments/051-agent-names/names/names-opus-juju[.]jsonl$',
 ]
 
 exclude = [
-  # The test fills in the model, revision, and filename at run time.
-  '^https://huggingface[.]co/minishlab/%7Bname%7D/resolve/%7Brevision%7D/%7Bfile%7D$',
   # Bun installs these local assets for the film build. Git omits node_modules.
   '^file[:]///.*/video/introduction/node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx/(click-soft|key-press|typing)[.]mp3$',
   '^file[:]///.*/video/introduction/node_modules/@fontsource/inter/files/inter-latin-700-normal[.]woff2$',

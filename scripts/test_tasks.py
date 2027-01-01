@@ -60,7 +60,7 @@ class TaskCase(TimedCase):
         self.base = Path(folder.name)
         self.project = self.base / "project"
         (self.project / "scripts").mkdir(parents=True)
-        for path in ("mise.toml", "tasks.toml", "scripts/fetch-models.sh", "scripts/stand.py"):
+        for path in ("mise.toml", "mise.lock", "tasks.toml", "scripts/fetch-models.sh", "scripts/stand.py"):
             shutil.copy(ROOT / path, self.project / path)
         self.bin = self.base / "bin"
         self.bin.mkdir()
@@ -190,7 +190,9 @@ class Fetch(TaskCase):
 class Stand(TaskCase):
     def setUp(self):
         super().setUp()
-        for name in ("python", "git", "cc", "cat", "env"):
+        # A mise shim on PATH cannot find the host interpreter in a fresh HOME.
+        (self.bin / "python").symlink_to(sys.executable)
+        for name in ("git", "cc", "cat", "env"):
             (self.bin / name).symlink_to(shutil.which(name))
         curl = self.bin / "curl"
         curl.write_text("#!/bin/sh\nexit 1\n")
