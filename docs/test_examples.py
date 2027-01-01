@@ -51,6 +51,46 @@ class TimedCase(unittest.TestCase):
         signal.alarm(budget)
 
 
+class HostCopy:
+    """Run the guide with a private PATH. The substitute launcher provides no isolation."""
+
+    def __init__(self, base):
+        self.home = base / "private home"
+        self.search = base / "empty directory"
+        self.install = base / "selected release"
+        for directory in (self.home, self.search, self.install):
+            directory.mkdir(mode=0o700)
+        self.ng = self.install / "ng"
+        self.launcher = self.install / "nono"
+        self.calls = self.home / "calls"
+        self.other = self.home / "ng"
+        self.other.write_text('#!/bin/sh\necho "$0|$PWD|$*" >> "$HOME/calls"\n')
+        self.other.chmod(0o700)
+        for tool in ("cat", "mkdir", "sha256sum"):
+            (self.install / tool).symlink_to(shutil.which(tool))
+        _, self.identify, self.launch, self.recover, self.verify, self.snapshot, self.compare = blocks(
+            "install.md", "sh"
+        )
+
+    def forward_shell(self):
+        # test_offline_host_copy checks every argument up to and after the separator.
+        self.launcher.write_text(r"""#!/bin/sh
+printf '%s\n' "$@" > "$HOME/arguments"
+echo "$XDG_STATE_HOME" > "$HOME/state"
+while [ "$1" != -- ]; do shift || exit 1; done
+shift
+exec "$@"
+""")
+        self.launcher.chmod(0o700)
+
+    def run(self, command, *lines):
+        return subprocess.run(
+            ["/bin/sh", "-c", command], cwd=self.search, timeout=30, capture_output=True, text=True,
+            env={"PATH": f"{self.install}:{self.home}", "HOME": str(self.home), "NONO_PROFILE": "workspace"},
+            input="\n".join([*lines, "exit", ""]),
+        )
+
+
 class Shop(TimedCase):
     def setUp(self):
         super().setUp()
@@ -76,13 +116,14 @@ class Shop(TimedCase):
     def run_ng(self, command, code=0, *, cwd=None, **settings):
         args = shlex.split(command)
         self.assertEqual(args[0], "ng")
+        env = {k: v for k, v in (self.env | settings).items() if v is not None}
         # The automatic builder inherits this descriptor even though it closes
         # standard output. EOF lets us check its effects without racing it.
         read, write = os.pipe()
         with os.fdopen(read, "rb") as done, selectors.DefaultSelector() as ready:
             with os.fdopen(write, "wb"):
                 result = subprocess.run(
-                    args, cwd=cwd or self.shop, env={**self.env, **settings},
+                    args, cwd=cwd or self.shop, env=env,
                     pass_fds=(write,), capture_output=True, text=True, timeout=10,
                 )
             ready.register(done, selectors.EVENT_READ)
@@ -112,6 +153,22 @@ class Shop(TimedCase):
             blocks("first-search.md", "sh")[0] + "\n" + self.commands[1], readme
         )
         self.assertEqual(blocks("../README.md", "text")[0], expected[1])
+
+    def test_offline_first_search(self):
+        host = HostCopy(Path(self.temp.name))
+        host.ng.symlink_to(Path(self.env["PATH"]) / "ng")
+        host.forward_shell()
+        setup = blocks("first-search.md", "sh")[0]
+        result = host.run(
+            host.identify + "\n" + host.launch,
+            host.verify, "pwd", setup, host.snapshot, *self.commands, host.compare,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(host.calls.exists(), "Ran the competing ng")
+        identity = f"{host.ng}\n{self.run_ng('ng --version').stdout}"
+        expected = "".join(block + "\n" for block in blocks("first-search.md", "text"))
+        self.assertEqual(result.stdout, f"{identity}{identity}{host.search}\n{expected}shop.rs: OK\n", result.stderr)
+        self.assertEqual((host.search / "shop.rs").read_bytes(), self.source.encode())
 
     def test_search_variations(self):
         regex, scan, names = blocks("queries.md", "sh")
@@ -199,6 +256,7 @@ class Shop(TimedCase):
                 ({"NG_INDEX_DIR": "", "XDG_CACHE_HOME": "unused"}, ""),
                 ({"XDG_CACHE_HOME": ""}, "neo-grep"),
                 ({}, None),
+                ({"HOME": None}, ".cache/neo-grep"),
                 ({"HOME": ""}, ".cache/neo-grep"),
                 ({"HOME": "0"}, "0/.cache/neo-grep"),
                 ({"NG_INDEX_DIR": "0"}, "0"),
@@ -220,7 +278,7 @@ class Shop(TimedCase):
             home.mkdir()
             cache = home / ".cache/neo-grep" if location is None else cwd / location
             index_dir = root if location == "" else cache
-            env = {"HOME": str(home), "NG_TRACE": "1", **setting}
+            env = {"HOME": str(home), "XDG_CONFIG_HOME": str(home / ".config"), "NG_TRACE": "1", **setting}
             self.run_ng(first, cwd=cwd, **env)
             files = [p for top in (root, home) for p in top.rglob("*") if p.is_file()]
             (index,) = [p for p in files if p.suffix == ".idx"]

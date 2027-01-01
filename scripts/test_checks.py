@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import tomllib
 
-from docs.test_examples import TimedCase, blocks, load_tests
+from docs.test_examples import HostCopy, TimedCase, blocks, load_tests
 from scripts.test_tasks import Fetch, Stand
 
 
@@ -112,21 +112,44 @@ class Checks(TimedCase):
             "ng --version",
         ])
 
+    def test_offline_instructions(self):
+        guide = (ROOT / "docs/install.md").read_text().split("## Check offline use")[1]
+        self.assertIn("`mise run stand:up`", guide)
+        self.assertIn("`XDG_STATE_HOME=`", guide)
+        self.assertRegex(guide, r"(?s)outside `/tmp`.*`TMPDIR`.*`--allow`")
+        self.assertRegex(guide, r"(?s)`net  outbound blocked`.*Stop.*unverified.*first-search.md")
+
     def test_offline_host_copy(self):
-        self.program("ng", "exit 1")
-        self.program("nono", 'printf "%s\\n" "$@" > arguments')
-        search = self.root / "empty directory"
-        search.mkdir()
-        command = blocks("install.md", "sh")[1]
-        result = subprocess.run(
-            ["/bin/sh", "-c", command], cwd=search, timeout=10, capture_output=True, text=True,
-            env={"PATH": str(self.root), "HOME": str(self.root), "NONO_PROFILE": "workspace"},
-        )
+        host = HostCopy(self.root)
+        self.assertFalse(host.search.resolve().is_relative_to(ROOT))
+        self.assertEqual(host.identify.splitlines(), ["command -v ng", "ng --version"])
+        self.assertEqual(host.verify, host.identify)
+        shutil.copy(host.other, host.ng)
+        query = "ng grep -F charge shop.rs"
+
+        def refused(code, error):
+            result = host.run(host.launch, query)
+            self.assertEqual(result.returncode, code, result.stderr)
+            self.assertIn(error, result.stderr)
+            self.assertFalse(host.calls.exists())
+            self.assertFalse(list(host.search.iterdir()))
+
+        refused(127, "nono")
+        self.program(host.launcher, "echo 'protected state' >&2; exit 42")
+        refused(42, "protected state")
+
+        host.forward_shell()
+        result = host.run(host.recover + "\n" + host.launch, query)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual((search / "arguments").read_text().splitlines(), [
-            "run", "--profile", "default", "--block-net", "--allow", str(search),
-            "--read-file", str(self.root / "ng"), "--", "/bin/sh", "-i",
+        state = host.home / "ng-audit"
+        self.assertEqual((host.home / "state").read_text(), f"{state}\n")
+        self.assertEqual(state.stat().st_mode & 0o777, 0o700)
+        self.assertEqual((host.home / "arguments").read_text().splitlines(), [
+            "run", "--profile", "default", "--block-net", "--allow", str(host.search),
+            "--read-file", str(host.ng), "--", "/bin/sh", "-i",
         ])
+        self.assertEqual(host.calls.read_text(), f"{host.ng}|{host.search}|grep -F charge shop.rs\n")
+        self.assertFalse(list(host.search.iterdir()))
 
     def test_shared_pins(self):
         def workflow(file, job):
