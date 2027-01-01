@@ -1,0 +1,35 @@
+Sent: printed RECOVERY block, failed writes case.
+Before the failed writes
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+ng index with a zero file size limit and SIGXFSZ ignored exited 2.
+Text index write failed. File too large.
+Semantic index write failed. File too large.
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Both indexes, source and unrelated files unchanged.
+Retry ng index
+a0c9d0ed4fb0500b.idx mode 0600 inode 434366523 -> 434366528
+a0c9d0ed4fb0500b.sem mode 0600 inode 434366524 -> 434366529
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Retry replaced both indexes.
+Combined retry passed.

@@ -1,0 +1,20 @@
+Sent: printed RECOVERY block, interrupted semantic case.
+Before the interruption
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+SIGXFSZ stopped ng index --only semantic. Partial file 128 bytes, mode 0600.
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Both indexes, source and unrelated files unchanged.
+Retry ng index --only semantic
+2b74f737c706cdae.sem mode 0600 inode 434366572 -> 434366575
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Retry replaced the semantic index. Text index and partial file unchanged.
+Semantic retry passed.
