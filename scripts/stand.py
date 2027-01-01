@@ -64,7 +64,11 @@ def instructions(root, repo, head):
     path = f"{root}/bin:{root}/no-curl:{os.defpath}"
     env = f'env -i HOME={quote(str(root / "home"))} TMPDIR={quote(str(root / "tmp"))}'
     release = root / "neo-grep/target/release"
-    offline = f'{env} PATH={quote(f"{release}:{path}")}'
+    offline = f'{env} PATH={quote(f"{release}:{os.defpath}")}'
+    # Keep nono's audit log outside the paths the offline shell can write.
+    audit = f'XDG_STATE_HOME=${{XDG_STATE_HOME:-{quote(str(root))}}}'
+    access = f'--allow {quote(str(root / "search"))} --allow {quote(str(root / "tmp"))}'
+    binary = quote(str(release / "ng"))
     print(f"""# Candidate {head}
 # Open the disposable shell. Resume here on a second start.
 (cd {quote(str(root))} && {env} PATH={quote(path)} sh -i)
@@ -88,7 +92,8 @@ mise run fetch-models
 mise x -- cargo build --locked --release
 export PATH="$PWD/target/release:$PATH"
 ng --version
-# For the offline check, start a shell in a new network namespace.
+# For an offline check on a fresh stand, complete the build above first.
+# Start a shell in a new network namespace.
 cd "$HOME/../search"
 # Compare readlink /proc/self/ns/net before and after unshare. The IDs must differ.
 unshare --user --map-root-user --net sh -i
@@ -98,12 +103,13 @@ unshare --user --map-root-user --net sh -i
 # If nono cannot write its log or reports an overlap with protected state,
 # export XDG_STATE_HOME in the host shell and retry. Use a private directory
 # outside /tmp, the host's temporary directory and the stand profile.
-nono run --profile default --block-net --allow {quote(str(root))} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
+{audit} nono run --profile default --block-net {access} --read-file {binary} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
 # Check that nono reports "net  outbound blocked" before you continue.
 # If neither method works or the launcher fails, stop. Offline use is unverified.
 # In the isolated shell, check command -v ng and ng --version.
 # Follow docs/first-search.md here. Compare shop.rs byte for byte before and after.
-# Exit the disposable shells before running mise run stand:down on the host.""")
+# Exit all shells you opened and confirm they stopped before reporting results.
+# The workflow runs stand:down on the host.""")
 
 
 def identity(folder, root):

@@ -65,9 +65,10 @@ If the host lacks `unshare` or denies the request, you can use nono on the host 
 Keep `--profile default` in each `nono run` command. An inherited profile can grant access to a parent of the audit
 directory. To protect its log, nono then refuses to start.
 
-For a disposable installation, exit the test shell and paste the `nono run` line from `mise run stand:up`
-into the host shell. The test shell might lack nono on its search path.
-The command grants access to the profile, selects its release binary and opens a shell in its search directory.
+For a disposable installation, build the release first. Exit the test shell.
+Copy the whole line from `mise run stand:up` that starts with `XDG_STATE_HOME=` into the host shell.
+It opens the search directory and gives nono read access to the release binary.
+The stand keeps the audit log until cleanup unless you set `XDG_STATE_HOME` to a nonempty path.
 
 For a copy on your host’s search path, run this command from a new, empty directory outside the checkout.
 
