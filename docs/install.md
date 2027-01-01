@@ -43,12 +43,12 @@ shared libraries from the glibc version that built the binary.
 ## Retry a download
 
 If the download reports a missing tool, install it and check that your shell can find it.
-For example, run `command -v curl` to see the path to curl.
+For curl, run `command -v curl` to see its path.
 
 If the build reports a missing file in `models/`, repeat the download.
 After a network error or Ctrl-C, completed files stay in `models/`.
 The task removes the partial file and leaves any previous copy in place.
-Restore access and run `mise run fetch-models` again before you build. The task downloads all four files again.
+Restore access and run `mise run fetch-models` again before you build. The task downloads each file again.
 
 ## Try the binary
 

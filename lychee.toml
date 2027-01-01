@@ -9,6 +9,8 @@ exclude_path = [
 ]
 
 exclude = [
+  # The test fills in the model, revision, and filename at run time.
+  '^https://huggingface[.]co/minishlab/%7Bname%7D/resolve/%7Brevision%7D/%7Bfile%7D$',
   # Bun installs these local assets for the film build. Git omits node_modules.
   '^file[:]///.*/video/introduction/node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx/(click-soft|key-press|typing)[.]mp3$',
   '^file[:]///.*/video/introduction/node_modules/@fontsource/inter/files/inter-latin-700-normal[.]woff2$',

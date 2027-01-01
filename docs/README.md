@@ -23,7 +23,7 @@ On Linux Arm64 set `HYPERFRAMES_BROWSER_PATH` to Chromium or Chrome Headless She
 The build generates command pages from the Rust parser and renders the [introduction](../video/introduction/README.md).
 Use `mise run docs:preview` to build and serve the site locally.
 Run `mise run docs:check` to build the site and check HTML and Markdown links.
-It also compares the home page build commands with the first shell block in [installation](install.md).
+It also compares the build commands on the home page with the first shell block in [installation](install.md).
 The build compares links in the Markdown copies with the combined text for agents.
 Run `mise run docs` for the site, examples, prose and links, including the web.
 Use `mise run docs --offline` to skip web link requests. The build can still download dependencies.

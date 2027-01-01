@@ -39,8 +39,9 @@ or one example with `mise run test:examples -- -k test_first_search`.
 To repeat the order of a Rust or example test run, set `TEST_SEED` to the value that run printed.
 [The Rust test runner](scripts/test.py) shuffles the queue. Parallel tests can finish in any order.
 Run `mise run docs` for the site, examples, prose and links, or `mise run docs --offline` to leave out links to the web.
-Run `mise run docs:prose` for prose and source links alone. Run `mise run docs:check` to build the site, check the home page build commands,
-and check links in the HTML and Markdown copies.
+Run `mise run docs:prose` for prose and source links alone.
+Run `mise run docs:check` to build the site and check links in HTML and Markdown.
+It also checks the build commands on the home page.
 Use `mise run docs:preview` to build and view the site. `mise run video` renders the films alone.
 The commit hooks run the examples when the binary or guides change. Run `mise run test:examples` to repeat them.
 To test an installed `ng`, put it on your path and run `mise x -- python -B -m unittest docs/test_examples.py`.
@@ -53,7 +54,7 @@ Run `mise exec -- hk check --all` to check every file and `mise exec -- hk fix -
 
 ## Linux installation checks
 
-Set `STAND_ID` to a unique name with letters, digits, dots, underscores or hyphens.
+Set `STAND_ID` to a unique name using only `A-Z`, `a-z`, `0-9`, `.`, `_`, and `-`.
 Set `STAND_STATE` to a private directory outside the worktrees and `STAND_REPO_PLATFORM` to the candidate worktree.
 If you omit the latter, the task reads `STAND_REPO_NEO_GREP`.
 
