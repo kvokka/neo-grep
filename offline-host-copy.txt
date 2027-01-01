@@ -1,0 +1,11 @@
+Host copy check, 2027-01-01T10:28:07Z
+
+In a new empty directory with the copied release first on PATH:
+$ command -v ng
+[host copy selected]
+$ ng --version
+ng 0.1.0
+$ nono run --profile default --block-net --allow "$PWD" --read-file "$(command -v ng)" -- /bin/sh -i
+nono v0.84.0 reported outbound blocked, then failed to create its audit session because permission was denied. The isolated shell did not start.
+
+Stopped before running the searches. Offline use, the selected executable inside the shell, search results, and byte comparison remain unverified.
