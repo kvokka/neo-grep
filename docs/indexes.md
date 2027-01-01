@@ -15,7 +15,7 @@ Verified `2027-01-01T06:33:44Z` on version `0.1.0`.
 ## Choose a private cache
 
 Start in the [tutorial directory](first-search.md) with `ng` on your path and no `NG_` variables set.
-Check that `$HOME` is an absolute path outside the source tree. Use a new directory that only you can access.
+Check that `$HOME` gives an absolute path outside the source tree. Create a new directory that no one else can access.
 
 ```sh
 mkdir -m 700 "$HOME/ng-cache" && export NG_INDEX_DIR="$HOME/ng-cache"
@@ -29,14 +29,14 @@ ng index .
 ```
 
 Check the paths on standard error. The directory you chose should contain a text index (`.idx`),
-a semantic index (`.sem`) and a lock file (`.lock`). The tutorial directory still contains only `shop.rs`.
+a semantic index (`.sem`), and a lock file (`.lock`). Check that the tutorial directory contains nothing but `shop.rs`.
 
 ```sh
 NG_AUTO_INDEX=0 NG_TRACE=0 ng grep -F 'charge(' .
 NG_NO_INDEX=0 NG_TRACE= ng grep -F 'charge(' .
 ```
 
-Both commands find two lines and enable tracing, even with `0` or an empty value.
+Each command finds two lines and enables tracing, even with `0` or an empty value.
 The first prints `index open` on standard error. The second skips the index and prints `walk and search`.
 If the first also walks, check for edits near build time. Once the tree settles, run `ng index`
 from the root and repeat the first query. Look for `candidates` when the index answers.
@@ -48,20 +48,20 @@ from the root and repeat the first query. Look for `candidates` when the index a
 - Exact and structural searches share a text index for the repository. Naming a file directly
   bypasses it. Some [options force a walk](troubleshooting.md#a-search-walks).
   The first semantic search can build both indexes. Its semantic index covers the directory you searched.
-- Each query checks for edits, reads changed files and drops deleted files. A change to ignore rules
-  or a failed checksum can trigger a walk and a rebuild. A build failure leaves later queries able to walk.
+- Each query checks for edits, reads changed files, and drops deleted files. Changes to ignore rules
+  or a failed checksum can trigger a walk and a rebuild. If a build fails, later queries can still walk.
 - Run `ng index .` at the root to build both indexes there. It can keep a current text index.
   Omit the path to rebuild the text index at the repository root. If another builder holds the lock,
   the command reports it and exits with code 0 without waiting. The lock file stays after the build.
 
-The text index stores paths, file metadata and sequences of three bytes. The semantic index stores
+The text index stores paths, file metadata, and sequences of three bytes. The semantic index stores
 passage data, including vectors. Searches read result text from the source files.
 Searching hidden or ignored directories can add separate indexes. The extra index for ignored directories
 stops at 100,000 files or 1 GiB. Larger searches walk the tree.
 
 After closing agents and stopping searches and builds, you can delete the index and lock files.
-Removing the entire cache discards indexes for every project in it. Only remove the directory
-if you created it for this purpose. Never delete a source directory that also holds cache files.
+Removing the entire cache discards indexes for every project in it. Keep the directory
+unless you created it for this purpose. Never delete a source directory that contains cache files.
 
 ## Environment variables
 
@@ -70,15 +70,15 @@ Use `unset` followed by the variable name to restore its default. Changing paths
 
 ### NG_INDEX_DIR
 
-Set a directory path to override both cache defaults below. A nonempty relative path starts
-in the launching directory. For example, `0` names a directory called `0`. Launch later searches
+Specify a directory path to override both cache defaults below. A nonempty relative path starts
+in the launching directory. The value `0` names a directory called `0`. Launch later searches
 from the same place to reuse a relative cache, including a background build.
 
-An empty value gives bare filenames. At the repository root, the lock and indexes land there.
+An empty value gives bare filenames. If you start at the repository root, `ng` writes the lock and indexes there.
 From a subdirectory, the lock stays there but a text or combined build writes indexes at the root.
 Later searches from that subdirectory look for the index beside the lock. They miss the root index
 and can start another build each time. This applies to explicit and automatic builds.
-A semantic-only build with `ng index --only semantic` writes in the starting directory.
+`ng index --only semantic` writes the semantic index in the starting directory.
 
 Use `unset NG_INDEX_DIR` to return to the cache under `XDG_CACHE_HOME` or `HOME`.
 
@@ -88,28 +88,28 @@ With `NG_INDEX_DIR` unset, this directory path supplies the parent of `neo-grep`
 An empty value selects `./neo-grep` in the launching directory. A relative path such as `0`
 selects `./0/neo-grep`. Unset `XDG_CACHE_HOME` to use the home directory.
 
-### HOME
+### `HOME`
 
-With both cache variables unset, the default is `$HOME/.cache/neo-grep`.
+With both cache variables unset, `ng` uses `$HOME/.cache/neo-grep`.
 An empty or missing `HOME` selects `./.cache/neo-grep`. A value of `0` selects `./0/.cache/neo-grep`.
 Restore your original absolute home directory after testing. Git ignore settings can also depend on it.
 
 ### NG_AUTO_INDEX
 
-Only the exact value `0` stops automatic builds. An empty value, `false` or any other string
-allows them, as does unsetting the variable. Searches can still use existing indexes.
+The exact value `0` stops automatic builds. Leave the variable unset or use any other value,
+including an empty string or `false`, to keep automatic builds on. Searches can still use existing indexes.
 Explicit builds still work.
 
 ### NG_NO_INDEX
 
 By default, searches use available indexes. Any value, including an empty string or `0`,
-disables index reads and automatic builds during searches, even if `NG_AUTO_INDEX` allows them.
+disables index reads and automatic builds during searches, regardless of `NG_AUTO_INDEX`.
 Text and syntax searches scan files. Semantic search works in memory.
 Explicit builds still work. Unset `NG_NO_INDEX` to use indexes again.
 
 ### NG_NO_PREFILTER
 
-Structural search normally skips files that cannot match. Any value, including an empty string
+By default, structural search skips files that can't match. Any value, including an empty string
 or `0`, bypasses the text index and the literal filter for structural search.
 It parses selected files of the language. File selection rules still apply.
 Unset `NG_NO_PREFILTER` to restore filtering.
@@ -118,10 +118,10 @@ Unset `NG_NO_PREFILTER` to restore filtering.
 
 Exact search can split a large file across threads. Any value, including an empty string or `0`,
 keeps each file on one thread even with `-j`. Different files can still run in parallel.
-Unset `NG_NO_SPLIT` to allow splitting again.
+Unset `NG_NO_SPLIT` to restore splitting.
 
 ### NG_TRACE
 
-Timings are off by default. Any value, including an empty string or `0`, prints stage timings
+By default, `ng` omits timings. Any value, including an empty string or `0`, prints stage timings
 in milliseconds on standard error. Use them to [diagnose a walk](troubleshooting.md#a-search-walks).
 Unset `NG_TRACE` to turn them off.

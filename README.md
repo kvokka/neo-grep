@@ -21,7 +21,7 @@ Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
-On Linux, install Git, [mise](https://mise.jdx.dev), a C compiler, curl and the standard shell utilities.
+On Linux, install Git, [mise](https://mise.jdx.dev), a C compiler, curl, and the standard shell utilities.
 Review the checkout before running `mise trust`.
 See [installation](docs/install.md) for the build requirements and how to add `ng` to your path.
 
@@ -166,7 +166,7 @@ A change to an ignore file or a checksum failure can trigger a walk and a
 
 See [settings and defaults](docs/indexes.md#environment-variables) for each variable and the
 `XDG_CACHE_HOME` and `HOME` fallbacks. Unset a switch to reset it.
-Only `NG_AUTO_INDEX` checks for the value `0`. Any value, even `0` or an empty string,
+`NG_AUTO_INDEX` checks for the value `0`. Any value, even `0` or an empty string,
 enables the other switches.
 
 | Variable | Effect |

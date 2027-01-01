@@ -325,6 +325,7 @@ class Shop(TimedCase):
                 names.update(re.findall(r'env::var_os\("(NG_[A-Z_]+)"\)', runtime))
         self.assertIn("NG_AUTO_INDEX", names)
         settings = (DOCS / "indexes.md").read_text()
+        settings = re.sub(r"^### `(\w+)`$", r"### \1", settings, flags=re.M)
         entries = dict(re.findall(r"^### (\w+)\n(.*?)(?=^### |\Z)", settings, re.M | re.S))
         self.assertEqual(names | {"HOME", "XDG_CACHE_HOME"}, entries.keys())
         for name, entry in entries.items():
