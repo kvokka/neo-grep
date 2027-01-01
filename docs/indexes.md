@@ -54,6 +54,8 @@ from the root and repeat the first query. Look for `candidates` when the index a
   Omit the path to rebuild the text index at the repository root. If another builder holds the lock,
   the command reports it and exits with code 0 without waiting. The lock file stays after the build.
 
+## What stays on disk
+
 The text index stores paths, file metadata, and sequences of three bytes. The semantic index stores
 passage data, including vectors. Searches read result text from the source files.
 Searching hidden or ignored directories can add separate indexes. The extra index for ignored directories
@@ -70,8 +72,8 @@ Use `unset` followed by the variable name to restore its default. Changing paths
 
 ### NG_INDEX_DIR
 
-A directory path overrides both cache defaults below. A nonempty relative path starts
-in the launching directory. The value `0` names a directory called `0`. Launch later searches
+`NG_INDEX_DIR` takes precedence over `XDG_CACHE_HOME` and `HOME`. A nonempty relative path starts
+in the directory where you run `ng`. The value `0` names a directory called `0`. Launch later searches
 from the same place to reuse a relative cache, including a background build.
 
 An empty value gives bare filenames. If you start at the repository root, `ng` writes the lock and indexes there.

@@ -45,4 +45,4 @@ A network error leaves the files that already downloaded in place. Restore acces
 
 Leave the checkout and run the [first search](first-search.md) in a new directory.
 The searches work offline. To uninstall the copy, remove the binary you installed.
-The [index files](indexes.md) stay in your cache.
+The [index files](indexes.md#what-stays-on-disk) stay in your cache.
