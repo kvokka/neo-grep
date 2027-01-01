@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import shlex
 import shutil
 import signal
@@ -292,6 +293,8 @@ exec "$REAL_NG" "$@"
             self.assertIn("shop.rs", walked.stdout)
             indexed = self.run_ng(command, NG_AUTO_INDEX="0", NG_TRACE="1")
             self.assertIn(trace, indexed.stderr)
+            self.assertNotIn("not used", indexed.stderr)
+            self.assertNotIn("ng trace: walk", indexed.stderr)
             self.assertEqual(indexed.stdout, walked.stdout)
 
     def check_finished(self):
@@ -443,11 +446,20 @@ exec "$REAL_NG" "$@"
     def test_interrupted_write(self):
         self.shared_repo()
         self.run_ng("ng index")
+        for kind, target in (("text", self.index), ("semantic", self.semantic)):
+            with self.subTest(kind=kind):
+                self.interrupt_output(kind, target)
+
+    def interrupt_output(self, kind, target):
         before = self.protected_files()
         names = set(self.shop.iterdir())
-        # Let the kernel stop the process during a write, before cleanup can run.
+
+        def limit():
+            resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (128, 128))
+
         result = subprocess.run(
-            ["/bin/sh", "-c", "ulimit -c 0 && ulimit -f 1 && exec ng index --only text"],
+            ["ng", "index", "--only", kind], preexec_fn=limit,
             cwd=self.shop, env=self.env, capture_output=True, timeout=10,
         )
         self.assertEqual(result.returncode, -signal.SIGXFSZ, result.stderr)
@@ -455,11 +467,16 @@ exec "$REAL_NG" "$@"
         partial, = set(self.shop.iterdir()) - names
         self.assertTrue(partial.name.startswith(".ng-"))
         self.assertEqual(partial.stat().st_mode & 0o777, 0o600)
-        self.assertGreater(partial.stat().st_size, 0)
+        self.assertEqual(partial.stat().st_size, 128)
         saved = self.snapshot(partial)
         self.check_queries()
         self.settle_root()
-        self.run_ng("ng index")
+        with self.holding_build(self.shop, "--only", kind) as builder:
+            self.contention(builder, self.left, "ng index")
+            self.assertEqual(self.protected_files(), before)
+        self.assertNotEqual(target.stat().st_ino, before[target][0])
+        before[target] = self.snapshot(target)
+        self.assertEqual(self.protected_files(), before)
         self.assertEqual(self.snapshot(partial), saved)
         self.assertEqual(set(self.shop.iterdir()), names | {partial})
         self.check_finished()

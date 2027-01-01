@@ -1,0 +1,175 @@
+"""Fail real index outputs without changing the executable."""
+
+import ctypes
+import errno
+import os
+import resource
+import subprocess
+import sys
+import time
+import unittest
+
+
+def forbid_removal():
+    # Linux Landlock ABI 1. Handle only REMOVE_FILE, leaving creation and writes alone.
+    libc = ctypes.CDLL(None, use_errno=True)
+    remove = ctypes.c_uint64(1 << 5)
+    create_ruleset, restrict_self = 444, 446
+    no_new_privileges = 38
+    fd = libc.syscall(create_ruleset, ctypes.byref(remove), ctypes.sizeof(remove), 0)
+    if fd < 0 or libc.prctl(no_new_privileges, 1, 0, 0, 0) or libc.syscall(restrict_self, fd, 0):
+        raise OSError(ctypes.get_errno(), "cannot restrict removal")
+    os.close(fd)
+
+
+def fail_write_and_cleanup():
+    forbid_removal()
+    resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+
+
+class IndexFailures:
+    def one_failure(self, *args, text=False):
+        # Each walk opens Git settings. Give each open its own pipe so the next
+        # walk cannot start before we have lifted the failed walk's size limit.
+        pipe = self.home / ".gitconfig"
+        os.mkfifo(pipe)
+        with subprocess.Popen(
+            ["ng", "index", *args], cwd=self.shop, env=dict(self.env, NG_TRACE="1"),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, restore_signals=False,
+        ) as process:
+            try:
+                deadline = time.monotonic() + 10
+                os.set_blocking(process.stderr.fileno(), False)
+                report = b""
+                while process.poll() is None:
+                    if time.monotonic() > deadline:
+                        self.fail(report)
+                    try:
+                        writer = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
+                    except OSError as error:
+                        if error.errno != errno.ENXIO:
+                            raise
+                        time.sleep(0.005)
+                        continue
+                    with os.fdopen(writer, "w"):
+                        pipe.unlink()
+                        os.mkfifo(pipe)
+                        report += process.stderr.read() or b""
+                        attempts = report.count(b"ng trace: start:")
+                        size = 0 if attempts == (0 if text else 1) else resource.RLIM_INFINITY
+                        resource.prlimit(process.pid, resource.RLIMIT_FSIZE, (size, resource.RLIM_INFINITY))
+                report += process.stderr.read() or b""
+                self.assertEqual(process.returncode, 2, report)
+                self.assertIn(b"File too large", report)
+                self.assertEqual(process.stdout.read(), b"")
+                return report.decode()
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                pipe.unlink(missing_ok=True)
+
+    @unittest.skipUnless(sys.platform == "linux", "requires prlimit")
+    def test_transient_semantic_write(self):
+        self.shared_repo()
+        self.run_ng("ng index")
+        for flags in (("--only", "semantic"), ()):
+            with self.subTest(flags=flags):
+                self.settle_root()
+                before = self.protected_files()
+                report = self.one_failure(*flags)
+                self.assertNotIn("semantic index written", report)
+                self.assertIn("semantic index", report)
+                if not flags:
+                    self.assertIn("ng: index written", report)
+                    self.assertNotEqual(self.index.stat().st_ino, before[self.index][0])
+                    before[self.index] = self.snapshot(self.index)
+                self.assertEqual(self.protected_files(), before)
+                self.assertFalse(list(self.shop.glob(".ng-*")))
+                self.settle_root()
+                self.run_ng("ng index --only semantic")
+                self.assertNotEqual(self.semantic.stat().st_ino, before[self.semantic][0])
+                self.check_finished()
+
+    @unittest.skipUnless(sys.platform == "linux", "requires prlimit")
+    def test_text_failure_keeps_semantic_success(self):
+        self.shared_repo()
+        before = self.protected_files()
+        report = self.one_failure(text=True)
+        self.assertIn("text index", report)
+        self.assertIn("semantic index written", report)
+        self.assertNotEqual(self.semantic.stat().st_ino, before[self.semantic][0])
+        before[self.semantic] = self.snapshot(self.semantic)
+        self.assertEqual(self.protected_files(), before)
+
+    @unittest.skipUnless(sys.platform == "linux", "requires Landlock")
+    def test_both_writes_and_cleanup_fail(self):
+        self.shared_repo()
+        before = self.protected_files()
+        result = subprocess.run(
+            ["ng", "index"], cwd=self.shop, env=self.env, capture_output=True, text=True,
+            timeout=10, restore_signals=False, preexec_fn=fail_write_and_cleanup,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(self.protected_files(), before)
+        for kind in ("text", "semantic"):
+            self.assertRegex(result.stderr, rf"{kind} index.*File too large.*cannot clean up .*Permission denied")
+        partials = list(self.shop.glob(".ng-*"))
+        self.assertEqual(len(partials), 2)
+        for path in partials:
+            self.assertIn(path.name, result.stderr)
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.settle_root()
+        self.run_ng("ng index")
+        self.check_finished()
+
+    @unittest.skipUnless(sys.platform == "linux", "requires Landlock")
+    def test_semantic_replacement_failure(self):
+        self.shared_repo()
+        before = self.protected_files()
+        result = subprocess.run(
+            ["ng", "index", "--only", "semantic"], cwd=self.shop, env=self.env,
+            capture_output=True, text=True, timeout=10, preexec_fn=forbid_removal,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("Permission denied", result.stderr)
+        self.assertEqual(self.protected_files(), before)
+        pending, = self.shop.glob(".ng-*")
+        self.assertGreater(pending.stat().st_size, 0)
+        self.assertIn(pending.name, result.stderr)
+        self.run_ng("ng index --only semantic")
+        self.assertNotEqual(self.semantic.stat().st_ino, before[self.semantic][0])
+
+    def test_damaged_reuse(self):
+        self.shared_repo()
+        self.run_ng("ng index")
+        with self.semantic.open("r+b") as data:
+            data.seek(-1, os.SEEK_END)
+            last = data.read()[0]
+            data.seek(-1, os.SEEK_END)
+            data.write(bytes([last ^ 1]))
+        self.run_ng("ng index --only semantic")
+        self.check_finished()
+
+    def test_extra_index_failures(self):
+        self.shared_repo()
+        hidden = self.index.with_suffix(".hidden")
+        ignored = self.index.with_suffix(".ignored")
+        hidden.mkdir()
+        report = self.run_ng("ng index --hidden --no-ignore", code=2).stderr
+        self.assertIn("hidden index", report)
+        self.assertIn("skipped ignored index", report)
+        self.assertIn("semantic index written", report)
+        self.assertFalse(ignored.exists())
+        hidden.rmdir()
+        ignored.mkdir()
+        (self.shop / ".ignore").write_text("large/\n")
+        large = self.shop / "large"
+        large.mkdir()
+        with (large / "file").open("wb") as file:
+            file.truncate((1 << 30) + 1)
+        report = self.run_ng("ng index --hidden --no-ignore", code=2).stderr
+        self.assertIn("hidden index written", report)
+        self.assertIn("too much", report)
+        self.assertIn("cannot write refusal marker", report)
+        self.assertTrue(ignored.is_dir())

@@ -65,9 +65,18 @@ passage data, including vectors. Searches read result text from the source files
 Searching hidden or ignored directories can add separate indexes. The extra index for ignored directories
 stops at 100,000 files or 1 GiB. If the tree exceeds either limit, the builder writes an empty marker and searches walk the tree.
 
-The builder replaces each index as it finishes writing that file. A failed write leaves the previous
-copy of that index in place. If cleanup also fails, the error reports both problems.
-Check free space and permissions before retrying.
+If a build fails, `ng index` exits with code 2. Check standard error for each outcome.
+
+- Each `written to` line names a replacement that stays in place even if another index fails.
+  The semantic build can finish after a text failure. A text failure can skip the hidden and ignored indexes.
+  The ignored index also depends on the hidden index when you build both.
+- A failed write, flush or rename leaves the previous copy of that index in place.
+  If cleanup also fails, the error reports both problems.
+- The builder can read the source again if it can’t reuse semantic data.
+  After an output error, check space and permissions, then repeat the command.
+  To retry just one writer, use `ng index --only text` or `ng index --only semantic` with the same directory and flags.
+
+Leave partial files in place during a retry.
 An interruption can leave a private file as large as the index beside it.
 Each retry uses a new name starting with `.ng-`. The name alone can’t tell you who created a file.
 Never use a `.ng-` prefix or `.tmp` suffix alone to decide whether to remove a file or link.

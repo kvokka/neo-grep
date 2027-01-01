@@ -144,10 +144,19 @@ impl Store {
 pub fn build(rules: &Rules) -> io::Result<PathBuf> {
     // A damaged index is no source.
     let old = Store::open(rules, |_| ()).unwrap_or_default();
-    match write(rules, old.as_ref()) {
-        Err(_) if old.is_some() => write(rules, None),
+    let prepared = match prepare(rules, old.as_ref()) {
+        Err(_) if old.is_some() => prepare(rules, None),
         result => result,
-    }
+    }?;
+    // Rebuilding can recover unreadable segments, but cannot repair an output failure.
+    write(store_path(rules), &prepared)
+}
+
+struct Prepared {
+    sections: [(u32, Vec<u8>); NAMES.len()],
+    reused: usize,
+    made: usize,
+    chunks: u32,
 }
 
 /// Where the chunks of a new index come from: a segment, and the new number of each of its chunks.
@@ -156,7 +165,7 @@ struct Source<'a> {
     numbers: Vec<Option<u32>>,
 }
 
-fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
+fn prepare(rules: &Rules, old: Option<&Store>) -> io::Result<Prepared> {
     trace("start");
     let built = now_ns();
     let found = rules.walk()?;
@@ -220,11 +229,15 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
         (OUTLINES, outlines),
     ];
 
-    let path = store_path(rules);
+    Ok(Prepared { sections, reused: places.len() - missing.len(), made: missing.len(), chunks })
+}
+
+fn write(path: PathBuf, prepared: &Prepared) -> io::Result<PathBuf> {
+    let Prepared { sections, reused, made, chunks } = prepared;
     let mut head = MAGIC.to_vec();
     head.extend(u32::try_from(sections.len()).expect("fixed section count").to_le_bytes());
     let mut at = (head.len() + sections.len() * DIR_ENTRY + 8) as u64;
-    for (id, data) in &sections {
+    for (id, data) in sections {
         head.extend(id.to_le_bytes());
         let len = data.len() as u64;
         head.extend([at, len, checksum(u64::from(*id), data)].into_iter().flat_map(u64::to_le_bytes));
@@ -241,7 +254,7 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     })?;
 
     let ms = |counter: &AtomicU64| counter.load(atomic::Ordering::Relaxed) / 1_000_000;
-    let sizes = NAMES.iter().zip(&sections).map(|(name, (_, data))| format!("{name} {}", data.len() / 1000));
+    let sizes = NAMES.iter().zip(sections).map(|(name, (_, data))| format!("{name} {}", data.len() / 1000));
     trace(&format!(
         "write; thread time in ms: parsing {}, chunking {}, weighing {} with vectors {}, sorting {}; {} files reused, \
          {} made, {chunks} chunks; KB: {}",
@@ -250,8 +263,8 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
         ms(&WEIGHING),
         ms(&EMBEDDING),
         ms(&SORTING),
-        places.len() - missing.len(),
-        missing.len(),
+        reused,
+        made,
         sizes.collect::<Vec<_>>().join(", ")
     ));
     Ok(path)

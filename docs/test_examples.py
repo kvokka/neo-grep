@@ -18,6 +18,7 @@ import unittest
 from pathlib import Path
 
 from docs.index_builds import IndexBuilds, prepare_release, printed_block
+from docs.index_failures import IndexFailures
 
 
 DOCS = Path(__file__).parent
@@ -104,7 +105,7 @@ exec "$@"
         )
 
 
-class Shop(IndexBuilds, TimedCase):
+class Shop(IndexBuilds, IndexFailures, TimedCase):
     def setUp(self):
         super().setUp()
         self.temp = tempfile.TemporaryDirectory()

@@ -118,7 +118,9 @@ pub fn build_ignored(root: &Path, path: &Path) -> io::Result<()> {
         && cause.is::<IgnoredLimit>()
     {
         // Empty: no query asks for it again. Not emptied in place, where a search can be reading the old one.
-        publish(&path, |_| Ok(()))?;
+        if let Err(problem) = publish(&path, |_| Ok(())) {
+            return Err(io::Error::new(error.kind(), format!("{error}; cannot write refusal marker: {problem}")));
+        }
     }
     built
 }
