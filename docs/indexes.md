@@ -63,13 +63,13 @@ After an interruption, run the build again. Leave the lock file and any unfamili
 The text index stores paths, file metadata, and sequences of three bytes. The semantic index stores
 passage data, including vectors. Searches read result text from the source files.
 Searching hidden or ignored directories can add separate indexes. The extra index for ignored directories
-stops at 100,000 files or 1 GiB. Above either limit, the builder writes an empty marker and searches walk the tree.
+stops at 100,000 files or 1 GiB. If the tree exceeds either limit, the builder writes an empty marker and searches walk the tree.
 
-The builder replaces each index separately when that file is ready. A failed write leaves the previous
+The builder replaces each index as it finishes writing that file. A failed write leaves the previous
 copy of that index in place. Check free space and permissions before retrying.
-If a process dies, it can leave a private file as large as the index beside it.
+An interruption can leave a private file as large as the index beside it.
 Each retry uses a new name starting with `.ng-`. The name alone can’t tell you who created a file.
-Never remove a file or link just because its name starts with `.ng-` or ends in `.tmp`.
+Never use a `.ng-` prefix or `.tmp` suffix alone to decide whether to remove a file or link.
 
 After closing agents and stopping searches and builds, you can delete the index and lock files.
 Removing the entire cache discards indexes for every project in it. Keep the directory

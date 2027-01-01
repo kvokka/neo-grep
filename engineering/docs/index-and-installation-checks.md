@@ -150,26 +150,26 @@ and [record update](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819
 name T3 review loop `3dcb021013df28d7a476b5bd4174923b`.
 The local checkpoints at 06:55:49 and 06:59:27 UTC both have parent `affe840` and its exact Git tree
 `b9d15f5cdee50575e15267d4a9d7748be5a087c4`.
-The tree was clean before and after the second round. Each step’s completion marker records `0 0`.
+The tree showed no changes before or after the second round. Each step’s completion marker records `0 0`.
 The times below come from the start and finish markers on 2027-01-01, in UTC.
 
 | Step | Time | Local result |
 | --- | --- | --- |
-| `ci-2` | 06:55:54–06:57:22 | [Project checks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/tasks.toml) passed in 87.33 seconds. Rust passed 118 tests and skipped two. Three Python checks passed. |
-| `check-2-1` | 06:57:23–06:57:43 | `mise run docs` passed in 20.32 seconds with 12 examples. `check-docs` ran with web links enabled. It reported 1,410 successes, 362 exclusions, five unsupported targets and zero errors. |
-| `check-2-2` | 06:57:44–06:59:15 | [Hooks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/hk.pkl) selected 2,865 files. All 22 checks passed, including the project checks with the same counts, 12 examples and one guide test with 119 others filtered out. |
-| `check-2-3` | 06:59:16–06:59:25 | The laws report linked nine documents at `affe840`. The advisory report found four vulnerabilities in Python and yq with no release that fixed them. |
+| `ci-2` | 06:55:54 to 06:57:22 | [Project checks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/tasks.toml) passed in 87.33 seconds. Rust passed 118 tests and skipped two. Python passed three checks. |
+| `check-2-1` | 06:57:23 to 06:57:43 | `mise run docs` passed in 20.32 seconds with 12 examples. `check-docs` ran with web links enabled. It reported 1,410 successes, 362 exclusions, five unsupported targets, and zero errors. |
+| `check-2-2` | 06:57:44 to 06:59:15 | [Hooks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/hk.pkl) selected 2,865 files. All 22 checks passed, including the project checks with the same counts, 12 examples, and one guide test with 119 others filtered out. |
+| `check-2-3` | 06:59:16 to 06:59:25 | The laws report linked nine documents at `affe840`. The advisory report found four vulnerabilities in Python and yq with no release that fixed them. |
 
-The [two benchmark tests](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/src/search/parity.rs)
+Both [benchmark tests](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/src/search/parity.rs)
 require external repositories. The source link check warned about five inputs with no files.
 The [site checks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/docs/check.sh)
 ran offline, with 686 HTML and 36 Markdown successes, 73 and two exclusions respectively, and zero errors.
 These totals don’t prove a fresh request to every site.
-The advisory report covered 17 tools, three actions and two Bun lockfiles. It lacked sources for Rust, FFmpeg
+The advisory report covered 17 tools, three actions, and two Bun lockfiles. It lacked sources for Rust, FFmpeg,
 and the harness plugins and omitted Cargo and uv lockfiles.
 
-At 07:00:48 UTC, `e3acce7` changed only `appliedCommit`. Its message attributes the first three passes to its parent.
-Only the reporting output names that revision directly. The snapshots don’t establish the state of every file
+At 07:00:48 UTC, `e3acce7` changed `appliedCommit` and nothing else. Its message attributes the first three passes to its parent.
+The reporting output alone names that revision directly. The snapshots don’t establish the state of every file
 between checkpoints. GitHub Actions and check run queries returned zero runs for the parent.
 The original itemized review and mutation evidence remain incomplete. Later checks can’t fill those gaps.
 
@@ -222,7 +222,7 @@ The builds exchanged the executable at `target/debug/ng`. Replacing a running se
 directory also made its next child launch fail. A third pass of ten rounds succeeded.
 
 The next run used a private copy of the development build for the examples.
-It bypassed the competing build in the examples task. The two loops ran 20 times on the same two CPUs
+It bypassed the competing build in the examples task. Both loops ran 20 times on the same two CPUs
 with a busy process on each.
 From `12:19:21 UTC` to `12:19:51 UTC`, all 100 writer and 40 [Model Context Protocol test](../../tests/mcp.rs) executions passed.
 The Rust filter skipped 122 tests per round. The writer waits at a named pipe in its private Git configuration.
