@@ -8,55 +8,42 @@
 | --- | --- | --- |
 | 2027-01-01 | `привести проект в соответствие с инженерными принципами` | Reviewers can verify compliance with the [recorded revision](.engineering-principles.toml). |
 | 2027-01-01 | `результат - pr от neo-grep` | The owner can review the changes and evidence in an open neo-grep pull request to `main`. |
-| 2027-01-02 | [`Keep the reviewed changes on the program branch and carry the outstanding QA checks forward.`](https://github.com/kvokka/neo-grep/issues/39) | The new run confirms tool selection, the build, index safety, and offline use. |
-| 2027-01-02 | `The stand must set up the conflicting ancestor itself, avoid a fallback walk on newly created files, and preserve clean text evidence without trailing interactive prompts.` | One run shows the conflicting setting, the selected inputs, both indexed searches, and clean output. |
-| 2027-01-02 | `Rerun on a fresh installation.` | One fresh profile supplies all four results for the same candidate. |
 
 ## Program directions
 
 | Received | Direction | Ends when |
 | --- | --- | --- |
 | 2027-01-01 | [`proceed to final checks.`](https://github.com/kvokka/neo-grep/issues/31) | The program finishes local checks and final review. |
-| 2027-01-01 | [`Please keep the confirmation of the Linux installation`](https://github.com/kvokka/neo-grep/issues/27) | A complete run verifies the replacement record. |
+| 2027-01-01 | [`Please keep the confirmation of the Linux installation`](https://github.com/kvokka/neo-grep/issues/27) | The guide and its check identify the verified installation. |
 | 2027-01-01 | [`If a later change affects the walkthrough, verify it again before updating the record.`](https://github.com/kvokka/neo-grep/issues/27) | The record covers the steps readers follow at final review. |
 | 2027-01-01 | [`The program performs its local checks and final review, then marks the PR ready.`](https://github.com/kvokka/neo-grep/issues/27) | The pull request leaves draft. |
 | 2027-01-01 | [`Leave #29 open for the owner.`](https://github.com/kvokka/neo-grep/issues/27) | The owner receives the open pull request with results for its final commit. |
 
-## Milestone 11. Repeat the Linux installation and index checks
+## Milestone 12. Confirm the Linux installation and review the changes
 
-The [previous check](https://github.com/kvokka/neo-grep/issues/39) lacks reproducible evidence.
-Keep the [installation record](docs/install.md) until a fresh run succeeds.
+1. Update the [installation record](docs/install.md) and its [check](scripts/test_checks.py) together.
+   Use the [fresh run](https://github.com/kvokka/neo-grep/tree/ccaa712eebafbd71249587bd659e80155dd3409f)
+   on [2cf01fb](https://github.com/kvokka/neo-grep/commit/2cf01fb3ee7e170f37b89eb429903a68d99e5421).
+   It finished at `2027-01-01T18:45:21Z` on version `0.1.0`.
+   Reject missing, hidden, repeated, misplaced, or inaccurate records.
+2. Link the four results in the [review evidence](engineering/docs/index-and-installation-checks.md#linux-installation-records).
+   Show how to check tool selection, download recovery, the locked build, index safety, and offline searches
+   with the same binary. Link the [Rust test](src/index/tests.rs) that covers a write failure when cleanup also fails.
+3. Check how the whole project applies the installed laws and standards. Include changes since the
+   [revision update](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819f7ae6c3b866b78571ed199).
+   Trace each criterion to tests or documentation. Keep the limits of the
+   [earlier review](engineering/docs/index-and-installation-checks.md#earlier-review-scope) visible.
+4. Run `mise run check`, `mise run docs` with web links and `mise exec -- hk check --all`.
+   Record the revision, skipped benchmarks, link coverage, and any gaps.
 
-1. Have [stand setup](scripts/stand.py) create a distinct parent setting inside its own profile.
-   Compare the [selected tools and versions](scripts/verify_tools.py) with the candidate. Reject outside settings.
-   A new profile must leave earlier profiles intact.
-2. Make the printed commands cover download recovery, the locked build, and both index collision cases.
-   Let new files and locks settle [before rebuilding](docs/indexes.md#ng_index_dir).
-   Show that the text and semantic searches use the indexes and match a walk.
-   Keep the competing writers in a separate tree.
-3. Preserve the original [index write error](src/index/build.rs) if cleanup also fails.
-   Protect the earlier index and unrelated files on both failure paths.
-4. Compare the actual release path and version before and inside [network isolation](docs/install.md#check-offline-use).
-   Keep clean text from one run through the offline results and checksum. Close the shells before cleanup.
+## Final handoff
 
-## Next milestone. Confirm the installation
-
-After all four checks pass, update the installation record and its [check](scripts/test_checks.py) together.
-Link the run, candidate, version, and actual completion time in the
-[review evidence](engineering/docs/index-and-installation-checks.md#linux-installation-records).
-
-## Final review and handoff
-
-Check the merged branch for each criterion and each applicable law and standard.
-Run `mise run check`, `mise run docs` with web links and `mise exec -- hk check --all` on the final commit.
-Link results by revision in [pull request 29](https://github.com/kvokka/neo-grep/pull/29).
-Identify skipped benchmarks, link coverage, and gaps in the [original review](engineering/docs/index-and-installation-checks.md#earlier-review-scope).
-Keep new results separate from missing evidence.
-
-After review, mark the pull request to `main` ready. The supervisor resolves hosted failures
-and links [Project checks](.github/workflows/checks.yml), [Git hooks](.github/workflows/git-hooks.yml),
-and [Laws and documentation](.github/workflows/laws-and-docs.yml) for the final commit.
-If the head changes, verify the new commit. Keep the pull request open.
+After the build merges into the program branch, verify each criterion there.
+Remove this temporary plan once the evidence covers the work. Check the final commit again
+and mark [pull request 29](https://github.com/kvokka/neo-grep/pull/29) ready for review.
+The supervisor resolves hosted failures and links [Project checks](.github/workflows/checks.yml),
+[Git hooks](.github/workflows/git-hooks.yml), and [Laws and documentation](.github/workflows/laws-and-docs.yml)
+for that commit. Check any replacement commit before handing it to the owner.
 
 ## Constraints and open questions
 
@@ -65,6 +52,5 @@ Keep the [project limits](engineering/laws/code.md), [documentation scope](engin
 and required checks. Work in dedicated neo-grep worktrees. Leave private diagnostics in the T3 step.
 Leave out the optional catalog, releases and merges to `main`.
 
-Reviewers need to identify which earlier review and mutation results they can trace to a revision.
-A fresh run must still show whether the same build passes each Linux check.
-The program can proceed without further owner decisions.
+Reviewers still need to know which original review and mutation results they can trace to a revision.
+Keep new results separate from gaps in the original evidence. The work can proceed without further owner decisions.
