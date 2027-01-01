@@ -93,14 +93,14 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
    The check reads all diagnostics. It rejects `walk and search`, `walk: the text index has no list`
    and `the semantic index is not used` even after a read.
    A read error can send the search back to memory without a walk trace.
-   The four semantic comparisons from the earlier verification show matching answers.
-   They lack this last check, so they can’t establish which index answered.
+   In the earlier run, all four semantic answers matched the walks.
+   That check could miss a late error, so the record can’t establish which index answered.
    The check waits three seconds **before** each rebuild, including between builds.
    Creating files, Git rules, locks, or indexes can change directory timestamps.
    Waiting after the build can’t change what the index recorded.
 6. In a separate tree, the second writer must exit 0 without publishing while the first holds the lock.
    The first must then replace both indexes. The same comparisons must pass for the exact and semantic
-   queries at the root. Check that the source stayed intact. Continue with [offline use](#check-offline-use).
+   queries at the root. Check that the source is unchanged. Continue with [offline use](#check-offline-use).
 
 ### Recover a run
 
@@ -127,7 +127,7 @@ Compare the candidate and binary `SHA-256` at the locked build and offline searc
 For each file and link rebuild and the separate competing writers, look for both query commands,
 their index evidence, the result of checking all diagnostics and agreement with the walk.
 The file keeps answers as JSON strings to preserve spaces.
-The save step checks the recorded files against checksums from each stage.
+The save step compares each file’s checksum with the value from its stage.
 If a check fails, keep the profile for inspection and start a fresh run.
 Keep the line feeds and leave out terminal prompts, controls, credentials, and private diagnostics.
 

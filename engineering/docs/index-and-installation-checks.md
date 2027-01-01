@@ -9,6 +9,7 @@ tags: [verification, indexing, installation]
 
 Use this record with the check results for the head of [pull request 29](https://github.com/kvokka/neo-grep/pull/29).
 For each result, check the revision before comparing runs.
+See [new reproductions and concurrent runs](index-recovery-regressions.md) for the later repairs.
 
 ## Linux installation records
 
@@ -62,12 +63,11 @@ beside the [index checks](../../scripts/check_indexes.py). Both trees use an emp
 - In the second tree, the right writer exited 0 while the left still held the lock.
   The check requires the busy diagnostic and compares both old indexes and the source before releasing the left writer.
   The output reports both unchanged indexes, then exit 0 on the left and two new inodes at mode `0600`.
-  That run compared only the exact root query with a walk.
+  That run compared the exact root query with a walk and skipped the semantic query.
 
-The four earlier semantic pairs show a read and matching answers. A late error can discard the result
+The earlier run recorded a read and matching answers for each of four semantic queries. A late error can discard the result
 and return the same answer from memory without a walk trace. The [current procedure](../../docs/install.md#verify-a-disposable-installation)
-checks all diagnostics and compares both queries after contention too. The earlier timestamp applies
-only to the recorded run. Keep the [entry check](../../scripts/test_checks.py) and timestamp together until
+checks all diagnostics and compares both queries after contention too. The earlier timestamp identifies the recorded run. Keep the [entry check](../../scripts/test_checks.py) and timestamp together until
 a fresh installation completes.
 
 The [Rust regression](../../src/index/tests.rs) `a_substituted_temporary_file_is_never_published_or_removed`

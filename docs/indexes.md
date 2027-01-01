@@ -74,7 +74,7 @@ If a build fails, `ng index` exits with code 2. Check standard error for each ou
   If cleanup also fails, the error reports both problems.
 - The builder can read the source again if it can’t reuse semantic data.
   After an output error, check space and permissions, then repeat the command.
-  To retry just one writer, use `ng index --only text` or `ng index --only semantic` with the same directory and flags.
+  To retry one writer, use `ng index --only text` or `ng index --only semantic` with the same directory and flags.
 
 Leave partial files in place during a retry.
 An interruption can leave a private file as large as the index beside it.
