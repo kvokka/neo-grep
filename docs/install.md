@@ -100,7 +100,7 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
    Waiting after the build can’t change what the index recorded.
 6. In a separate tree, the second writer must exit 0 without publishing while the first holds the lock.
    The first must then replace both indexes. The same comparisons must pass for the exact and semantic
-   queries at the root. Check that the source is unchanged. Continue with [offline use](#check-offline-use).
+   queries at the root. Compare the source bytes before and after the builds. Continue with [offline use](#check-offline-use).
 
 ### Recover a run
 

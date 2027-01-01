@@ -7,9 +7,9 @@ tags: [verification, indexing, installation]
 
 # Reproduce index and installation failures
 
-These reruns used Linux Arm64 on 2027-01-01 UTC. Use separate disposable copies of each revision
+These reruns used Linux Arm64 on 2027-01-01 in Coordinated Universal Time (UTC). Use separate disposable copies of each revision
 with the four [pinned files](../../scripts/fetch-models.sh) in `models/`.
-For a comparison, copy the named tests from the fix to the earlier revision.
+Copy the tests from each fix to the earlier revision as described below.
 Run the same selection on both. A build error or an empty selection leaves the result open.
 
 ## Earlier changes
@@ -29,9 +29,9 @@ mise run test:examples -- -k test_interrupted_write -k test_extra_indexes \
 mise run test -- -E 'test(=review_2::review_2_finding_11_a_temporary_file_that_is_there)'
 ```
 
-All four examples and the Rust test found missing temporary paths on the earlier code.
+The examples and the Rust test found missing temporary paths on the earlier code.
 A rebuild removed a fixture before the interruption test could send a signal.
-They can’t show what the later interruption would have done. All five tests passed on the fix.
+They can’t show what the later interruption would have done. The same selections passed on the fix.
 
 For the same revisions, copy [the task test](../../scripts/test_checks.py) from `7d3277e`.
 Run `mise run test:checks -- -k test_examples_keep_the_integration_binary`.
@@ -53,7 +53,7 @@ mise run test -- -E 'test(=index::tests::a_substituted_temporary_file_is_never_p
 ```
 
 The earlier code returned `InvalidData` from cleanup instead of `Other` from the write.
-The fix preserved the kind, both messages, the prior index and the substitute through the retry.
+The fix preserved the kind, both messages, the prior index, and the substitute through the retry.
 
 ### Other original records
 
@@ -61,7 +61,7 @@ The fix preserved the kind, both messages, the prior index and the substitute th
   identify the regressions on `45686a8` and `9ab0358` and the results on `ca76627` and `6e88a8e`.
 - [Reference mutations](index-and-installation-checks.md#new-negative-checks) identify the tests and
   missing inputs on `c1a5e64`. [The installation entry and resume checks](index-and-installation-checks.md#verification-and-resume-checks)
-  cover the build instructions, confirmation time and second shell.
+  cover the build instructions, confirmation time, and second shell.
 - [The Linux records](index-and-installation-checks.md#linux-installation-records) describe the checks on `2cf01fb`.
   They can’t establish a fresh installation of this revision or recover discarded diagnostics.
 
@@ -85,7 +85,7 @@ mise run test:examples -- -k test_transient_semantic_write -k test_text_failure 
 | On `e321f21`, the first semantic output failed. Both command forms retried and exited 0. | On `7d95656`, both exited 2. The earlier semantic file survived. A separate retry succeeded. |
 | When both writes and removals failed, the same earlier command reported the last error and lost the first. After a hidden index failure, it skipped the ignored index without reporting it. | On `7d95656`, each error kept its cleanup failure. The command identified the skipped index and reported independent replacements. |
 | In a disposable copy of `7d95656`, writing straight to the semantic destination changed the old file on interruption. Removing the retry during preparation prevented recovery from damaged data. | The unchanged revision passed both tests. The kernel stopped each writer after 128 bytes. Each retry left its private partial file intact. |
-| On `7d95656`, a timeout, interruption or launcher exit left a transfer running. The timeout case used two seconds. | On `d27df08`, the controller reaped the job, kept completed files and left a neighboring process alone. All four downloads passed on retry. |
+| On `7d95656`, a timeout, interruption or launcher exit left a transfer running. The timeout case used two seconds. | On `d27df08`, the controller reaped the job, kept completed files, and left a neighboring process alone. All four downloads passed on retry. |
 | On `d27df08`, four damaged semantic reads reported an unused index. All four answers matched and the check passed. The writer test skipped semantic search. | On `f7e2bce`, a late read error stopped verification. With sound indexes all ten pairs passed. |
 | The same earlier save step accepted nonempty fragments of each record. | On `f7e2bce`, each changed record failed before publication. |
 
@@ -96,12 +96,12 @@ The [installation check](../../scripts/check_indexes.py) keeps the diagnostics o
 ## Concurrent runs
 
 On `f7e2bce`, both [process selections](index-and-installation-checks.md#repeated-process-checks)
-ran together ten times from 20:27:29 to 20:27:49 UTC. Both mise tasks ran their Cargo builds.
-They shared `target/debug/ng`. Its inode matched the starting value after each round.
+ran together ten times from 20:27:29 to 20:27:49 UTC. Each mise task ran its Cargo build
+and used the same `target/debug/ng`. Its inode matched the starting value after each round.
 Both tasks ran on CPUs 0 and 1 with a busy loop pinned to each CPU.
 
 All 60 writer examples and 40 Rust tests passed. Each Rust selection skipped 122 tests.
-The examples covered automatic publication, competing writers, interruption and retry.
+The examples covered automatic publication, competing writers, interruption, and retry.
 The server tests cancelled queued and running calls, launched four more children and checked
 that a direct answer arrived with all child slots busy. To replay an order, set `TEST_SEED`
 for each task to its value in the same row.
