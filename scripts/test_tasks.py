@@ -219,7 +219,12 @@ def trace(frame, event, function):
     if remaining == 0 or name == stop:
         os._exit(92)
 
-if stop:
+if stop == 'unsupported':
+    import errno
+    def unsupported(*args):
+        raise OSError(errno.ENOTSUP, "Operation not supported")
+    os.getxattr = unsupported
+elif stop:
     sys.setprofile(trace)
 """
 
@@ -350,7 +355,8 @@ command -v curl
         def launch():
             return subprocess.run(
                 ["/bin/sh", "-c", command], cwd=host,
-                env={"PATH": str(host), "HOME": str(host), "NG_INDEX_DIR": "outside"},
+                env={"PATH": str(host), "HOME": str(host), "NG_INDEX_DIR": "outside",
+                     "NONO_PROFILE": "workspace", "XDG_STATE_HOME": str(self.base / "private audit")},
                 input="ng grep -F charge shop.rs\n", capture_output=True, text=True, timeout=10,
             )
 
@@ -361,9 +367,10 @@ command -v curl
         self.assertEqual(launch().returncode, 42)
         self.assertFalse(log.exists())
         launcher.write_text(f"""#!/bin/sh
-[ "$1" = run ] && [ "$2" = --block-net ] && [ "$3" = --allow ] &&
-[ "$4" = {shlex.quote(str(self.root))} ] && [ "$5" = -- ] || exit 2
-shift 5
+[ "$1" = run ] && [ "$2" = --profile ] && [ "$3" = default ] &&
+[ "$4" = --block-net ] && [ "$5" = --allow ] &&
+[ "$6" = {shlex.quote(str(self.root))} ] && [ "$7" = -- ] || exit 2
+shift 7
 exec "$@"
 """)
         result = launch()
@@ -391,7 +398,7 @@ exec "$@"
         saved.rename(stage)
         # rmtree can visit the old marker first, regardless of directory order.
         (stage / ".owner").unlink()
-        self.task("down")
+        self.assertIn(f"Cleared interrupted setup or removal for {self.root}", self.task("down").stderr)
         self.assertFalse(list(self.state.iterdir()))
 
     def test_substituted_marker(self):
@@ -459,6 +466,19 @@ exec "$@"
                             self.assertEqual(self.task("up").stdout, start.stdout)
                             self.assertEqual(snapshot(), ready)
                         clean()
+
+    def test_unsupported_attributes(self):
+        attributes = os.listxattr(self.state)
+        result = self.task("up", 75, STOP="unsupported", PYTHONPATH=str(self.base))
+        self.assertIn("STAND_STATE on a filesystem with user extended attributes", result.stderr)
+        self.assertFalse(list(self.state.iterdir()))
+        self.assertEqual(os.listxattr(self.state), attributes)
+
+    def test_discard_partial_start(self):
+        self.task("up", 92, STOP="mkdir", PYTHONPATH=str(self.base))
+        self.assertIn(f"Cleared interrupted setup or removal for {self.root}", self.task("down").stderr)
+        self.assertFalse(list(self.state.iterdir()))
+        self.assertNotIn(str(self.root), self.task("down").stderr)
 
     def test_missing_candidate(self):
         attributes = os.listxattr(self.state)

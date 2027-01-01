@@ -112,6 +112,22 @@ class Checks(TimedCase):
             "ng --version",
         ])
 
+    def test_offline_host_copy(self):
+        self.program("ng", "exit 1")
+        self.program("nono", 'printf "%s\\n" "$@" > arguments')
+        search = self.root / "empty directory"
+        search.mkdir()
+        command = blocks("install.md", "sh")[1]
+        result = subprocess.run(
+            ["/bin/sh", "-c", command], cwd=search, timeout=10, capture_output=True, text=True,
+            env={"PATH": str(self.root), "HOME": str(self.root), "NONO_PROFILE": "workspace"},
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((search / "arguments").read_text().splitlines(), [
+            "run", "--profile", "default", "--block-net", "--allow", str(search),
+            "--read-file", str(self.root / "ng"), "--", "/bin/sh", "-i",
+        ])
+
     def test_shared_pins(self):
         def workflow(file, job):
             return subprocess.check_output(

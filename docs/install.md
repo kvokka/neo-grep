@@ -62,6 +62,9 @@ To test without network access, start a shell with `unshare --user --map-root-us
 Run `readlink /proc/self/ns/net` before and after you start the shell. The namespace IDs must differ.
 
 If the host lacks `unshare` or denies the request, you can use nono on the host without a new namespace.
+Keep `--profile default` in both commands. An inherited profile can grant access to a parent of the audit
+directory. To protect its log, nono then refuses to start.
+
 For a disposable installation, exit the test shell and paste the `nono run` line from `mise run stand:up`
 into the host shell. The test shell might lack nono on its search path.
 The command grants access to the profile, selects its release binary and opens a shell in its search directory.
@@ -69,11 +72,12 @@ The command grants access to the profile, selects its release binary and opens a
 For a copy on your host’s search path, run this command from a new, empty directory outside the checkout.
 
 ```sh
-nono run --block-net --allow "$PWD" --read-file "$(command -v ng)" -- /bin/sh -i
+nono run --profile default --block-net --allow "$PWD" --read-file "$(command -v ng)" -- /bin/sh -i
 ```
 
-If nono can’t write its audit log, set `XDG_STATE_HOME` in the host shell to a private directory for this check.
-Choose a location outside `/tmp` and the directory you pass to `--allow`. Retry the command.
+If nono can’t write its log or reports an overlap with protected state, export `XDG_STATE_HOME` in the host shell.
+Choose a private directory outside `/tmp`, the host’s `TMPDIR` and the directory you pass to `--allow`.
+Retry the command.
 
 Check for `net  outbound blocked` in the startup report.
 Stop and report offline use as unverified if neither method works, the launcher fails, or you can’t confirm isolation.

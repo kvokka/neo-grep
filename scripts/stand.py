@@ -94,9 +94,11 @@ cd "$HOME/../search"
 unshare --user --map-root-user --net sh -i
 
 # If unshare is missing or denied, exit to the host and run the nono command there.
-# If nono cannot write its audit log, set XDG_STATE_HOME in the host shell to
-# a private directory for this check outside /tmp and outside the profile.
-nono run --block-net --allow {quote(str(root))} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
+# Keep --profile default so nono does not inherit access to the audit directory.
+# If nono cannot write its log or reports an overlap with protected state,
+# export XDG_STATE_HOME in the host shell and retry. Use a private directory
+# outside /tmp, the host's temporary directory and the stand profile.
+nono run --profile default --block-net --allow {quote(str(root))} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
 # Check that nono reports "net  outbound blocked" before you continue.
 # If neither method works or the launcher fails, stop. Offline use is unverified.
 # In the isolated shell, check command -v ng and ng --version.
@@ -145,7 +147,7 @@ def recover(root, key):
         record = os.getxattr(root.parent, key)
     except OSError as error:
         if error.errno == errno.ENODATA:
-            return
+            return False
         raise
     token, _, owner = record.partition(b" ")
     if not re.fullmatch(rb"\.ng-[0-9a-f]{32}", token) or owner.split(b" ")[0] != root.name.encode():
@@ -165,6 +167,7 @@ def recover(root, key):
         else:
             sys.exit(f"Refusing to remove unowned directory {stage}")
     os.removexattr(root.parent, key)
+    return True
 
 
 def prerequisites(state):
@@ -188,7 +191,8 @@ def run(state, name, up):
         tools, repo, head = prerequisites(state)
     owner = ownership(root)
     key = f"user.ng.{name}"
-    recover(root, key)
+    if recover(root, key):
+        print(f"Cleared interrupted setup or removal for {root}", file=sys.stderr)
 
     if not up:
         if owner:
