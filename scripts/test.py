@@ -32,6 +32,8 @@ def configuration(budget, seed, args):
 
 
 def main():
+    # Only the reference generator may tell the export test where to write.
+    os.environ.pop("NG_REFERENCE_DIR", None)
     budget = int(os.environ["TEST_BUDGET_SECONDS"])
     if budget <= 0:
         sys.exit("Expected a positive TEST_BUDGET_SECONDS")

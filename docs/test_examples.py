@@ -8,6 +8,7 @@ import secrets
 import selectors
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -31,8 +32,25 @@ def blocks(page, language):
     return re.findall(r"^```" + language + r"\n(.*?)\n```$", text, re.M | re.S)
 
 
-class Shop(unittest.TestCase):
+class TimedCase(unittest.TestCase):
     def setUp(self):
+        # An installed binary can also run the examples outside mise.
+        budget = int(os.environ.get("TEST_BUDGET_SECONDS", "300"))
+        if budget <= 0:
+            self.fail("Expected a positive TEST_BUDGET_SECONDS")
+
+        def expired(signum, frame):
+            raise TimeoutError(f"{self.id()} exceeded {budget} seconds")
+
+        previous = signal.signal(signal.SIGALRM, expired)
+        self.addCleanup(signal.signal, signal.SIGALRM, previous)
+        self.addCleanup(signal.alarm, 0)
+        signal.alarm(budget)
+
+
+class Shop(TimedCase):
+    def setUp(self):
+        super().setUp()
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         base = Path(self.temp.name)

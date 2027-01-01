@@ -1,6 +1,6 @@
 [check]
 description = "Check formatting, lints, dependencies, and tests"
-run = 'mise run --timeout "${CI_BUDGET_SECONDS}s" --continue-on-error lint ::: test'
+run = 'mise run --timeout "${CI_BUDGET_SECONDS}s" --continue-on-error lint ::: test ::: test:checks'
 
 [lint]
 run = 'mise run --continue-on-error "lint:*"'
@@ -35,7 +35,10 @@ run = "sh scripts/fetch-models.sh"
 
 [docs]
 description = "Check the site, examples, prose and links"
-depends = ["docs:check", "test:examples"]
+run = "mise run --continue-on-error docs:check ::: test:examples ::: docs:prose"
+
+["docs:prose"]
+description = "Check prose and links in the source tree"
 run = "check-docs"
 
 ["docs:build"]
@@ -55,6 +58,10 @@ run = "bun run --bun vitepress preview . --strictPort"
 [video]
 description = "Update the films and their posters"
 run = "./docs/site.sh videos"
+
+["test:checks"]
+description = "Test project checks on synthetic inputs and compare shared pins"
+run = "python -B -m unittest scripts/test_checks.py"
 
 ["test:examples"]
 description = "Run the published examples on the local build"

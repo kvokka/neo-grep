@@ -45,6 +45,14 @@ steps {
   }
   ["markers"] { check = "check-markers" }
   ["file_lines"] { check = "check-file-lines {{files}}" }
+  ["project_checks"] {
+    glob = List(
+      ".github/workflows/**", "docs/{check.sh,site.sh,site.toml,test_examples.py}",
+      "video/*/package.json", "hk.pkl"
+    )
+    check = "mise run test:checks"
+    step_condition = localOnly
+  }
   ["check"] {
     glob = buildInputs
     depends = "rustfmt"
