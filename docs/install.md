@@ -105,7 +105,7 @@ If `mkdir` fails, stop. Leave any existing directory alone and choose a fresh pa
 The command sets `XDG_STATE_HOME` for nono and its children.
 Your host shell keeps its previous value or leaves it unset, even if the launch fails.
 
-Check for `net  outbound blocked` in the nono startup report. The message alone isn’t enough.
+Check for `net  outbound blocked` in the nono startup report. The message alone can’t confirm isolation.
 Wait for the shell to open before you continue.
 Stop and report offline use as unverified if neither method works, the launcher fails, or you can’t confirm isolation.
 
@@ -136,7 +136,8 @@ Then check that the file still matches the original byte for byte.
 printf '%s\n' "$original" | sha256sum -c -
 ```
 
-Expect `shop.rs: OK`. Record the version and the completion time in UTC.
+Expect `shop.rs: OK`. Record the version and the completion time in Coordinated Universal Time (UTC).
 Type `exit` in each test shell and confirm that all have closed before cleanup.
 For the host copy, a successful `mkdir` leaves a new `ng-audit` directory even if nono fails.
-Keep the log or remove only the directory you created for this run. If in doubt, leave it in place.
+Keep the log or remove the directory you created for this run.
+Leave the directory in place if it contains unrelated data, you didn’t create it for this run, or you have doubts.

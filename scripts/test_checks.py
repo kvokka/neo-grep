@@ -121,7 +121,8 @@ class Checks(TimedCase):
         self.assertRegex(guide, r"(?s)outside `/tmp`.*`TMPDIR`.*disposable profile.*`--allow`")
         self.assertRegex(guide, r"(?s)`net  outbound blocked`.*shell to open.*Stop.*unverified.*first-search.md")
         self.assertRegex(guide, r"(?s)path and version.*Stop if either differs.*first-search.md")
-        self.assertRegex(guide, r"(?s)shop.rs: OK.*version.*UTC.*`exit`.*all have closed.*only the directory you created")
+        self.assertRegex(guide, r"(?s)shop\.rs: OK.*version.*Coordinated Universal Time \(UTC\).*`exit`.*all have closed")
+        self.assertRegex(guide, r"(?s)remove the directory you created for this run.*Leave .*in place.*unrelated data")
 
     def host_copy(self):
         host = HostCopy(Path(tempfile.mkdtemp(dir=self.root)))
