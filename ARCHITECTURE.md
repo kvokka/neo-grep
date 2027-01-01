@@ -12,7 +12,8 @@ See [the benchmarks](BENCHMARKS.md) for costs and trade-offs.
 
 ## The index and its freshness
 
-The cache under `$XDG_CACHE_HOME/neo-grep` restricts access to the owner.
+The [builder](src/index/build.rs) creates index files with mode `0600`.
+The [cache directory](docs/indexes.md#choose-a-private-cache) and lock files can have wider permissions.
 Each repository gets its own index. Hidden and ignored directories get separate files on demand with
 `--hidden` and `-u`.
 
@@ -26,14 +27,14 @@ The [text index](src/index.rs) uses three structures.
 
 The [freshness check](src/index/freshness.rs) starts with `stat` calls.
 
-1. A change to an ignore file invalidates the file selection. The query walks the tree and starts a background rebuild.
+1. A change to an ignore file invalidates the file selection. The query can walk the tree and request a rebuild.
 2. For a changed directory, the query lists its contents again and adds new files to the candidates.
 3. For a changed file, the query searches the file regardless of its trigrams.
 4. Edits near build time can leave identical timestamps. The query checks files with modification times
    within two seconds before the build even when their stamps match.
 
-Without an index, the first query walks the tree and starts a [background build](src/index/build.rs)
-in a Git repository. Elsewhere, run `ng index` to start a build.
+Without an index, a directory query can start a [background build](src/index/build.rs)
+in a Git repository. See [build conditions](docs/indexes.md#when-searches-build).
 
 ## `ng grep`
 

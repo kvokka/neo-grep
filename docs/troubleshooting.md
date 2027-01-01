@@ -45,5 +45,7 @@ Try a [guessed name](queries.md#from-a-question) or check a known spelling with 
 
 Set [NG_TRACE](indexes.md#ng_trace) and check standard error. An explicit file path bypasses the text index.
 Flags such as `-L`, `-d` and `--max-filesize` also require a walk.
+If the trace keeps showing a walk, check [the cache path](indexes.md#ng_index_dir) and unset
+`NG_NO_INDEX`. Even `NG_NO_INDEX=0` skips the index.
 After a checksum diagnostic, run `ng index` from the repository root to rebuild.
 If the build fails, check read access to the tree and write access to the cache.

@@ -1,0 +1,16 @@
+exclude_path = [
+  # These clients send POST requests to an API with no reader page.
+  '^experiments/(009-dense|021-heldout-sets)/jev[.]py$',
+  # The scripts substitute language, model, revision and filename at run time.
+  '^experiments/035-nl-code-recall/translate[.]py$',
+  '^scripts/fetch-models[.]sh$',
+  # Raw guesses about source text include a localhost URL.
+  '^experiments/051-agent-names/names/names-opus-juju[.]jsonl$',
+]
+
+exclude = [
+  # Bun installs these local assets for the film build. Git omits node_modules.
+  '^file[:]///.*/video/introduction/node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx/(click-soft|key-press|typing)[.]mp3$',
+  '^file[:]///.*/video/introduction/node_modules/@fontsource/inter/files/inter-latin-700-normal[.]woff2$',
+  '^file[:]///.*/video/introduction/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal[.]woff2$',
+]

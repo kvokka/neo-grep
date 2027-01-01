@@ -15,6 +15,10 @@ Start with what you know. Try each query in the [tutorial directory](first-searc
 | The syntax of a call | `ng ast -l rust -p 'charge($A)' shop.rs` |
 | The job the code does | `ng search -k 1 'where do we charge an order' .` |
 
+Before searching your own repository, [choose a private cache](indexes.md#choose-a-private-cache).
+Directory searches can start a background build. Use `ng grep --files .` to check
+[which files text search sees](troubleshooting.md#missing-files).
+
 ## From ripgrep
 
 A regular expression can find both spellings with and without a space before the opening parenthesis.

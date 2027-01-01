@@ -1,5 +1,6 @@
 """Run the examples against the ng on PATH, in a fresh directory outside Git."""
 
+import errno
 import json
 import os
 import random
@@ -12,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -70,17 +72,21 @@ class Shop(TimedCase):
         self.source = setup.split("\n", 1)[1].removesuffix("RUST")
         (self.shop / "shop.rs").write_text(self.source)
 
-    def run_ng(self, command, code=0):
+    def run_ng(self, command, code=0, *, cwd=None, **settings):
         args = shlex.split(command)
         self.assertEqual(args[0], "ng")
-        result = subprocess.run(
-            args,
-            cwd=self.shop,
-            env=self.env,
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        # The automatic builder inherits this descriptor even though it closes
+        # standard output. EOF lets us check its effects without racing it.
+        read, write = os.pipe()
+        with os.fdopen(read, "rb") as done, selectors.DefaultSelector() as ready:
+            with os.fdopen(write, "wb"):
+                result = subprocess.run(
+                    args, cwd=cwd or self.shop, env={**self.env, **settings},
+                    pass_fds=(write,), capture_output=True, text=True, timeout=10,
+                )
+            ready.register(done, selectors.EVENT_READ)
+            self.assertTrue(ready.select(timeout=10), command)
+            self.assertEqual(done.read(1), b"")
         self.assertEqual(result.returncode, code, (command, result.stderr))
         return result
 
@@ -127,7 +133,7 @@ class Shop(TimedCase):
 
     def test_index_and_edits(self):
         (listing,) = blocks("troubleshooting.md", "sh")
-        (build,) = blocks("indexes.md", "sh")
+        _, build, _ = blocks("indexes.md", "sh")
         self.assertEqual(self.run_ng(listing).stdout, "./shop.rs\n")
         self.assertIn("index written", self.run_ng(build).stderr)
         query = "ng grep -F 'charge(' ."
@@ -140,6 +146,176 @@ class Shop(TimedCase):
             ".hidden.rs", self.run_ng("ng grep --hidden -F 'charge(' .").stdout
         )
 
+    def test_private_cache(self):
+        setup, build, switches = blocks("indexes.md", "sh")
+        self.assertEqual(build, "ng index .")
+        self.assertEqual(switches.splitlines(), [
+            "NG_AUTO_INDEX=0 NG_TRACE=0 ng grep -F 'charge(' .",
+            "NG_NO_INDEX=0 NG_TRACE= ng grep -F 'charge(' .",
+        ])
+        cache = self.home / "ng-cache"
+
+        def snapshot():
+            return {p: p.stat().st_ctime_ns for p in [self.shop, *self.shop.rglob("*")]}
+
+        before = snapshot()
+        result = subprocess.run(
+            ["sh", "-ec", "\n".join([setup, build, switches])],
+            cwd=self.shop, env={**self.env, "PATH": self.env["PATH"] + ":" + os.defpath,
+                                 "XDG_CACHE_HOME": "unused"},
+            timeout=10, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(cache.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(sorted(p.suffix for p in cache.iterdir()), [".idx", ".lock", ".sem"])
+        self.assertIn(f"index written to {cache}/", result.stderr)
+        self.assertIn(f"semantic index written to {cache}/", result.stderr)
+        self.assertEqual(result.stdout.count("charge("), 4)
+        _, first, second = result.stderr.split("ng trace: start:")
+        self.assertIn("ng trace: index open:", first)
+        self.assertNotIn("ng trace: index open:", second)
+        self.assertIn("ng trace: walk and search:", second)
+        self.assertEqual(snapshot(), before)
+        self.assertEqual((self.shop / "shop.rs").read_text(), self.source)
+
+    def age_shop(self):
+        # Avoid the index's guard against ignore rules changed in the same clock tick.
+        for path in [self.shop, *self.shop.rglob("*")]:
+            os.utime(path, (1, 1))
+        time.sleep(0.05)
+
+    def test_cache_locations(self):
+        for subdir in (False, True):
+            for setting, location in [
+                ({"NG_INDEX_DIR": "", "XDG_CACHE_HOME": "unused"}, ""),
+                ({"XDG_CACHE_HOME": ""}, "neo-grep"),
+                ({}, None),
+                ({"HOME": ""}, ".cache/neo-grep"),
+                ({"HOME": "0"}, "0/.cache/neo-grep"),
+                ({"NG_INDEX_DIR": "0"}, "0"),
+                ({"XDG_CACHE_HOME": "0"}, "0/neo-grep"),
+            ]:
+                for first in ("ng index .", "ng grep charge .", "ng search charge ."):
+                    with self.subTest(subdir=subdir, setting=setting, first=first):
+                        self.check_location(subdir, setting, location, first)
+
+    def check_location(self, subdir, setting, location, first):
+        with tempfile.TemporaryDirectory(dir=self.shop) as base:
+            root = Path(base) / "repo"
+            (root / ".git").mkdir(parents=True)
+            cwd = root / "src" if subdir else root
+            cwd.mkdir(exist_ok=True)
+            (cwd / "shop.rs").write_text(self.source)
+            # Use a separate home so that previous runs cannot supply a cache.
+            home = Path(base) / "home"
+            home.mkdir()
+            cache = home / ".cache/neo-grep" if location is None else cwd / location
+            index_dir = root if location == "" else cache
+            env = {"HOME": str(home), "NG_TRACE": "1", **setting}
+            self.run_ng(first, cwd=cwd, **env)
+            files = [p for top in (root, home) for p in top.rglob("*") if p.is_file()]
+            (index,) = [p for p in files if p.suffix == ".idx"]
+            self.assertEqual(index.parent, index_dir)
+            self.assertEqual([p for p in files if p.suffix == ".lock"], [cache / (index.stem + ".lock")])
+            semantic = [p for p in files if p.suffix == ".sem"]
+            self.assertEqual([p.parent for p in semantic], [] if first.startswith("ng grep") else [index_dir])
+            for path in [index, *semantic]:
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            old = index.stat()
+            later = self.run_ng("ng grep charge .", cwd=cwd, **env)
+            self.assertIn("shop.rs:3:", later.stdout)
+            if cache != index_dir:
+                self.assertNotIn("ng trace: index open:", later.stderr)
+                self.assertNotEqual(index.stat().st_ino, old.st_ino)
+            else:
+                self.assertIn("ng trace: index open:", later.stderr)
+
+    def test_semantic_only_from_subdirectory(self):
+        (self.shop / ".git").mkdir()
+        cwd = self.shop / "src"
+        cwd.mkdir()
+        (cwd / "shop.rs").write_text(self.source)
+        self.run_ng("ng index --only semantic .", cwd=cwd, NG_INDEX_DIR="")
+        self.assertEqual(sorted(p.suffix for p in cwd.iterdir()), [".lock", ".rs", ".sem"])
+        self.assertFalse(list(self.shop.glob("*.sem")))
+
+    def test_build_switches(self):
+        (self.shop / ".git").mkdir()
+        self.age_shop()
+        for value in ("", "0", "false"):
+            with self.subTest(value=value):
+                cache = self.home / ("auto-" + value)
+                settings = dict(NG_INDEX_DIR=str(cache), NG_AUTO_INDEX=value)
+                query = "ng grep charge ."
+                self.assertEqual(self.run_ng(query, **settings).stderr, "")
+                self.assertEqual(cache.exists(), value != "0")
+                if value == "0":
+                    self.run_ng("ng index .", NG_NO_INDEX=value, **settings)
+                traced = dict(settings, NG_TRACE=value)
+                self.assertIn("ng trace: candidates:", self.run_ng(query, **traced).stderr)
+                if value == "0":
+                    semantic = "ng search charge ."
+                    stored = self.run_ng(semantic, **traced)
+                    self.assertIn("read the semantic index", stored.stderr)
+                    memory = self.run_ng(semantic, NG_NO_INDEX=value, **traced)
+                    self.assertNotIn("read the semantic index", memory.stderr)
+                    self.assertEqual(memory.stdout, stored.stdout)
+                skipped = self.run_ng(query, NG_NO_INDEX=value, **traced)
+                self.assertIn("ng trace: walk and search:", skipped.stderr)
+                ast = "ng ast -l rust -p 'charge($A)' ."
+                normal = self.run_ng(ast, **traced)
+                self.assertIn("ng trace: candidates:", normal.stderr)
+                walked = self.run_ng(ast, NG_NO_PREFILTER=value, **traced)
+                self.assertNotIn("ng trace: index open:", walked.stderr)
+                self.assertEqual(walked.stdout, normal.stdout)
+                other = self.home / ("skip-" + value)
+                for cmd in (query, "ng search charge ."):
+                    self.run_ng(cmd, NG_INDEX_DIR=str(other), NG_NO_INDEX=value)
+                    self.assertFalse(other.exists())
+
+    def test_split_switch(self):
+        (self.shop / "big").write_text("line\n" * 250_000 + "charge\n")
+        query = "ng grep -j2 charge big"
+        split = self.run_ng(query, NG_TRACE="1")
+        self.assertIn("search in pieces", split.stderr)
+        for value in ("", "0"):
+            whole = self.run_ng(query, NG_TRACE="1", NG_NO_SPLIT=value)
+            self.assertNotIn("search in pieces", whole.stderr)
+            self.assertEqual(whole.stdout, split.stdout)
+
+    def test_concurrent_build(self):
+        # Hold the first builder at the ignore file while it owns the lock.
+        rule = self.shop / ".gitignore"
+        (self.shop / ".git").mkdir()
+        os.mkfifo(rule)
+        with subprocess.Popen(
+            ["ng", "index", "."], cwd=self.shop, env=self.env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        ) as builder:
+            try:
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        writer = os.open(rule, os.O_WRONLY | os.O_NONBLOCK)
+                        break
+                    except OSError as error:
+                        if error.errno != errno.ENXIO or builder.poll() is not None or time.monotonic() >= deadline:
+                            raise
+                        time.sleep(0.01)
+                with os.fdopen(writer, "w"):
+                    rule.unlink()
+                    second = self.run_ng("ng index .")
+                    self.assertEqual(second.stdout, "")
+                    self.assertIn("another process is building the index", second.stderr)
+                    self.assertFalse(list(self.home.rglob("*.idx")))
+                _, report = builder.communicate(timeout=10)
+                self.assertEqual(builder.returncode, 0, report)
+                self.assertIn("semantic index written", report)
+            finally:
+                if builder.poll() is None:
+                    builder.kill()
+        self.assertIn("index open", self.run_ng("ng grep charge .", NG_TRACE="1").stderr)
+
     def test_documented_settings(self):
         source = DOCS.parent / "src"
         names = set()
@@ -149,7 +325,12 @@ class Shop(TimedCase):
                 names.update(re.findall(r'env::var_os\("(NG_[A-Z_]+)"\)', runtime))
         self.assertIn("NG_AUTO_INDEX", names)
         settings = (DOCS / "indexes.md").read_text()
-        self.assertEqual(names, set(re.findall(r"^### (NG_\w+)", settings, re.M)))
+        entries = dict(re.findall(r"^### (\w+)\n(.*?)(?=^### |\Z)", settings, re.M | re.S))
+        self.assertEqual(names | {"HOME", "XDG_CACHE_HOME"}, entries.keys())
+        for name, entry in entries.items():
+            with self.subTest(name=name):
+                self.assertIn("empty", entry)
+                self.assertIn("`0`", entry)
         readme = (DOCS.parent / "README.md").read_text()
         self.assertEqual(names, set(re.findall(r"^\| `(NG_\w+)", readme, re.M)))
 
@@ -194,6 +375,16 @@ class Shop(TimedCase):
                                 names = re.findall(r"`(\w+)`", params_line.split("|")[2])
                                 self.assertEqual(names, list(schema["properties"]))
                                 self.assertEqual(names[:1], schema["required"])
+                                self.assertEqual(schema["type"], "object")
+                                self.assertIs(schema["additionalProperties"], False)
+                                for key, field in schema["properties"].items():
+                                    if key in {"context", "k", "max_results"}:
+                                        self.assertEqual(field["type"], "integer")
+                                        self.assertEqual(field["minimum"], 0)
+                                    elif key in {"query", "names", "path", "pattern", "glob", "type", "lang"}:
+                                        self.assertEqual(field["type"], "string")
+                                    else:
+                                        self.assertEqual(field["type"], "boolean")
                         else:
                             self.assertIn(
                                 "shop.rs:3:5: charge(order)",

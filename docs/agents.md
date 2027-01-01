@@ -7,6 +7,10 @@ tags: [mcp, agents, tools]
 
 # Connect an agent
 
+Choose a [private cache](indexes.md#choose-a-private-cache) in the environment that starts the server.
+A search can build indexes with data from ignored files. Restart the server to apply changed settings.
+To skip disk indexes during searches, set [NG_NO_INDEX](indexes.md#ng_no_index).
+
 Start `ng mcp` in the directory the agent should search. A client that reads an
 `mcpServers` object can start it with this configuration if `ng` appears on the client’s search path.
 
@@ -41,6 +45,7 @@ With the server in the [tutorial directory](first-search.md), these parameters f
 ```
 
 A relative `path` starts at the server’s working directory. The directory sets the default search scope.
+For `search`, supply a directory.
 The process can read other paths its user can read. Limit filesystem access before connecting an untrusted client.
 A client can send matching source text to a remote model.
 
@@ -50,5 +55,5 @@ The server limits output from `grep` and `ast` to 1,000 lines or 1 MiB and repor
 Use `max_results` for a different line limit on `grep`. Up to 16 KiB of warnings follow the results.
 Narrow the path or pattern before treating a list as complete.
 
-The server can run four child processes at a time. It keeps indexes for the last three semantic search directories
+The server can run four child processes at a time. It keeps up to three semantic indexes open
 and checks for edits on each call. Send `notifications/cancelled` with the request ID to cancel a call.
