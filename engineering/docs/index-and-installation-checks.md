@@ -32,19 +32,19 @@ The available evidence lacks the original logs, totals, times, and itemized revi
 ## Linux installation records
 
 Verification of the current procedure remains open. The [installation guide](../../docs/install.md)
-and [its check](../../scripts/test_checks.py) retain the prior record for version `0.1.0` at
+and [its check](../../scripts/test_checks.py) keep the prior record for version `0.1.0` at
 `2026-12-31T13:43:18Z`. Update both together in the next milestone after a complete timed run.
 
 - The [host copy](https://github.com/kvokka/neo-grep/blob/955ec35765e64fb5eb9cf2244bb7bfb609eb2a4e/offline-host-copy.txt)
-  ran version `0.1.0` with outbound traffic blocked. The three searches and source checksum passed.
+  ran version `0.1.0` with outbound traffic blocked. All three searches passed, and the source checksum matched.
   The run ended at `2027-01-01T11:00:17Z`. The transcript omits the build and commit hash.
   The [supervisor on issue 27](https://github.com/kvokka/neo-grep/issues/27) and the
   [milestone record](https://github.com/kvokka/neo-grep/blob/45686a8a0cce3d7eb41b9ef0086b24464d0401fb/ROADMAP.md)
   identify the revision as `8e6faec`.
 - [Commit ca76627](https://github.com/kvokka/neo-grep/commit/ca766271652296bc9d52501a38b56f2b9e8cfd5e)
-  added `sha256sum`, checked all four downloads and changed the retry instructions.
+  added `sha256sum`, checked all four downloads, and changed the retry instructions.
 - The [run on 73d74b7](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
-  passed the revised installation, locked build and offline searches. It lacks a completion time.
+  passed the revised installation, locked build, and offline searches. It lacks a completion time.
   The time from the host copy belongs to that earlier run alone.
 
 ## New negative checks
@@ -126,18 +126,18 @@ To reproduce the gap, copy the [stand tests](../../scripts/test_stand.py) and th
 ([examples](../../docs/test_examples.py) and [builds](../../docs/index_builds.py)) from `e2563f0`
 to a disposable checkout of `d6f7bdb`. Leave [setup](../../scripts/stand.py) unchanged.
 Run the selections with `-k test_profile -k test_offline_completion` and `-k test_printed_shared_index`.
-The original output lacked both the shared build commands and the final UTC command.
+The original output lacked both the shared build commands and the final command to print Coordinated Universal Time (UTC).
 
 On `e2563f0`, all 12 selected checks and 11 examples passed.
 
 | Correction | Evidence |
 | --- | --- |
-| Build the selected candidate | `test_profile` checks the order from clone and commit comparison through tool installation, download retries, the locked release build and binary lookup. |
+| Build the selected candidate | `test_profile` checks the order from clone and commit comparison through tool installation, download retries, the locked release build, and binary lookup. |
 | Explain a walk after opening the index | `test_recent_ignore_rule` forces a recent Git rule. The root trace showed `index open` and `walk and search`. See the [rebuild steps](../../docs/indexes.md#ng_index_dir). |
 | Reproduce competing writes | `test_printed_shared_index` ran the printed commands. Both launches created locks before the pause. The contender reported the busy writer and exited 0 with the earlier index intact. The winner exited 0 and replaced it. |
-| Identify the replacement | In the same example, the root trace showed `candidates` with automatic builds off. The query without the index gave the same nonempty result. The replacement and source bytes stayed intact through both queries. |
-| Stop safely | `test_printed_interruption` interrupted the controller during contention and checked that the writer had exited. |
-| Record one run | `test_offline_completion` checks the order. `test_printed_offline_searches` matched all three answers and the checksum before the candidate, version and UTC time. `test_incomplete_offline_check` rejected each wrong answer and a changed source. |
+| Identify the replacement | In the same example, the root trace showed `candidates` with automatic builds off. The query without the index gave the same nonempty result. Neither query changed the bytes of the replacement or the source. |
+| Stop the writer on interruption | `test_printed_interruption` interrupted the controller during contention and checked that the writer had exited. |
+| Record one run | `test_offline_completion` checks the order. `test_printed_offline_searches` matched all three answers and the checksum before the candidate, version, and UTC time. `test_incomplete_offline_check` rejected each wrong answer and a changed source. |
 
 On disposable copies of `e2563f0`, `test_linux_build` accepted the prior record.
 It rejected a missing entry, a duplicate and a timestamp with `19` seconds in place of `18`.
