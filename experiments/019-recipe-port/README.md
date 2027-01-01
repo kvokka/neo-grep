@@ -177,3 +177,34 @@ From `experiments/bench`, with `BENCH_REPOS` at the benchmark repositories and `
 
 The reference top 10 of 017 is `_cache/017/recipe-top10.json`. The new run of recipe.py that the tables use gives the same NDCG to four
 digits on every set; 13 of its 1,491 lists differ in the order of equal scores.
+
+## Verify a revision
+
+Keep a separate checkout and a fresh `experiments/_cache/019` for each revision. Start with
+`c93e7fdf9491347fe32efb14839bcf9887e5e2a6` and repeat on the candidate. Record `git rev-parse HEAD`.
+Use the same pinned repositories and fair t3code tree on both sides. Generate the reference once with the
+command above under `flock ../_cache/heavy.lock`. Copy `reference/` and `stems.txt` unchanged into the
+second cache. Check that the absolute roots in the reference still point at those same input trees.
+
+From each checkout root, with the four model files installed, run each selection under the heavy lock.
+Stop on failure. The two selections each need one passing test.
+
+```sh
+mise x -- flock experiments/_cache/heavy.lock cargo test --locked --release --bin ng benchmark_trees -- --ignored --nocapture
+mise x -- flock experiments/_cache/heavy.lock cargo test --locked --release --bin ng benchmark_queries -- --ignored --nocapture
+cd experiments/bench
+mise x -- uv run python ../019-recipe-port/compare.py ours
+mise x -- uv run python ../019-recipe-port/compare.py ours-hidden
+```
+
+Check all 63 semble names from `bench/data/repos.json` plus t3code. For each mode require 1,251 semble
+queries and 240 t3code queries, in annotation order including duplicates. Compare the tree diagnostics,
+stem counts, and per-extension tables. Compare the JSON arrays in each mode by repository, query position,
+and stage against the base. Keep any differences from the historical recipe visible in a separate table.
+The base lacks the completeness check. Use empty output directories there, verify the two sets of 64 files
+and the query lists before comparing, and discard a partial run.
+
+On the candidate, starting the export invalidates `queries.sha256`. The exporter replaces individual
+results and publishes the checksums after both modes finish. Both scorer commands verify both modes and
+the references. A missing or stale file, an interrupted export, or a changed input requires a fresh export.
+Leave unrelated files in place. Fix missing references at the source before retrying.

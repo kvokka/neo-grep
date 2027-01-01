@@ -66,6 +66,8 @@ if url == os.getenv("FAIL"):
         signal.pause()
     sys.exit(18)  # CURLE_PARTIAL_FILE
 shutil.copyfile(source, output)
+if os.environ.get("DISPLACE") and url == list(allowed)[-1]:
+    Path(os.environ["DISPLACE"]).rename("saved-first")
 """
 
 
@@ -171,13 +173,16 @@ class Fetch(TaskCase):
                     pass
                 raise
 
-    def transfer(self, index, sig=None, invalid=None, existing=None):
+    def prepare_download(self):
         self.requests.write_text("")
         allowed = {url: str(ROOT / path) for path, url in PAYLOADS.items()}
         curl = self.bin / "curl"
         curl.write_text(f"#!{sys.executable}\nallowed = {allowed!r}\n" + CURL)
         curl.chmod(0o700)
         self.seed("models/shimmer/unrelated")
+
+    def transfer(self, index, sig=None, invalid=None, existing=None):
+        self.prepare_download()
         paths = list(PAYLOADS)
         urls = list(PAYLOADS.values())
         dest = self.project / paths[index]
@@ -202,18 +207,95 @@ class Fetch(TaskCase):
                 self.assertIn(paths[index], result.stderr)
                 self.assertIn("retry mise run fetch-models", result.stderr)
         self.assertEqual(self.requests.read_text().splitlines(), urls[:index + 1])
-        for path in paths[:index]:
+        self.check_preserved(before, paths[:index])
+        self.check_retry(urls[:index + 1])
+
+    def check_preserved(self, before, earlier):
+        for path in earlier:
             before[path] = (ROOT / path).read_bytes()
         self.assertEqual(self.snapshot().keys(), before.keys())
         self.assertEqual(self.snapshot(), before)
 
+    def check_retry(self, requests):
+        before = self.snapshot()
         result = subprocess.run(self.command, cwd=self.project, env=self.env, timeout=10, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.requests.read_text().splitlines(), urls[:index + 1] + urls)
+        self.assertEqual(self.requests.read_text().splitlines(), requests + list(PAYLOADS.values()))
         for path in PAYLOADS:
+            self.assertTrue((self.project / path).is_file())
+            self.assertFalse((self.project / path).is_symlink())
             before[str(Path(path).parent)] = None
             before[path] = (ROOT / path).read_bytes()
         self.assertEqual(self.snapshot(), before)
+
+    def test_missing_after_last_transfer(self):
+        self.prepare_download()
+        first = next(iter(PAYLOADS))
+        result = subprocess.run(self.command, cwd=self.project, env=dict(self.env, DISPLACE=first),
+                                timeout=10, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(first, result.stderr)
+        self.assertIn("retry mise run fetch-models", result.stderr)
+        self.assertEqual((self.project / "saved-first").read_bytes(), (ROOT / first).read_bytes())
+        self.check_retry(list(PAYLOADS.values()))
+
+    def test_replacement_failure(self):
+        move = self.bin / "mv"
+        real = move.readlink()
+        move.unlink()
+        move.write_text(f"""#!/bin/sh
+for dest do :; done
+if [ "$dest" = "$FAIL_MOVE" ]; then
+    echo "$dest" > ../failed-move
+    exit 1
+fi
+exec "{real}" "$@"
+""")
+        move.chmod(0o700)
+        original = self.project
+        for index, path in enumerate(PAYLOADS):
+            for obstacle in ("directory", "symlink", "move"):
+                with self.subTest(path=path, obstacle=obstacle), tempfile.TemporaryDirectory(dir=self.base) as folder:
+                    self.project = shutil.copytree(original, Path(folder), dirs_exist_ok=True)
+                    self.check_replacement(index, obstacle)
+        self.project = original
+
+    def check_replacement(self, index, obstacle):
+        self.prepare_download()
+        paths = list(PAYLOADS)
+        urls = list(PAYLOADS.values())
+        path = paths[index]
+        dest = self.project / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        env = self.env.copy()
+        failed = self.base / "failed-move"
+        failed.unlink(missing_ok=True)
+        if obstacle == "move":
+            shutil.copyfile(ROOT / path, dest)
+            env["FAIL_MOVE"] = path
+        else:
+            if obstacle == "symlink":
+                dest.symlink_to(self.project / "target")
+            dest.resolve().mkdir()
+            (dest / "unrelated").write_bytes(b"keep")
+        before = self.snapshot()
+        result = subprocess.run(self.command, cwd=self.project, env=env, timeout=10, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(path, result.stderr)
+        self.assertIn("retry mise run fetch-models", result.stderr)
+        requests = self.requests.read_text().splitlines()
+        if obstacle == "move":
+            self.assertEqual(failed.read_text().strip(), path)
+            self.assertEqual(requests, urls[:index + 1])
+        else:
+            self.assertRegex(result.stderr.lower(), r"move .*aside")
+            self.assertIn(requests, (urls[:index], urls[:index + 1]))
+        self.check_preserved(before, paths[:index])
+        if obstacle == "symlink":
+            self.assertEqual(dest.readlink(), self.project / "target")
+        if obstacle != "move":
+            dest.rename(self.project / "saved")
+        self.check_retry(requests)
 
     def test_invalid_download(self):
         for index in range(len(PAYLOADS)):

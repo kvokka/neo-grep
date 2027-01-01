@@ -5,7 +5,8 @@ stored, new = (json.load(open(p))["queries"] for p in sys.argv[1:3])
 halves = json.load(open(sys.argv[3]))
 bench = "repo" in new[0]
 key = (lambda r: (r["repo"], r["query"])) if bench else (lambda r: r["id"])
-assert [*map(key, stored)] == [*map(key, new)] and not any("error" in r for r in new)  # two queries of the benchmark are there twice
+if [*map(key, stored)] != [*map(key, new)] or any("error" in r for r in new):
+    sys.exit("Missing, reordered or failed benchmark queries")
 part = (lambda r: r["repo"] if bench else r["id"])  # noqa: E731
 levels = {"NDCG@10": lambda r: r["ndcg10"]} if bench else {"file": lambda r: r["file"]["ndcg10"], "span": lambda r: r["span"]["ndcg10"]}
 drop = ("ms",)
@@ -24,3 +25,5 @@ for level, score in levels.items():
                 cells.append((len(rows), statistics.mean(map(score, rows))))
         print(f"{level} {half}: n={cells[1][0]} stored {cells[0][1]:.6f} now {cells[1][1]:.6f} {'equal' if cells[0] == cells[1] else 'DIFFERENT'}")
 print(len(new), "queries,", len(different), "with another row (everything but the time)", different[:5])
+if different:
+    sys.exit(1)

@@ -10,6 +10,10 @@ import tempfile
 import tomllib
 
 from docs.test_examples import HostCopy, TimedCase, blocks, load_tests
+from scripts.test_batches import Batches
+from scripts.test_comparison import Comparison
+from scripts.test_measurements import Measurements
+from scripts.test_stages import Stages
 from scripts.test_stand import Stand
 from scripts.test_tasks import Fetch
 
@@ -126,14 +130,20 @@ class Example(unittest.TestCase):
     def test_site_links(self):
         html = self.site / "index.html"
         markdown = self.site / "indexes.md"
-        for missing in (html, markdown):
-            with self.subTest(missing=missing.name):
-                result = self.invoke("./docs/check.sh")
-                self.assertNotEqual(result.returncode, 0, result.stdout)
-                self.assertIn(missing.suffix, result.stdout)
-            missing.write_text("## Help\n")
         html.write_text(self.setup_html + '<h2 id="help">Help</h2><a href="#help">Guide</a>')
         markdown.write_text("## Help\n\n[Guide](#help)\n")
+        for page in (html, markdown):
+            valid = page.read_bytes()
+            for empty in (False, True):
+                with self.subTest(page=page.name, empty=empty):
+                    if empty:
+                        page.write_bytes(b"")
+                    else:
+                        page.unlink()
+                    result = self.invoke("./docs/check.sh")
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(page.name, result.stdout)
+                    page.write_bytes(valid)
         result = self.invoke("./docs/check.sh")
         self.assertEqual(result.returncode, 0, result.stdout)
         html.write_text(self.setup_html + '<a href="#bad-html">Guide</a>')

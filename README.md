@@ -36,6 +36,12 @@ export PATH="$PWD/target/release:$PATH"
 ng --version
 ```
 
+## Test prerequisites
+
+To run `mise run check`, use an unprivileged Linux account and a temporary filesystem that enforces mode `000`
+on files and directories. Install `script` from util-linux on your search path. It must support `-qec`
+and have access to a pseudo-terminal. See [how to repeat the checks](engineering/docs/check-review.md#required-checks).
+
 ## First search
 
 In an empty directory outside Git, create a Rust file and find the payment call.

@@ -423,3 +423,6 @@ Structural search has no line here.
 | `results/*.json` | every sample |
 
 `named.py` first failed on a read-only copy of its own test run, and ran again by itself right after the others.
+
+See [experiment 047](../047-final-measurement/README.md#repeat-the-comparisons) for
+private work directories, retained indexes, and failure diagnostics on a rerun.

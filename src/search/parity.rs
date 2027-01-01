@@ -4,6 +4,8 @@
 //! experiments/037-tune-otp-juju, the names of experiments/040-symbol-repair and what final043.py of
 //! experiments/043-tune-gravitino-velox adds. That of its results is final043.py too.
 
+mod benchmark;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
@@ -23,7 +25,8 @@ use super::words::{exact_term, stems, terms};
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/recipe");
 
 fn read_json(path: &Path) -> Value {
-    serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
+    let data = fs::read(path).unwrap_or_else(|err| panic!("{}: {err}", path.display()));
+    serde_json::from_slice(&data).unwrap_or_else(|err| panic!("{}: {err}", path.display()))
 }
 
 /// The chunks and the definitions of a file in the form of the reference.
@@ -124,14 +127,29 @@ fn reference_counts_include_files_without_definitions() {
 #[test]
 #[ignore = "needs the benchmark repositories"]
 fn benchmark_trees() {
-    let dir = Path::new("experiments/_cache/019");
+    compare_trees(Path::new("experiments/_cache/019"), &benchmark::queries());
+}
+
+fn compare_trees(dir: &Path, expected: &BTreeMap<String, Vec<String>>) {
     let stems = fs::read_to_string(dir.join("stems.txt")).unwrap();
-    let wrong: Vec<_> = stems.lines().filter(|line| line.split_once(' ').is_none_or(|(a, b)| stem(a) != b)).collect();
+    assert!(!stems.trim().is_empty(), "empty stems.txt");
+    let wrong: Vec<_> = stems
+        .lines()
+        .filter(|line| {
+            let (word, expected) = line.split_once(' ').expect("missing stem");
+            assert!(
+                !word.is_empty() && !expected.is_empty() && !expected.contains(char::is_whitespace),
+                "invalid stem: {line}"
+            );
+            stem(word) != expected
+        })
+        .collect();
     println!("stems: {} of {} differ: {:?}", wrong.len(), stems.lines().count(), &wrong[..wrong.len().min(20)]);
 
     let mut table = Table::new();
-    for entry in fs::read_dir(dir.join("reference")).unwrap() {
-        let reference = read_json(&entry.unwrap().path());
+    for name in expected.keys() {
+        let reference = read_json(&dir.join("reference").join(format!("{name}.json")));
+        benchmark::check_files(&reference);
         count_reference(&mut table, &reference);
         let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
         let found = Rules::new(&root, false).walk().unwrap().into_iter();
@@ -157,6 +175,7 @@ fn benchmark_trees() {
             );
         });
     }
+    println!("{} trees compared", expected.len());
     for ((stage, extension), [files, different, rows]) in table.iter().filter(|(_, row)| row[1] > 0) {
         println!("TABLE {stage} .{extension}: {different} of {files} files differ, {rows} {stage}");
     }
@@ -232,17 +251,5 @@ fn the_results_match_the_prototype() {
 #[test]
 #[ignore = "needs the benchmark repositories"]
 fn benchmark_queries() {
-    let dir = Path::new("experiments/_cache/019");
-    for (scope, hidden) in [("ours", false), ("ours-hidden", true)] {
-        fs::create_dir_all(dir.join(scope)).unwrap();
-        for entry in fs::read_dir(dir.join("reference")).unwrap() {
-            let path = entry.unwrap().path();
-            let reference = read_json(&path);
-            let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
-            let index = Index::in_memory(&Rules::new(&root, hidden)).unwrap();
-            let queries = reference["queries"].as_array().unwrap().iter();
-            let queries: Vec<_> = queries.map(|query| stages(&index, query["query"].as_str().unwrap())).collect();
-            fs::write(dir.join(scope).join(path.file_name().unwrap()), json!(queries).to_string()).unwrap();
-        }
-    }
+    benchmark::export(Path::new("experiments/_cache/019"), benchmark::queries);
 }

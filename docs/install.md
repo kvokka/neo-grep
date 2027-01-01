@@ -50,7 +50,12 @@ The task checks the `SHA-256` checksum of each model and tokenizer before replac
 The task stops there. As with a network error or Ctrl-C, it removes the temporary file,
 keeps any previous copy and leaves completed downloads in `models/`.
 
-Check your connection and run `mise run fetch-models` again before building.
+If you see `Cannot install`, inspect the printed path with `ls -ld` and check write access to its parent.
+Each of the four paths must hold a readable file. A directory or a link to a directory blocks installation.
+Choose an unused backup name beside the conflict. Move the directory or the link itself there.
+Leave the link target and its contents in place. Keep previous files until you confirm the build.
+
+For a network error, check your connection. After fixing the problem, run `mise run fetch-models` again before building.
 Do the same if the build reports a missing file in `models/`.
 The task downloads and checks each file again.
 

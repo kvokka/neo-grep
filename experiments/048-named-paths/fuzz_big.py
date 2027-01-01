@@ -6,10 +6,22 @@ Usage: fuzz_big.py NG SEED ROUNDS. Each round writes four files and makes 40 com
 What ripgrep prints of a file that it leaves at a NUL byte depends on the files that the same thread has read before: a buffer
 that a long line made larger stays so, and more or fewer lines come out. So a difference counts only when a search of one file
 alone shows it too."""
+import signal
+import tempfile
 import os, random, re, shutil, subprocess, sys, time
 
 N, seed0, rounds = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-base = f"/tmp/ngbig-{os.getpid()}"
+
+
+# Reuse only a child of our private directory, even when a PID is reused.
+def interrupted(signum, _frame):
+    sys.exit(128 + signum)
+
+
+for sig in (signal.SIGHUP, signal.SIGTERM):
+    signal.signal(sig, interrupted)
+scratch = tempfile.TemporaryDirectory(prefix="ng-fuzz-")
+base = scratch.name + "/case"
 E = {k: v for k, v in os.environ.items() if not k.startswith("NG_")}
 E |= {"HOME": base, "NG_INDEX_DIR": base + "/cache", "NG_AUTO_INDEX": "0", "NG_TRACE": "1"}
 OLD = 1000000000
@@ -47,7 +59,8 @@ def run(p, a, **more):
 total = indexed = with_output = 0
 for s in range(seed0, seed0 + rounds):
     R = random.Random(s)
-    shutil.rmtree(base, ignore_errors=True)
+    if os.path.exists(base):
+        shutil.rmtree(base)
     os.makedirs(base + "/r/.git")
     for name in "abcd":
         with open(f"{base}/r/{name}", "wb") as f:
@@ -76,5 +89,5 @@ for s in range(seed0, seed0 + rounds):
                     print("  ng only", [x[:200] for x in g[0] if x not in r[0]][:5], "\n  rg only", [x[:200] for x in r[0] if x not in g[0]][:5])
                 print("  rg says", r[2][:300], "\n  files in", base)
                 sys.exit(1)
-shutil.rmtree(base)
+scratch.cleanup()
 print("ok", total, "indexed", indexed, "with output", with_output)

@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
         if (!strcmp(argv[i], "--")) argv[i] = NULL, cmds[count++] = argv + i + 1;
     double *v = calloc((size_t)count * 4 * n, sizeof *v);
     srand(48);
+    int codes[16];
     for (int round = -2; round < n; round++) {
         int order[16];
         for (int i = 0; i < count; i++) order[i] = i;
@@ -59,15 +60,18 @@ int main(int argc, char **argv) {
                 execvp(cmds[c][0], cmds[c]);
                 _exit(127);
             }
-            wait4(pid, &status, 0, &u);
+            if (pid < 0 || wait4(pid, &status, 0, &u) < 0) return perror("spawn"), 1;
             clock_gettime(CLOCK_MONOTONIC, &b);
-            if (!WIFEXITED(status) || WEXITSTATUS(status) > 2) return fprintf(stderr, "%s failed\n", cmds[c][0]), 1;
+            if (!WIFEXITED(status) || WEXITSTATUS(status) > 1) return fprintf(stderr, "%s failed\n", cmds[c][0]), 1;
+            codes[c] = WEXITSTATUS(status);
             if (round < 0) continue;
             v[(c * 4 + 0) * n + round] = (b.tv_sec - a.tv_sec) * 1e6 + (b.tv_nsec - a.tv_nsec) / 1e3;
             v[(c * 4 + 1) * n + round] = (u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1e6 + u.ru_utime.tv_usec + u.ru_stime.tv_usec;
             v[(c * 4 + 2) * n + round] = u.ru_maxrss;
             v[(c * 4 + 3) * n + round] = u.ru_minflt;
         }
+        for (int i = 1; i < count; i++)
+            if (codes[i] != codes[0]) return fprintf(stderr, "%s exit differs from baseline\n", cmds[i][0]), 1;
     }
     for (int c = 0; c < count; c++) {
         double *at = v + (size_t)c * 4 * n, draws[1000];

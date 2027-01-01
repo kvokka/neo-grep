@@ -7,7 +7,7 @@ compared at the strictest of three levels at which RUNS runs of ast-grep agree:
   files    the lines of every file, in their order
   records  the same with the keys of every object sorted; lists, so `labels` too, keep their order
 """
-import json, subprocess, sys
+import json, sys
 from collections import Counter
 from pathlib import Path
 
@@ -16,7 +16,7 @@ import measure  # noqa: E402
 
 
 def run(argv, cwd):
-    done = subprocess.run([*argv, "--json=stream"], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True)
+    done = measure.search([*argv, "--json=stream"], cwd)
     return done.returncode, done.stdout
 
 
@@ -46,3 +46,5 @@ for group in sys.argv[2].split(","):
         print(group, check, level, verdict, len(first[1]), flush=True)
 for key, n in sorted(total.items()):
     print("total", *key, n)
+if not total or any(verdict == "DIFFERENT" for _, verdict in total):
+    sys.exit("Missing or different structural results")

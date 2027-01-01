@@ -85,7 +85,8 @@ def run(cmd, cwd, env, output=None, ok=(0,)):
         _, status, usage = os.wait4(process.pid, 0)
         wall = (time.perf_counter() - started) * 1e3
     process.returncode = os.waitstatus_to_exitcode(status)
-    assert process.returncode in ok, (cmd, process.returncode)
+    if process.returncode not in ok:
+        raise RuntimeError((cmd[0], process.returncode))
     return {"wall": wall, "code": process.returncode, "cpu": (usage.ru_utime + usage.ru_stime) * 1e3, "rss": usage.ru_maxrss / 1024}
 
 
@@ -127,7 +128,8 @@ def build(cmd, cwd, env, ok):
     done.set()
     sampler.join()
     process.returncode = os.waitstatus_to_exitcode(status)
-    assert process.returncode in ok, err[-800:]
+    if process.returncode not in ok:
+        raise RuntimeError(err[-800:])
     rss = int(re.search(r"Maximum resident set size \(kbytes\): (\d+)", err)[1]) / 1024
     return {"wall": wall, "cpu": (usage.ru_utime + usage.ru_stime) * 1e3, "rss": rss, "tree": peak[0]}, err
 
@@ -188,7 +190,7 @@ def stage_trees(_repo):
     for repo, (source, *_) in REPOS.items():
         for tool in ("ng", "zvec"):
             if not tree_of(repo, tool).exists():
-                subprocess.run(["cp", "-a", "--reflink=auto", DATA / source, tree_of(repo, tool)], check=True)
+                subprocess.run(["cp", "-aH", "--reflink=auto", DATA / source, tree_of(repo, tool)], check=True)
 
 
 def stage_build(repo):
@@ -209,7 +211,8 @@ def stage_build(repo):
         for tool in in_turns(list(commands), round_):
             tree, env = tree_of(repo, tool), env_of(repo, tool)
             index = tree / ".zvec-grep" if tool == "zvec" else Path(env["NG_INDEX_DIR"])
-            shutil.rmtree(index, ignore_errors=True)
+            if index.exists():
+                shutil.rmtree(index)
             env_of(repo, tool)
             env |= {"NG_TRACE": "1"} | ({"NG_NO_INDEX": "1"} if tool == "ng-in-memory" else {})
             # zvec-grep ends with 1 when single files fail, as 3 binary fixtures of galaxy do; the rest is indexed
@@ -223,7 +226,7 @@ def stage_build(repo):
             elif tool.startswith("semble"):
                 files[tool] = len(json.loads(next(index.rglob("metadata.json")).read_text())["files"])
             elif tool == "zvec":
-                status = subprocess.run([ZG, "--status", "--color", "never"], cwd=tree, env=env, capture_output=True, text=True).stdout
+                status = subprocess.run([ZG, "--status", "--color", "never"], cwd=tree, env=env, capture_output=True, text=True, check=True).stdout
                 files[tool] = int(re.search(r"([\d,]+) / [\d,]+ files", status)[1].replace(",", ""))
                 files["zvec model"] = re.search(r"Embedding\s+(\S+)", status)[1]
     return {"samples": samples, "size": sizes, "files": files}
@@ -281,6 +284,7 @@ def stage_resident(repo):
     finally:
         for process in servers.values():
             process.kill()
+            process.wait()
         daemon(repo, False)
     return {"samples": samples, "idle": idle}
 

@@ -10,13 +10,25 @@ start outside of the repository, and some patterns need a byte outside of ASCII.
 common, and half of the repositories have a `.git` file with a relative path.
 """
 
+import signal
+import tempfile
 import os, random, shutil, subprocess, sys, re, time
 
 N = sys.argv[1]
 seed0 = int(sys.argv[2])
 rounds = int(sys.argv[3])
 hidden, absolute, ignored, ends = (mode in sys.argv[4:] for mode in ("hidden", "absolute", "ignored", "ends"))
-base = f"/tmp/ngfuzz-{os.getpid()}"
+
+
+# Reuse only a child of our private directory, even when a PID is reused.
+def interrupted(signum, _frame):
+    sys.exit(128 + signum)
+
+
+for sig in (signal.SIGHUP, signal.SIGTERM):
+    signal.signal(sig, interrupted)
+scratch = tempfile.TemporaryDirectory(prefix="ng-fuzz-")
+base = scratch.name + "/case"
 OLD = 1000000000
 names = ["a", "b", "src", "skip", ".h", "x.rs", "y.ts", "z.txt", ".c.rs", "w.log", "deep"]
 rules = [
@@ -225,7 +237,8 @@ codes = [0, 0, 0]
 used_after = 0
 for s in range(seed0, seed0 + rounds):
     R = random.Random(s)
-    shutil.rmtree(base, ignore_errors=True)
+    if os.path.exists(base):
+        shutil.rmtree(base)
     root = base + "/up/root"
     if ends and R.random() < 0.5:
         put(root + "/.git", "gitdir: .admin\n")
@@ -251,7 +264,7 @@ for s in range(seed0, seed0 + rounds):
                     os.utime(os.path.join(d, f), (OLD, OLD), follow_symlinks=False)
                 os.utime(d, (OLD, OLD))
             time.sleep(0.03)
-            b = subprocess.run([N, "index"] + (["--only", "text"] if hidden or ignored else []) + ["--hidden"] * hidden + ["--no-ignore"] * ignored, cwd=root, env=E, capture_output=True)
+            subprocess.run([N, "index"] + (["--only", "text"] if hidden or ignored else []) + ["--hidden"] * hidden + ["--no-ignore"] * ignored, cwd=root, env=E, check=True)
         else:
             for _ in range(R.randrange(1, 4)):
                 edit(R, root)
@@ -280,5 +293,5 @@ for s in range(seed0, seed0 + rounds):
                     print("  rg says", r[2].split(b"\n")[:3])
                     print("  ng says", [l for l in g[2].split(b"\n") if b"trace" not in l][:3])
                     sys.exit(1)
-shutil.rmtree(base)
+scratch.cleanup()
 print("ok", tot, "indexed", idx, "with --hidden", idx_hidden, "with -u", idx_ignored, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)

@@ -2,6 +2,7 @@
 
 From experiments/bench:  mise x -- uv run python ../019-recipe-port/compare.py [OURS_DIR]
 """
+import hashlib
 import json
 import sys
 from collections import Counter, defaultdict
@@ -24,6 +25,42 @@ def load(where):
         data = json.loads(f.read_text())
         out[f.stem] = data["queries"] if isinstance(data, dict) else data
     return out
+
+
+def verified(mode):
+    if mode not in ("ours", "ours-hidden"):
+        sys.exit("Select ours or ours-hidden")
+    marker = CACHE / "queries.sha256"
+    manifest = marker.read_bytes()
+    digests = dict(line.split("  ", 1)[::-1] for line in manifest.decode().splitlines())
+    expected = defaultdict(list)
+    for task in bench.load_tasks(bench.load_specs()):
+        expected[task["repo"]].append(task["query"])
+    expected["t3code"] = [row["query"] for row in t3.load_queries()]
+    if set(expected) != {*SPLIT["dev"], *SPLIT["test"], "t3code"} or not all(expected.values()):
+        sys.exit("Incomplete benchmark query inputs")
+    runs = {}
+    for scope in ("reference", "ours", "ours-hidden"):
+        selected = {}
+        for name, questions in expected.items():
+            path = f"{scope}/{name}.json"
+            data = (CACHE / path).read_bytes()
+            if hashlib.sha256(data).hexdigest() != digests.get(path):
+                sys.exit(f"Stale or incomplete export: {path}. Run benchmark_queries again.")
+            value = json.loads(data)
+            rows = value["queries"] if scope == "reference" else value
+            if [row["query"] for row in rows] != questions:
+                sys.exit(f"Missing or reordered queries in {path}")
+            for row in rows:
+                if not (isinstance(row["hits"], list) and isinstance(row["bm25f"], list)
+                        and isinstance(row["files"], dict) and row["terms"] is not None):
+                    sys.exit(f"Incomplete results in {path}")
+            selected[name] = rows
+        if scope in ("reference", mode):
+            runs[scope] = selected
+    if marker.read_bytes() != manifest:
+        sys.exit("Export changed during comparison. Retry after benchmark_queries finishes.")
+    return runs["reference"], runs[mode]
 
 
 def scores(runs, stage):
@@ -61,7 +98,7 @@ def agreement(ours, ref):
 
 
 if __name__ == "__main__":
-    ref, ours = load("reference"), load(sys.argv[1] if len(sys.argv) > 1 else "ours")
+    ref, ours = verified(sys.argv[1] if len(sys.argv) > 1 else "ours")
     for stage in ("bm25f", "hits"):
         a, b = scores(ours, stage), scores(ref, stage)
         print(f"\n| {stage} | ours | reference | difference |\n| --- | ---: | ---: | ---: |")

@@ -1,0 +1,217 @@
+---
+type: Guide
+title: Trace the original project checks
+description: Compare the recorded checks with later tests of the same revisions.
+tags: [verification, testing]
+---
+
+# Trace the original project checks
+
+Use the [original results](index-and-installation-checks.md#local-checks-before-the-revision-change)
+to establish what passed before the project recorded Engineering Principles.
+Use the comparisons below to see which defects the checks detect.
+
+## Original review
+
+The [plan at f6dd83a](https://github.com/kvokka/neo-grep/blob/f6dd83ae416544dfd7ad82fad5d77420098a28e7/ROADMAP.md)
+covers the checks, search contracts, private caches, and link exceptions.
+The [checks at ca1ce3d](https://github.com/kvokka/neo-grep/commit/ca1ce3d79f5da4a5bf7ab4d7a15b25099097cb00)
+added three Python tests to the project checks and a local hook.
+The [cache guide and examples at 9ef2d7c](https://github.com/kvokka/neo-grep/commit/9ef2d7c1259c9bd6b5f3e8e39670f8b55d4056aa)
+added six examples covering private storage, paths, switches, and competing builds.
+That change also removed the site address from the exclusions and moved the remaining exceptions into Lychee’s configuration.
+
+The checkpoints around the local checks on 2027-01-01 match the tree of
+[affe840](https://github.com/kvokka/neo-grep/commit/affe84080d7e9f46c045a7dfcbd4ee13d23c6158).
+The totals cover 118 Rust passes with two skips, three Python checks, 12 examples, and 22 hook checks.
+The [record change at e3acce7](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819f7ae6c3b866b78571ed199)
+changed `appliedCommit` alone and credits its parent with the passes.
+
+The checkpoints lack the original edits, commands, and individual failure logs between snapshots.
+They can’t identify every law finding, prove which mutations ran, or recover the responses from external sites.
+The record omits hosted results for that parent.
+
+## Later comparisons
+
+These observations come from separate disposable extracts made with `git archive` on Linux Arm64 on
+2027-01-01 Coordinated Universal Time (UTC), after the record change. Run the commands under `mise x --` with the project tools.
+Use a fresh private home and restore each input before the next case.
+The first comparisons use `f6dd83a` and its child `ca1ce3d`.
+
+### Site output
+
+Copy [the check tests](https://github.com/kvokka/neo-grep/blob/ca1ce3d79f5da4a5bf7ab4d7a15b25099097cb00/scripts/test_checks.py)
+to the earlier copy. There, import `unittest.TestCase` as `TimedCase` because the earlier examples lack that class.
+Keep the tasks and site checker from each revision.
+
+```sh
+python -B -m unittest scripts.test_checks.Checks.test_independent_docs
+python -B -m unittest scripts.test_checks.Checks.test_site_links
+python -B -m unittest scripts.test_checks.Checks.test_shared_pins
+```
+
+Each selection failed on the parent and passed on the child.
+For the first test, the site builder printed `failed-build` and exited 1.
+Cargo, Python and the prose checker logged their calls and returned success.
+The disposable `mise run docs --offline` must fail and still invoke both independent checks.
+Both revisions exited 1 and called the examples. The parent skipped prose. The child called `check-docs --offline`.
+
+For the second test, the builder returned success. Lychee 0.24.2 warned about unmatched patterns
+and the earlier checker accepted both missing pages. To isolate each failure, repeat `./docs/check.sh`
+with the test’s valid `#help` links in both pages before each change. Expect success in the first case and failure in the others.
+
+| Input in `docs/.vitepress/dist` | Exit on `f6dd83a` | Exit on `ca1ce3d` |
+| --- | --- | --- |
+| Both pages intact | 0 | 0 |
+| Remove `index.html` or truncate it to zero bytes | 0 each | 1 each, naming `index.html` |
+| Remove `indexes.md` or truncate it to zero bytes | 0 each | 1 each, naming `indexes.md` |
+| Link to `#bad-html` in HTML | 1 | 1 |
+| Link to `#bad-markdown` and `absent.md` in Markdown | 1 | 1 |
+| Break both formats together | 1, all three errors | 1, all three errors |
+
+### Pins and test isolation
+
+The third selection required Vale 3.33.2. It stopped at `linux-arm64-musl` on the parent.
+Comparing every Vale platform address in `mise.lock` with `mise.toml` also found 3.33.1 on
+`linux-x64-baseline`, `linux-x64-musl` and `linux-x64-musl-baseline`. All matched on the child.
+
+On `ca1ce3d`, repeat `test_shared_pins` with each change alone. Each exited 1 at the changed pin.
+The unchanged selection exited 0. These checks compare declarations without downloading artifacts.
+
+- Change the first ast-grep crate pin to `=0.51.3`.
+- Replace `@v` with `@old-v` in the shared job in each of the two workflow files for hooks and laws.
+- Shorten the site workflow revision by four characters.
+- Change its first digit from `5` to `0` in `docs/site.sh` or the video package’s update command.
+
+Run `NG_REFERENCE_DIR=export TEST_BUDGET_SECONDS=300 python -B scripts/test.py -E 'test(=probe)'`
+with a Cargo double. Return one test named `probe` for `nextest list`. Log the variable at both calls
+and fail `nextest run` if it survives. Resolve `mise which` from the tool path.
+Both calls inherited `export` on the parent and the runner exited 1. Both lacked it on the child and the runner exited 0.
+
+For Python, put an unused executable named `ng` on the path. In `probe.py`, derive `CheckBudget` from
+`docs.test_examples.Shop`. In `test_limit`, raise `SIGALRM` if the test installed a handler.
+Run `python -B -m unittest probe.CheckBudget.test_limit` with `TEST_BUDGET_SECONDS` set to 0 and then 300.
+Both runs should fail. The parent passed both without a timer. The child rejected zero at setup and raised
+`TimeoutError` on the signal. This exercises the handler without waiting for the deadline.
+
+### Structural queries
+
+Use the [fixture setup](https://github.com/kvokka/neo-grep/blob/ca1ce3d79f5da4a5bf7ab4d7a15b25099097cb00/tests/ast.rs)
+through the write of `other/broken.h`, including `src/nul.ts`. From each tree run ast-grep 0.51.4.
+
+```sh
+ast-grep run -p 'console.log($$$)' --json=stream
+ast-grep run -p 'console.log($$$)' -l markdown --json=stream
+ast-grep run -p 'throw new Error($M)' --json=stream
+```
+
+Both revisions returned 7, 2 and 12 matches for `log-any-language`, `md-meta` and `throw-any-language`.
+Each included `other/notes.md` at zero-based lines 2 and 4. The parent expected the archived counts
+of 5, 0 and 10. The child checks both lines and adds two to each count. The archive retains the original counts.
+The child moves the fixture out of Cargo’s target directory. To check the counts and the index,
+run this selection with the pinned models and the original `tests/fixtures/ast/queries.jsonl`.
+Then empty that file in each disposable copy and repeat.
+
+```sh
+mise run test -- --test ast -E 'test(=prefilter_and_index_do_not_change_the_result)'
+```
+
+With intact input the parent exited 100 because it found seven matches and expected five. The child passed.
+With empty input the parent passed without comparing a query. The child exited 100 with
+`no structural queries in queries.jsonl`. Each run selected one test and left out three.
+
+### Cache and agent examples
+
+Run `python -B -m unittest docs.test_examples.Shop.test_documented_settings` with the source and README
+from each revision. Each original page passed. With the `affe840` index guide, `9ef2d7c` missed the
+code span around `HOME`. The [parser at 192d8ee](https://github.com/kvokka/neo-grep/commit/192d8ee8c16013bb63f474581e0630d9d8c26f8d)
+and `affe840` accepted it. With a plain `HOME` heading, replace `An empty or missing` with `A missing`.
+The check should flag the missing empty value. It passed on `ca1ce3d` and failed on all three later revisions.
+
+Run `python -B -m unittest docs.test_examples.Shop.test_agent` with a disposable `ng mcp` double.
+Return the documented tools and parameter schemas, then a text result containing `shop.rs:3:5: charge(order)`.
+All four revisions passed. Raise the lower limit for `search.k` from 0 to 1.
+The earlier `ca1ce3d` check accepted it. Each later check rejected it. This tests the assertions alone.
+
+For the uninstall link, copy the line linking to `indexes.md#what-stays-on-disk` from `affe840`
+into a disposable `install.md`. Run `lychee --offline --include-fragments --no-progress install.md`.
+With [the guide at d13e0c8](https://github.com/kvokka/neo-grep/commit/d13e0c864bedd5864ef7bb58f1c9b58d9613d386),
+Lychee exited 2 with `Cannot find fragment`. With the restored heading at `affe840`, it exited 0.
+The earlier uninstall page linked to the file without a fragment.
+
+## After the record
+
+The [reference and output mutations](index-and-installation-checks.md#new-negative-checks) identify
+the missing collections, missing score and extra summary at `c1a5e64`.
+The [installation and writer checks](index-and-installation-checks.md#installation-and-shared-writes)
+compare invalid transfers, access errors, and overlapping builds.
+The [later regressions](index-recovery-regressions.md) trace publication failures, protocol mutations,
+process cleanup and incomplete records to their own revisions. None can establish an earlier run.
+
+## Required checks
+
+Use the [test prerequisites](../../README.md#test-prerequisites) and the four pinned files.
+Run from the project root. Keep the commit, counts, skipped tests, elapsed time, and errors with each result.
+
+```sh
+git rev-parse HEAD
+mise run test:checks -- -k Measurements -k Stages -k Batches -k Comparison -k test_replacement_failure
+mise run test -- -E 'binary(exact_review) & (test(/^finding_(12|19|21)_/) | test(prerequisites::)) | test(search::parity::benchmark::)'
+```
+
+For the external runs, see [experiment 019](../../experiments/019-recipe-port/README.md#verify-a-revision).
+The default checks use disposable trees. The [batch tests](../../scripts/test_batches.py) hold workers
+at pipes until the entire batch arrives. Check the calls, completions, and diagnostics together.
+The [measurement tests](../../scripts/test_measurements.py) supply a private home and replace the expensive tools.
+Don’t run an earlier cleanup script in your own directories.
+
+## Reconcile source links
+
+Use a clean checkout for each revision. Run `mise run docs` with web links.
+Keep the source totals apart from those for the built site. Repeat the source selection with
+the project’s version of `check-docs`. This command uses its list of text files and omits the same generated lockfiles.
+It prints the commit, page count, verbose occurrences, and totals. Keep the output outside the checkout.
+
+```sh
+git rev-parse HEAD
+mise x -- python -B - <<'PYTHON'
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(shutil.which("check-docs")).resolve().parent))
+import docs
+
+files = list(docs.project_files())
+skipped = docs.lockfiles(files)
+pages = [name for name in files if name not in skipped]
+print(len(pages), "pages", len(skipped), "lockfiles omitted", flush=True)
+subprocess.run(["lychee", "--cache", "--include-fragments", "--root-dir", ".",
+                "--no-progress", "--mode", "plain", "-v", "--format", "json",
+                "--", *pages], check=True, timeout=540)
+PYTHON
+```
+
+Match each unsupported occurrence to a file and line on that commit, including repeated addresses.
+Compare the sum with the full report. For a new occurrence, inspect its source and follow the reader’s link.
+Fix broken reader links. Check [the exceptions](../../lychee.toml) for machine inputs.
+
+On `942cb1a`, the source report counted 1,635 successes, 362 exclusions, five unsupported occurrences,
+and zero errors. Locate the five with these searches on both commits.
+
+```sh
+mise x -- rg -n -o -F -e '\nphp://stderr' -e '\nhttps://latest.nvm.sh' experiments/051-agent-names/names/names-opus-semble.jsonl
+mise x -- rg -n -F 'git+https' docs/site.sh video/introduction/package.json
+```
+
+- In the [prediction data](../../experiments/051-agent-names/names/names-opus-semble.jsonl), lines 481 and 485
+  contain the first string and 537 the second. The checker reads the last letter of the escaped newline
+  as part of the scheme. The path exception leaves this machine input out of the scan.
+- The [site script](../../docs/site.sh) on line 9 and the [video package](../../video/introduction/package.json)
+  on line 6 pin a Git dependency. The second string ends with an escaped quote.
+  Both package specifications count as exclusions. The checker still follows reader links in each file.
+
+Check that the report no longer lists those five as unsupported.
+A path exception removes a file before counting addresses. Don’t add three to the exclusion count.
+Keep any remaining unsupported occurrences in the report.

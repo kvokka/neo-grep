@@ -200,3 +200,6 @@ A tie again, with 200 rounds too: `-F zvec_never` 1.014 [0.995, 1.042], `--files
 5. **One line of 13 MB with `-o`, `-v` or a pattern without a limit**: wall 2.64 to 2.82, memory 0.99 to 1.00.
 6. **The walk** when little is printed: ties.
 7. `-b` on 20 MB with many matches: a tie, as before.
+
+See [experiment 047](../047-final-measurement/README.md#repeat-the-comparisons) for
+private work directories, retained indexes, and failure diagnostics on a rerun.

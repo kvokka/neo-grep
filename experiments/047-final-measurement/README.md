@@ -352,3 +352,33 @@ The partial files of the referee run before this one were not used.
 | `semantic.sh DIR`, `accuracy.sh DIR`, `equality.sh DIR` | stages 5 and 6; 7; 8 |
 | `tables.py exact`, `tables.py semantic` | [tables-exact.md](results/tables-exact.md), [tables-semantic.md](results/tables-semantic.md) |
 | `results/*.json` | every sample |
+
+## Repeat the comparisons
+
+Use a disposable checkout. The commands replace the named result files and logs.
+Keep the data trees and the experiment caches separate. Set up the pinned tools with mise,
+put the release binary at `experiments/_cache/047r/ng`, and compile [spawn.c](spawn.c)
+to `experiments/_cache/047r/bin/spawn`. From the checkout root run:
+
+```sh
+X=$PWD/experiments
+E=$X/047-final-measurement
+mise x -- "$E/stage.sh" index sh "$E/index.sh"
+mise x -- "$E/exact.sh" "$X"
+```
+
+Each of the fourteen t3code builds starts empty. The last build and the eight held-out indexes
+stay together. `text.current` records that directory for later stages. The caller’s `NG_INDEX_DIR`
+and older indexes stay intact. Run `semantic.sh` with the same argument as `exact.sh` to prepare
+private copies of the 029 trees and retain the final indexes under the path in `semantic.current`.
+Run [rss.sh](rss.sh) in the cache after those stages. Keep the cache and temporary space outside
+t3code. Allow room for two copies of each semantic tree. Keep a completed directory until every
+reader has finished. Use separate checkouts for simultaneous result sets.
+
+The accuracy jobs, named files, fresh executable copy, and each fuzz worker use disposable space.
+The commands stop on setup, copy, build, or measurement errors. Check the named stage’s log or
+the worker’s seed, mode, and output. An unsuccessful batch waits for all its children and fails.
+A search with no matches or the invalid pattern in cpp-06 can give the same nonzero status on both sides.
+A timing sample must agree with the reference status. A difference in answers fails the comparison
+after the table. File and key order still follow the rules of the individual comparisons.
+The published measurements above predate these checks.

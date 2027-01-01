@@ -108,7 +108,7 @@ finished at `2027-01-01T18:45:21Z` on version `0.1.0`. The tool list excluded th
 The operator verified the retry digests, release lookups, nono answers, and source checksum.
 The [earlier review](https://github.com/kvokka/neo-grep/blob/71b7ad5b6bfaede4ff69c294a04c5e728fa99649/engineering/docs/index-and-installation-checks.md#linux-installation-records) links each result. The public files omit the binary digest.
 All eight collision pairs matched. The contention check skipped semantic search.
-The traces for the four semantic reads couldn’t rule out a late fallback to memory. See the [later regression](index-recovery-regressions.md#new-comparisons).
+The traces couldn’t rule out a fallback to memory on four semantic reads. They contribute nothing to the [19 indexed comparisons](#indexes-and-offline-answers). See the [later regression](index-recovery-regressions.md#new-comparisons).
 
 The [earlier Linux run](https://github.com/kvokka/neo-grep/blob/39f7611a44732876acc0aeb6248c938061361eb0/installation-time.txt)
 on [d4011d8](https://github.com/kvokka/neo-grep/commit/d4011d8efc9ac510244b14377b6bc48840c05283)
@@ -330,7 +330,7 @@ This check covers the exact query. It doesn’t establish a new verification tim
 
 ## Earlier review scope
 
-The project checks below ran on Linux Arm64 on 2027-01-01.
+The project checks below ran on Linux Arm64 on 2027-01-01. See [later comparisons on the original revisions](check-review.md).
 
 | Area | Evidence at or before `affe840` | Later corrections |
 | --- | --- | --- |

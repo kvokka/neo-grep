@@ -2,6 +2,8 @@
 //! `review_2` are from experiments/046-astra-review-2.
 
 pub mod common;
+#[path = "exact_review/prerequisites.rs"]
+mod prerequisites;
 #[path = "exact_review/review_2.rs"]
 mod review_2;
 
@@ -285,19 +287,20 @@ fn finding_12_a_build_with_a_hole_is_not_published() {
     f.write("d/f", "needle\n").write("keep", "abc\n");
     let mode = |mode| fs::set_permissions(f.root.join("d"), fs::Permissions::from_mode(mode)).unwrap();
     mode(0o000);
-    if fs::read_dir(f.root.join("d")).is_ok() {
-        eprintln!("root can read everything: skipped");
-        return mode(0o755);
-    }
+    prerequisites::denied(fs::read_dir(f.root.join("d")));
     check_refused(&f, "Permission denied");
+    assert!(!fs::read_dir(f.index_dir()).unwrap().any(|f| f.unwrap().path().extension().is_some_and(|e| e == "idx")));
     assert_eq!(f.ng(&["needle"]).output.code, Some(2), "ripgrep fails on the directory too");
     mode(0o755);
     check_walked(&f, &["needle"], &["d/f:1:needle"]);
     f.index();
     check(&f, &["needle"], &["d/f:1:needle"]);
     mode(0o000);
+    prerequisites::denied(fs::read_dir(f.root.join("d")));
     assert_eq!(f.ng(&["needle"]).output.code, Some(2), "the index must not hide the error");
     mode(0o755);
+    f.index();
+    check(&f, &["needle"], &["d/f:1:needle"]);
 }
 
 #[test]
@@ -402,26 +405,35 @@ fn finding_19_errors_do_not_hide_results() {
     check_in(&f, "", &["-g", "*.nothing", "abc"], 2, &[]);
 
     fs::set_permissions(f.root.join("f"), fs::Permissions::from_mode(0o000)).unwrap();
-    if fs::read(f.root.join("f")).is_err() {
-        check_in(&f, "", &["abc"], 2, &["d/f:1:abc"]);
-        check_in(&f, "", &["absent"], 2, &[]);
-        f.index();
-        check_in(&f, "", &["absent"], 2, &[]);
-    }
+    prerequisites::denied(fs::read(f.root.join("f")));
+    check_in(&f, "", &["abc"], 2, &["d/f:1:abc"]);
+    check_in(&f, "", &["absent"], 2, &[]);
+    f.index();
+    check_in(&f, "", &["abc"], 2, &["d/f:1:abc"]);
+    check_in(&f, "", &["absent"], 2, &[]);
+    fs::set_permissions(f.root.join("f"), fs::Permissions::from_mode(0o600)).unwrap();
+    f.index();
+    check(&f, &["abc"], &["d/f:1:abc", "f:1:abc"]);
 }
 
 #[test]
 fn finding_21_headings_on_a_terminal() {
     let f = Fixture::new("f21");
     f.write("a", "needle\n").write("b", "needle\n").index();
-    // `script` gives the command a terminal.
     let mut command = f.command("script", "");
-    command.args(["-qec", &format!("{} grep needle 2>/dev/null", env!("CARGO_BIN_EXE_ng")), "/dev/null"]);
-    let Ok(out) = command.env("TERM", "dumb").output() else {
-        eprintln!("no `script` on PATH: skipped");
-        return;
-    };
-    assert_eq!(String::from_utf8_lossy(&out.stdout).replace('\r', ""), "a\n1:needle\n\nb\n1:needle\n");
+    command.env("TERM", "dumb").env("NG", env!("CARGO_BIN_EXE_ng")).args([
+        "-qec",
+        r#"test -t 1 && echo tty && exec "$NG" grep needle 2>/dev/null"#,
+        "/dev/null",
+    ]);
+    let out = command.output().expect(prerequisites::TERMINAL);
+    assert!(out.status.success(), "{}: {out:?}", prerequisites::TERMINAL);
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout).replace('\r', ""),
+        "tty\na\n1:needle\n\nb\n1:needle\n",
+        "{}",
+        prerequisites::TERMINAL
+    );
 }
 
 #[test]

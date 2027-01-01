@@ -1,12 +1,17 @@
 """Cases of named files that 049 did not have: context and other flags that print in a way of their own, and what is still read whole.
 
-Usage: flags.py OUT.json ROUNDS      (through stage.sh of 047, after named.py of 049, which makes the files)
+Usage: flags.py OUT.json ROUNDS      (through stage.sh of 047, using the same inputs as named.py of 049)
 """
-import os, sys
+import sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "047-final-measurement"))
-import measure  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "049-final-measurement-2"))
+from named import measure, prepare
+
+scratch = tempfile.TemporaryDirectory()
+D = Path(scratch.name)
+prepare(D, "050")
 
 D = Path(os.environ["NG"]).parent / "big"
 CASES = {

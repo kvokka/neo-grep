@@ -105,10 +105,11 @@ def stage_equal(repo):
     queries = [json.loads(line)["query"] for line in (cost.EXP / cost.REPOS[repo][1]).read_text().splitlines()]
     different = []
     for query in queries:
-        printed = [subprocess.run([ng, *cost.ask("ng", query)[1:]], cwd=tree, env=env, capture_output=True, text=True).stdout for ng in (NG, MAIN)]
+        printed = [subprocess.run([ng, *cost.ask("ng", query)[1:]], cwd=tree, env=env, capture_output=True, text=True, check=True).stdout for ng in (NG, MAIN)]
         if not printed[0] == printed[1] == server.search(query)[0].replace("No matches", ""):
             different.append(query)
     server.process.kill()
+    server.process.wait()
     print(repo, len(queries), "queries,", len(different), "different", different)
     return {"queries": len(queries), "different": different}
 
@@ -133,6 +134,7 @@ def serve(repo, work):
     finally:
         for server in (mcp, *sembles.values()):
             server.process.kill()
+            server.process.wait()
         cost.daemon(repo, False)
 
 
@@ -210,6 +212,7 @@ def stage_edit(repo):
         path.write_bytes(original)
         for server in (mcp, *sembles.values()):
             server.process.kill()
+            server.process.wait()
     return {"rows": rows}
 
 
@@ -227,6 +230,7 @@ def stage_memory(repo):
     time.sleep(10)
     idle_cpu = cost.ticks(server.process.pid) - before
     server.process.kill()
+    server.process.wait()
     print(repo, [(r["calls"], round(r["rss"])) for r in rows], "idle CPU in 10 s:", idle_cpu)
     return {"rows": rows, "idle_cpu": idle_cpu, "queries": len(queries)}
 
@@ -270,10 +274,11 @@ def stage_child(repo):
                 if kind == "server":
                     row = server.call(tool, **arguments)[1]
                 else:
-                    row = cost.run([NG, *line], tree, env, "/tmp/030-child.out", (0, 1))
+                    row = cost.run([NG, *line], tree, env, cost.WORK / "030-child.out", (0, 1))
                 if round_ >= 0:
                     rows.append({"call": " ".join(line), "kind": kind, "wall": row["wall"]})
     server.process.kill()
+    server.process.wait()
     for call in dict.fromkeys(r["call"] for r in rows):
         print(repo, call, {k: round(statistics.median(r["wall"] for r in rows if (r["call"], r["kind"]) == (call, k)), 2) for k in ("server", "command")})
     return {"rows": rows}
