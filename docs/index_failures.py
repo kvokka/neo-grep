@@ -141,6 +141,9 @@ class IndexFailures:
         self.assertNotEqual(self.semantic.stat().st_ino, before[self.semantic][0])
 
     def test_damaged_reuse(self):
+        # Keep generated indexes out of the walk so the last outline belongs
+        # to the unchanged source that the next build will reuse.
+        (self.shop / ".ignore").write_text("*\n!shop.rs\n")
         self.shared_repo()
         self.run_ng("ng index")
         with self.semantic.open("r+b") as data:
@@ -150,6 +153,7 @@ class IndexFailures:
             data.write(bytes([last ^ 1]))
         built = self.run_ng("ng index --only semantic", NG_TRACE="1")
         self.assertEqual(built.stderr.count("ng trace: start:"), 2, built.stderr)
+        self.assertIn("0 files reused, 1 made", built.stderr)
         self.check_finished()
 
     def test_extra_index_failures(self):
