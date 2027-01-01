@@ -1,0 +1,41 @@
+# Candidate 1234567890abcdef1234567890abcdef12345678
+# Open the disposable shell. Resume here on a second start.
+(cd /demo/state/neo-grep-example && env -i HOME=/demo/state/neo-grep-example/home TMPDIR=/demo/state/neo-grep-example/tmp PATH=/demo/state/neo-grep-example/bin:/demo/state/neo-grep-example/no-curl:/bin:/usr/bin sh -i)
+
+# In a new stand, clone the candidate and verify the commit before trust.
+git clone --no-local --no-checkout /demo/candidate neo-grep
+cd neo-grep
+git fetch origin 1234567890abcdef1234567890abcdef12345678
+git checkout --detach 1234567890abcdef1234567890abcdef12345678
+git rev-parse HEAD
+# Compare with the candidate above and review the checkout before continuing.
+mise trust
+mise install
+# Expect a missing curl error. This PATH applies to one command only.
+PATH="$HOME/../no-curl" mise run fetch-models
+command -v curl
+# Press Ctrl-C during a transfer. Check models/ for partial files.
+CURL_HOME="$HOME/../slow" mise run fetch-models
+# Retry at normal speed.
+mise run fetch-models
+mise x -- cargo build --locked --release
+export PATH="$PWD/target/release:$PATH"
+ng --version
+# For an offline check on a fresh stand, complete the build above first.
+# Start a shell in a new network namespace.
+cd "$HOME/../search"
+# Compare readlink /proc/self/ns/net before and after unshare. The IDs must differ.
+unshare --user --map-root-user --net sh -i
+
+# If unshare is missing or denied, exit to the host and run the nono command there.
+# Keep --profile default so nono does not inherit access to the audit directory.
+# If nono cannot write its log or reports an overlap with protected state,
+# export XDG_STATE_HOME in the host shell and retry. Use a private directory
+# outside /tmp, the host's temporary directory and the stand profile.
+XDG_STATE_HOME=${XDG_STATE_HOME:-/demo/state/neo-grep-example} nono run --profile default --block-net --allow /demo/state/neo-grep-example/search --allow /demo/state/neo-grep-example/tmp --read-file /demo/state/neo-grep-example/neo-grep/target/release/ng -- env -i HOME=/demo/state/neo-grep-example/home TMPDIR=/demo/state/neo-grep-example/tmp PATH=/demo/state/neo-grep-example/neo-grep/target/release:/bin:/usr/bin /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
+# Check that nono reports "net  outbound blocked" before you continue.
+# If neither method works or the launcher fails, stop. Offline use is unverified.
+# In the isolated shell, check command -v ng and ng --version.
+# Follow docs/first-search.md here. Compare shop.rs byte for byte before and after.
+# Exit all shells you opened and confirm they stopped before reporting results.
+# The workflow runs stand:down on the host.
