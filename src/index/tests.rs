@@ -239,3 +239,23 @@ fn global_rules_that_depend_on_the_current_directory() {
         assert_eq!(is_cwd_free(rule, cwd, |name| name == "there"), expected, "{rule} in {cwd}");
     }
 }
+
+#[test]
+fn a_substituted_temporary_file_is_never_published_or_removed() {
+    for fail in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index");
+        std::fs::write(&path, "old").unwrap();
+        let result = publish(&path, |_| {
+            let name = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).find(|p| p != &path).unwrap();
+            std::fs::rename(&name, dir.path().join("moved"))?;
+            std::fs::write(&name, "unrelated")?;
+            if fail { Err(io::Error::other("write failed")) } else { Ok(()) }
+        });
+        assert!(result.is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"old");
+        assert!(
+            std::fs::read_dir(dir.path()).unwrap().any(|e| std::fs::read(e.unwrap().path()).unwrap() == b"unrelated")
+        );
+    }
+}

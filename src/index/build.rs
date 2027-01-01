@@ -1,7 +1,7 @@
 use std::ffi::OsStr;
 use std::fs::{File, TryLockError};
 use std::io::{self, Write};
-use std::os::unix::fs::{FileExt, OpenOptionsExt};
+use std::os::unix::fs::{FileExt, MetadataExt};
 use std::path::{Path, PathBuf};
 
 use super::freshness::par_filter_map;
@@ -56,15 +56,29 @@ pub fn lock(root: &Path, path: &Path, build_text: bool) -> io::Result<Option<(Fi
     Ok(Some((launch, shared)))
 }
 
-/// Creates a file to write that only the user can read: the index of a private file tells its content. Never writes to
-/// what is at `path` already: that can have another mode, or be a link to somewhere else.
-pub fn create_private(path: &Path) -> io::Result<File> {
-    if let Err(err) = std::fs::remove_file(path)
-        && err.kind() != io::ErrorKind::NotFound
-    {
-        return Err(err);
+/// Write beside the destination, under the writer lock. Check that the directory entry still
+/// points to our open file before either publishing it or removing it after an error.
+pub fn publish(path: &Path, write: impl FnOnce(&File) -> io::Result<()>) -> io::Result<()> {
+    let directory = path.parent().unwrap_or(Path::new("."));
+    let temp = tempfile::Builder::new().prefix(".ng-").rand_bytes(16).tempfile_in(directory)?;
+    let (file, name) = temp.keep()?;
+    let check = || {
+        let owned = file.metadata()?;
+        let entry = name.symlink_metadata()?;
+        if (owned.dev(), owned.ino()) != (entry.dev(), entry.ino()) {
+            return Err(invalid("temporary index was replaced"));
+        }
+        Ok(())
+    };
+    let result = write(&file).and_then(|()| {
+        check()?;
+        std::fs::rename(&name, path)
+    });
+    if result.is_err() {
+        check()?;
+        std::fs::remove_file(name)?;
     }
-    File::options().create_new(true).read(true).write(true).mode(0o600).open(path)
+    result
 }
 
 /// Whether the index of `root` at `path` still serves well enough to keep. The semantic indexes of the repository are
@@ -101,11 +115,12 @@ pub fn build_ignored(root: &Path, path: &Path) -> io::Result<()> {
         [Some(index), hidden].iter().flatten().flat_map(|index| index.skipped(|flags| flags != FLAG_HIDDEN)).collect();
     let path = ignored_path(path);
     let built = build_part(root, &path, &starts, Part::Ignored);
-    if built.as_ref().is_err_and(|err| err.kind() == io::ErrorKind::FileTooLarge) {
+    if let Err(error) = &built
+        && let Some(cause) = error.get_ref()
+        && cause.is::<IgnoredLimit>()
+    {
         // Empty: no query asks for it again. Not emptied in place, where a search can be reading the old one.
-        let tmp = path.with_added_extension("tmp");
-        create_private(&tmp)?;
-        std::fs::rename(&tmp, &path)?;
+        publish(&path, |_| Ok(()))?;
     }
     built
 }
@@ -115,8 +130,20 @@ pub fn is_refused(path: &Path) -> bool {
     ignored_path(path).metadata().is_ok_and(|meta| meta.len() == 0)
 }
 
+// A filesystem can also report FileTooLarge (EFBIG). Only our own limit merits a marker.
+#[derive(Debug)]
+struct IgnoredLimit;
+
+impl std::fmt::Display for IgnoredLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("there is too much in them")
+    }
+}
+
+impl std::error::Error for IgnoredLimit {}
+
 pub(super) fn too_large() -> io::Error {
-    io::Error::new(io::ErrorKind::FileTooLarge, "there is too much in them")
+    io::Error::new(io::ErrorKind::FileTooLarge, IgnoredLimit)
 }
 
 /// Writes one index file for the trees at `starts`.
@@ -181,40 +208,44 @@ fn build_part(root: &Path, path: &Path, starts: &[PathBuf], part: Part) -> io::R
     let files = Table::new(&files)?;
     let tables = [files.blocks()?, Table::new(&dirs)?, Table::new(&pruned)?, Table::new(&rules)?];
 
-    let tmp = path.with_added_extension("tmp");
-    let mut out = create_private(&tmp).map(io::BufWriter::new)?;
-    out.write_all(&[0; HEADER_LEN])?;
-    let sections = || tables.iter().flat_map(|table| [&*table.rows, table.paths.as_bytes()]);
-    [&*files.rows, files.paths.as_bytes()].into_iter().chain(sections()).try_for_each(|part| out.write_all(part))?;
-    // Written as they are joined: all of them in memory would double what the build takes.
-    let mut dict = Vec::new();
-    let mut offset = 0u64;
-    join_postings(&lists, |gram, data| {
-        let len = u32::try_from(data.len()).map_err(|_| invalid("posting list is too long"))?;
-        dict.extend_from_slice(&gram.to_le_bytes());
-        dict.extend_from_slice(&len.to_le_bytes());
-        dict.extend_from_slice(&offset.to_le_bytes());
-        dict.extend_from_slice(&posting_sum(gram, data).to_le_bytes());
-        offset += data.len() as u64;
-        out.write_all(data)
-    })?;
-    let mut top = Vec::new();
-    for (n, block) in (0u64..).zip(dict.chunks(BLOCK * DICT_ENTRY)) {
-        top.extend_from_slice(&block[..4]);
-        top.extend_from_slice(&checksum(n, block).to_le_bytes());
-    }
-    out.write_all(&top)?;
-    out.write_all(&dict)?;
+    publish(path, |file| {
+        let mut out = io::BufWriter::new(file);
+        out.write_all(&[0; HEADER_LEN])?;
+        let sections = || tables.iter().flat_map(|table| [&*table.rows, table.paths.as_bytes()]);
+        [&*files.rows, files.paths.as_bytes()]
+            .into_iter()
+            .chain(sections())
+            .try_for_each(|part| out.write_all(part))?;
+        // Written as they are joined: all of them in memory would double what the build takes.
+        let mut dict = Vec::new();
+        let mut offset = 0u64;
+        join_postings(&lists, |gram, data| {
+            let len = u32::try_from(data.len()).map_err(|_| invalid("posting list is too long"))?;
+            dict.extend_from_slice(&gram.to_le_bytes());
+            dict.extend_from_slice(&len.to_le_bytes());
+            dict.extend_from_slice(&offset.to_le_bytes());
+            dict.extend_from_slice(&posting_sum(gram, data).to_le_bytes());
+            offset += data.len() as u64;
+            out.write_all(data)
+        })?;
+        let mut top = Vec::new();
+        for (n, block) in (0u64..).zip(dict.chunks(BLOCK * DICT_ENTRY)) {
+            top.extend_from_slice(&block[..4]);
+            top.extend_from_slice(&checksum(n, block).to_le_bytes());
+        }
+        out.write_all(&top)?;
+        out.write_all(&dict)?;
 
-    let mut header = MAGIC.to_vec();
-    let lens = [&files].into_iter().chain(&tables).flat_map(|table| [u64::from(table.len()), table.paths.len() as u64]);
-    for n in lens.chain([(dict.len() / DICT_ENTRY) as u64, offset, built]) {
-        header.extend_from_slice(&n.to_le_bytes());
-    }
-    header.extend_from_slice(&sections().chain([&*top]).fold(0, checksum).to_le_bytes());
-    header.extend_from_slice(&checksum(0, &header).to_le_bytes());
-    let out = out.into_inner()?;
-    out.write_all_at(&header, 0)?;
-    out.sync_data()?;
-    std::fs::rename(&tmp, path)
+        let mut header = MAGIC.to_vec();
+        let lens =
+            [&files].into_iter().chain(&tables).flat_map(|table| [u64::from(table.len()), table.paths.len() as u64]);
+        for n in lens.chain([(dict.len() / DICT_ENTRY) as u64, offset, built]) {
+            header.extend_from_slice(&n.to_le_bytes());
+        }
+        header.extend_from_slice(&sections().chain([&*top]).fold(0, checksum).to_le_bytes());
+        header.extend_from_slice(&checksum(0, &header).to_le_bytes());
+        let out = out.into_inner()?;
+        out.write_all_at(&header, 0)?;
+        out.sync_data()
+    })
 }

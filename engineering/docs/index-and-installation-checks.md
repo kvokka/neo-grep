@@ -12,19 +12,19 @@ For each result, check the revision before comparing runs.
 
 ## Linux installation records
 
-The [clean Linux run](https://github.com/kvokka/neo-grep/blob/39f7611a44732876acc0aeb6248c938061361eb0/installation-time.txt)
+The [Linux run](https://github.com/kvokka/neo-grep/blob/39f7611a44732876acc0aeb6248c938061361eb0/installation-time.txt)
 on [d4011d8](https://github.com/kvokka/neo-grep/commit/d4011d8efc9ac510244b14377b6bc48840c05283)
 finished at `2027-01-01T14:41:11Z` on version `0.1.0`.
-The timestamp changed in the [installation guide](../../docs/install.md) since that run.
-The prerequisites, commands, recovery steps, isolation requirements, and expected results still match.
+It confirms the offline answers and source checksum. The effective configuration and executable paths remain open.
+Keep the [installation record](../../docs/install.md) until a fresh run verifies the complete procedure.
 
-1. In the clean checkout, `git rev-parse HEAD` returned the full candidate hash. `mise install` completed at `61/61`.
+1. In the checkout, `git rev-parse HEAD` returned the full candidate hash. The `61/61` result from `mise install`
+   doesn’t identify the configuration sources or show that the selections match the 19 project tools.
    The first download attempt reported missing curl. The operator interrupted a slow transfer and ran
    `mise run fetch-models` again. The [download task](../../scripts/fetch-models.sh) checks the two models
    and their tokenizers using four pinned digests.
 2. `mise x -- cargo build --locked --release` finished in three minutes and 18 seconds. The release printed `ng 0.1.0`.
-   The [stand instructions](../../scripts/stand.py) put that release first on `PATH` and require
-   `command -v ng` before and after isolation. The transcript gives the versions but omits absolute paths.
+   The transcript omits the absolute paths. Matching versions alone can’t identify a binary.
 3. The host denied `unshare`. The operator used the printed nono command with the default profile and
    `--block-net`. The launcher reported `net  outbound blocked` and the isolated shell opened.
    It printed `ng 0.1.0` and ran the [first search](../../docs/first-search.md) checks.
@@ -64,6 +64,8 @@ after the first instruction if it still came before the shell block.
 - On `a264a12`, `test_linux_build` accepted the January record. It failed without the line, with a second copy
   at the end, inside an HTML comment, after the first instruction, or after the first shell command.
   It also failed with `2026-12-31T13:43:18Z`, with `12` seconds in place of `11`, or with version `0.1.1`.
+- On `e2563f0`, the same check accepted the prior record. It rejected a missing entry, a duplicate
+  and a timestamp with `19` seconds in place of `18`.
 - Removing `--locked` from the README alone passed the old check and failed on `a264a12`.
   The check now requires the same build in the README and the guide. The [site check](../../docs/check_install.py) compares the first shell block
   with the home page. `test_profile` checks the commands that the stand prints.
@@ -141,14 +143,39 @@ The project checks below ran on Linux Arm64 on 2027-01-01.
 | Shared data, external tools and recovery | The earlier checks covered a private cache and simultaneous builds from one directory. | [Transfer recovery](https://github.com/kvokka/neo-grep/commit/5f90f0fadeece78186e62ccb69278c52c3180ebd) and [stand recovery](https://github.com/kvokka/neo-grep/commit/3c85f50de341e1b8bc884ba4f755c29e6805ee8f) now also cover [invalid files](../../scripts/test_tasks.py) and [missing access](../../scripts/test_stand.py). |
 | Search results and agent calls | The earlier examples checked tool schemas and replies. | [Reference and cancellation checks](https://github.com/kvokka/neo-grep/commit/c1a5e64bdc666a8a52339738226bed7c28f77fa2) cover missing inputs, unexpected output, and child capacity. See [when cancellation takes effect](../../docs/agents.md#cancel-a-call). |
 
-[Commit e3acce7](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819f7ae6c3b866b78571ed199)
-reports that project checks, web documentation and shared hooks
-passed on its parent `affe840`. The GitHub Actions and check run queries for that parent returned zero runs.
-The available evidence lacks the original logs, totals, times, and itemized review. A later run can’t verify the earlier execution.
+### Local checks before the revision change
+
+The [parent](https://github.com/kvokka/neo-grep/commit/affe84080d7e9f46c045a7dfcbd4ee13d23c6158)
+and [record update](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819f7ae6c3b866b78571ed199)
+name T3 review loop `3dcb021013df28d7a476b5bd4174923b`.
+The local checkpoints at 06:55:49 and 06:59:27 UTC both have parent `affe840` and its exact Git tree
+`b9d15f5cdee50575e15267d4a9d7748be5a087c4`.
+The tree was clean before and after the second round. Each step’s completion marker records `0 0`.
+The times below come from the start and finish markers on 2027-01-01, in UTC.
+
+| Step | Time | Local result |
+| --- | --- | --- |
+| `ci-2` | 06:55:54–06:57:22 | [Project checks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/tasks.toml) passed in 87.33 seconds. Rust passed 118 tests and skipped two. Three Python checks passed. |
+| `check-2-1` | 06:57:23–06:57:43 | `mise run docs` passed in 20.32 seconds with 12 examples. `check-docs` ran with web links enabled. It reported 1,410 successes, 362 exclusions, five unsupported targets and zero errors. |
+| `check-2-2` | 06:57:44–06:59:15 | [Hooks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/hk.pkl) selected 2,865 files. All 22 checks passed, including the project checks with the same counts, 12 examples and one guide test with 119 others filtered out. |
+| `check-2-3` | 06:59:16–06:59:25 | The laws report linked nine documents at `affe840`. The advisory report found four vulnerabilities in Python and yq with no release that fixed them. |
+
+The [two benchmark tests](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/src/search/parity.rs)
+require external repositories. The source link check warned about five inputs with no files.
+The [site checks](https://github.com/kvokka/neo-grep/blob/affe84080d7e9f46c045a7dfcbd4ee13d23c6158/docs/check.sh)
+ran offline, with 686 HTML and 36 Markdown successes, 73 and two exclusions respectively, and zero errors.
+These totals don’t prove a fresh request to every site.
+The advisory report covered 17 tools, three actions and two Bun lockfiles. It lacked sources for Rust, FFmpeg
+and the harness plugins and omitted Cargo and uv lockfiles.
+
+At 07:00:48 UTC, `e3acce7` changed only `appliedCommit`. Its message attributes the first three passes to its parent.
+Only the reporting output names that revision directly. The snapshots don’t establish the state of every file
+between checkpoints. GitHub Actions and check run queries returned zero runs for the parent.
+The original itemized review and mutation evidence remain incomplete. Later checks can’t fill those gaps.
 
 ## New negative checks
 
-The available evidence lacks the original mutation logs. In a disposable copy of `c1a5e64` with both pinned models,
+In a disposable copy of `c1a5e64` with both pinned models,
 the following selection passed five tests and skipped 119.
 
 ```sh
@@ -194,25 +221,29 @@ One child never opened its pipe. One automatic build didn’t create its launch 
 The builds exchanged the executable at `target/debug/ng`. Replacing a running server’s executable in a disposable
 directory also made its next child launch fail. A third pass of ten rounds succeeded.
 
-For a repeatable run, build once with `mise x -- cargo build --locked`. Copy `target/debug/ng` to a private
-directory and set `PATH_FOR_NG` to its absolute directory. Run the two commands concurrently, each in a loop
-of 20 iterations. Restrict both loops to the same two CPUs with one busy process per CPU.
-
-```sh
-mise x -- python -B -m unittest docs/test_examples.py -k test_concurrent_build -k test_shared_
-mise run test -- -E 'test(=a_cancelled_call_ends_without_an_answer) | test(=an_indexed_search_replies_before_the_next_cancellation)'
-```
-
+The next run used a private copy of the development build for the examples.
+It bypassed the competing build in the examples task. The two loops ran 20 times on the same two CPUs
+with a busy process on each.
 From `12:19:21 UTC` to `12:19:51 UTC`, all 100 writer and 40 [Model Context Protocol test](../../tests/mcp.rs) executions passed.
 The Rust filter skipped 122 tests per round. The writer waits at a named pipe in its private Git configuration.
 The tests check that it still runs when competitors finish. The [client](../../tests/common/mod.rs) checks reply
 IDs and drains output on shutdown. The server didn’t reply to cancelled queued or running calls. The server could run four new child processes.
 A direct indexed answer preceded cancellation with all four slots busy.
 
+To check the current tasks, run these selections concurrently on the same two CPUs with a busy process on each.
+Repeat ten times. Keep the printed seeds. The [examples task](../../tasks.toml) now builds the workspace
+with Cargo’s test profile and target selection. The [task check](../../scripts/test_checks.py) verifies that
+running examples leaves the integration executable in place.
+
+```sh
+mise run test:examples -- -k test_concurrent_build -k test_shared_ -k test_automatic_publication
+mise run test -- -E 'test(=a_cancelled_call_ends_without_an_answer) | test(=an_indexed_search_replies_before_the_next_cancellation) | test(=a_client_gets_its_answers) | test(=reference::examples_parse)'
+```
+
 ## Printed Linux checks
 
 Run these selections from the checkout with the [pinned files](../../scripts/fetch-models.sh) in `models/`.
-The examples use the local debug build. They leave the clean installation and network isolation for a separate run.
+The examples use the local test build. They leave the clean installation and network isolation for a separate run.
 
 ```sh
 mise run test:checks -- -k test_profile -k test_reuse_and_shutdown -k test_offline_ \
@@ -238,9 +269,6 @@ On `e2563f0`, all 12 selected checks and 11 examples passed.
 | Stop the writer on interruption | `test_printed_interruption` interrupted the controller during contention and checked that the writer had exited. |
 | Record one run | `test_offline_completion` checks the order. `test_printed_offline_searches` matched all three answers and the checksum before the candidate, version, and UTC time. `test_incomplete_offline_check` rejected each wrong answer and a changed source. |
 
-On disposable copies of `e2563f0`, `test_linux_build` accepted the prior record.
-It rejected a missing entry, a duplicate and a timestamp with `19` seconds in place of `18`.
-
 For the load check on `e2563f0`, restrict the following command to two CPUs with one busy process per CPU.
 Run it five times after the local build finishes. All 35 tests passed.
 
@@ -256,8 +284,8 @@ On `f2ea8f3`, all 34 project checks and 22 examples passed. A dependency failed 
 `mise run check`, `mise run docs` with web links and `mise exec -- hk check --all`.
 The documentation check also flagged two sentences in this record.
 
-On `ba1fd23`, the prose check passed after the edits. All 34 project checks and 22 examples passed.
-These commands failed while compiling `usage-lib`. Rust rejected the cached copy of
+On `ba1fd23`, the prose check passed after the edits. The project and example counts stayed the same.
+The same three commands failed while compiling `usage-lib`. Rust rejected the cached copy of
 `strum_macros` because its hash differed from the one that `strum` expected.
 
 With matching artifacts on `ba1fd23`, both reference tests passed locally.

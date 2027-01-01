@@ -166,6 +166,10 @@ class Shop(IndexBuilds, TimedCase):
         # Exercise only the commands inside the shell. Isolation needs a host check.
         profile, env, instructions = self.printed_stand()
         search = profile / "search"
+        release = profile / "neo-grep/target/release"
+        release.mkdir(parents=True)
+        shutil.copy(Path(self.env["PATH"]) / "ng", release)
+        env["PATH"] = f"{release}:{os.defpath}"
         block = instructions[instructions.index("sh -eC <<'OFFLINE'"):]
         result = subprocess.run(["sh", "-ec", block], cwd=search, env=env,
                                 capture_output=True, text=True, timeout=30)
@@ -174,7 +178,8 @@ class Shop(IndexBuilds, TimedCase):
         candidate = instructions.splitlines()[0].removeprefix("# ")
         version = self.run_ng("ng --version").stdout
         output, stamp = result.stdout.rstrip("\n").rsplit("\n", 1)
-        self.assertEqual(output + "\n", f"{expected}shop.rs: OK\n{candidate}\n{version}")
+        paths = f"Expected {release}/ng\nSelected {release}/ng\n"
+        self.assertEqual(output + "\n", f"{paths}{version}{expected}shop.rs: OK\n{candidate}\n{version}")
         self.assertRegex(stamp, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         self.assertEqual((search / "shop.rs").read_bytes(), self.source.encode())
 

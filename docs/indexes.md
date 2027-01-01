@@ -56,14 +56,20 @@ from the root and repeat the first query. Look for `candidates` when the index a
 If you see `ng: another process is building the index` on standard error, the command exits with code 0
 without waiting or writing an index. This also applies when two directories share the same output.
 A background build stops without printing this message and the search continues. The lock file stays after the builder exits.
-After an interruption, run the build again. Leave the lock file in place.
+After an interruption, run the build again. Leave the lock file and any unfamiliar files in place.
 
 ## What stays on disk
 
 The text index stores paths, file metadata, and sequences of three bytes. The semantic index stores
 passage data, including vectors. Searches read result text from the source files.
 Searching hidden or ignored directories can add separate indexes. The extra index for ignored directories
-stops at 100,000 files or 1 GiB. Larger searches walk the tree.
+stops at 100,000 files or 1 GiB. Above either limit, the builder writes an empty marker and searches walk the tree.
+
+The builder replaces each index separately when that file is ready. A failed write leaves the previous
+copy of that index in place. Check free space and permissions before retrying.
+If a process dies, it can leave a private file as large as the index beside it.
+Each retry uses a new name starting with `.ng-`. The name alone can’t tell you who created a file.
+Never remove a file or link just because its name starts with `.ng-` or ends in `.tmp`.
 
 After closing agents and stopping searches and builds, you can delete the index and lock files.
 Removing the entire cache discards indexes for every project in it. Keep the directory

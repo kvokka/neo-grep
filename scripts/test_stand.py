@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from docs.test_examples import blocks
+from scripts.test_isolation import Isolation
 from scripts.test_tasks import ROOT, TaskCase
 
 
@@ -53,7 +54,7 @@ elif stop:
 """
 
 
-class Stand(TaskCase):
+class Stand(Isolation, TaskCase):
     def setUp(self):
         super().setUp()
         # A mise shim on PATH cannot find the host interpreter in a fresh HOME.
@@ -93,15 +94,25 @@ class Stand(TaskCase):
             f"git checkout --detach {head}",
             "git rev-parse HEAD",
             "mise trust",
+            "mise config ls --no-truncate",
             "mise install",
+            "git diff --exit-code HEAD -- mise.toml mise.lock tasks.toml Cargo.lock",
+            "mise x -- python -I scripts/verify_tools.py",
             'PATH="$HOME/../no-curl" mise run fetch-models',
             "command -v curl",
             'CURL_HOME="$HOME/../slow" mise run fetch-models',
             "mise run fetch-models",
             "mise x -- cargo build --locked --release",
             'export PATH="$PWD/target/release:$PATH"',
-            "command -v ng",
+            "sh -e <<'RELEASE'",
+            f"expected={shlex.quote(str(self.root / 'neo-grep/target/release/ng'))}",
+            "actual=$(command -v ng)",
+            'echo "Expected $expected"',
+            'echo "Selected $actual"',
+            'test "$actual" = "$expected"',
+            'test "$(readlink -f "$actual")" = "$expected"',
             "ng --version",
+            "RELEASE",
             "python=$(mise which python)",
         ])
         self.assertTrue(commands[0].startswith("(cd "))
@@ -186,11 +197,12 @@ command -v curl
         stamp = "date -u '+%Y-%m-%dT%H:%M:%SZ'"
         self.assertEqual(instructions.count(stamp), 1)
         self.assertRegex(instructions, r"(?s)# Shared index.*# Offline use.*unshare --.*"
-                         r"outbound blocked.*unverified.*command -v ng\nng --version\n.*"
+                         r"outbound blocked.*unverified.*repeat the RELEASE block.*"
                          r"clean installation.*confirmed isolation")
         block = instructions[instructions.index("sh -eC <<'OFFLINE'"):].split("\nOFFLINE\n")[0]
         commands = [line for line in block.splitlines() if line.startswith(("original=", "result=", "printf", "ng ", "date "))]
         self.assertEqual(commands, [
+            "ng --version",
             "original=$(sha256sum shop.rs)",
             "result=$(ng grep -F 'charge(' shop.rs)",
             "result=$(ng ast -l rust -p 'charge($A)' shop.rs)",
@@ -207,7 +219,8 @@ command -v curl
         instructions = self.task("up").stdout
         block = instructions[instructions.index("sh -eC <<'OFFLINE'"):]
         # Give each search the guide's output except for the selected failure.
-        ng = self.bin / "ng"
+        ng = self.root / "neo-grep/target/release/ng"
+        ng.parent.mkdir(parents=True)
         cases = "\n".join(f"{kind}) echo {shlex.quote(output)} ;;"
                           for kind, output in zip(("grep", "ast", "search"), blocks("first-search.md", "text"), strict=True))
         ng.write_text(f"""#!/bin/sh
@@ -225,12 +238,12 @@ esac
                 search.mkdir()
                 result = subprocess.run(
                     ["sh", "-c", block], cwd=search, text=True, capture_output=True, timeout=10,
-                    env={"PATH": f"{self.bin}:{os.defpath}", "FAIL": failure},
+                    env={"PATH": f"{ng.parent}:{os.defpath}", "FAIL": failure},
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("shop.rs: FAILED" if failure == "checksum" else "unexpected", result.stdout)
                 self.assertNotIn("Candidate", result.stdout)
-                self.assertNotIn("version", result.stdout)
+                self.assertEqual(result.stdout.count("version"), 1)
                 self.assertNotRegex(result.stdout, r"T\d\d:\d\d:\d\dZ")
 
     def test_offline_shell(self):
@@ -362,6 +375,43 @@ exec "$@"
                     self.task("down")
                     self.assertEqual(self.state_snapshot(), before)
                     self.assertEqual(attributes(), attrs)
+
+    def test_lost_access_after_interruption(self):
+        self.task("up", STAND_ID="two")
+        (self.state / "neo-grep-two/search/keep").write_bytes(b"neighbor")
+        (self.state / "keep").write_bytes(b"unrelated")
+        os.setxattr(self.state, "user.keep", b"unrelated")
+
+        def snapshot():
+            attributes = {key: os.getxattr(self.state, key) for key in os.listxattr(self.state)}
+            return self.state_snapshot(), attributes
+
+        initial = snapshot()
+        for action, stop in (("up", "mkdir"), ("up", "symlink"), ("down", "rename")):
+            with self.subTest(action=action, stop=stop):
+                if action == "down":
+                    self.task("up")
+                    (self.root / "search/keep").write_text("unfinished")
+                self.task(action, 92, STOP=stop, PYTHONPATH=str(self.base))
+                stage, = self.state.glob(".ng-*")
+                os.setxattr(stage, "user.keep", b"staged")
+                before = snapshot()
+                self.state.chmod(0o500)
+                try:
+                    for retry in ("up", "down"):
+                        result = self.task(retry, 75)
+                        self.assertEqual(result.stdout, "")
+                        report = result.stderr.rstrip().removesuffix(f"\n[stand:{retry}] ERROR task failed")
+                        self.assertRegex(report.splitlines()[-1], f"STAND_STATE.*writable.*retry mise run stand:{retry}")
+                        self.assertEqual(snapshot(), before)
+                        self.assertEqual(os.getxattr(stage, "user.keep"), b"staged")
+                finally:
+                    self.state.chmod(0o700)
+                if action == "up":
+                    self.assertIn("# Candidate", self.task("up").stdout)
+                for _ in range(2):
+                    self.task("down")
+                    self.assertEqual(snapshot(), initial)
 
     def test_busy_state(self):
         fd = os.open(self.state, os.O_DIRECTORY)

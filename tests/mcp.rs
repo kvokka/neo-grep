@@ -31,28 +31,30 @@ fn command(f: &Fixture) -> Command {
 #[test]
 fn a_client_gets_its_answers() {
     let f = fixture("mcp-protocol");
-    let mut server = Server::start(command(&f));
-    let initialize = |version: &str| json!({ "protocolVersion": version, "capabilities": {}, "clientInfo": {} });
-    for (asked, given) in [("2025-06-18", "2025-06-18"), ("2025-11-25", "2025-11-25"), ("1900-01-01", "2025-11-25")] {
-        let result = &server.ask("initialize", &initialize(asked))["result"];
-        assert_eq!(result["protocolVersion"], given);
+    let versions = ["2026-07-28", "2025-11-25", "2025-06-18", "2024-11-05"];
+    for asked in versions[1..].iter().copied().chain(["1900-01-01"]) {
+        let mut server = Server::start(command(&f));
+        let initialize = json!({ "protocolVersion": asked, "capabilities": {}, "clientInfo": {} });
+        let result = &server.ask("initialize", &initialize)["result"];
+        let expected = if asked == "1900-01-01" { "2025-11-25" } else { asked };
+        assert_eq!(result["protocolVersion"], expected);
         assert_eq!((&result["capabilities"]["tools"], &result["serverInfo"]["name"]), (&json!({}), &json!("ng")));
+        // A notification has no answer: the next one is that of ping.
+        server.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+        assert_eq!(server.ask("ping", &Value::Null)["result"], json!({}));
+        server.stop();
     }
-    // A notification has no answer: the next one is that of `ping`.
-    server.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
-    assert_eq!(server.ask("ping", &Value::Null)["result"], json!({}));
 
-    // The newer protocol has no handshake.
+    // A new server must handle the per-request protocol without a handshake.
+    let mut server = Server::start(command(&f));
     let meta = |version: &str| json!({ "_meta": { "io.modelcontextprotocol/protocolVersion": version } });
-    let found = server.ask("server/discover", &meta("2026-07-28"));
-    assert_eq!(found["result"]["supportedVersions"][0], "2026-07-28");
+    let found = server.ask("server/discover", &meta(versions[0]));
+    assert_eq!(found["result"]["supportedVersions"], json!(versions));
     let refusal = server.ask("tools/list", &meta("1900-01-01"));
-    assert_eq!(
-        (&refusal["error"]["code"], &refusal["error"]["data"]["requested"]),
-        (&json!(-32022), &json!("1900-01-01"))
-    );
+    assert_eq!(refusal["error"]["code"], -32022);
+    assert_eq!(refusal["error"]["data"], json!({ "supported": versions, "requested": "1900-01-01" }));
 
-    let tools = server.ask("tools/list", &json!({}))["result"]["tools"].clone();
+    let tools = server.ask("tools/list", &meta(versions[0]))["result"]["tools"].clone();
     let names: Vec<&str> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["search", "grep", "ast"]);
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["query"]));

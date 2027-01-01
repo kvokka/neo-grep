@@ -22,7 +22,13 @@ With [an empty cache path](docs/indexes.md#ng_index_dir), the lock file stays in
 Writers that publish at the repository root also lock the root directory itself.
 This protects the same output across launch directories without creating another file.
 Other repositories can still build in the same cache. The process holds the locks through the last rename.
-An interruption releases the locks. The next build can replace a leftover temporary file.
+An interruption releases the locks.
+
+Each writer creates a private file beside its destination. Before renaming the file over that one output
+or removing it after a failure, the writer checks its device and inode against the open file.
+The same rule covers the [semantic index](src/search/store.rs) and the empty marker for an oversized
+ignored tree. A storage error leaves the previous output in place. A later build leaves
+[interrupted writes](docs/indexes.md#what-stays-on-disk) alone.
 
 The [text index](src/index.rs) uses three structures.
 

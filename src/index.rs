@@ -28,9 +28,7 @@ use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-pub use build::{
-    build, build_hidden, build_ignored, create_private, is_current, is_damaged, is_refused, lock, spawn_build,
-};
+pub use build::{build, build_hidden, build_ignored, is_current, is_damaged, is_refused, lock, publish, spawn_build};
 use listing::{global_excludes, has_same_excludes, is_cwd_free};
 pub use postings::{push_varint, read_varint};
 pub use table::{Entry, Files, Stamp, Table, find};

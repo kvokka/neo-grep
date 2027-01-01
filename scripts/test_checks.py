@@ -48,6 +48,45 @@ class Checks(TimedCase):
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
 
+    def test_examples_keep_the_integration_binary(self):
+        # Exercise the real task in a tiny workspace. A dev build replaces
+        # the executable even while a server can still call current_exe().
+        shutil.copy(ROOT / "tasks.toml", self.root)
+        (self.root / "mise.toml").write_text('[task_config]\nincludes = ["tasks.toml"]\n')
+        (self.root / "Cargo.toml").write_text(
+            '[package]\nname = "ng"\nversion = "0.1.0"\nedition = "2024"\n'
+            '[profile.test]\nopt-level = 1\n'
+        )
+        (self.root / "src").mkdir()
+        (self.root / "src/main.rs").write_text('fn main() { println!("child"); }')
+        (self.root / "tests").mkdir()
+        (self.root / "tests/child.rs").write_text('const _: &str = env!("CARGO_BIN_EXE_ng");')
+        (self.docs / "test_examples.py").write_text("""
+import os
+from pathlib import Path
+import subprocess
+import unittest
+
+class Example(unittest.TestCase):
+    def test_child(self):
+        binary = Path(os.environ["PATH_FOR_NG"]) / "ng"
+        self.assertTrue(binary.samefile("original"))
+        self.assertEqual(subprocess.check_output([binary], timeout=5), b"child\\n")
+""")
+        # Use the selected toolchain without a rustup shim in the disposable HOME.
+        sysroot = subprocess.check_output(["rustc", "--print", "sysroot"], timeout=10, text=True).strip()
+        for name in ("cargo", "rustc"):
+            (self.root / name).symlink_to(Path(sysroot) / "bin" / name)
+        result = self.invoke("cargo", "test", "--workspace", "--no-run")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        original = self.root / "original"
+        binary = self.root / "target/debug/ng"
+        original.hardlink_to(binary)
+        result = self.invoke("mise", "run", "test:examples", "--", "-k", "test_child")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Ran 1 test", result.stdout)
+        self.assertTrue(binary.samefile(original))
+
     def test_independent_docs(self):
         shutil.copy(ROOT / "tasks.toml", self.root)
         (self.root / "mise.toml").write_text('[task_config]\nincludes = ["tasks.toml"]\n')

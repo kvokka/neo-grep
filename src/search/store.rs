@@ -21,7 +21,7 @@ use super::encode::{CHUNKING, EMBEDDING, Encoded, PARSING, SORTING, WEIGHING, en
 use super::index::{File, reusable};
 use super::segment::{Data, Lists, Outlined, Segment, Writer};
 use super::walk::{Found, Rules};
-use crate::index::{Entry, Reader, Stamp, checksum, create_private, index_path, invalid, now_ns, read_range};
+use crate::index::{Entry, Reader, Stamp, checksum, index_path, invalid, now_ns, publish, read_range};
 use crate::scope::trace;
 
 /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
@@ -221,7 +221,6 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
     ];
 
     let path = store_path(rules);
-    let tmp = path.with_extension("sem.tmp");
     let mut head = MAGIC.to_vec();
     head.extend(u32::try_from(sections.len()).expect("fixed section count").to_le_bytes());
     let mut at = (head.len() + sections.len() * DIR_ENTRY + 8) as u64;
@@ -232,13 +231,14 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
         at += len;
     }
     head.extend(checksum(0, &head).to_le_bytes());
-    let mut out = BufWriter::new(create_private(&tmp)?);
-    for data in std::iter::once(&head).chain(sections.iter().map(|(_, data)| data)) {
-        out.write_all(data)?;
-    }
-    out.into_inner()?;
-    // Not synced: after a power loss the checksums tell.
-    fs::rename(&tmp, &path)?;
+    publish(&path, |file| {
+        let mut out = BufWriter::new(file);
+        for data in std::iter::once(&head).chain(sections.iter().map(|(_, data)| data)) {
+            out.write_all(data)?;
+        }
+        // Not synced: after a power loss the checksums tell.
+        out.flush()
+    })?;
 
     let ms = |counter: &AtomicU64| counter.load(atomic::Ordering::Relaxed) / 1_000_000;
     let sizes = NAMES.iter().zip(&sections).map(|(name, (_, data))| format!("{name} {}", data.len() / 1000));

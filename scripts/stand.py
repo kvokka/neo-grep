@@ -14,8 +14,6 @@ import sys
 
 
 FETCH_TOOLS = ("mise", "sh", "mkdir", "mktemp", "mv", "rm", "sha256sum")
-STATE_GUIDANCE = ("Set STAND_STATE to an accessible private writable directory with user extended attributes "
-                  "and retry mise run stand:up.")
 
 
 def missing(message):
@@ -23,10 +21,9 @@ def missing(message):
     sys.exit(75)
 
 
-def state_access(error):
-    if error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
-        raise error
-    missing(STATE_GUIDANCE)
+def state_access():
+    missing("Restore access to STAND_STATE or set it to an accessible private writable directory "
+            f"with user extended attributes and retry mise run stand:{sys.argv[1]}.")
 
 
 def candidate():
@@ -170,19 +167,30 @@ PY
 def instructions(root, repo, head):
     path = f"{root}/bin:{root}/no-curl:{os.defpath}"
     env = f'env -i HOME={quote(str(root / "home"))} TMPDIR={quote(str(root / "tmp"))}'
+    # mise stops before the ceiling directory. Include only the checkout below it.
+    isolated = (f"MISE_CEILING_PATHS={quote(str(root))} MISE_OVERRIDE_CONFIG_FILENAMES=mise.toml "
+                "MISE_SYSTEM_CONFIG_DIR=/dev/null MISE_CONFIG_DIR=/dev/null")
     release = root / "neo-grep/target/release"
     offline = f'{env} PATH={quote(f"{release}:{os.defpath}")}'
     # Keep nono's audit log outside the paths the offline shell can write.
     audit = f'XDG_STATE_HOME=${{XDG_STATE_HOME:-{quote(str(root))}}}'
     access = f'--allow {quote(str(root / "search"))} --allow {quote(str(root / "tmp"))}'
     binary = quote(str(release / "ng"))
+    identify = f"""expected={binary}
+actual=$(command -v ng)
+echo "Expected $expected"
+echo "Selected $actual"
+test "$actual" = "$expected"
+test "$(readlink -f "$actual")" = "$expected"
+ng --version"""
     print(f"""# Candidate {head}
 # Open the disposable shell.
-(cd {quote(str(root))} && {env} PATH={quote(path)} sh -i)
+(cd {quote(str(root))} && {env} {isolated} PATH={quote(path)} sh -i)
 
 # To resume after a successful build, run cd neo-grep and git rev-parse HEAD.
 # Stop on error or if the hash differs from the candidate above.
-# Otherwise skip to export PATH="$PWD/target/release:$PATH" below.
+# Repeat git diff and the tool check after mise install below, then skip to
+# export PATH="$PWD/target/release:$PATH". A mismatch leaves verification open.
 # Repeat through python=$(mise which python) before the shared index check.
 
 # In a new stand, run one command at a time. Except for the two download
@@ -194,7 +202,12 @@ git checkout --detach {head}
 git rev-parse HEAD
 # Stop if the hash differs from the candidate above. Review the checkout before trust.
 mise trust
+mise config ls --no-truncate
+# Stop unless only the candidate mise.toml appears.
 mise install
+git diff --exit-code HEAD -- mise.toml mise.lock tasks.toml Cargo.lock
+mise x -- python -I scripts/verify_tools.py
+# Keep the configuration path and every requested and locked version.
 # Expect a missing curl error. This PATH applies to one command only.
 PATH="$HOME/../no-curl" mise run fetch-models
 command -v curl
@@ -204,9 +217,10 @@ CURL_HOME="$HOME/../slow" mise run fetch-models
 mise run fetch-models
 mise x -- cargo build --locked --release
 export PATH="$PWD/target/release:$PATH"
-command -v ng
-ng --version
-# Stop unless the path points to this checkout’s release. Record it and the version.
+# Paste through RELEASE. Stop on failure. Save both paths and the version.
+sh -e <<'RELEASE'
+{identify}
+RELEASE
 python=$(mise which python)
 
 {SHARED_INDEX}
@@ -227,14 +241,15 @@ readlink /proc/self/ns/net
 {audit} nono run --profile default --block-net {access} --read-file {binary} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
 # For nono, require both "net  outbound blocked" and a working shell.
 # If neither method works or you cannot confirm isolation, stop. Offline use is unverified.
-# In the isolated sh shell in search, compare both lines with the build. Stop on any difference.
-command -v ng
-ng --version
+# In the isolated shell in search, repeat the RELEASE block above.
+# Save both comparisons. Replace the same private prefix with STAND in each.
+# Stop on any path or version difference, even if another ng reports the same version.
 
 # Only after a clean installation and confirmed isolation, paste through OFFLINE.
 # Start with an empty search directory. The block checks all three results
 # against docs/first-search.md and stops on any error or mismatch.
 sh -eC <<'OFFLINE'
+{identify}
 cat > shop.rs <<'RUST'
 fn checkout() {{
     // charge(order) after validation
@@ -368,10 +383,7 @@ def run(state, name, up):
     else:
         # Reserve the empty slot before mkdir, then bind the reservation to
         # its inode before creating even the first byte of the marker.
-        try:
-            stage = reserve(root, key, root.name.encode())
-        except OSError as error:
-            state_access(error)
+        stage = reserve(root, key, root.name.encode())
         stage.mkdir(mode=0o700)
         owner = identity(stage, root)
         os.setxattr(state, key, stage.name.encode() + b" " + owner, os.XATTR_REPLACE)
@@ -390,20 +402,17 @@ def main():
     up = sys.argv[1] == "up"
     folder = os.getenv("STAND_STATE")
     if not folder or not Path(folder).is_dir():
-        missing(STATE_GUIDANCE if up and folder else "Set STAND_STATE to an existing private directory.")
+        state_access()
     state = Path(folder).resolve()
     if os.pathsep in str(state):
         missing("Choose a STAND_STATE directory without the PATH separator ':'.")
     # Serialize startup and shutdown without leaving a lock file in shared state.
-    try:
-        # Looking up "." requires search permission. Opening the directory alone only requires read access.
-        fd = os.open(os.path.join(state, ".") if up else state, os.O_DIRECTORY)
-    except OSError as error:
-        if not up:
-            raise
-        state_access(error)
+    fd = os.open(state, os.O_DIRECTORY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # rmtree could empty a reservation before its final rmdir fails.
+        if not os.access(state, os.W_OK | os.X_OK):
+            state_access()
         run(state, name, up)
     finally:
         os.close(fd)
@@ -413,6 +422,8 @@ if __name__ == "__main__":
     try:
         main()
     except OSError as error:
+        if error.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            state_access()
         if error.errno == errno.ENOTSUP:
             missing("Choose STAND_STATE on a filesystem with user extended attributes.")
         sys.exit(f"Cannot prepare or remove the stand: {error}")

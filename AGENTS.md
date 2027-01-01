@@ -45,6 +45,7 @@ Run `mise run docs:prose` for prose and source links alone.
 Run `mise run docs:check` to build the site and check links in HTML and Markdown.
 It also checks the build commands on the home page.
 Use `mise run docs:preview` to build and view the site. `mise run video` renders the films alone.
+The examples use the same Cargo test build as the Rust tests and the command reference.
 The commit hooks run the examples when the binary or guides change. Run `mise run test:examples` to repeat them.
 To test an installed `ng`, put it on your path and run `mise x -- python -B -m unittest docs/test_examples.py`.
 Run `mise x -- report-laws` to see what the branch changes in laws, owner decisions, and documents.
@@ -62,13 +63,17 @@ Set `STAND_REPO_PLATFORM` to the candidate worktree.
 If you omit the latter, the task reads `STAND_REPO_NEO_GREP`.
 
 Run `mise run stand:up` to prepare a fresh profile and print the commands to clone and test the candidate.
-A second start reuses the profile.
+A second start reuses the profile. Open the printed shell again to resume.
+Compare `git rev-parse HEAD` with the candidate and repeat the input checks before using the release.
+Only a fresh stand can verify installation.
 
 Exit 75 means you need to supply the missing prerequisite named in the error.
-If setup can’t open `STAND_STATE` or reserve a stand, choose a private directory you can read, enter, and write to.
-Check that its filesystem supports user extended attributes and retry `mise run stand:up`.
+After an interruption, restore read, write and search access to the same private `STAND_STATE`.
+Check that its filesystem supports user extended attributes and retry the failed task with the same ID.
 Leave other stands and their reservations alone.
 
+Retain the candidate, the sole configuration source, every requested and locked version from
+[the tool check](scripts/verify_tools.py), the locked build command and both release path comparisons.
 Follow the [offline check](docs/install.md#check-offline-use). If the host denies a network namespace,
 run the printed `nono run` command from the host shell. Leave offline use unverified if you can’t confirm isolation.
 

@@ -94,12 +94,19 @@ fn review_2_finding_11_a_temporary_file_that_is_there() {
             if is_link {
                 symlink(&public, tmp).unwrap();
             } else {
-                fs::write(&tmp, "").unwrap();
+                fs::write(&tmp, "unrelated").unwrap();
                 fs::set_permissions(&tmp, fs::Permissions::from_mode(0o644)).unwrap();
             }
         }
         build_all(&f);
         for file in &files {
+            let tmp = file.with_added_extension("tmp");
+            if is_link {
+                assert_eq!(fs::read_link(&tmp).unwrap(), public);
+            } else {
+                assert_eq!(fs::read_to_string(&tmp).unwrap(), "unrelated");
+                fs::remove_file(&tmp).unwrap();
+            }
             let meta = file.symlink_metadata().unwrap();
             assert!(meta.is_file() && meta.permissions().mode() & 0o777 == 0o600, "{}", file.display());
         }

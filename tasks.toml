@@ -65,7 +65,8 @@ run = "python -B -m unittest scripts/test_checks.py"
 
 ["test:examples"]
 description = "Run the published examples on the local build"
-run = ["cargo build --locked", "python -B -m unittest docs/test_examples.py"]
+# Match nextest’s target selection and profile so active children keep their executable.
+run = ["cargo test --locked --workspace --no-run", "python -B -m unittest docs/test_examples.py"]
 env = { PATH_FOR_NG = "target/debug" }
 
 ["stand:up"]

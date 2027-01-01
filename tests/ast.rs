@@ -319,10 +319,38 @@ fn a_rule_prints_the_json_of_ast_grep() {
 #[test]
 fn rewriting_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    copy(&Path::new(FIXTURES).join("tree"), &dir.path().join("tree"));
-    for flag in ["--rewrite=x", "-rx", "-U", "--update-all"] {
-        let output = ng(dir.path(), &["ast", "-p", "x", flag], "NG_NO_INDEX");
-        assert_eq!(output.status.code(), Some(2), "{flag}");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("only searches"), "{flag}");
+    let tree = dir.path().join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    let file = tree.join("shop.rs");
+    let source = b"fn checkout() { charge(order); }\n";
+    write(&file, source);
+    let query = ["ast", "-l", "rust", "-p", "charge($A)", "shop.rs"];
+    let matched = ng(dir.path(), &query, "NG_NO_INDEX");
+    assert!(matched.status.success());
+    assert!(String::from_utf8_lossy(&matched.stdout).contains("charge(order)"));
+
+    for flags in [
+        &["--rewrite=refund($A)"][..],
+        &["--rewrite", "refund($A)"],
+        &["-rrefund($A)"],
+        &["-r", "refund($A)"],
+        &["-U", "-r", "refund($A)"],
+        &["--update-all", "--rewrite=refund($A)"],
+        &["-i", "-r", "refund($A)"],
+        &["--interactive", "--rewrite=refund($A)"],
+    ] {
+        let output = ng(dir.path(), &[&query[..], flags].concat(), "NG_NO_INDEX");
+        assert_eq!(output.status.code(), Some(2), "{flags:?}");
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        let flag = match flags[0] {
+            "--rewrite=refund($A)" => "--rewrite",
+            "-rrefund($A)" => "-r",
+            other => other,
+        };
+        assert!(diagnostic.contains(&format!("unexpected argument '{flag}'")), "{flags:?}: {diagnostic}");
+        assert!(diagnostic.contains("only searches and never changes a file"), "{flags:?}");
+        assert_eq!(std::fs::read_dir(&tree).unwrap().count(), 1, "{flags:?}");
+        assert!(file.symlink_metadata().unwrap().is_file());
+        assert_eq!(std::fs::read(&file).unwrap(), source, "{flags:?}");
     }
 }

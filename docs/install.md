@@ -84,7 +84,18 @@ If you can’t create a network namespace, you can use nono on the host.
 Keep `--profile default` in each `nono run` command. An inherited profile can grant access to a parent of the audit
 directory. To protect its log, nono then refuses to start.
 
-For a disposable installation, build the release first. Exit the test shell.
+For a disposable installation, use the shell from `mise run stand:up` for the entire build.
+It limits mise to the checkout and excludes parent, user and system settings.
+Compare `git rev-parse HEAD` with the printed candidate before trust.
+Require that checkout’s `mise.toml` as the only configuration source.
+Keep the tool check’s list of requested and selected versions. Each must match `mise.toml` and `mise.lock`.
+
+Record the successful `mise x -- cargo build --locked --release` and run the printed `RELEASE` block.
+Compare the selected path with the candidate’s absolute `target/release/ng` path and save both with the version.
+If you resume, reopen the printed shell and repeat the candidate, input and path checks.
+Only a fresh installation can replace the verification record.
+
+To use nono, exit the test shell.
 Copy the whole line from `mise run stand:up` that starts with `XDG_STATE_HOME=` into the host shell.
 It opens the search directory and gives nono read access to the release binary.
 The stand keeps the audit log until cleanup unless you set `XDG_STATE_HOME` to a nonempty path.
@@ -123,8 +134,14 @@ ng --version
 ```
 
 For the host copy, compare both lines with the path and version you recorded in the host shell.
-For a disposable installation, expect the release in the disposable checkout and the version from its build.
-Stop if either differs.
+For a disposable installation, repeat the `RELEASE` block inside isolation.
+Require the same absolute path to the candidate’s release and the same version.
+Stop if either differs. A second binary can print the same version.
+
+Keep both pairs of paths. Before sharing, replace only the private stand prefix with `STAND` everywhere.
+For example, both paths in each pair should read `STAND/neo-grep/target/release/ng`.
+Keep other prefixes distinct. A mismatch, an incomplete run or uncertain isolation leaves verification open.
+Keep the existing record until one run passes every step.
 
 Create `shop.rs` as shown in the [first search](first-search.md).
 Before you search, save its checksum in the shell. This keeps extra files out of the search directory.

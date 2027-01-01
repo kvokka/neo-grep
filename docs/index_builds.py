@@ -150,7 +150,7 @@ exec "$REAL_NG" "$@"
             self.assertIn("index written", self.run_ng("ng index --only text", cwd=other).stderr)
         self.assertIn("index open", self.run_ng("ng grep charge .", NG_TRACE="1").stderr)
 
-    def shared_repo(self):
+    def shared_repo(self, *, text_link=False):
         (self.shop / ".git").mkdir()
         self.left, self.right = self.shop / "left", self.shop / "right"
         self.left.mkdir()
@@ -165,17 +165,20 @@ exec "$REAL_NG" "$@"
         for cwd in (self.left, self.right):
             (cwd / self.index.with_suffix(".lock").name).touch()
         self.pending = [p.with_name(p.name + ".tmp") for p in (self.index, self.semantic)]
-        for path in self.pending:
-            path.write_bytes(b"pending")
+        link, regular = self.pending if text_link else reversed(self.pending)
+        regular.write_bytes(b"pending")
+        link.symlink_to(self.unrelated)
         self.age_shop()
+        self.original = self.protected_files()
+
+    @staticmethod
+    def snapshot(path):
+        info = path.lstat()
+        return info.st_ino, info.st_ctime_ns, info.st_mode, path.read_bytes()
 
     def protected_files(self):
-        def snapshot(path):
-            info = path.stat()
-            return info.st_ino, info.st_ctime_ns, info.st_mode, path.read_bytes()
-
         paths = [self.shop / "shop.rs", self.unrelated, self.index, self.semantic, *self.pending]
-        return {p: snapshot(p) for p in paths}
+        return {p: self.snapshot(p) for p in paths}
 
     def check_queries(self):
         for command, trace in (("ng grep -t rust charge .", "ng trace: candidates:"),
@@ -193,7 +196,7 @@ exec "$REAL_NG" "$@"
         for index in (self.index, self.semantic):
             self.assertEqual(index.stat().st_mode & 0o777, 0o600)
         for path in self.pending:
-            self.assertFalse(path.exists())
+            self.assertEqual(self.snapshot(path), self.original[path])
 
     def test_shared_build(self):
         self.shared_repo()
@@ -229,23 +232,129 @@ exec "$REAL_NG" "$@"
 
     def test_shared_interrupted_build(self):
         self.shared_repo()
+        self.run_ng("ng index")
         before = self.protected_files()
         with self.holding_build(self.shop, "--only", "text", interrupt=True) as builder:
             self.contention(builder, self.right, "ng index")
         self.assertEqual(self.protected_files(), before)
+        self.check_queries()
+        self.settle_root()
         self.assertIn("semantic index written", self.run_ng("ng index", cwd=self.left).stderr)
         self.check_finished()
+
+    def settle_root(self):
+        # Removing a failed output also changes the root directory's timestamp.
+        os.utime(self.shop, (1, 1))
+        time.sleep(0.05)
+
+    def limited_write(self, command):
+        # Ignore SIGXFSZ so the writer sees EFBIG and can clean up.
+        result = subprocess.run(
+            ["/bin/sh", "-c", 'trap "" XFSZ; ulimit -f 0 && exec "$@"', "limit", *shlex.split(command)],
+            cwd=self.shop, env=self.env, capture_output=True, text=True, timeout=10, restore_signals=False,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("File too large", result.stderr)
 
     def test_shared_failed_build(self):
         self.shared_repo()
         self.run_ng("ng index")
         self.check_queries()
-        # Force a failure at the temporary file without depending on the user's permissions.
-        blocked, _ = self.pending
-        blocked.mkdir()
-        before = {p: p.read_bytes() for p in (self.index, self.semantic, self.unrelated, self.shop / "shop.rs")}
-        failed = self.run_ng("ng index --only text", code=2, cwd=self.left)
-        self.assertIn("no index for", failed.stderr)
-        self.assertTrue(blocked.is_dir())
-        self.assertEqual({p: p.read_bytes() for p in before}, before)
+        for kind in ("text", "semantic"):
+            with self.subTest(kind=kind):
+                before = self.protected_files()
+                names = set(self.shop.iterdir())
+                command = f"ng index --only {kind}"
+                self.limited_write(command)
+                self.assertEqual(self.protected_files(), before)
+                self.assertEqual(set(self.shop.iterdir()), names)
+                self.check_queries()
+                self.settle_root()
+                self.run_ng(command)
+                self.check_finished()
+
+    def test_extra_indexes(self):
+        self.shared_repo()
+        for folder in (".hidden", "ignored"):
+            directory = self.shop / folder
+            directory.mkdir()
+            (directory / "part.rs").write_text(self.source)
+        (self.shop / ".ignore").write_text("ignored/\n")
+        hidden, ignored, semantic = (self.index.with_suffix(ext) for ext in (".hidden", ".ignored", ".hidden.sem"))
+        for index in (hidden, ignored, semantic):
+            path = index.with_name(index.name + ".tmp")
+            path.symlink_to(self.unrelated)
+            self.pending.append(path)
+        self.age_shop()
+        before = self.protected_files()
+        self.run_ng("ng index --hidden --no-ignore")
+        for path in [self.unrelated, *self.pending]:
+            self.assertEqual(self.snapshot(path), before[path])
+        for path in (hidden, ignored, semantic):
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        search = "ng search --hidden charge ."
+        result = self.run_ng(search, NG_TRACE="1", NG_AUTO_INDEX="0")
+        self.assertIn("read the semantic index", result.stderr)
+        self.assertEqual(result.stdout, self.run_ng(search, NG_NO_INDEX="1").stdout)
+        for flag, folder in (("--hidden", ".hidden"), ("-u", "ignored")):
+            command = f"ng grep {flag} -t rust charge ."
+            indexed = self.run_ng(command, NG_TRACE="1", NG_AUTO_INDEX="0")
+            self.assertIn("ng trace: candidates:", indexed.stderr)
+            self.assertIn(folder + "/part.rs", indexed.stdout)
+            self.assertCountEqual(indexed.stdout.splitlines(), self.run_ng(command, NG_NO_INDEX="1").stdout.splitlines())
+
+        # An OS file size limit must not publish the product's empty refusal marker.
+        build = "ng index --only text --no-ignore ."
+        data = ignored.read_bytes()
+        names = set(self.shop.iterdir())
+        self.limited_write(build)
+        self.assertEqual(ignored.read_bytes(), data)
+        self.assertEqual(set(self.shop.iterdir()), names)
+        retry = self.run_ng("ng grep -u -t rust charge .", NG_TRACE="1", NG_AUTO_INDEX="0")
+        self.assertIn("ng trace: candidates:", retry.stderr)
+        self.assertIn("ignored/part.rs", retry.stdout)
+        self.run_ng(build)
+        huge = self.shop / "ignored/huge"
+        with huge.open("wb") as file:
+            file.truncate((1 << 30) + 1)
+        self.assertIn("too much", self.run_ng(build, code=2).stderr)
+        self.assertEqual(ignored.read_bytes(), b"")
+        self.assertEqual(ignored.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(set(self.shop.iterdir()), names)
+        for path in [self.unrelated, *self.pending]:
+            self.assertEqual(self.snapshot(path), before[path])
+
+    def test_automatic_publication(self):
+        self.shared_repo(text_link=True)
+        self.index.unlink()
+        self.semantic.unlink()
+        self.settle_root()
+        for kind, index in (("grep", self.index), ("search", self.semantic)):
+            command = f"ng {kind} charge ."
+            self.assertEqual(self.run_ng(command).stdout, self.run_ng(command, NG_NO_INDEX="1").stdout)
+            self.assertTrue(index.is_file())
+        self.check_finished()
+
+    def test_interrupted_write(self):
+        self.shared_repo()
+        self.run_ng("ng index")
+        before = self.protected_files()
+        names = set(self.shop.iterdir())
+        # Let the kernel stop the process during a write, before cleanup can run.
+        result = subprocess.run(
+            ["/bin/sh", "-c", "ulimit -c 0 && ulimit -f 1 && exec ng index --only text"],
+            cwd=self.shop, env=self.env, capture_output=True, timeout=10,
+        )
+        self.assertEqual(result.returncode, -signal.SIGXFSZ, result.stderr)
+        self.assertEqual(self.protected_files(), before)
+        partial, = set(self.shop.iterdir()) - names
+        self.assertTrue(partial.name.startswith(".ng-"))
+        self.assertEqual(partial.stat().st_mode & 0o777, 0o600)
+        self.assertGreater(partial.stat().st_size, 0)
+        saved = self.snapshot(partial)
         self.check_queries()
+        self.settle_root()
+        self.run_ng("ng index")
+        self.assertEqual(self.snapshot(partial), saved)
+        self.assertEqual(set(self.shop.iterdir()), names | {partial})
+        self.check_finished()
