@@ -62,7 +62,7 @@ To test without network access, start a shell with `unshare --user --map-root-us
 Run `readlink /proc/self/ns/net` before and after you start the shell. The namespace IDs must differ.
 
 If the host lacks `unshare` or denies the request, you can use nono on the host without a new namespace.
-Keep `--profile default` in both commands. An inherited profile can grant access to a parent of the audit
+Keep `--profile default` in each `nono run` command. An inherited profile can grant access to a parent of the audit
 directory. To protect its log, nono then refuses to start.
 
 For a disposable installation, exit the test shell and paste the `nono run` line from `mise run stand:up`
