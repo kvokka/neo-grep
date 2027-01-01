@@ -1,0 +1,9 @@
+Selected terminal output (local paths and progress omitted):
+$ git checkout --detach 01f5666ef1f0cb52629e6d393154fb7675f14ecc
+HEAD is now at 01f5666 docs: State the allowed stand name characters directly
+$ git rev-parse HEAD
+01f5666ef1f0cb52629e6d393154fb7675f14ecc
+$ git status --short; test ! -e models && echo 'models absent'; command -v ng || echo 'ng absent'; mise trust && mise install; echo "setup exit: $?"
+models absent
+ng absent
+setup exit: 0

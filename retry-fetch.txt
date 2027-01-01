@@ -1,0 +1,8 @@
+Selected terminal output (private paths omitted):
+$ mise run fetch-models; echo "exit: $?"; find models -type f -printf '%p %s bytes\n'
+[fetch-models] $ sh scripts/fetch-models.sh
+exit: 0
+models/shimmer/model.safetensors 850656 bytes
+models/shimmer/tokenizer.json 448224 bytes
+models/blink-code-16M-int8/model.safetensors 16000088 bytes
+models/blink-code-16M-int8/tokenizer.json 1565224 bytes

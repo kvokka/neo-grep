@@ -1,0 +1,7 @@
+Selected terminal output (private paths omitted):
+$ PATH="$HOME/../no-curl" mise run fetch-models; echo "exit: $?"; if test -e models; then find models -type f; else echo 'models absent'; fi; command -v curl
+[fetch-models] $ sh scripts/fetch-models.sh
+Missing curl. Install it on PATH and retry mise run fetch-models.
+[fetch-models] ERROR task failed
+exit: 1
+models absent

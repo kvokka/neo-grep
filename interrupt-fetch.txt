@@ -1,0 +1,10 @@
+Selected terminal output (private paths omitted):
+$ CURL_HOME="$HOME/../slow" mise run fetch-models; echo "exit: $?"; find models -type f -printf '%p %s bytes\n'
+[fetch-models] $ sh scripts/fetch-models.sh
+During transfer, find models -type f reported:
+shimmer/model.safetensors 850656 bytes
+shimmer/tokenizer.json 448224 bytes
+blink-code-16M-int8/model.safetensors.ZL4Bo5 2486272 bytes
+^Cexit: 130
+models/shimmer/model.safetensors 850656 bytes
+models/shimmer/tokenizer.json 448224 bytes

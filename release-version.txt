@@ -1,0 +1,8 @@
+Selected terminal output (private paths and build progress omitted):
+$ mise x -- cargo build --locked --release; echo "build exit: $?"; export PATH="$PWD/target/release:$PATH"; command -v ng; ng --version
+    Finished `release` profile [optimized] target(s) in 1m 25s
+build exit: 0
+ng 0.1.0
+$ test "$(command -v ng)" = "$PWD/target/release/ng" && echo 'selected candidate release'; ng --version
+selected candidate release
+ng 0.1.0
