@@ -21,14 +21,22 @@
 ## Milestone 8. Check a shared index from a fresh Linux profile
 
 1. Make [stand setup](AGENTS.md#linux-installation-checks) print the commands to build the candidate
-   and run two overlapping `ng index` commands from sibling directories in a disposable Git repository.
-   With [`NG_INDEX_DIR` empty](docs/indexes.md#ng_index_dir), the second command must report the busy writer
-   and exit 0 before the first finishes. Check that the first succeeds and a traced root query uses its index.
-   Compare the matches with `NG_NO_INDEX` set and compare the source bytes before and after both searches.
-2. Match the [installation record](docs/install.md) to the [verified host copy](https://github.com/kvokka/neo-grep/blob/955ec35765e64fb5eb9cf2244bb7bfb609eb2a4e/offline-host-copy.txt)
-   of `0.1.0` at `2027-01-01T11:00:17Z`. Keep the [later installation check](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
-   for the changed download requirements separate. Verify any further change to the procedure before updating the record.
-3. Link each correction to its check in the [review evidence](engineering/docs/index-and-installation-checks.md).
+   and prepare a disposable Git repository. With [`NG_INDEX_DIR` empty](docs/indexes.md#ng_index_dir),
+   run `ng index` first in one directory and then in its sibling. Keep both lock files and let the tree settle
+   for more than two seconds. Explain in the index guide why new locks or recent Git rules can force
+   a root search to walk until another build.
+2. From those directories, overlap two `ng index` commands. The second must report the busy writer
+   and exit 0 before the first finishes. Show that the first replaces the earlier text index.
+   With automatic builds off, check that the root search uses the replacement and returns the same matches
+   as a search with `NG_NO_INDEX` set. Compare the source bytes before indexing and after both searches.
+   Check the order of the installation instructions locally and run the printed index commands with
+   the local build. Use the installed candidate for the [outstanding check](https://github.com/kvokka/neo-grep/issues/36).
+3. Match the [installation record](docs/install.md) to the [offline check of the host copy](https://github.com/kvokka/neo-grep/blob/955ec35765e64fb5eb9cf2244bb7bfb609eb2a4e/offline-host-copy.txt)
+   of `0.1.0` at `2027-01-01T11:00:17Z`. The supervisor and the [milestone record](https://github.com/kvokka/neo-grep/blob/45686a8a0cce3d7eb41b9ef0086b24464d0401fb/ROADMAP.md)
+   identify the build as `8e6faec`. The [later run on `73d74b7`](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
+   covers the clone, downloads, and build but lacks a completion time.
+   Verify any further change to the procedure before updating the record.
+4. Link each correction to its check in the [review evidence](engineering/docs/index-and-installation-checks.md).
    Keep results for each commit distinct. List missing evidence and save new results.
 
 ## Final review after integration
