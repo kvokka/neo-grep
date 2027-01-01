@@ -112,8 +112,7 @@ The [Model Context Protocol server](src/mcp.rs) uses standard input and output.
   `Resident` keeps indexes and parsed tables for up to three recent [scopes](src/search/walk.rs).
   Each includes the directory, repository root and `hidden` setting.
   [Freshness checks](src/search/index.rs) run alongside ranking. An edit makes the query run again with the changes.
-- If `resident` returns `None`, the server delegates to `ng search`. With `NG_NO_INDEX` set, even to `0`,
-  the child searches in memory and skips automatic builds. Otherwise the server can use a new index on a later call.
+- If `resident` returns `None`, the server delegates to `ng search`. Setting `NG_NO_INDEX` to any value makes the child search in memory and prevents automatic builds. This includes `0`. Otherwise the server can use a new index on a later call.
   Fallback searches, `grep` and `ast` share four child slots. Further child calls wait in a queue.
   The default output limits of 1,000 lines or 1 MiB apply to `grep` and `ast`.
 - A [cancellation](docs/agents.md#cancel-a-call) removes a queued call or stops a running child by ID and suppresses

@@ -146,7 +146,7 @@ The first 16 KiB of warnings follow the results.
 The server checks for edits on each `search` call. It can answer directly with a usable semantic index
 and keeps up to three search scopes open. The directory and the `hidden` setting define a scope.
 Without a usable index, `search` runs in a child process. These searches share four slots with `grep` and `ast`.
-Any value of `NG_NO_INDEX`, even `0`, forces this fallback and skips automatic builds.
+Set `NG_NO_INDEX` to any value to force this fallback and prevent automatic builds. This includes `0`.
 
 To [cancel a call](docs/agents.md#cancel-a-call), send `notifications/cancelled` with the original ID in
 `params.requestId`. If the server processes it while the child call waits or runs, it drops the call without a reply.

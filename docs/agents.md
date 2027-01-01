@@ -58,17 +58,17 @@ Narrow the path or pattern before treating a list as complete.
 ## Cancel a call
 
 Send a `notifications/cancelled` notification with the original request ID in `params.requestId`.
-Keep the ID’s type. For a request with `"id": 7`, send this line without an ID of its own.
+Keep the ID type. For a request with `"id": 7`, send this line without an ID of its own.
 
 ```json
 {"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}
 ```
 
 - With a usable semantic index, the server can answer `search` directly. It sends the result before reading
-  the next message, even if you send the cancellation immediately.
+  the next message. A cancellation on the next line can arrive too late to stop a direct result.
 - Without a usable index, `search` runs in a child process. These searches share four slots with `grep` and `ast`.
   Further child calls wait. If the server processes the cancellation while a child call waits or runs,
-  it removes the call from the queue or stops the child and sends no reply.
+  it removes the call from the queue or stops the child. The server doesn’t reply to that call.
 
 Keep reading replies for other calls. Match each by ID and discard any result you no longer need.
 A child can also finish before the server processes the cancellation.
@@ -76,4 +76,4 @@ A child can also finish before the server processes the cancellation.
 Each `search` checks for edits. The server keeps up to three search scopes open for reuse.
 Changing the directory or the `hidden` setting selects a different scope.
 Setting [NG_NO_INDEX](indexes.md#ng_no_index) to any value, even `0`, sends `search` to a child
-that skips the stored index and starts no automatic build.
+that skips the stored index and prevents automatic builds.
