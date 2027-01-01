@@ -165,6 +165,56 @@ at pipes until the entire batch arrives. Check the calls, completions, and diagn
 The [measurement tests](../../scripts/test_measurements.py) supply a private home and replace the expensive tools.
 Don’t run an earlier cleanup script in your own directories.
 
+### Failure cases by revision
+
+The Linux Arm64 runs on 2027-01-01 UTC compared
+`9385f8c8b528b0ab85e90dac27f6ac1ab02c2609`
+with `6aded126996a6ab665de4481b0f9717205297b0d`.
+Use disposable copies of the earlier sources with the later Python test modules.
+Keep the original scripts, tools, and tasks. Use the transfer double
+in [the download tests](../../scripts/test_tasks.py) with the pinned bytes.
+Keep the copy and removal doubles in `test_rss_copy`.
+Never run an old cleanup script on user data.
+
+```sh
+mise run test:checks -- -k Batches -k Stages -k Comparison -k test_replacement_failure -k test_missing_after_last_transfer \
+  -k test_cold_builds -k test_failed_index -k test_accuracy -k test_rss_copy \
+  -k test_measurements_reject_bad_samples -k test_stable_checks -k test_hyperfine \
+  -k test_timing_children -k test_named_pipeline
+```
+
+Each refusal must fail the command. The test then checks what survived and whether retry works.
+
+| Input | Earlier observation | Result after the change |
+| --- | --- | --- |
+| Put a directory or a link to one at each of four paths | All eight attempts exited 0 with missing build inputs. | Each stopped at the conflict and preserved the directory, link, and contents. |
+| Refuse the final move after valid bytes arrive | All four errors lacked a path and retry instructions. | Each identified the path and kept the previous file. Every retry installed the verified files. |
+| Move the first payload away during the fourth transfer | The task returned 0 with a missing file. | The task identified the missing input and failed. |
+| Fail a test command, reproduction, or worker in a batch | The launcher returned 0 in nine failure cases. | The launcher returned failure in each case. Each successful run completed the original batches. |
+| Fail each exact stage, or omit or misspell the part of experiment 049 | Earlier stages could fail before a successful last stage. Unknown parts passed. | Each failure stopped the run with the stage in the error. Invalid selections exited 2. |
+| Populate the accuracy cache. Have the timing tool report exit 2 for an index build. | The old script cleared the accuracy cache. The launcher ran 14 builds. | The script preserved the cache. The first failed build stopped indexing. |
+| Refuse the fresh binary copy | The old script continued and exited 0. | The failure stopped the run before sampling the copy. |
+| Return different answers or an error from `ab` in experiment 048 | The tables printed differences and passed. The last pipeline command hid the error. | The comparisons returned failure. Equal no-match exits still passed. |
+| Omit the checksum file or change hidden queries while scoring default results | Each default comparison passed. | Both failed. Scoring resumed after a complete export. |
+
+In separate disposable copies of the Rust tests, replace the directory’s mode `000` with `0755`
+and the file’s with `0644`. Point the terminal command at `./missing-script`.
+Run the first selection below. All three passed on the earlier revision. All three failed on the later one
+with the account or terminal prerequisite. With the original modes and helper, all three passed.
+
+For the second selection, give `experiments/_cache/019` an empty `reference` directory and an empty
+`stems.txt`. Both checks should fail. Both passed on the earlier revision. Both failed on the later one.
+
+```sh
+mise run test -- --test exact_review -E 'test(/^finding_(12|19|21)_/)'
+mise run test -- --bin ng --run-ignored ignored-only -E 'test(/benchmark_(trees|queries)$/)'
+```
+
+For the build check, put the link to a directory at the fourth destination.
+Use the retry outputs from `test_replacement_failure` in a disposable copy of the candidate sources.
+On Linux Arm64, `mise x -- cargo build --locked --release` succeeded in 77 seconds with the pinned files.
+The local transfer double supplied the data. This result leaves the [Linux installation record](index-and-installation-checks.md#linux-installation-records) unchanged.
+
 ## Reconcile source links
 
 Use a clean checkout for each revision. Run `mise run docs` with web links.
