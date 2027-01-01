@@ -55,5 +55,25 @@ The server limits output from `grep` and `ast` to 1,000 lines or 1 MiB and repor
 Use `max_results` for a different line limit on `grep`. Up to 16 KiB of warnings follow the results.
 Narrow the path or pattern before treating a list as complete.
 
-The server can run four child processes at a time. It keeps up to three semantic indexes open
-and checks for edits on each call. Send `notifications/cancelled` with the request ID to cancel a call.
+## Cancel a call
+
+Send a `notifications/cancelled` notification with the original request ID in `params.requestId`.
+Keep the ID’s type. For a request with `"id": 7`, send this line without an ID of its own.
+
+```json
+{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}
+```
+
+- With a usable semantic index, the server can answer `search` directly. It sends the result before reading
+  the next message, even if you send the cancellation immediately.
+- Without a usable index, `search` runs in a child process. These searches share four slots with `grep` and `ast`.
+  Further child calls wait. If the server processes the cancellation while a child call waits or runs,
+  it removes the call from the queue or stops the child and sends no reply.
+
+Keep reading replies for other calls. Match each by ID and discard any result you no longer need.
+A child can also finish before the server processes the cancellation.
+
+Each `search` checks for edits. The server keeps up to three search scopes open for reuse.
+Changing the directory or the `hidden` setting selects a different scope.
+Setting [NG_NO_INDEX](indexes.md#ng_no_index) to any value, even `0`, sends `search` to a child
+that skips the stored index and starts no automatic build.

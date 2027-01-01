@@ -143,9 +143,14 @@ Each tool requires its first argument. The rest take defaults.
 The `grep` and `ast` tools report truncation at 1,000 lines or 1 MiB. Set `max_results` to change the line limit for `grep`.
 The first 16 KiB of warnings follow the results.
 
-The server keeps the search index open between `search` calls and uses about 50 MB of memory.
-Each call checks for edits. Up to four child processes handle `grep` and `ast` concurrently.
-Cancel a request with `notifications/cancelled` to end the call without a response.
+The server checks for edits on each `search` call. It can answer directly with a usable semantic index
+and keeps up to three search scopes open. The directory and the `hidden` setting define a scope.
+Without a usable index, `search` runs in a child process. These searches share four slots with `grep` and `ast`.
+Any value of `NG_NO_INDEX`, even `0`, forces this fallback and skips automatic builds.
+
+To [cancel a call](docs/agents.md#cancel-a-call), send `notifications/cancelled` with the original ID in
+`params.requestId`. If the server processes it while the child call waits or runs, it drops the call without a reply.
+A direct search can reply before the server reads the cancellation. Match replies by ID and ignore unwanted results.
 
 ## Indexes
 

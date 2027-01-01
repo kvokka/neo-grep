@@ -21,7 +21,7 @@ Read the rules for your task, including when your client lacks Engineering Princ
 | File selection | [Scope](src/scope.rs) chooses between [indexed candidates](src/scope/candidates.rs) and a walk. |
 | Disk index | [Index](src/index.rs) opens the file. See [construction](src/index/build.rs), [tables](src/index/table.rs), [freshness](src/index/freshness.rs), and [postings](src/index/postings.rs). |
 | Semantic search | Start at [search](src/search/mod.rs). See [scope](src/search/walk.rs), [weights](src/search/recipe.rs), [ranking](src/search/rank.rs), [segments](src/search/segment.rs), and [storage](src/search/store.rs). |
-| Model Context Protocol | [Server](src/mcp.rs) handles `search` with `search::Kept` and runs `grep` and `ast` in child processes. |
+| Model Context Protocol | [Server](src/mcp.rs) tries [`search::resident`](src/search/mod.rs) with `Resident`. On `None`, `search` joins `grep` and `ast` in the [child queue](ARCHITECTURE.md#ng-mcp). |
 
 See [the architecture](ARCHITECTURE.md) for the query paths. For semantic search, trace the file and chunk rules to
 experiments 017 and 031, ranking to 024, file vectors to 037, names to 040, and guessed names to 051.

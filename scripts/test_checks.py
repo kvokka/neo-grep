@@ -92,6 +92,11 @@ class Checks(TimedCase):
                 self.assertIn("home page build", result.stdout)
 
     def test_linux_build(self):
+        intro = (ROOT / "docs/install.md").read_text().split("```sh", 1)[0]
+        self.assertEqual(
+            [line for line in intro.splitlines() if line.startswith("Verified ")],
+            ["Verified `2027-01-01T11:00:17Z` on version `0.1.0`."],
+        )
         requirements = (
             "On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), "
             "a C compiler, curl, and the standard shell utilities."

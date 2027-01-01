@@ -43,7 +43,9 @@ fn file(path: &str, text: &str) -> (Vec<Value>, Vec<Value>) {
 
 /// Calls `differs` with the path, the stage and both values for every file that is not as in the reference.
 fn compare_files(reference: &Value, root: &Path, mut differs: impl FnMut(&str, &str, &[Value], &[Value])) {
-    for (path, expected) in reference["files"].as_object().unwrap() {
+    let files = reference["files"].as_object().unwrap();
+    assert!(!files.is_empty(), "no reference files");
+    for (path, expected) in files {
         let text =
             String::from_utf8_lossy(&fs::read(root.join(path)).unwrap()).replace("\r\n", "\n").replace('\r', "\n");
         let (chunks, definitions) = file(path, &text);
@@ -69,7 +71,11 @@ fn chunks_and_definitions_match_the_reference() {
 
 #[test]
 fn terms_match_the_reference() {
-    let golden = |name: &str| read_json(&Path::new("experiments").join(name).join("golden.json"))["terms"].take();
+    let golden = |name: &str| {
+        let terms = read_json(&Path::new("experiments").join(name).join("golden.json"))["terms"].take();
+        assert!(!terms.as_object().unwrap().is_empty(), "no reference terms in {name}");
+        terms
+    };
     let list = |values: &Value| values.as_array().unwrap().clone();
     for (word, expected) in golden("017-consolidation").as_object().unwrap() {
         let expected = [list(&expected["any field"]), list(&expected["name and stem fields"])].concat();
@@ -173,12 +179,13 @@ fn every_stage_of_a_query_matches_the_reference() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
     let reference = read_json(&Path::new(FIXTURE).join("reference-043.json"));
-    for expected in reference["queries"].as_array().unwrap() {
+    let queries = reference["queries"].as_array().unwrap();
+    assert!(!queries.is_empty(), "no reference queries");
+    for expected in queries {
         let ours = stages(&index, expected["query"].as_str().unwrap());
         for stage in ["terms", "gate", "bm25f", "files"] {
             let (ours, expected_stage) = (&ours[stage], &expected[stage]);
-            let same = is_close(ours, expected_stage) || expected_stage.is_null();
-            assert!(same, "{}: {stage}\n{ours}\n{expected_stage}", expected["query"]);
+            assert!(is_close(ours, expected_stage), "{}: {stage}\n{ours}\n{expected_stage}", expected["query"]);
         }
     }
 }
@@ -188,7 +195,10 @@ fn every_stage_of_a_query_matches_the_reference() {
 fn the_results_match_the_prototype() {
     let root = Path::new(FIXTURE).join("repo").canonicalize().unwrap();
     let index = Index::in_memory(&Rules::new(&root, false)).unwrap();
-    for (text, expected) in read_json(&Path::new(FIXTURE).join("results-043.json")).as_object().unwrap() {
+    let reference = read_json(&Path::new(FIXTURE).join("results-043.json"));
+    let results = reference.as_object().unwrap();
+    assert!(!results.is_empty(), "no reference results");
+    for (text, expected) in results {
         let hits = super::rank::search(&index, &Query::new(text), 10).unwrap().into_iter();
         let hits = hits.map(|hit| json!([index.files[hit.file].path, hit.chunk.start_line, hit.chunk.end_line]));
         assert_eq!(hits.collect::<Vec<_>>(), *expected.as_array().unwrap(), "{text}");

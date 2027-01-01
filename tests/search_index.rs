@@ -286,6 +286,32 @@ fn the_default_rules_hold_for_what_the_index_lists() {
     server.stop();
 }
 
+/// Count the semantic files the server still has open after each reply.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_server_keeps_three_scopes_including_the_hidden_setting() {
+    let f = fixture("sem-scopes");
+    index(&f);
+    let build = f.command(env!("CARGO_BIN_EXE_ng"), "").args(["index", "gen"]).output().unwrap();
+    assert!(build.status.success());
+    let stores = semantic_indexes(&f);
+    assert_eq!(stores.len(), 4);
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
+    let descriptors = format!("/proc/{}/fd", server.id());
+    for (path, hidden, count) in [(".", false, 1), (".", true, 2), ("src", false, 3), ("gen", false, 3)] {
+        let args = json!({ "query": "class", "path": path, "hidden": hidden });
+        let (text, failed) = server.call("search", &args);
+        assert!(!failed && !text.contains("ng trace"), "{args}: {text}");
+        let kept = fs::read_dir(&descriptors)
+            .unwrap()
+            .map(|fd| fs::read_link(fd.unwrap().path()).unwrap())
+            .filter(|target| stores.contains(target))
+            .count();
+        assert_eq!(kept, count, "{args}");
+    }
+    server.stop();
+}
+
 /// Without a text index, and where it does not know the searched directory, the walk gives the list.
 #[test]
 fn the_index_works_without_the_text_index() {

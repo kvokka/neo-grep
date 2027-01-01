@@ -415,7 +415,12 @@ class Shop(TimedCase):
         self.assertEqual(names, set(re.findall(r"^\| `(NG_\w+)", readme, re.M)))
 
     def test_agent(self):
-        config, params = map(json.loads, blocks("agents.md", "json"))
+        config, params, cancel = map(json.loads, blocks("agents.md", "json"))
+        self.assertEqual(cancel, {
+            "jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": 7},
+        })
+        (overview,) = blocks("../README.md", "json")
+        self.assertEqual(json.loads(overview), config)
         server = config["mcpServers"]["ng"]
         args = [server["command"], *server["args"]]
         self.assertEqual(args, ["ng", "mcp"])
@@ -431,15 +436,15 @@ class Shop(TimedCase):
             try:
                 with selectors.DefaultSelector() as ready:
                     ready.register(proc.stdout, selectors.EVENT_READ)
-                    for number, (method, data) in enumerate(
-                        [("tools/list", {}), ("tools/call", params)]
-                    ):
+                    for number, method, data in [(1, "tools/list", {}), (7, "tools/call", params)]:
                         request = dict(
                             jsonrpc="2.0", id=number, method=method, params=data
                         )
                         print(json.dumps(request), file=proc.stdin, flush=True)
                         self.assertTrue(ready.select(timeout=10), method)
-                        result = json.loads(proc.stdout.readline())["result"]
+                        reply = json.loads(proc.stdout.readline())
+                        self.assertEqual(reply["id"], number)
+                        result = reply["result"]
                         if method == "tools/list":
                             self.assertEqual(
                                 [item["name"] for item in result["tools"]],
@@ -466,12 +471,16 @@ class Shop(TimedCase):
                                     else:
                                         self.assertEqual(field["type"], "boolean")
                         else:
+                            self.assertIs(result["isError"], False)
                             self.assertIn(
                                 "shop.rs:3:5: charge(order)",
                                 result["content"][0]["text"],
                             )
+                # The result already arrived. A late cancellation has no reply of its own.
+                print(json.dumps(cancel), file=proc.stdin)
                 proc.stdin.close()
                 self.assertEqual(proc.wait(timeout=10), 0, proc.stderr.read())
+                self.assertEqual(proc.stdout.read(), "")
             finally:
                 if proc.poll() is None:
                     proc.kill()
