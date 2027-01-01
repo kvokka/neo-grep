@@ -1,0 +1,40 @@
+$ [Run the nono host command printed by stand:up]
+nono v0.84.0
+net  outbound blocked
+Applying sandbox...
+$ command -v ng
+[stand release binary]
+$ ng --version
+ng 0.1.0
+$ mkdir recapture-pXFH9A && cd recapture-pXFH9A && ls -la
+total 0
+$ cat > shop.rs <<'RUST'
+fn checkout() {
+    // charge(order) after validation
+    charge(order);
+}
+RUST
+$ cp shop.rs /tmp/recapture-pXFH9A-original
+$ ng grep -F 'charge(' shop.rs
+2:    // charge(order) after validation
+3:    charge(order);
+$ ng ast -l rust -p 'charge($A)' shop.rs
+shop.rs:3:5: charge(order)
+$ ng search -k 1 'where do we charge an order' .
+shop.rs:1-4
+1: fn checkout() {
+2:     // charge(order) after validation
+3:     charge(order);
+4: }
+$ cmp shop.rs /tmp/recapture-pXFH9A-original && printf 'Source bytes unchanged\n'
+cmp: /tmp/recapture-pXFH9A-original: Permission denied
+$ exit
+[The sandbox reported a denial; review cancelled.]
+$ [Run the same nono host command again]
+nono v0.84.0
+net  outbound blocked
+Applying sandbox...
+$ cd recapture-pXFH9A
+$ printf 'fn checkout() {\n    // charge(order) after validation\n    charge(order);\n}\n' | cmp - shop.rs && printf 'Source matches created bytes\n'
+Source matches created bytes
+$ exit
