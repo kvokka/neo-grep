@@ -67,7 +67,7 @@ command -v ng
 ng --version
 ```
 
-Check that the first line names the installed binary by its absolute path.
+Check that the first line shows the installed binary's absolute path.
 Stop if the path or version differs from the one you expect.
 
 ### Isolate the shell
