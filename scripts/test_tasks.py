@@ -336,10 +336,8 @@ command -v curl
     def test_offline_shell(self):
         instructions = self.task("up").stdout
         self.assertIn("unshare --user --map-root-user --net", instructions)
-        self.assertIn("XDG_STATE_HOME", instructions)
-        self.assertIn("outbound blocked", instructions)
-        self.assertIn("unverified", instructions)
-        command, = [line for line in instructions.splitlines() if line.startswith("nono ")]
+        self.assertRegex(instructions, r"(?s)outbound blocked.*unverified")
+        command, = [line for line in instructions.splitlines() if "nono run --" in line]
         release = self.root / "neo-grep/target/release"
         release.mkdir(parents=True)
         log = self.base / "calls"
@@ -352,11 +350,11 @@ command -v curl
             ng.chmod(0o700)
         launcher = host / "nono"
 
-        def launch():
+        def launch(**settings):
             return subprocess.run(
                 ["/bin/sh", "-c", command], cwd=host,
                 env={"PATH": str(host), "HOME": str(host), "NG_INDEX_DIR": "outside",
-                     "NONO_PROFILE": "workspace", "XDG_STATE_HOME": str(self.base / "private audit")},
+                     "NONO_PROFILE": "workspace", **settings},
                 input="ng grep -F charge shop.rs\n", capture_output=True, text=True, timeout=10,
             )
 
@@ -369,13 +367,18 @@ command -v curl
         launcher.write_text(f"""#!/bin/sh
 [ "$1" = run ] && [ "$2" = --profile ] && [ "$3" = default ] &&
 [ "$4" = --block-net ] && [ "$5" = --allow ] &&
-[ "$6" = {shlex.quote(str(self.root))} ] && [ "$7" = -- ] || exit 2
-shift 7
+[ "$6" = {shlex.quote(str(self.root / "search"))} ] && [ "$7" = --allow ] &&
+[ "$8" = {shlex.quote(str(self.root / "tmp"))} ] && [ "$9" = --read-file ] &&
+[ "${{10}}" = {shlex.quote(str(release / "ng"))} ] && [ "${{11}}" = -- ] || exit 2
+echo "$XDG_STATE_HOME"
+shift 11
 exec "$@"
 """)
         result = launch()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), str(self.root))
         self.assertEqual(log.read_text(), f"{release}/ng|{self.root}/search|{self.root}/home|{self.root}/tmp|\n")
+        self.assertEqual(launch(XDG_STATE_HOME="/private audit").stdout.strip(), "/private audit")
 
     def test_substituted_stage(self):
         self.task("up")
