@@ -25,17 +25,10 @@ steps {
     exclude = "experiments/042-heldout-sets-3/pooled_{flow,orchard}.jsonl"
   }
 
-  // These scripts produced the published measurements and stay as they ran. Many split unquoted variables on purpose.
-  // Without patches, like the shared step: they would add those quotes.
+  // A suggested patch can change how arguments are grouped.
   ["shellcheck"] = (Builtins.shellcheck) {
     check_diff = null
     check_after_diff = false
-    exclude = List(
-      "experiments/047-final-measurement/{accuracy,equality,exact,index,rss,semantic}.sh",
-      "experiments/048-named-paths/{equality,named}.sh",
-      "experiments/049-final-measurement-2/{accuracy,equality,exact,semantic}.sh",
-      "experiments/050-named-files/equality.sh"
-    )
   }
 
   // The experiments are packages of their own, and `cargo fmt` of the check leaves them out too.

@@ -48,6 +48,29 @@ class Checks(TimedCase):
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         )
 
+    def test_shell_scripts(self):
+        shutil.copy(ROOT / "hk.pkl", self.root)
+        files = subprocess.check_output(["git", "ls-files", "*.sh"], cwd=ROOT, text=True, timeout=10)
+        for name in files.splitlines():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, path)
+        bad = self.root / "experiments/048-named-paths/equality.sh"
+        original = bad.read_text()
+        bad.write_text(original + 'echo $1\n')
+        for args in (("init", "-q"), ("add", "*.sh")):
+            result = self.invoke("git", *args)
+            self.assertEqual(result.returncode, 0, result.stdout)
+        for args in (("run", "pre-commit"), ("check", "--all")):
+            with self.subTest(hook=args):
+                result = self.invoke("hk", *args, "--step", "shellcheck")
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("SC2086", result.stdout)
+                self.assertIn("048-named-paths/equality.sh", result.stdout)
+        bad.write_text(original)
+        result = self.invoke("hk", "check", "--all", "--step", "shellcheck")
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_examples_keep_the_integration_binary(self):
         # Exercise the real task in a tiny workspace. A dev build replaces
         # the executable even while a server can still call current_exe().
