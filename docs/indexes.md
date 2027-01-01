@@ -66,7 +66,8 @@ Searching hidden or ignored directories can add separate indexes. The extra inde
 stops at 100,000 files or 1 GiB. If the tree exceeds either limit, the builder writes an empty marker and searches walk the tree.
 
 The builder replaces each index as it finishes writing that file. A failed write leaves the previous
-copy of that index in place. Check free space and permissions before retrying.
+copy of that index in place. If cleanup also fails, the error reports both problems.
+Check free space and permissions before retrying.
 An interruption can leave a private file as large as the index beside it.
 Each retry uses a new name starting with `.ng-`. The name alone can’t tell you who created a file.
 Never use a `.ng-` prefix or `.tmp` suffix alone to decide whether to remove a file or link.
@@ -97,6 +98,8 @@ Creating a lock changes its directory. A new lock or a recent Git ignore rule su
 can leave `ng` unsure which files belonged in the index at build time.
 With `NG_TRACE=1`, look for `index open` followed by `walk and search` on standard error.
 
+Semantic search can report `read the semantic index` and then `walk: the text index has no list`.
+Publishing the indexes also changes the root directory’s timestamp. Leave time between successive builds.
 Waiting alone can’t change the timestamps in that index. Keep the locks and leave the tree unchanged
 for more than two seconds. Run `ng index` again from the same subdirectory, then repeat the search
 from the root with `NG_AUTO_INDEX=0` and `NG_TRACE=1`. Look for `candidates` after `index open`.

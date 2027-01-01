@@ -72,11 +72,13 @@ After an interruption, restore read, write and search access to the same private
 Check that its filesystem supports user extended attributes and retry the failed task with the same ID.
 Leave other stands and their reservations alone.
 
-Record the candidate, the configuration source, every requested and locked version from
+Record the candidate, the configuration source, every requested, locked and active version from
 [the tool check](scripts/verify_tools.py), the locked build command, and both release path comparisons.
+Run both [index checks](docs/install.md#verify-a-disposable-installation).
 Follow the [offline check](docs/install.md#check-offline-use). If the host denies a network namespace,
 run the printed `nono run` command from the host shell. Leave offline use unverified if you can’t confirm isolation.
 
-Exit the test shells before cleanup. Cleanup deletes the disposable checkout, profile, and search files.
+Exit the test shells and [save the results](docs/install.md#save-the-results) before cleanup.
+Cleanup deletes the disposable checkout, profile, and search files.
 Run `mise run stand:down` with the same ID and state directory. After an interruption, repeat the task
 or use `mise run stand:down` to discard a partial start.

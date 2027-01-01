@@ -60,7 +60,69 @@ Leave the checkout and run the [first search](first-search.md) in a new director
 The searches work offline. To uninstall the copy, remove the binary you installed.
 The [index files](indexes.md#what-stays-on-disk) stay in your cache.
 
+## Verify a disposable installation
+
+Start in the candidate checkout. Use a private directory outside both worktrees on a Linux filesystem
+that supports user extended attributes. Keep this host shell open. For example, in Bash or sh, run
+`export STAND_STATE="$(mktemp -d)"` and check that it names a new directory outside the checkout.
+Set `export STAND_REPO_PLATFORM="$PWD"` and `export STAND_ID=trial-1`.
+Use a different ID for each fresh run. Choose letters, digits, dots, underscores or hyphens.
+
+Run `mise run stand:up`. Follow the printed blocks in order. Stop on any error.
+The first command opens a disposable shell with its own home and tool directories.
+Check the parent’s `mise.toml` for `OUTSIDE = "ancestor"` and `jobs = 47`.
+The shell limits mise to the checkout. It excludes parent, user and system settings.
+
+1. Run the `CLONE` block. Compare the result of `git rev-parse HEAD` with the printed candidate.
+   Enter the checkout and inspect it before you trust it.
+2. Run the `BUILD` block. It repeats the comparison before trust, runs `mise install --locked`
+   and checks the inputs against Git. Under `Configuration`, expect only the candidate’s `mise.toml`.
+   Each tool must have the requested, locked and active versions from this checkout.
+3. In the same block, the download check hides curl for one attempt. Expect `Missing curl`.
+   The check interrupts the first slow transfer after data arrives. It checks for partial files and
+   replacements, then runs `mise run fetch-models` again. Look for four checksums before
+   `mise x -- cargo build --locked --release`. Compare the absolute paths and version under the build result.
+4. Run the `INDEXES` block. In a new Git tree with an empty [`NG_INDEX_DIR`](indexes.md#ng_index_dir),
+   `ng index` identifies the text and semantic files. The check rebuilds twice with distinct files
+   at both former `.tmp` paths, then twice with links to disposable data. Each new index must have
+   mode `0600`. The source, other files, links and targets must remain intact.
+5. Look for `candidates` and `read the semantic index` with automatic builds off.
+   Each result must match the walk with `NG_NO_INDEX=1`. A trace with `walk and search` or
+   `walk: the text index has no list` fails even after an index opens.
+   The check waits three seconds **before** each rebuild, including between builds.
+   Creating files, Git rules, locks or indexes can change directory timestamps.
+   Waiting after the build can’t change what the index recorded.
+6. In a separate tree, the second writer must exit 0 without publishing while the first holds the lock.
+   The first must then replace the index. Check for a root match from candidates, the same match
+   from the walk and an unchanged source. Continue with [offline use](#check-offline-use).
+
+### Recover a run
+
+Exit 75 names a missing prerequisite. After an interruption, restore read, write and search access
+to the same `STAND_STATE`, check support for user extended attributes and retry with the same ID.
+A second start preserves the profile. After a successful build, the `RESUME` block checks the commit,
+inputs, tools and release again. A resumed installation can’t verify a fresh build.
+To repeat verification after a failure, keep the old run for inspection and start with a new ID.
+
+### Save the results
+
+Even after failure, type `exit` in the isolated shell and again in any remaining disposable shell.
+Confirm that all test shells have closed. After a successful offline check, run the printed `SAVE` block
+on the host before cleanup. It creates a private directory under `STAND_STATE` beside the profile.
+Inspect `run.txt` before sharing. Keep only the output of one run. Never fill gaps from another run.
+
+Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-grep/target/release/ng`.
+Only the private profile prefix changes. The file keeps the index answers as JSON strings to preserve spaces.
+Keep the line feeds and leave out terminal prompts, controls, credentials and private diagnostics.
+
+Cleanup deletes the selected profile, clone, models and test trees. The saved directory and other
+profiles remain. On the host, run `mise run stand:down` with the original ID and state directory.
+After an interruption, repeat the same command.
+
 ## Check offline use
+
+For a disposable installation, follow `mise run stand:up` through the index checks.
+Use its empty search directory. Run the printed `OFFLINE` block only inside the isolated shell.
 
 For a copy on your host’s search path, start in a new, empty directory outside any Git repository.
 Put the directory that contains the release first on `PATH`. Use its absolute path.
@@ -84,17 +146,7 @@ If you can’t create a network namespace, you can use nono on the host.
 Keep `--profile default` in each `nono run` command. An inherited profile can grant access to a parent of the audit
 directory. To protect its log, nono then refuses to start.
 
-For a disposable installation, use the shell from `mise run stand:up` for the entire build.
-It limits mise to the checkout and excludes parent, user, and system settings.
-Compare `git rev-parse HEAD` with the printed candidate before trust.
-Under `Configuration`, expect one file, the candidate’s `mise.toml`.
-Keep the tool check’s list of requested and selected versions. Each must match `mise.toml` and `mise.lock`.
-
-Record the successful `mise x -- cargo build --locked --release` and run the printed `RELEASE` block.
-Compare the selected path with the candidate’s absolute `target/release/ng` path and save both with the version.
-If you resume, reopen the printed shell and repeat the candidate, input, and path checks.
-
-To use nono, exit the test shell.
+For a disposable installation, exit each test shell before starting nono.
 Copy the whole line from `mise run stand:up` that starts with `XDG_STATE_HOME=` into the host shell.
 It opens the search directory and gives nono read access to the release binary.
 The stand keeps the audit log until cleanup unless you set `XDG_STATE_HOME` to a nonempty path.
@@ -121,6 +173,7 @@ Your host shell keeps its previous value or leaves it unset, even if the launch 
 
 Check for `net  outbound blocked` in the nono startup report. The message alone can’t confirm isolation.
 Wait for the shell to open before you continue.
+Only then run the printed `export outbound_blocked=yes` in the disposable nono shell.
 Stop and report offline use as unverified if neither method works, the launcher fails, or you can’t confirm isolation.
 
 ### Check the copy
@@ -133,7 +186,8 @@ ng --version
 ```
 
 For the host copy, compare both lines with the path and version you recorded in the host shell.
-For a disposable installation, repeat the `RELEASE` block inside isolation.
+For a disposable installation, the `OFFLINE` block checks isolation, both paths, the version and the
+binary’s checksum against the earlier observations before creating the example.
 Require the same absolute path to the candidate’s release and the same version.
 Stop if either differs. A second binary can print the same version.
 
@@ -141,6 +195,9 @@ Keep both pairs of paths. Before sharing, replace the private stand prefix with 
 Leave the rest unchanged. Both paths in each pair should read `STAND/neo-grep/target/release/ng`.
 Keep other prefixes distinct. A mismatch, an incomplete run, or uncertain isolation leaves verification open.
 Update the verification record after one run on a fresh installation confirms the build, isolation, search results, and checksum.
+
+For the stand, expect all three answers, `shop.rs: OK`, the candidate, the version and the UTC time.
+Then [save the results](#save-the-results). For the host copy, follow the steps below.
 
 Create `shop.rs` as shown in the [first search](first-search.md).
 Before you search, save its checksum in the shell. This keeps extra files out of the search directory.

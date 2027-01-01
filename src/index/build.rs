@@ -70,15 +70,13 @@ pub fn publish(path: &Path, write: impl FnOnce(&File) -> io::Result<()>) -> io::
         }
         Ok(())
     };
-    let result = write(&file).and_then(|()| {
-        check()?;
-        std::fs::rename(&name, path)
-    });
-    if result.is_err() {
-        check()?;
-        std::fs::remove_file(name)?;
-    }
-    result
+    let cleanup = |error: io::Error| match check().and_then(|()| std::fs::remove_file(&name)) {
+        Ok(()) => error,
+        Err(problem) => io::Error::new(error.kind(), format!("{error}; cannot clean up {}: {problem}", name.display())),
+    };
+    write(&file).map_err(cleanup)?;
+    check()?;
+    std::fs::rename(&name, path).map_err(cleanup)
 }
 
 /// Whether the index of `root` at `path` still serves well enough to keep. The semantic indexes of the repository are

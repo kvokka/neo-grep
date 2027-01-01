@@ -65,191 +65,163 @@ def prepare(root, tools):
             file.write("limit-rate = 256K\n")
 
 
-SHARED_INDEX = r"""# Shared index
-# In the same sh shell, still in neo-grep, paste through the line PY.
-# Ctrl-C stops the check and its writers. On error, stop and exit the shell.
-# The stand keeps each disposable repository under TMPDIR until stand:down.
-"$python" -Iu - <<'PY'
-import errno
-import os
-from pathlib import Path
-import signal
-import subprocess
-import sys
-import tempfile
-import time
-
-# Treat closing the terminal or stopping this script like Ctrl-C.
-signal.signal(signal.SIGHUP, signal.default_int_handler)
-signal.signal(signal.SIGTERM, signal.default_int_handler)
-home = Path(tempfile.mkdtemp(dir=os.environ["TMPDIR"]))
-repo = home / "repo"
-print("Shared index check in", repo)
-os.environ.update(HOME=str(home), NG_INDEX_DIR="")
-subprocess.run(["git", "init", "-q", repo], check=True, timeout=10)
-source = repo / "shop.rs"
-original = b"fn checkout() { charge(order); }\n"
-source.write_bytes(original)
-left, right = repo / "left", repo / "right"
-left.mkdir()
-right.mkdir()
-
-# Each sibling needs its own launch lock. Leave both in place.
-for directory in (left, right):
-    subprocess.run(["ng", "index"], cwd=directory, check=True, timeout=10)
-    assert source.read_bytes() == original
-index, = repo.glob("*.idx")
-for directory in (left, right):
-    assert (directory / index.with_suffix(".lock").name).is_file()
-# A new lock or recent Git ignore rule can force a walk. Leave the tree
-# quiet for more than two seconds before rebuilding the root index.
-time.sleep(3)
-
-def snapshot():
-    assert source.read_bytes() == original
-    info = index.stat()
-    return info.st_ino, info.st_ctime_ns, index.read_bytes()
-
-before = snapshot()
-print("Earlier index", before[0])
-# The builder reads Git settings after locking. Hold that read open
-# outside the repository until the other command has exited.
-pipe = home / ".gitconfig"
-os.mkfifo(pipe)
-with subprocess.Popen(["ng", "index"], cwd=left) as first:
-    try:
-        deadline = time.monotonic() + 5
-        while True:
-            try:
-                writer = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
-                break
-            except OSError as error:
-                if error.errno != errno.ENXIO or first.poll() is not None or time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.01)
-        with os.fdopen(writer, "w"):
-            pipe.unlink()
-            second = subprocess.run(["ng", "index"], cwd=right, capture_output=True, timeout=5)
-            sys.stderr.buffer.write(second.stderr)
-            second.check_returncode()
-            assert not second.stdout and second.stderr == b"ng: another process is building the index\n"
-            assert first.poll() is None and snapshot() == before
-            print("right exited", second.returncode, "while left was running. Index", index.stat().st_ino)
-        # Closing the pipe releases the first writer.
-        first.wait(timeout=10)
-        assert first.returncode == 0
-    finally:
-        if first.poll() is None:
-            first.terminate()
-            try:
-                first.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                first.kill()
-
-replacement = snapshot()
-assert replacement[0] != before[0]
-print("left exited", first.returncode, "and replaced the index with", replacement[0])
-query = ["ng", "grep", "-t", "rust", "charge", "."]
-indexed = subprocess.run(query, cwd=repo, env=dict(os.environ, NG_AUTO_INDEX="0", NG_TRACE="1"),
-                         capture_output=True, check=True, timeout=10)
-sys.stderr.buffer.write(indexed.stderr)
-assert b"ng trace: candidates:" in indexed.stderr and snapshot() == replacement
-walked = subprocess.run(query, cwd=repo, env=dict(os.environ, NG_NO_INDEX="1"),
-                        stdout=subprocess.PIPE, check=True, timeout=10)
-assert indexed.stdout == walked.stdout and walked.stdout and snapshot() == replacement
-sys.stdout.buffer.write(indexed.stdout + walked.stdout)
-print("Source unchanged")
-PY
-# Expect another builder on stderr, two zero exits, a new index number,
-# a candidates trace, two identical matches and Source unchanged."""
-
-
-def instructions(root, repo, head):
+def instructions(root, repo, head, fresh):
     path = f"{root}/bin:{root}/no-curl:{os.defpath}"
     env = f'env -i HOME={quote(str(root / "home"))} TMPDIR={quote(str(root / "tmp"))}'
     # mise stops before the ceiling directory. Include only the checkout below it.
     isolated = (f"MISE_CEILING_PATHS={quote(str(root))} MISE_OVERRIDE_CONFIG_FILENAMES=mise.toml "
                 "MISE_SYSTEM_CONFIG_DIR=/dev/null MISE_CONFIG_DIR=/dev/null")
     release = root / "neo-grep/target/release"
-    offline = f'{env} PATH={quote(f"{release}:{os.defpath}")}'
-    # Keep nono's audit log outside the paths the offline shell can write.
+    offline = f'{env} PATH={quote(f"{release}:{os.defpath}")} STAND_NONO=1'
     audit = f'XDG_STATE_HOME=${{XDG_STATE_HOME:-{quote(str(root))}}}'
     access = f'--allow {quote(str(root / "search"))} --allow {quote(str(root / "tmp"))}'
     binary = quote(str(release / "ng"))
-    identify = f"""expected={binary}
+    revision = f"""commit=$(git rev-parse HEAD)
+printf 'Candidate %s\\n' "$commit"
+test "$commit" = {head}"""
+    inputs = "git diff --exit-code HEAD -- mise.toml mise.lock tasks.toml Cargo.lock"
+    identify = f"""root={quote(str(root))}
+expected={binary}
 actual=$(command -v ng)
-echo "Expected $expected"
-echo "Selected $actual"
+printf 'Expected %s\\nSelected %s\\n' "$expected" "$actual"
 test "$actual" = "$expected"
 test "$(readlink -f "$actual")" = "$expected"
-ng --version"""
+version=$(ng --version)
+printf '%s\\n' "$version"
+digest=$(sha256sum < "$actual")
+identity=$(printf '%s\\n' {head} "$actual" "$version" "$digest")
+paths=$(printf 'Expected STAND%s\\nSelected STAND%s\\nPaths match\\n' "${{expected#"$root"}}" "${{actual#"$root"}}")"""
     print(f"""# Candidate {head}
-# Open the disposable shell.
+# {"Fresh profile" if fresh else "Resumed profile. Use a fresh ID for installation verification."}
+# Open the disposable shell. Stop on any error. Even on failure, type exit
+# in each test shell and confirm all have closed before stand:down on the host.
 (cd {quote(str(root))} && {env} {isolated} PATH={quote(path)} sh -i)
 
-# To resume after a successful build, run cd neo-grep and git rev-parse HEAD.
-# Stop on error or if the hash differs from the candidate above.
-# Repeat git diff and the tool check after mise install below, then skip to
-# export PATH="$PWD/target/release:$PATH". A mismatch leaves verification open.
-# Repeat through python=$(mise which python) before the shared index check.
-
-# In a new stand, run one command at a time. Except for the two download
-# tests below, stop on any error. A reused installation cannot verify a clean install.
+# Inside, verify the parent conflict. Expect OUTSIDE = "ancestor" and jobs = 47.
+cat mise.toml""")
+    if not fresh:
+        print(f"""
+# After a successful build, repeat the checks before using the release.
+# For an unfinished clone, inspect the work here or start with a fresh ID.
+cd neo-grep
+sh -e <<'RESUME'
+{revision}
+{inputs}
+mise x -- python -I scripts/verify_tools.py
+export PATH="$PWD/target/release:$PATH"
+{identify}
+test "$identity" = "$(cat "$TMPDIR/run/identity")"
+RESUME
+# Only on success, restore the release in this shell.
+export PATH="$PWD/target/release:$PATH"
+python=$(mise which python)""")
+        return
+    print(f"""
+# Paste through CLONE. Compare the printed commit before trust.
+sh -e <<'CLONE'
 git clone --no-local --no-checkout {quote(str(repo))} neo-grep
 cd neo-grep
 git fetch origin {head}
 git checkout --detach {head}
-git rev-parse HEAD
-# Stop if the hash differs from the candidate above. Review the checkout before trust.
+{revision}
+CLONE
+cd neo-grep
+# Inspect the checkout, including mise.toml, mise.lock, tasks.toml and scripts/.
+# Only if you trust this candidate, paste through BUILD. Expect one configuration.
+# The download check runs mise run fetch-models without curl, interrupts a slow
+# first transfer, checks for partial files and retries all four at normal speed.
+sh -eC <<'BUILD'
+test ! -e "$TMPDIR/resumed" && test ! -L "$TMPDIR/resumed" || exit 1
+{revision}
+{inputs}
+mkdir "$TMPDIR/run"
+record="$TMPDIR/run"
 mise trust
 mise config ls --no-truncate
-# Stop unless only the candidate mise.toml appears.
-mise install
-git diff --exit-code HEAD -- mise.toml mise.lock tasks.toml Cargo.lock
-mise x -- python -I scripts/verify_tools.py
-# Keep the configuration path and every requested and locked version.
-# Expect a missing curl error. This PATH applies to one command only.
-PATH="$HOME/../no-curl" mise run fetch-models
-command -v curl
-# Press Ctrl-C during a transfer. Check models/ for partial files.
-CURL_HOME="$HOME/../slow" mise run fetch-models
-# Retry at normal speed. All four downloads must pass their checksum checks.
-mise run fetch-models
-mise x -- cargo build --locked --release
-export PATH="$PWD/target/release:$PATH"
-# Paste through RELEASE. Stop on failure. Save both paths and the version.
-sh -e <<'RELEASE'
-{identify}
-RELEASE
+mise install --locked
+{inputs}
 python=$(mise which python)
+"$python" -I scripts/verify_tools.py > "$record/tools"
+cat "$record/tools"
+command -v curl
+"$python" -Iu scripts/check_downloads.py > "$record/downloads"
+cat "$record/downloads"
+{revision}
+{inputs}
+set -- mise x -- cargo build --locked --release
+"$@"
+export PATH="$PWD/target/release:$PATH"
+{identify}
+package=$("$python" -Ic 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')
+test "$version" = "ng $package"
+printf '%s\\n' "$identity" > "$record/identity"
+printf 'Candidate %s\\n%s\\nBuild lookup\\n%s\\n%s\\n' "$commit" "$*" "$paths" "$version" > "$record/build"
+cat "$record/build"
+BUILD
 
-{SHARED_INDEX}
+# File and link collisions
+# In neo-grep, paste through INDEXES. With NG_INDEX_DIR empty, ng index finds
+# both outputs. Check two rebuilds with files at both .tmp names, then two with
+# links. Each waits three seconds first. Require new 0600 indexes, unchanged
+# fixtures, candidates and a semantic read without a walk. Compare NG_NO_INDEX=1.
+sh -eC <<'INDEXES'
+export PATH="$PWD/target/release:$PATH"
+python=$(mise which python)
+{identify}
+test "$identity" = "$(cat "$TMPDIR/run/identity")"
+"$python" -Iu scripts/check_indexes.py collisions > "$TMPDIR/run/collisions"
+cat "$TMPDIR/run/collisions"
+
+# Shared index
+# A separate Git tree tests sibling writers with automatic builds off.
+# Expect a busy exit 0, then a replacement and a root match equal to the walk.
+"$python" -Iu scripts/check_indexes.py shared > "$TMPDIR/run/shared"
+cat "$TMPDIR/run/shared"
+printf '%s\\n' "$identity" > "$TMPDIR/run/checked"
+INDEXES
 
 # Offline use
-# In the disposable shell, start a shell in a new network namespace.
+# After both checks pass, start a shell in a new network namespace.
+export PATH="$PWD/target/release:$PATH"
 cd "$HOME/../search"
-readlink /proc/self/ns/net
+host_net=$(readlink /proc/self/ns/net)
+printf '%s\\n' "$host_net"
+export host_net
 unshare --user --map-root-user --net sh -i
-# Inside the new shell, compare IDs. If they differ, skip nono. If equal, exit.
+# In the new shell, compare IDs. If different, skip nono and go to OFFLINE.
 readlink /proc/self/ns/net
 
-# If unshare failed or the IDs matched, exit to the host. Run nono there.
-# Keep --profile default so nono does not inherit access to the audit directory.
-# If nono cannot write its log or reports an overlap with protected state,
-# export XDG_STATE_HOME in the host shell and retry. Use a private directory
-# outside /tmp, the host's temporary directory and the stand profile.
+# If unshare failed or the IDs matched, exit each test shell to the host.
+# Run the next line there. Keep --profile default. If the audit log fails,
+# export XDG_STATE_HOME to a private directory outside temporary directories
+# and the profile, then retry from the host.
 {audit} nono run --profile default --block-net {access} --read-file {binary} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
-# For nono, require both "net  outbound blocked" and a working shell.
-# If neither method works or you cannot confirm isolation, stop. Offline use is unverified.
-# In the isolated shell in search, repeat the RELEASE block above.
-# Save both comparisons. Replace the same private prefix with STAND in each.
-# Stop on any path or version difference, even if another ng reports the same version.
+# Only inside a working nono shell after seeing "net  outbound blocked", confirm:
+export outbound_blocked=yes
+# If neither method works, stop. Offline use is unverified.
 
-# Only after a clean installation and confirmed isolation, paste through OFFLINE.
-# Start with an empty search directory. The block checks all three results
-# against docs/first-search.md and stops on any error or mismatch.
+# In the isolated shell in the empty search directory, paste through OFFLINE.
 sh -eC <<'OFFLINE'
+test ! -e "$TMPDIR/resumed" && test ! -L "$TMPDIR/resumed" || exit 1
+test "$(pwd -P)" = {quote(str(root / "search"))}
+for entry in * .[!.]* ..?*; do test ! -e "$entry" && test ! -L "$entry" || exit 1; done
+if test "$STAND_NONO" = 1; then
+    test "$outbound_blocked" = yes
+    isolation='nono: net  outbound blocked (confirmed in shell)'
+else
+    net=$(readlink /proc/self/ns/net)
+    for id in "$host_net" "$net"; do
+        number=${{id#net:[[]}}
+        number=${{number%]}}
+        case "$number" in ''|*[!0-9]*) exit 1 ;; esac
+        test "$id" = "net:[$number]"
+    done
+    test "$net" != "$host_net"
+    isolation="Network namespaces $host_net $net"
+fi
 {identify}
+test "$identity" = "$(cat "$TMPDIR/run/identity")"
+test "$identity" = "$(cat "$TMPDIR/run/checked")"
 cat > shop.rs <<'RUST'
 fn checkout() {{
     // charge(order) after validation
@@ -257,29 +229,37 @@ fn checkout() {{
 }}
 RUST
 original=$(sha256sum shop.rs)
-result=$(ng grep -F 'charge(' shop.rs)
-echo "$result"
-test "$result" = '2:    // charge(order) after validation
+exact=$(ng grep -F 'charge(' shop.rs)
+test "$exact" = '2:    // charge(order) after validation
 3:    charge(order);'
-result=$(ng ast -l rust -p 'charge($A)' shop.rs)
-echo "$result"
-test "$result" = 'shop.rs:3:5: charge(order)'
-result=$(ng search -k 1 'where do we charge an order' .)
-echo "$result"
-test "$result" = 'shop.rs:1-4
+structural=$(ng ast -l rust -p 'charge($A)' shop.rs)
+test "$structural" = 'shop.rs:3:5: charge(order)'
+semantic=$(ng search -k 1 'where do we charge an order' .)
+test "$semantic" = 'shop.rs:1-4
 1: fn checkout() {{
 2:     // charge(order) after validation
 3:     charge(order);
 4: }}'
-printf '%s\\n' "$original" | sha256sum -c -
-printf 'Candidate %s\\n' {head}
-ng --version
-date -u '+%Y-%m-%dT%H:%M:%SZ'
+checksum=$(printf '%s\\n' "$original" | sha256sum -c -)
+test "$checksum" = 'shop.rs: OK'
+stamp=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+printf '%s\\n' "$isolation" 'Offline lookup' "$paths" "$exact" "$structural" "$semantic" "$checksum" 'Candidate {head}' "$version" "$stamp" > "$TMPDIR/run/offline"
+cat "$TMPDIR/run/offline"
 OFFLINE
-# Expect shop.rs: OK, the candidate, its ng version and the UTC completion time.
-# Keep verification open if any step failed or is incomplete. Never combine runs.
-# Type exit in each test shell. Confirm all have closed before cleanup.
-# The workflow runs stand:down on the host.""")
+# Expect shop.rs: OK, candidate, version and UTC time. Never combine runs.
+# Type exit in the isolated shell, then exit in any remaining disposable shell.
+# Confirm all have closed. Only after success, save on the host before cleanup.
+sh -eC <<'SAVE'
+cd {quote(str(root / "tmp/run"))}
+for part in tools downloads build collisions shared offline; do
+    test -f "$part" && test -s "$part" && test ! -L "$part" || exit 1
+done
+saved=$(mktemp -d {quote(str(root.parent / 'evidence-XXXXXXXX'))})
+cat tools downloads build collisions shared offline > "$saved/pending"
+mv "$saved/pending" "$saved/run.txt"
+printf 'Inspect %s/run.txt before sharing. Keep diagnostics private.\\n' "$saved"
+SAVE
+# On the host, use the original STAND_ID and STAND_STATE for mise run stand:down.""")
 
 
 def identity(folder, root):
@@ -350,7 +330,7 @@ def prerequisites(state):
     if sys.platform != "linux":
         missing("Run stand:up on Linux.")
     tools = {}
-    for tool in (*FETCH_TOOLS, "git", "cc", "curl", "cat", "env"):
+    for tool in (*FETCH_TOOLS, "git", "cc", "curl", "cat", "env", "date", "readlink"):
         path = shutil.which(tool)
         if not path:
             missing(f"Install {tool} on PATH and retry mise run stand:up.")
@@ -378,8 +358,14 @@ def run(state, name, up):
             print(f"Removed {root}", file=sys.stderr)
         return
 
+    fresh = owner is None
     if owner:
         prepare(root, tools)
+        # A saved copy of the first instructions cannot certify a resumed profile.
+        try:
+            (root / "tmp/resumed").mkdir()
+        except FileExistsError:
+            pass
     else:
         # Reserve the empty slot before mkdir, then bind the reservation to
         # its inode before creating even the first byte of the marker.
@@ -388,11 +374,13 @@ def run(state, name, up):
         owner = identity(stage, root)
         os.setxattr(state, key, stage.name.encode() + b" " + owner, os.XATTR_REPLACE)
         (stage / ".owner").write_bytes(owner)
+        with (stage / "mise.toml").open("x") as parent:
+            parent.write('[tools]\njq = "1.7"\n[env]\nOUTSIDE = "ancestor"\n[settings]\njobs = 47\n')
         prepare(stage, tools)
         require_absent(root)
         stage.rename(root)
         os.removexattr(state, key)
-    instructions(root, repo, head)
+    instructions(root, repo, head, fresh)
 
 
 def main():

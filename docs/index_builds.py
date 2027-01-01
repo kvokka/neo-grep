@@ -2,11 +2,40 @@
 
 from contextlib import contextmanager
 import errno
+import hashlib
+import json
 import os
+from pathlib import Path
+import re
 import shlex
+import shutil
 import signal
 import subprocess
 import time
+
+
+def printed_block(instructions, name):
+    start = re.search(rf"^sh -eC? <<'{name}'$", instructions, re.M).start()
+    return instructions[start:instructions.index(f"\n{name}\n", start) + len(name) + 1]
+
+
+def prepare_release(profile, env, instructions):
+    release = profile / "neo-grep/target/release"
+    release.mkdir(parents=True)
+    ng = release / "ng"
+    shutil.copy(Path(env["PATH"].split(":")[0]) / "ng", ng)
+    record = profile / "tmp/run"
+    record.mkdir()
+    write_identity(record, ng, instructions, env)
+    return record
+
+
+def write_identity(record, ng, instructions, env):
+    version = subprocess.check_output([ng, "--version"], env=env, text=True, timeout=10)
+    head = instructions.splitlines()[0].split()[-1]
+    with ng.open("rb") as file:
+        digest = hashlib.file_digest(file, "sha256").hexdigest()
+    (record / "identity").write_text(f"{head}\n{ng}\n{version}{digest}  -\n")
 
 
 class IndexBuilds:
@@ -53,13 +82,12 @@ class IndexBuilds:
         self.assertEqual(result.stdout, "")
         self.assertIn("another process is building the index", result.stderr)
 
-    def run_shared(self, profile, env, instructions):
+    def run_indexes(self, profile, env, commands):
         checkout = profile / "neo-grep"
-        checkout.mkdir()
-        shared = instructions[instructions.index("# Shared index"):instructions.index("# Offline use")]
-        self.assertIn('NG_AUTO_INDEX="0"', shared)
-        self.assertIn('NG_NO_INDEX="1"', shared)
-        with subprocess.Popen(["sh", "-ec", shared], cwd=checkout, env=env, start_new_session=True,
+        scripts = checkout / "scripts"
+        scripts.mkdir(parents=True)
+        shutil.copy(Path(__file__).resolve().parents[1] / "scripts/check_indexes.py", scripts)
+        with subprocess.Popen(["sh", "-ec", commands], cwd=checkout, env=env, start_new_session=True,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
             try:
                 stdout, stderr = process.communicate(timeout=60)
@@ -74,29 +102,104 @@ class IndexBuilds:
 
     def test_printed_shared_index(self):
         profile, env, instructions = self.printed_stand()
-        result = self.run_shared(profile, env, instructions)
+        # Observe each invocation before handing it to the real test binary.
+        wrapper = profile / "bin/ng"
+        wrapper.write_text("""#!/bin/sh
+if [ "$1" != --version ]; then
+    test "${NG_INDEX_DIR-unset}" = "" && test "$NG_AUTO_INDEX" = 0 || exit 2
+    case "$1" in
+        index)
+            if [ -f keep ] && [ -f ./*.idx.tmp ]; then
+                set -- ./*.idx.tmp ./*.sem.tmp
+                test -s "$1" && test -s "$2" && test "$(cat "$1")" != "$(cat "$2")" || exit 3
+                if [ -L "$1" ] && [ -L "$2" ]; then echo links; else echo files; fi >> "$TMPDIR/builds"
+                set -- index
+            fi ;;
+        grep|search)
+            echo "$1 $NG_TRACE $NG_NO_INDEX" >> "$TMPDIR/queries" ;;
+    esac
+fi
+exec "$REAL_NG" "$@"
+""")
+        wrapper.chmod(0o700)
+        env.update(REAL_NG=os.path.join(self.env["PATH"], "ng"), PATH=f"{wrapper.parent}:{env['PATH']}")
+        record = prepare_release(profile, env, instructions)
+        mise = profile / "bin/mise"
+        mise.write_text('#!/bin/sh\ntest "$*" = "which python" && echo "$python"\n')
+        mise.chmod(0o700)
+        env["PATH"] = f"{mise.parent}:{env['PATH']}"
+        result = self.run_indexes(profile, env, printed_block(instructions, "INDEXES"))
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        self.assertEqual((profile / "tmp/builds").read_text().splitlines(), ["files", "files", "links", "links"])
+        grep = ["grep 1 ", "grep  1"]
+        self.assertEqual((profile / "tmp/queries").read_text().splitlines(),
+                         (grep + ["search 1 ", "search  1"]) * 4 + grep)
         self.assertFalse(list((profile / "search").iterdir()))
-        repo, = (profile / "tmp").glob("*/repo")
-        self.assertTrue((repo / ".git").is_dir())
+        self.assertEqual((record / "identity").read_bytes(), (record / "checked").read_bytes())
+        repos = list((profile / "tmp").glob("*/repo"))
+        self.assertEqual(len(repos), 2)
+        for repo in repos:
+            self.assertTrue((repo / ".git").is_dir())
+            self.assertEqual((repo / "shop.rs").read_bytes(), b"fn checkout() { charge(order); }\n")
+            index, = repo.glob("*.idx")
+            for path in (index, index.with_suffix(".sem")):
+                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+                self.assertGreater(path.stat().st_size, 0)
+        repo, = [p for p in repos if (p / "keep").is_file()]
+        self.assertEqual((repo / "keep").read_bytes(), b"unrelated")
+        pending = sorted(repo.glob("*.tmp"))
+        self.assertEqual(len(pending), 2)
+        for link in pending:
+            self.assertEqual(link.readlink(), repo.parent / link.name)
+            self.assertEqual(link.read_bytes(), link.name.encode())
+        checks = (record / "collisions").read_text()
+        self.assertIn(checks, result.stdout)
+        self.assertEqual(re.findall(r"^(\w+ \d) unchanged", checks, re.M),
+                         ["files 1", "files 2", "links 1", "links 2"])
+        self.assertEqual(checks.count("mode 0600 inode"), 8)
+        self.assertEqual(checks.count("ng trace: candidates:"), 4)
+        self.assertEqual(checks.count("ng trace: read the semantic index:"), 4)
+        self.assertNotIn("ng trace: walk", result.stderr)
+        repo, = [p for p in repos if (p / "left").is_dir()]
         index, = repo.glob("*.idx")
         for sibling in ("left", "right"):
             self.assertTrue((repo / sibling / index.with_suffix(".lock").name).is_file())
-        self.assertEqual((repo / "shop.rs").read_bytes(), b"fn checkout() { charge(order); }\n")
         written = f"ng: index written to {index.name}\n"
         prepared, finished = result.stderr.split("ng: another process is building the index\n")
         self.assertEqual(prepared.count(written), 2)
         self.assertEqual(finished.count(written), 1)
         self.assertRegex(finished, r"(?s)index written to .*ng trace: index open:.*ng trace: candidates:")
-        self.assertNotIn("walk and search", result.stderr)
-        _, prior, busy, winner, indexed, walked, unchanged = result.stdout.splitlines()
-        earlier = int(prior.removeprefix("Earlier index "))
-        self.assertEqual(busy, f"right exited 0 while left was running. Index {earlier}")
-        self.assertNotEqual(index.stat().st_ino, earlier)
-        self.assertEqual(winner, f"left exited 0 and replaced the index with {index.stat().st_ino}")
-        self.assertEqual(indexed, "./shop.rs:1:fn checkout() { charge(order); }")
-        self.assertEqual(walked, indexed)
-        self.assertEqual(unchanged, "Source unchanged")
+        shared = (record / "shared").read_text()
+        self.assertIn(shared, result.stdout)
+        self.assertIn("right exited 0 while left was running. Both indexes unchanged.\nleft exited 0", shared)
+        self.assertIn(f" -> {index.stat().st_ino}\n", shared)
+        self.assertIn("shared passed. Source unchanged.", shared)
+        for output, count in ((checks, 8), (shared, 1)):
+            pairs = re.findall(r"^Indexed (.*)\nWalked (.*)$", output, re.M)
+            self.assertEqual(len(pairs), count)
+            for indexed, walked in pairs:
+                self.assertEqual(indexed, walked)
+                self.assertIn("charge(order)", json.loads(walked))
+
+    def test_printed_semantic_fallback(self):
+        profile, env, instructions = self.printed_stand()
+        wrapper = profile / "bin/ng"
+        wrapper.write_text("""#!/bin/sh
+if [ "$1" = search ] && [ "$NG_TRACE" = 1 ]; then
+    echo '# recent rule' >> .git/info/exclude
+fi
+exec "$REAL_NG" "$@"
+""")
+        wrapper.chmod(0o700)
+        env.update(REAL_NG=os.path.join(self.env["PATH"], "ng"), PATH=f"{wrapper.parent}:{env['PATH']}")
+        line, = [line for line in instructions.splitlines() if "check_indexes.py collisions" in line]
+        (profile / "tmp/run").mkdir()
+        result = self.run_indexes(profile, env, line)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ng trace: read the semantic index:", result.stderr)
+        self.assertIn("ng trace: walk: the text index has no list", result.stderr)
+        self.assertIn("Fallback walk", result.stderr)
+        self.assertFalse((profile / "tmp/run/checked").exists())
 
     def test_printed_interruption(self):
         # Interrupt only the controller so that it must stop the writer itself.
@@ -113,7 +216,9 @@ exec "$REAL_NG" "$@"
 """)
         wrapper.chmod(0o700)
         env.update(REAL_NG=os.path.join(self.env["PATH"], "ng"), PATH=f"{wrapper.parent}:{env['PATH']}")
-        result = self.run_shared(profile, env, instructions)
+        (profile / "tmp/run").mkdir()
+        line, = [line for line in instructions.splitlines() if "check_indexes.py shared" in line]
+        result = self.run_indexes(profile, env, line)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("KeyboardInterrupt", result.stderr)
         self.assertNotIn("Source unchanged", result.stdout)

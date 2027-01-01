@@ -3,44 +3,61 @@
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
 import tomllib
 
-from scripts.test_tasks import ROOT
+from docs.index_builds import printed_block
+from docs.test_examples import blocks
+from scripts.test_tasks import CURL, PAYLOADS, ROOT
 
 
 class Isolation:
     def test_isolated_inputs(self):
         instructions = self.task("up").stdout
         checkout = self.root / "neo-grep"
-        shutil.copytree(self.project, checkout)
-        shutil.copy(ROOT / "scripts/verify_tools.py", checkout / "scripts")
-        (self.root / "mise.toml").write_text(
-            '[tools]\njq = "1.7"\n[env]\nOUTSIDE = "ancestor"\n[settings]\njobs = 47\n'
-        )
+        parent = tomllib.loads((self.root / "mise.toml").read_text())
+        self.assertEqual(parent["settings"]["jobs"], 47)
+        self.assertEqual(parent["env"]["OUTSIDE"], "ancestor")
+        self.assertIn("jq", parent["tools"])
         system = self.root / "system"
-        system.mkdir()
         for folder in (system, self.root / "home/.config/mise"):
-            folder.mkdir(parents=True, exist_ok=True)
+            folder.mkdir(parents=True)
             (folder / "config.toml").write_text('[env]\nFOREIGN = "outside"\n')
-        manifest = tomllib.loads((checkout / "mise.toml").read_text())["tools"]
-        locked = tomllib.loads((checkout / "mise.lock").read_text())["tools"]
 
-        def shell(commands, code=0):
+        def shell(commands, code=0, *, enter=True):
             connect = next(line for line in instructions.splitlines() if line.startswith("(cd "))
             result = subprocess.run(
-                ["sh", "-c", connect], text=True, capture_output=True, timeout=20,
+                ["sh", "-c", connect], text=True, capture_output=True, timeout=30,
                 env={"PATH": os.defpath, "MISE_SYSTEM_CONFIG_DIR": str(system), "MISE_JOBS": "47"},
                 input="export MISE_OFFLINE=1 MISE_AUTO_INSTALL=0 MISE_TASK_RUN_AUTO_INSTALL=0\n"
-                      "cd neo-grep || exit 1\n" + commands + "\nexit $?\n",
+                      + ("cd neo-grep || exit 1\n" if enter else "") + commands + "\nexit $?\n",
             )
             self.assertEqual(result.returncode, code, result.stderr)
             return result
 
-        # Use a dry run for downloads. Give mise a private install tree at every locked version.
-        plan = shell("mise trust && mise install --dry-run")
+        clone = shell("cat mise.toml\n" + printed_block(instructions, "CLONE"), enter=False)
+        self.assertIn('OUTSIDE = "ancestor"', clone.stdout)
+        self.assertIn(instructions.splitlines()[0][2:], clone.stdout)
+        build = printed_block(instructions, "BUILD")
+        # Use the files under test even before the change has been committed.
+        for name in ("verify_tools.py", "check_downloads.py"):
+            shutil.copy(ROOT / "scripts" / name, checkout / "scripts")
+        head = shell("git rev-parse HEAD").stdout.strip()
+        self.assertEqual(shell(build.replace(head, "0" * len(head)), 1).stdout, f"Candidate {head}\n")
+        self.assertFalse((self.root / "tmp/run").exists())
+        with (checkout / "Cargo.lock").open("a") as file:
+            file.write("# changed\n")
+        self.assertIn("changed", shell(build, 1).stdout)
+        shell("git restore Cargo.lock")
+        self.assertFalse((self.root / "tmp/run").exists())
+
+        manifest = tomllib.loads((checkout / "mise.toml").read_text())["tools"]
+        locked = tomllib.loads((checkout / "mise.lock").read_text())["tools"]
+        # Give mise a private install tree at every locked version.
+        plan = shell("mise trust && mise install --locked --dry-run")
         self.assertNotIn("jq@", plan.stderr)
         selected = json.loads(shell("mise ls --current --json").stdout)
         self.assertEqual(selected.keys(), manifest.keys())
@@ -49,45 +66,130 @@ class Isolation:
             self.assertEqual(entry["source"]["path"], str(checkout / "mise.toml"))
             install = Path(entry["install_path"])
             self.assertTrue(install.is_relative_to(self.root / "home"))
-            install.mkdir(parents=True, exist_ok=True)
-        (self.root / "bin/python").symlink_to(sys.executable)
+            if name == "rust":
+                proxy = self.root / "home/.cargo/bin"
+                proxy.mkdir(parents=True)
+                install.parent.mkdir(parents=True, exist_ok=True)
+                install.symlink_to(proxy)
+                rustup = proxy / "rustup"
+                rustup.write_text("""#!/bin/sh
+case "$1" in
+show) echo default ;;
+component) printf '%s\\n' cargo clippy rust-docs rust-std rustc rustfmt ;;
+*) exit 1 ;;
+esac
+""")
+                rustup.chmod(0o700)
+            else:
+                install.mkdir(parents=True, exist_ok=True)
+            if name == "python":
+                (install / "bin").mkdir()
+                (install / "bin/python").symlink_to(sys.executable)
         cargo = self.root / "bin/cargo"
-        cargo.write_text('#!/bin/sh\ntest -z "$OUTSIDE$FOREIGN" && echo "$@"\n')
+        version = tomllib.loads((checkout / "Cargo.toml").read_text())["package"]["version"]
+        answers = "\n".join(f"{kind}) echo {shlex.quote(output)} ;;"
+                            for kind, output in zip(("grep", "ast", "search"),
+                                                    blocks("first-search.md", "text"), strict=True))
+        cargo.write_text(f"""#!/bin/sh
+set -e
+test -z "$OUTSIDE$FOREIGN"
+test "$*" = 'build --locked --release'
+echo 'private diagnostic' >&2
+mkdir -p target/release
+cat > target/release/ng <<'NG'
+#!/bin/sh
+printf '\\033[31mprivate credential\\033[0m\\n' >&2
+case "$1" in
+{answers}
+--version) echo ng {version} ;;
+esac
+NG
+chmod 700 target/release/ng
+""")
         cargo.chmod(0o700)
-        for resume in (False, True):
-            if resume:
-                instructions = self.task("up").stdout
-            self.assertEqual(shell('echo "$MISE_SYSTEM_CONFIG_DIR"').stdout.strip(), "/dev/null")
-            self.assertNotEqual(shell("mise settings jobs").stdout.strip(), "47")
-            self.assertIn("Missing curl", shell('PATH="$HOME/../no-curl" mise run fetch-models', 1).stderr)
-            verified = shell("mise x -- python -I scripts/verify_tools.py")
-            self.assertEqual(verified.stdout.splitlines(), ["Configuration", str(checkout / "mise.toml"), *[
-                f"{name} {spec['version'] if isinstance(spec, dict) else spec} -> {locked[name][0]['version']}"
-                for name, spec in sorted(manifest.items())
-            ]])
-            self.assertEqual(shell("mise x -- cargo build --locked --release").stdout.strip(), "build --locked --release")
+        # The first transfer waits for the check's interrupt. Serve real pinned bytes on retry.
+        allowed = {url: str(ROOT / path) for path, url in PAYLOADS.items()}
+        curl = self.bin / "curl"
+        curl.write_text(f"""#!{sys.executable}
+allowed = {allowed!r}
+import os
+if os.environ.get("CURL_HOME"):
+    os.environ.update(FAIL=next(iter(allowed)), HOLD="1")
+""" + CURL)
+        expected = ["Configuration STAND/neo-grep/mise.toml", *[
+            f"{name} requested {spec['version'] if isinstance(spec, dict) else spec} "
+            f"locked {locked[name][0]['version']} active {locked[name][0]['version']}"
+            for name, spec in sorted(manifest.items())
+        ]]
+        verify = 'python=$(mise which python) && "$python" -I scripts/verify_tools.py'
+        for setting, refusal in (("MISE_BUN_VERSION=0.0.1", "bun requires"),
+                                 ('MISE_SYSTEM_CONFIG_DIR="$HOME/../system"', "Expected only")):
+            self.assertIn(refusal, shell("export " + setting + "\n" + verify, 1).stderr)
+        lock = checkout / "mise.lock"
+        original = lock.read_text()
+        start = original.index("[[tools.bun]]")
+        missing = original[:start] + original[original.index("[[tools.", start + 1):]
+        for change in (missing, original + '\n[[tools.extra]]\nversion="1"\n'):
+            lock.write_text(change)
+            self.assertIn("Tool names differ", shell(verify, 1).stderr)
+            lock.write_text(original)
+        self.assertFalse((checkout / "target").exists())
+        self.assertEqual(shell('echo "$MISE_SYSTEM_CONFIG_DIR"').stdout.strip(), "/dev/null")
+        self.assertNotEqual(shell("mise settings jobs").stdout.strip(), "47")
+        built = shell(build)
+        self.assertIn("Missing curl", built.stderr)
+        self.assertIn("private diagnostic", built.stderr)
+        record = self.root / "tmp/run"
+        self.assertEqual((record / "tools").read_text().splitlines(), expected)
+        self.assertIn("No partial files or replacements", built.stdout)
+        self.assertEqual((self.root / "requests").read_text().splitlines(), [next(iter(allowed)), *allowed])
+        for path in PAYLOADS:
+            self.assertEqual((ROOT / path).read_bytes(), (checkout / path).read_bytes())
+            self.assertIn(path, (record / "downloads").read_text())
+        self.assertEqual((record / "build").read_text(), f"Candidate {head}\nmise x -- cargo build --locked --release\n"
+                         "Build lookup\nExpected STAND/neo-grep/target/release/ng\n"
+                         f"Selected STAND/neo-grep/target/release/ng\nPaths match\nng {version}\n")
+        path, data = self.check_saved_run(instructions, record)
+        resumed = self.task("up").stdout
+        self.assertIn(expected[-1], shell(printed_block(resumed, "RESUME")).stdout)
+        self.task("up", STAND_ID="other")
+        other = self.state / "neo-grep-other/search/keep"
+        other.write_bytes(b"unrelated")
+        for _ in range(2):
+            self.task("down")
+            self.assertEqual(path.read_bytes(), data)
+            self.assertEqual(other.read_bytes(), b"unrelated")
 
-        # A different selection can have the right number of tools.
-        result = shell("MISE_BUN_VERSION=0.0.1 mise x -- python -I scripts/verify_tools.py", 1)
-        self.assertIn("bun requires", result.stderr)
-        result = shell('MISE_SYSTEM_CONFIG_DIR="$HOME/../system" python -I scripts/verify_tools.py', 1)
-        self.assertIn("Expected only", result.stderr)
-
-    def test_same_version_at_another_path(self):
-        instructions = self.task("up").stdout
-        release = self.root / "neo-grep/target/release"
-        release.mkdir(parents=True)
-        for directory in (release, self.bin):
-            binary = directory / "ng"
-            binary.write_text("#!/bin/sh\necho 'ng 0.1.0'\n")
-            binary.chmod(0o700)
+    def check_saved_run(self, instructions, record):
+        # Keep this a recording test. The examples check the real writers and searches.
+        save = printed_block(instructions, "SAVE")
         search = self.root / "search"
-        before = instructions.split("sh -e <<'RELEASE'\n")[1].split("\nRELEASE\n")[0]
-        offline = instructions[instructions.index("sh -eC <<'OFFLINE'"):]
-        self.assertIn(before, offline)
-        for block in (before, offline):
-            result = subprocess.run(["sh", "-ec", block], cwd=search, text=True, capture_output=True,
-                                    timeout=10, env={"PATH": f"{self.bin}:{release}:{os.defpath}"})
-            self.assertNotEqual(result.returncode, 0)
-            self.assertEqual(result.stdout, f"Expected {release}/ng\nSelected {self.bin}/ng\n")
-            self.assertFalse(list(search.iterdir()))
+        release = self.root / "neo-grep/target/release"
+        env = {"PATH": f"{release}:{os.defpath}", "TMPDIR": str(record.parent),
+               "STAND_NONO": "1", "PS1": "private prompt> "}
+        for name in ("collisions", "shared"):
+            (record / name).write_text(json.dumps([name, "match  "]) + "\n")
+        shutil.copy(record / "identity", record / "checked")
+        failed = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True)
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertFalse(list(self.state.glob("evidence-*/run.txt")))
+        confirmation, = [line for line in instructions.splitlines() if line.startswith("export outbound_blocked=")]
+        result = subprocess.run(["sh", "-i"], cwd=search, env=env, text=True, capture_output=True, timeout=10,
+                                input=confirmation + "\n" + printed_block(instructions, "OFFLINE") + "\nexit $?\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("private prompt", result.stderr)
+        self.assertIn("private credential", result.stderr)
+        saved = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True, text=True)
+        self.assertEqual(saved.returncode, 0, saved.stderr)
+        path, = self.state.glob("evidence-*/run.txt")
+        self.assertIn(str(path), saved.stdout)
+        data = path.read_bytes()
+        self.assertEqual(data, b"".join((record / name).read_bytes() for name in
+                                       ("tools", "downloads", "build", "collisions", "shared", "offline")))
+        self.assertNotIn(str(self.base).encode(), data)
+        self.assertNotIn(b"private", data)
+        self.assertNotRegex(data, rb"[^\x20-\x7e\n]| +\n")
+        self.assertIn(b'"match  "', data)
+        self.assertEqual(data.count(b"Selected STAND/neo-grep/target/release/ng\nPaths match\n"), 2)
+        self.assertRegex(data, rb"Build lookup[\s\S]*Offline lookup[\s\S]*shop.rs: OK\nCandidate .*\nng .*\n.*Z\n\Z")
+        return path, data

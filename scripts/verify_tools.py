@@ -14,9 +14,9 @@ def mise(*args):
 def verify():
     project = Path.cwd() / "mise.toml"
     sources = [row["path"] for row in mise("config", "ls")]
-    print("Configuration", *sources, sep="\n")
     if sources != [str(project)]:
         sys.exit(f"Expected only {project}. Stop and check the disposable shell.")
+    print("Configuration", "STAND/" + str(project.relative_to(project.parent.parent)))
     tools = tomllib.loads(project.read_text())["tools"]
     locked = tomllib.loads(Path("mise.lock").read_text())["tools"]
     active = mise("ls", "--current")
@@ -29,7 +29,7 @@ def verify():
                     for row in active[name]]
         if len(versions) != 1 or selected != [(requested, versions[0], str(project), True, True)]:
             sys.exit(f"{name} requires {requested}, locked {versions}, selected {selected}. Check mise install.")
-        print(f"{name} {requested} -> {versions[0]}")
+        print(f"{name} requested {requested} locked {versions[0]} active {selected[0][1]}")
 
 
 if __name__ == "__main__":

@@ -246,16 +246,24 @@ fn a_substituted_temporary_file_is_never_published_or_removed() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("index");
         std::fs::write(&path, "old").unwrap();
+        let mut substitute = PathBuf::new();
         let result = publish(&path, |_| {
             let name = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).find(|p| p != &path).unwrap();
             std::fs::rename(&name, dir.path().join("moved"))?;
             std::fs::write(&name, "unrelated")?;
+            substitute = name;
             if fail { Err(io::Error::other("write failed")) } else { Ok(()) }
         });
-        assert!(result.is_err());
-        assert_eq!(std::fs::read(path).unwrap(), b"old");
-        assert!(
-            std::fs::read_dir(dir.path()).unwrap().any(|e| std::fs::read(e.unwrap().path()).unwrap() == b"unrelated")
-        );
+        let error = result.unwrap_err();
+        assert!(error.to_string().contains("temporary index was replaced"));
+        if fail {
+            assert_eq!(error.kind(), io::ErrorKind::Other);
+            assert!(error.to_string().contains("write failed"));
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"old");
+        assert_eq!(std::fs::read(&substitute).unwrap(), b"unrelated");
+        publish(&path, |mut file| std::io::Write::write_all(&mut file, b"new")).unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+        assert_eq!(std::fs::read(substitute).unwrap(), b"unrelated");
     }
 }

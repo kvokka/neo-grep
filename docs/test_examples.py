@@ -17,7 +17,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from docs.index_builds import IndexBuilds
+from docs.index_builds import IndexBuilds, prepare_release, printed_block
 
 
 DOCS = Path(__file__).parent
@@ -166,11 +166,11 @@ class Shop(IndexBuilds, TimedCase):
         # Exercise only the commands inside the shell. Isolation needs a host check.
         profile, env, instructions = self.printed_stand()
         search = profile / "search"
+        record = prepare_release(profile, env, instructions)
+        shutil.copy(record / "identity", record / "checked")
         release = profile / "neo-grep/target/release"
-        release.mkdir(parents=True)
-        shutil.copy(Path(self.env["PATH"]) / "ng", release)
-        env["PATH"] = f"{release}:{os.defpath}"
-        block = instructions[instructions.index("sh -eC <<'OFFLINE'"):]
+        env.update(PATH=f"{release}:{os.defpath}", host_net="net:[0]")
+        block = printed_block(instructions, "OFFLINE")
         result = subprocess.run(["sh", "-ec", block], cwd=search, env=env,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
@@ -179,7 +179,11 @@ class Shop(IndexBuilds, TimedCase):
         version = self.run_ng("ng --version").stdout
         output, stamp = result.stdout.rstrip("\n").rsplit("\n", 1)
         paths = f"Expected {release}/ng\nSelected {release}/ng\n"
-        self.assertEqual(output + "\n", f"{paths}{version}{expected}shop.rs: OK\n{candidate}\n{version}")
+        saved = (record / "offline").read_text()
+        self.assertEqual(result.stdout, paths + version + saved)
+        self.assertIn("Offline lookup\nExpected STAND/neo-grep/target/release/ng\n"
+                      "Selected STAND/neo-grep/target/release/ng\nPaths match\n", saved)
+        self.assertTrue(output.endswith(f"{expected}shop.rs: OK\n{candidate}\n{version}".rstrip()))
         self.assertRegex(stamp, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
         self.assertEqual((search / "shop.rs").read_bytes(), self.source.encode())
 
