@@ -101,6 +101,16 @@ class IndexBuilds:
                 raise
         return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
 
+    def check_release_indexes(self, profile, env, instructions):
+        wrapper = profile / "bin/ng"
+        wrapper.chmod(0o700)
+        env.update(REAL_NG=os.path.join(self.env["PATH"], "ng"), PATH=f"{wrapper.parent}:{env['PATH']}")
+        record = prepare_release(profile, env, instructions)
+        mise = profile / "bin/mise"
+        mise.write_text('#!/bin/sh\ntest "$*" = "which python" && echo "$python"\n')
+        mise.chmod(0o700)
+        return record, self.run_indexes(profile, env, printed_block(instructions, "INDEXES"))
+
     def test_printed_shared_index(self):
         profile, env, instructions = self.printed_stand()
         # Observe each invocation before handing it to the real test binary.
@@ -122,21 +132,18 @@ if [ "$1" != --version ]; then
 fi
 exec "$REAL_NG" "$@"
 """)
-        wrapper.chmod(0o700)
-        env.update(REAL_NG=os.path.join(self.env["PATH"], "ng"), PATH=f"{wrapper.parent}:{env['PATH']}")
-        record = prepare_release(profile, env, instructions)
-        mise = profile / "bin/mise"
-        mise.write_text('#!/bin/sh\ntest "$*" = "which python" && echo "$python"\n')
-        mise.chmod(0o700)
-        env["PATH"] = f"{mise.parent}:{env['PATH']}"
-        result = self.run_indexes(profile, env, printed_block(instructions, "INDEXES"))
+        record, result = self.check_release_indexes(profile, env, instructions)
         self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
         self.assertEqual((profile / "tmp/builds").read_text().splitlines(), ["files", "files", "links", "links"])
         grep = ["grep 1 ", "grep  1"]
         self.assertEqual((profile / "tmp/queries").read_text().splitlines(),
-                         (grep + ["search 1 ", "search  1"]) * 4 + grep)
+                         (grep + ["search 1 ", "search  1"]) * 5)
         self.assertFalse(list((profile / "search").iterdir()))
         self.assertEqual((record / "identity").read_bytes(), (record / "checked").read_bytes())
+        compared = subprocess.check_output(
+            ["sha256sum", "identity", "checked", "collisions", "shared"], cwd=record, timeout=10,
+        )
+        self.assertEqual((record / "compared").read_bytes(), compared)
         repos = list((profile / "tmp").glob("*/repo"))
         self.assertEqual(len(repos), 2)
         for repo in repos:
@@ -158,8 +165,6 @@ exec "$REAL_NG" "$@"
         self.assertEqual(re.findall(r"^(\w+ \d) unchanged", checks, re.M),
                          ["files 1", "files 2", "links 1", "links 2"])
         self.assertEqual(checks.count("mode 0600 inode"), 8)
-        self.assertEqual(checks.count("ng trace: candidates:"), 4)
-        self.assertEqual(checks.count("ng trace: read the semantic index:"), 4)
         self.assertNotIn("ng trace: walk", result.stderr)
         repo, = [p for p in repos if (p / "left").is_dir()]
         index, = repo.glob("*.idx")
@@ -175,7 +180,12 @@ exec "$REAL_NG" "$@"
         self.assertIn("right exited 0 while left was running. Both indexes unchanged.\nleft exited 0", shared)
         self.assertIn(f" -> {index.stat().st_ino}\n", shared)
         self.assertIn("shared passed. Source unchanged.", shared)
-        for output, count in ((checks, 8), (shared, 1)):
+        for output, count in ((checks, 8), (shared, 2)):
+            self.assertNotIn("ng trace:", output)
+            for query, stage in (("grep -t rust charge .", "candidates"), ("search charge .", "read the semantic index")):
+                evidence = (f"Query ng {query}\nIndex evidence: {stage}. Checked all diagnostics, no fallback. "
+                            "Answer matches NG_NO_INDEX=1.\nIndexed ")
+                self.assertEqual(output.count(evidence), count // 2)
             pairs = re.findall(r"^Indexed (.*)\nWalked (.*)$", output, re.M)
             self.assertEqual(len(pairs), count)
             for indexed, walked in pairs:

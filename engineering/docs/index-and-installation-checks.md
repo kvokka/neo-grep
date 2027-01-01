@@ -62,7 +62,13 @@ beside the [index checks](../../scripts/check_indexes.py). Both trees use an emp
 - In the second tree, the right writer exited 0 while the left still held the lock.
   The check requires the busy diagnostic and compares both old indexes and the source before releasing the left writer.
   The output reports both unchanged indexes, then exit 0 on the left and two new inodes at mode `0600`.
-  Here the check compares the exact root query with a walk. It skips the semantic query.
+  That run compared only the exact root query with a walk.
+
+The four earlier semantic pairs show a read and matching answers. A late error can discard the result
+and return the same answer from memory without a walk trace. The [current procedure](../../docs/install.md#verify-a-disposable-installation)
+checks all diagnostics and compares both queries after contention too. The earlier timestamp applies
+only to the recorded run. Keep the [entry check](../../scripts/test_checks.py) and timestamp together until
+a fresh installation completes.
 
 The [Rust regression](../../src/index/tests.rs) `a_substituted_temporary_file_is_never_published_or_removed`
 covers a separate failure in [publication](../../src/index/build.rs). It substitutes an unrelated file

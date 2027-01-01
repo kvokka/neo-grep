@@ -89,14 +89,18 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
    at both former `.tmp` paths, then twice with links to disposable data. Each new index must have
    mode `0600`. The source, other files, links, and targets must remain intact.
 5. Look for `candidates` and `read the semantic index` with automatic builds off.
-   Each result must match the walk with `NG_NO_INDEX=1`. A trace with `walk and search` or
-   `walk: the text index has no list` fails even after an index opens.
+   Each query must show index use and match an independent walk with `NG_NO_INDEX=1`.
+   The check reads all diagnostics. It rejects `walk and search`, `walk: the text index has no list`
+   and `the semantic index is not used` even after a read.
+   A read error can send the search back to memory without a walk trace.
+   The four semantic comparisons from the earlier verification show matching answers.
+   They lack this last check, so they can’t establish which index answered.
    The check waits three seconds **before** each rebuild, including between builds.
    Creating files, Git rules, locks, or indexes can change directory timestamps.
    Waiting after the build can’t change what the index recorded.
 6. In a separate tree, the second writer must exit 0 without publishing while the first holds the lock.
-   The first must then replace the index. Check for a root match from candidates, the same match
-   from the walk, and an unchanged source. Continue with [offline use](#check-offline-use).
+   The first must then replace both indexes. The same comparisons must pass for the exact and semantic
+   queries at the root. Check that the source stayed intact. Continue with [offline use](#check-offline-use).
 
 ### Recover a run
 
@@ -119,7 +123,12 @@ Inspect `run.txt` before sharing. Keep each run separate. Never fill gaps from a
 
 In `run.txt`, `STAND` replaces the private prefix in all four paths.
 Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-grep/target/release/ng`.
-The file keeps the index answers as JSON strings to preserve spaces.
+Compare the candidate and binary `SHA-256` at the locked build and offline search.
+For each file and link rebuild and the separate competing writers, look for both query commands,
+their index evidence, the result of checking all diagnostics and agreement with the walk.
+The file keeps answers as JSON strings to preserve spaces.
+The save step checks the recorded files against checksums from each stage.
+If a check fails, keep the profile for inspection and start a fresh run.
 Keep the line feeds and leave out terminal prompts, controls, credentials, and private diagnostics.
 
 Cleanup deletes the selected profile, clone, models, and test trees. The saved directory and other

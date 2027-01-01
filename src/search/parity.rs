@@ -92,6 +92,34 @@ fn terms_match_the_reference() {
     }
 }
 
+// Per stage and extension: files, different files, rows of the reference.
+type Table = BTreeMap<(String, String), [usize; 3]>;
+
+fn count_reference(table: &mut Table, reference: &Value) {
+    for (path, expected) in reference["files"].as_object().unwrap() {
+        for stage in ["chunks", "definitions"] {
+            let count = expected[stage].as_array().unwrap().len();
+            let row = table.entry((stage.into(), lang::extension(path))).or_default();
+            row[0] += 1;
+            row[2] += count;
+        }
+    }
+}
+
+#[test]
+fn reference_counts_include_files_without_definitions() {
+    let mut table = Table::new();
+    count_reference(
+        &mut table,
+        &json!({"files": {
+            "a.h": {"chunks": [1, 2], "definitions": ["a"]},
+            "b.h": {"chunks": [3], "definitions": []}
+        }}),
+    );
+    assert_eq!(table[&("chunks".into(), "h".into())], [2, 0, 3]);
+    assert_eq!(table[&("definitions".into(), "h".into())], [2, 0, 1]);
+}
+
 /// After `reference.py bench`: `cargo test --release -- --ignored --nocapture benchmark_trees`.
 #[test]
 #[ignore = "needs the benchmark repositories"]
@@ -101,15 +129,10 @@ fn benchmark_trees() {
     let wrong: Vec<_> = stems.lines().filter(|line| line.split_once(' ').is_none_or(|(a, b)| stem(a) != b)).collect();
     println!("stems: {} of {} differ: {:?}", wrong.len(), stems.lines().count(), &wrong[..wrong.len().min(20)]);
 
-    // Per extension and stage: files, different files, rows of the reference, rows that we have too.
-    let mut table: BTreeMap<(String, String), [usize; 3]> = BTreeMap::new();
+    let mut table = Table::new();
     for entry in fs::read_dir(dir.join("reference")).unwrap() {
         let reference = read_json(&entry.unwrap().path());
-        for (path, expected) in reference["files"].as_object().unwrap() {
-            let count = expected["chunks"].as_array().unwrap().len();
-            let row = table.entry(("chunks".into(), lang::extension(path))).or_default();
-            (row[0], row[2]) = (row[0] + 1, row[2] + count);
-        }
+        count_reference(&mut table, &reference);
         let root = Path::new(reference["root"].as_str().unwrap()).canonicalize().unwrap();
         let found = Rules::new(&root, false).walk().unwrap().into_iter();
         let found: BTreeSet<_> = found.map(|file| file.path.into_owned()).collect();
@@ -134,8 +157,8 @@ fn benchmark_trees() {
             );
         });
     }
-    for ((stage, extension), [files, different, chunks]) in table.iter().filter(|(_, row)| row[1] > 0) {
-        println!("TABLE {stage} .{extension}: {different} of {files} files differ, {chunks} chunks");
+    for ((stage, extension), [files, different, rows]) in table.iter().filter(|(_, row)| row[1] > 0) {
+        println!("TABLE {stage} .{extension}: {different} of {files} files differ, {rows} {stage}");
     }
 }
 

@@ -1,5 +1,6 @@
 """Exercise the shell printed by stand:up with real mise and disposable tools."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -146,9 +147,11 @@ if os.environ.get("CURL_HOME"):
         for path in PAYLOADS:
             self.assertEqual((ROOT / path).read_bytes(), (checkout / path).read_bytes())
             self.assertIn(path, (record / "downloads").read_text())
+        digest = hashlib.sha256((checkout / "target/release/ng").read_bytes()).hexdigest()
         self.assertEqual((record / "build").read_text(), f"Candidate {head}\nmise x -- cargo build --locked --release\n"
                          "Build lookup\nExpected STAND/neo-grep/target/release/ng\n"
-                         f"Selected STAND/neo-grep/target/release/ng\nPaths match\nng {version}\n")
+                         f"Selected STAND/neo-grep/target/release/ng\nPaths match\nng {version}\n"
+                         f"Binary SHA-256 {digest}\n")
         path, data = self.check_saved_run(instructions, record)
         resumed = self.task("up").stdout
         self.assertIn(expected[-1], shell(printed_block(resumed, "RESUME")).stdout)
@@ -170,6 +173,9 @@ if os.environ.get("CURL_HOME"):
         for name in ("collisions", "shared"):
             (record / name).write_text(json.dumps([name, "match  "]) + "\n")
         shutil.copy(record / "identity", record / "checked")
+        (record / "compared").write_bytes(subprocess.check_output(
+            ["sha256sum", "identity", "checked", "collisions", "shared"], cwd=record, timeout=10,
+        ))
         failed = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True)
         self.assertNotEqual(failed.returncode, 0)
         self.assertFalse(list(self.state.glob("evidence-*/run.txt")))
@@ -179,6 +185,20 @@ if os.environ.get("CURL_HOME"):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("private prompt", result.stderr)
         self.assertIn("private credential", result.stderr)
+        # A nonempty fragment or diagnostic copied into a finished run
+        # must invalidate it before SAVE creates a public file.
+        for part in ("tools", "downloads", "build", "collisions", "shared", "offline", "identity", "checked",
+                     "built", "compared", "completed"):
+            with self.subTest(part=part):
+                target = record / part
+                original = target.read_bytes()
+                target.write_bytes(original[:10] + b"private credential\n")
+                try:
+                    failed = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True)
+                    self.assertNotEqual(failed.returncode, 0)
+                    self.assertFalse(list(self.state.glob("evidence-*/run.txt")))
+                finally:
+                    target.write_bytes(original)
         saved = subprocess.run(["sh", "-c", save], cwd=self.base, env=env, timeout=10, capture_output=True, text=True)
         self.assertEqual(saved.returncode, 0, saved.stderr)
         path, = self.state.glob("evidence-*/run.txt")
@@ -186,6 +206,8 @@ if os.environ.get("CURL_HOME"):
         data = path.read_bytes()
         self.assertEqual(data, b"".join((record / name).read_bytes() for name in
                                        ("tools", "downloads", "build", "collisions", "shared", "offline")))
+        digest = hashlib.sha256((release / "ng").read_bytes()).hexdigest()
+        self.assertEqual(data.count(f"Binary SHA-256 {digest}\n".encode()), 2)
         self.assertNotIn(str(self.base).encode(), data)
         self.assertNotIn(b"private", data)
         self.assertNotRegex(data, rb"[^\x20-\x7e\n]| +\n")

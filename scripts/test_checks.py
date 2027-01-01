@@ -190,6 +190,8 @@ class Example(unittest.TestCase):
         self.assertRegex(guide, r"(?s)STAND_STATE.*STAND_ID.*stand:up.*jobs = 47.*CLONE.*BUILD.*"
                          r"mise install --locked.*Missing curl.*INDEXES.*0600.*candidates.*read the semantic index.*"
                          r"NG_NO_INDEX=1.*walk and search.*before.*second writer.*RESUME.*SAVE.*run.txt.*stand:down")
+        self.assertIn("the semantic index is not used", guide)
+        self.assertIn("both indexes", guide)
         self.assertIn("Build lookup", guide)
         self.assertIn("Offline lookup", guide)
 

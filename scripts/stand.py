@@ -76,6 +76,14 @@ def instructions(root, repo, head, fresh):
     audit = f'XDG_STATE_HOME=${{XDG_STATE_HOME:-{quote(str(root))}}}'
     access = f'--allow {quote(str(root / "search"))} --allow {quote(str(root / "tmp"))}'
     binary = quote(str(release / "ng"))
+    # Bind each set of files to the binary that produced them. SAVE recomputes
+    # the complete lists so a truncated checksum file cannot omit an input.
+    records = {
+        "built": "identity tools downloads build",
+        "compared": "identity checked collisions shared",
+        "completed": "identity offline",
+    }
+    verify = "\n".join(f'test "$(sha256sum {parts})" = "$(cat {name})"' for name, parts in records.items())
     revision = f"""commit=$(git rev-parse HEAD)
 printf 'Candidate %s\\n' "$commit"
 test "$commit" = {head}"""
@@ -156,6 +164,8 @@ package=$("$python" -Ic 'import tomllib; print(tomllib.load(open("Cargo.toml", "
 test "$version" = "ng $package"
 printf '%s\\n' "$identity" > "$record/identity"
 printf 'Candidate %s\\n%s\\nBuild lookup\\n%s\\n%s\\n' "$commit" "$*" "$paths" "$version" > "$record/build"
+printf 'Binary SHA-256 %s\\n' "${{digest%% *}}" >> "$record/build"
+(cd "$record" && sha256sum {records["built"]} > built)
 cat "$record/build"
 BUILD
 
@@ -163,7 +173,8 @@ BUILD
 # In neo-grep, paste through INDEXES. With NG_INDEX_DIR empty, ng index finds
 # both outputs. Check two rebuilds with files at both .tmp names, then two with
 # links. Each waits three seconds first. Require new 0600 indexes, unchanged
-# fixtures, candidates and a semantic read without a walk. Compare NG_NO_INDEX=1.
+# fixtures and both indexed answers. Reject fallback anywhere in the diagnostics.
+# Compare each answer with NG_NO_INDEX=1.
 sh -eC <<'INDEXES'
 export PATH="$PWD/target/release:$PATH"
 python=$(mise which python)
@@ -174,10 +185,12 @@ cat "$TMPDIR/run/collisions"
 
 # Shared index
 # A separate Git tree tests sibling writers with automatic builds off.
-# Expect a busy exit 0, then a replacement and a root match equal to the walk.
+# Expect a busy exit 0, two replacements and both root answers equal to their walks.
 "$python" -Iu scripts/check_indexes.py shared > "$TMPDIR/run/shared"
 cat "$TMPDIR/run/shared"
+test "$digest" = "$(sha256sum < "$actual")"
 printf '%s\\n' "$identity" > "$TMPDIR/run/checked"
+(cd "$TMPDIR/run" && sha256sum {records["compared"]} > compared)
 INDEXES
 
 # Offline use
@@ -242,8 +255,10 @@ test "$semantic" = 'shop.rs:1-4
 4: }}'
 checksum=$(printf '%s\\n' "$original" | sha256sum -c -)
 test "$checksum" = 'shop.rs: OK'
+test "$digest" = "$(sha256sum < "$actual")"
 stamp=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
-printf '%s\\n' "$isolation" 'Offline lookup' "$paths" "$exact" "$structural" "$semantic" "$checksum" 'Candidate {head}' "$version" "$stamp" > "$TMPDIR/run/offline"
+printf '%s\\n' "$isolation" "Binary SHA-256 ${{digest%% *}}" 'Offline lookup' "$paths" "$exact" "$structural" "$semantic" "$checksum" 'Candidate {head}' "$version" "$stamp" > "$TMPDIR/run/offline"
+(cd "$TMPDIR/run" && sha256sum {records["completed"]} > completed)
 cat "$TMPDIR/run/offline"
 OFFLINE
 # Expect shop.rs: OK, candidate, version and UTC time. Never combine runs.
@@ -251,9 +266,12 @@ OFFLINE
 # Confirm all have closed. Only after success, save on the host before cleanup.
 sh -eC <<'SAVE'
 cd {quote(str(root / "tmp/run"))}
-for part in tools downloads build collisions shared offline; do
+test ! -e ../resumed && test ! -L ../resumed || exit 1
+for part in tools downloads build collisions shared offline identity checked built compared completed; do
     test -f "$part" && test -s "$part" && test ! -L "$part" || exit 1
 done
+test "$(cat identity)" = "$(cat checked)"
+{verify}
 saved=$(mktemp -d {quote(str(root.parent / 'evidence-XXXXXXXX'))})
 cat tools downloads build collisions shared offline > "$saved/pending"
 mv "$saved/pending" "$saved/run.txt"

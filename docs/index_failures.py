@@ -148,7 +148,8 @@ class IndexFailures:
             last = data.read()[0]
             data.seek(-1, os.SEEK_END)
             data.write(bytes([last ^ 1]))
-        self.run_ng("ng index --only semantic")
+        built = self.run_ng("ng index --only semantic", NG_TRACE="1")
+        self.assertEqual(built.stderr.count("ng trace: start:"), 2, built.stderr)
         self.check_finished()
 
     def test_extra_index_failures(self):
@@ -173,3 +174,62 @@ class IndexFailures:
         self.assertIn("too much", report)
         self.assertIn("cannot write refusal marker", report)
         self.assertTrue(ignored.is_dir())
+
+    def test_printed_read_error(self):
+        # Damage a lazily checked outline after publication, before the
+        # controller snapshots the files. The header still opens normally.
+        profile, env, instructions = self.printed_stand()
+        wrapper = profile / "bin/ng"
+        wrapper.write_text(f"""#!{sys.executable}
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+
+args = [os.environ["REAL_NG"], *sys.argv[1:]]
+if args[1] == "index" and Path("keep").exists():
+    subprocess.run(args, check=True, timeout=10)
+    path, = Path.cwd().glob("*.sem")
+    data = bytearray(path.read_bytes())
+    # The order of outlines depends on which files the build reused.
+    count, = struct.unpack_from("<I", data, 8)
+    entries = struct.iter_unpack("<IQQQ", data[12:12 + count * 28])
+    start, = [offset for section, offset, _, _ in entries if section == 6]
+    for i in range(start, len(data)):
+        data[i] ^= 1
+    path.write_bytes(data)
+else:
+    os.execv(args[0], args)
+""")
+        record, result = self.check_release_indexes(profile, env, instructions)
+        repo, = [p for p in (profile / "tmp").glob("*/repo") if (p / "keep").exists()]
+        settings = dict(cwd=repo, HOME=str(repo.parent), NG_INDEX_DIR="", NG_AUTO_INDEX="0")
+        answer = self.run_ng("ng search charge .", NG_TRACE="1", **settings)
+        walk = self.run_ng("ng search charge .", NG_NO_INDEX="1", **settings)
+        self.assertIn("charge(order)", answer.stdout)
+        self.assertEqual(answer.stdout, walk.stdout)
+        for stream in (answer.stderr, result.stderr):
+            self.assertIn("ng trace: read the semantic index:", stream)
+            self.assertIn("the semantic index is not used", stream)
+            self.assertNotIn("ng trace: walk", stream)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("Fallback", result.stderr)
+        self.assertFalse((record / "checked").exists())
+
+    def test_printed_missing_candidates(self):
+        self.missing_evidence("grep")
+
+    def test_printed_missing_semantic_read(self):
+        self.missing_evidence("search")
+
+    def missing_evidence(self, kind):
+        profile, env, instructions = self.printed_stand()
+        (profile / "bin/ng").write_text(f"""#!/bin/sh
+if [ "$1" = {kind} ]; then unset NG_TRACE; fi
+exec "$REAL_NG" "$@"
+""")
+        record, result = self.check_release_indexes(profile, env, instructions)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"Missing or ambiguous index evidence for {kind}", result.stderr)
+        self.assertFalse((record / "checked").exists())

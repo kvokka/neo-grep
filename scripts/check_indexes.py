@@ -51,12 +51,19 @@ def compare(repo, protected, semantic=False):
     trace = indexed.stderr.decode().splitlines()
     if any(line.startswith("ng trace: walk") for line in trace):
         sys.exit("Fallback walk. Let the tree settle before rebuilding.")
-    stage, = [line for line in trace if re.fullmatch(rf"ng trace: {expected}: [0-9.]+ ms", line)]
-    print(stage)
+    # A late read error can discard the entire answer without tracing a walk.
+    if any(not line.startswith("ng trace: ") for line in trace):
+        sys.exit("Fallback or unexpected diagnostic. Inspect the index before retrying.")
+    if sum(bool(re.fullmatch(rf"ng trace: {expected}: [0-9]+[.][0-9]+ ms", line)) for line in trace) != 1:
+        sys.exit(f"Missing or ambiguous index evidence for {query[1]}.")
     walked = subprocess.run(query, cwd=repo, env=dict(os.environ, NG_NO_INDEX="1"),
                             stdout=subprocess.PIPE, check=True, timeout=30)
-    assert indexed.stdout == walked.stdout and b"shop.rs" in walked.stdout and b"charge(order)" in walked.stdout
+    prefix = b"shop.rs:1-1\n1: " if semantic else b"./shop.rs:1:"
+    if indexed.stdout != walked.stdout or walked.stdout != prefix + b"fn checkout() { charge(order); }\n":
+        sys.exit("The indexed answer or the independent walk differs from the fixture.")
     assert snapshot(protected) == protected
+    print("Query", *query)
+    print(f"Index evidence: {expected}. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.")
     print("Indexed", json.dumps(indexed.stdout.decode()))
     print("Walked", json.dumps(walked.stdout.decode()))
 
@@ -148,6 +155,7 @@ def shared(repo, source):
     replacement = published(paths, before)
     assert snapshot(original) == original
     compare(repo, original | replacement)
+    compare(repo, original | replacement, semantic=True)
 
 
 if __name__ == "__main__":
@@ -155,6 +163,7 @@ if __name__ == "__main__":
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     home = Path(tempfile.mkdtemp(dir=os.environ["TMPDIR"]))
     repo = home / "repo"
+    os.environ.pop("NG_NO_INDEX", None)
     os.environ.update(HOME=str(home), NG_INDEX_DIR="", NG_AUTO_INDEX="0")
     subprocess.run(["git", "init", "-q", repo], check=True, timeout=10, stdout=sys.stderr)
     source = repo / "shop.rs"
