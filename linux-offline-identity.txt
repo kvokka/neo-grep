@@ -1,0 +1,20 @@
+unshare --user --map-root-user --net sh -i
+unshare: unshare failed: Operation not permitted
+nono run --profile default --block-net; OFFLINE
+nono: net  outbound blocked (confirmed in shell)
+Offline lookup
+Expected STAND/neo-grep/target/release/ng
+Selected STAND/neo-grep/target/release/ng
+Paths match
+2:    // charge(order) after validation
+3:    charge(order);
+shop.rs:3:5: charge(order)
+shop.rs:1-4
+1: fn checkout() {
+2:     // charge(order) after validation
+3:     charge(order);
+4: }
+shop.rs: OK
+Candidate 2cf01fb3ee7e170f37b89eb429903a68d99e5421
+ng 0.1.0
+2027-01-01T18:45:21Z
