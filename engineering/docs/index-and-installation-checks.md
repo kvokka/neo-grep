@@ -65,11 +65,15 @@ mise run test:checks -- -k test_linux_build -k test_invalid_download -k test_sta
 mise run test:examples -- -k test_concurrent_build -k test_shared_
 ```
 
-| Case | Before the fix | On `ca76627` |
+For the later `0600` cases, copy only [the stand tests](../../scripts/test_stand.py) from `6e88a8e` to a disposable
+checkout of `9ab0358`. Run `mise run test:checks -- -k test_state_access` there and on `6e88a8e`.
+
+| Case | Before the fix | After the fix (`ca76627` unless noted) |
 | --- | --- | --- |
 | Linux record | The later date failed the approved entry check. | The guide passed. Removing, duplicating or replacing the entry failed on disposable copies. |
 | Successful transfer with invalid content | Missing files lacked retry guidance. Empty, truncated, and altered files replaced the destination. | All 32 combinations stopped at the affected file and passed on retry with the real pinned bytes. |
 | Stand access | Modes `0300` and `0500` both gave exit 1. | Both gave 75 with retry instructions. The task preserved the other stand, data, and attributes. Retry and two cleanups passed. Contention still gave exit 1. |
+| Entering the state directory | On `9ab0358`, mode `0600` on `STAND_STATE` gave exit 1. The same mode on its parent gave 75 without retry instructions. | On `6e88a8e`, all four cases gave 75 with retry instructions. Each preserved the other stand, data, and attributes. Retry and two cleanups passed. |
 | Shared output | A second writer published during the first build. Automatic writers removed the temporary file. | Contenders left the files intact. Root searches used both indexes and matched searches without indexes. Interruption and a failed write preserved previous data. |
 
 ## Repeated process checks
