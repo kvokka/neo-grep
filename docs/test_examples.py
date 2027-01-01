@@ -145,6 +145,39 @@ class Shop(IndexBuilds, TimedCase):
         self.assertEqual(result.returncode, code, (command, result.stderr))
         return result
 
+    def printed_stand(self):
+        state = self.home / "private state"
+        state.mkdir(mode=0o700)
+        project = DOCS.resolve().parent
+        setup = subprocess.run(
+            ["mise", "run", "stand:up"], cwd=project, text=True, capture_output=True, timeout=15,
+            env={"HOME": str(self.home), "PATH": os.pathsep.join([str(Path(sys.executable).parent), os.environ["PATH"]]),
+                 "STAND_ID": "example", "STAND_STATE": str(state), "STAND_REPO_PLATFORM": str(project),
+                 "MISE_TRUSTED_CONFIG_PATHS": str(project), "MISE_OFFLINE": "1",
+                 "MISE_AUTO_INSTALL": "0", "MISE_TASK_RUN_AUTO_INSTALL": "0"},
+        )
+        self.assertEqual(setup.returncode, 0, setup.stderr)
+        profile = state / "neo-grep-example"
+        env = {"HOME": str(profile / "home"), "TMPDIR": str(profile / "tmp"),
+               "PATH": self.env["PATH"] + ":" + os.defpath, "python": sys.executable}
+        return profile, env, setup.stdout
+
+    def test_printed_offline_searches(self):
+        # Exercise only the commands inside the shell. Isolation needs a host check.
+        profile, env, instructions = self.printed_stand()
+        search = profile / "search"
+        block = instructions[instructions.index("sh -eC <<'OFFLINE'"):]
+        result = subprocess.run(["sh", "-ec", block], cwd=search, env=env,
+                                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        expected = "".join(text + "\n" for text in blocks("first-search.md", "text"))
+        candidate = instructions.splitlines()[0].removeprefix("# ")
+        version = self.run_ng("ng --version").stdout
+        output, stamp = result.stdout.rstrip("\n").rsplit("\n", 1)
+        self.assertEqual(output + "\n", f"{expected}shop.rs: OK\n{candidate}\n{version}")
+        self.assertRegex(stamp, r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual((search / "shop.rs").read_bytes(), self.source.encode())
+
     def test_version(self):
         package = tomllib.loads((DOCS.parent / "Cargo.toml").read_text())["package"]
         self.assertEqual(self.run_ng("ng --version").stdout, f"ng {package['version']}\n")

@@ -53,6 +53,91 @@ class IndexBuilds:
         self.assertEqual(result.stdout, "")
         self.assertIn("another process is building the index", result.stderr)
 
+    def run_shared(self, profile, env, instructions):
+        checkout = profile / "neo-grep"
+        checkout.mkdir()
+        shared = instructions[instructions.index("# Shared index"):instructions.index("# Offline use")]
+        self.assertIn('NG_AUTO_INDEX="0"', shared)
+        self.assertIn('NG_NO_INDEX="1"', shared)
+        with subprocess.Popen(["sh", "-ec", shared], cwd=checkout, env=env, start_new_session=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
+            try:
+                stdout, stderr = process.communicate(timeout=60)
+            except BaseException:
+                os.killpg(process.pid, signal.SIGTERM)
+                try:
+                    process.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    os.killpg(process.pid, signal.SIGKILL)
+                raise
+        return subprocess.CompletedProcess(process.args, process.returncode, stdout, stderr)
+
+    def test_printed_shared_index(self):
+        profile, env, instructions = self.printed_stand()
+        result = self.run_shared(profile, env, instructions)
+        self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
+        self.assertFalse(list((profile / "search").iterdir()))
+        repo, = (profile / "tmp").glob("*/repo")
+        self.assertTrue((repo / ".git").is_dir())
+        index, = repo.glob("*.idx")
+        for sibling in ("left", "right"):
+            self.assertTrue((repo / sibling / index.with_suffix(".lock").name).is_file())
+        self.assertEqual((repo / "shop.rs").read_bytes(), b"fn checkout() { charge(order); }\n")
+        written = f"ng: index written to {index.name}\n"
+        prepared, finished = result.stderr.split("ng: another process is building the index\n")
+        self.assertEqual(prepared.count(written), 2)
+        self.assertEqual(finished.count(written), 1)
+        self.assertRegex(finished, r"(?s)index written to .*ng trace: index open:.*ng trace: candidates:")
+        self.assertNotIn("walk and search", result.stderr)
+        _, prior, busy, winner, indexed, walked, unchanged = result.stdout.splitlines()
+        earlier = int(prior.removeprefix("Earlier index "))
+        self.assertEqual(busy, f"right exited 0 while left was running. Index {earlier}")
+        self.assertNotEqual(index.stat().st_ino, earlier)
+        self.assertEqual(winner, f"left exited 0 and replaced the index with {index.stat().st_ino}")
+        self.assertEqual(indexed, "./shop.rs:1:fn checkout() { charge(order); }")
+        self.assertEqual(walked, indexed)
+        self.assertEqual(unchanged, "Source unchanged")
+
+    def test_printed_interruption(self):
+        # Interrupt only the controller so that it must stop the writer itself.
+        profile, env, instructions = self.printed_stand()
+        wrapper = profile / "bin/ng"
+        wrapper.write_text("""#!/bin/sh
+if [ -p "$HOME/.gitconfig" ]; then
+    echo $$ > "$TMPDIR/writer"
+elif [ -f "$TMPDIR/writer" ]; then
+    kill -INT "$PPID"
+    exit 1
+fi
+exec "$REAL_NG" "$@"
+""")
+        wrapper.chmod(0o700)
+        env.update(REAL_NG=os.path.join(self.env["PATH"], "ng"), PATH=f"{wrapper.parent}:{env['PATH']}")
+        result = self.run_shared(profile, env, instructions)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("KeyboardInterrupt", result.stderr)
+        self.assertNotIn("Source unchanged", result.stdout)
+        pid = int((profile / "tmp/writer").read_text())
+        with self.assertRaises(ProcessLookupError):
+            os.kill(pid, 0)
+
+    def test_recent_ignore_rule(self):
+        # Keep the rule in the two-second window even if the builder is descheduled.
+        rules = self.shop / ".git/info/exclude"
+        rules.parent.mkdir(parents=True)
+        rules.write_text("# new repository\n")
+        future = time.time() + 300
+        os.utime(rules, (future, future))
+        left = self.shop / "left"
+        left.mkdir()
+        self.env["NG_INDEX_DIR"] = ""
+        self.run_ng("ng index", cwd=left)
+        result = self.run_ng("ng grep -t rust charge .", NG_AUTO_INDEX="0", NG_TRACE="1")
+        self.assertIn("ng trace: index open:", result.stderr)
+        self.assertIn("ng trace: walk and search:", result.stderr)
+        self.assertNotIn("ng trace: candidates:", result.stderr)
+        self.assertIn("charge(order)", result.stdout)
+
     def test_concurrent_build(self):
         (self.shop / ".git").mkdir()
         with self.holding_build(self.shop, ".") as builder:

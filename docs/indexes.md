@@ -86,6 +86,15 @@ Later searches from that subdirectory look for the index beside the lock. They m
 and can start another build each time. This applies to explicit and automatic builds.
 `ng index --only semantic` writes the semantic index in the starting directory.
 
+With `NG_INDEX_DIR` empty, the first `ng index` in a subdirectory can leave a root search walking the tree.
+Creating a lock changes its directory. A new lock or a recent Git ignore rule such as `.git/info/exclude`
+can leave `ng` unsure which files belonged in the index at build time.
+With `NG_TRACE=1`, look for `index open` followed by `walk and search` on standard error.
+
+Waiting alone can’t change the timestamps in that index. Keep the locks and leave the tree unchanged
+for more than two seconds. Run `ng index` again from the same subdirectory, then repeat the search
+from the root with `NG_AUTO_INDEX=0` and `NG_TRACE=1`. Look for `candidates` after `index open`.
+
 Use `unset NG_INDEX_DIR` to return to the cache under `XDG_CACHE_HOME` or `HOME`.
 
 ### XDG_CACHE_HOME

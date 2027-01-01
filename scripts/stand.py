@@ -68,6 +68,105 @@ def prepare(root, tools):
             file.write("limit-rate = 256K\n")
 
 
+SHARED_INDEX = r"""# Shared index
+# In the same sh shell, still in neo-grep, paste through the line PY.
+# Ctrl-C stops the check and its writers. On error, stop and exit the shell.
+# The stand keeps each disposable repository under TMPDIR until stand:down.
+"$python" -Iu - <<'PY'
+import errno
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+# Treat closing the terminal or stopping this script like Ctrl-C.
+signal.signal(signal.SIGHUP, signal.default_int_handler)
+signal.signal(signal.SIGTERM, signal.default_int_handler)
+home = Path(tempfile.mkdtemp(dir=os.environ["TMPDIR"]))
+repo = home / "repo"
+print("Shared index check in", repo)
+os.environ.update(HOME=str(home), NG_INDEX_DIR="")
+subprocess.run(["git", "init", "-q", repo], check=True, timeout=10)
+source = repo / "shop.rs"
+original = b"fn checkout() { charge(order); }\n"
+source.write_bytes(original)
+left, right = repo / "left", repo / "right"
+left.mkdir()
+right.mkdir()
+
+# Each sibling needs its own launch lock. Leave both in place.
+for directory in (left, right):
+    subprocess.run(["ng", "index"], cwd=directory, check=True, timeout=10)
+    assert source.read_bytes() == original
+index, = repo.glob("*.idx")
+for directory in (left, right):
+    assert (directory / index.with_suffix(".lock").name).is_file()
+# A new lock or recent Git ignore rule can force a walk. Leave the tree
+# quiet for more than two seconds before rebuilding the root index.
+time.sleep(3)
+
+def snapshot():
+    assert source.read_bytes() == original
+    info = index.stat()
+    return info.st_ino, info.st_ctime_ns, index.read_bytes()
+
+before = snapshot()
+print("Earlier index", before[0])
+# The builder reads Git settings after locking. Hold that read open
+# outside the repository until the other command has exited.
+pipe = home / ".gitconfig"
+os.mkfifo(pipe)
+with subprocess.Popen(["ng", "index"], cwd=left) as first:
+    try:
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                writer = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
+                break
+            except OSError as error:
+                if error.errno != errno.ENXIO or first.poll() is not None or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
+        with os.fdopen(writer, "w"):
+            pipe.unlink()
+            second = subprocess.run(["ng", "index"], cwd=right, capture_output=True, timeout=5)
+            sys.stderr.buffer.write(second.stderr)
+            second.check_returncode()
+            assert not second.stdout and second.stderr == b"ng: another process is building the index\n"
+            assert first.poll() is None and snapshot() == before
+            print("right exited", second.returncode, "while left was running. Index", index.stat().st_ino)
+        # Closing the pipe releases the first writer.
+        first.wait(timeout=10)
+        assert first.returncode == 0
+    finally:
+        if first.poll() is None:
+            first.terminate()
+            try:
+                first.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                first.kill()
+
+replacement = snapshot()
+assert replacement[0] != before[0]
+print("left exited", first.returncode, "and replaced the index with", replacement[0])
+query = ["ng", "grep", "-t", "rust", "charge", "."]
+indexed = subprocess.run(query, cwd=repo, env=dict(os.environ, NG_AUTO_INDEX="0", NG_TRACE="1"),
+                         capture_output=True, check=True, timeout=10)
+sys.stderr.buffer.write(indexed.stderr)
+assert b"ng trace: candidates:" in indexed.stderr and snapshot() == replacement
+walked = subprocess.run(query, cwd=repo, env=dict(os.environ, NG_NO_INDEX="1"),
+                        stdout=subprocess.PIPE, check=True, timeout=10)
+assert indexed.stdout == walked.stdout and walked.stdout and snapshot() == replacement
+sys.stdout.buffer.write(indexed.stdout + walked.stdout)
+print("Source unchanged")
+PY
+# Expect another builder on stderr, two zero exits, a new index number,
+# a candidates trace, two identical matches and Source unchanged."""
+
+
 def instructions(root, repo, head):
     path = f"{root}/bin:{root}/no-curl:{os.defpath}"
     env = f'env -i HOME={quote(str(root / "home"))} TMPDIR={quote(str(root / "tmp"))}'
@@ -81,13 +180,14 @@ def instructions(root, repo, head):
 # Open the disposable shell. Resume here on a second start.
 (cd {quote(str(root))} && {env} PATH={quote(path)} sh -i)
 
-# In a new stand, clone the candidate and verify the commit before trust.
+# In a new stand, run one command at a time. Except for the two download
+# tests below, stop on any error. A reused installation cannot verify a clean install.
 git clone --no-local --no-checkout {quote(str(repo))} neo-grep
 cd neo-grep
 git fetch origin {head}
 git checkout --detach {head}
 git rev-parse HEAD
-# Compare with the candidate above and review the checkout before continuing.
+# Stop if the hash differs from the candidate above. Review the checkout before trust.
 mise trust
 mise install
 # Expect a missing curl error. This PATH applies to one command only.
@@ -95,28 +195,70 @@ PATH="$HOME/../no-curl" mise run fetch-models
 command -v curl
 # Press Ctrl-C during a transfer. Check models/ for partial files.
 CURL_HOME="$HOME/../slow" mise run fetch-models
-# Retry at normal speed.
+# Retry at normal speed. All four downloads must pass their checksum checks.
 mise run fetch-models
 mise x -- cargo build --locked --release
 export PATH="$PWD/target/release:$PATH"
+command -v ng
 ng --version
-# For an offline check on a fresh stand, complete the build above first.
-# Start a shell in a new network namespace.
-cd "$HOME/../search"
-# Compare readlink /proc/self/ns/net before and after unshare. The IDs must differ.
-unshare --user --map-root-user --net sh -i
+# Stop unless the path points to this checkout’s release. Record it and the version.
+python=$(mise which python)
 
-# If unshare is missing or denied, exit to the host and run the nono command there.
+{SHARED_INDEX}
+
+# Offline use
+# In the disposable shell, start a shell in a new network namespace.
+cd "$HOME/../search"
+readlink /proc/self/ns/net
+unshare --user --map-root-user --net sh -i
+# Inside the new shell, compare IDs. If they differ, skip nono. If equal, exit.
+readlink /proc/self/ns/net
+
+# If unshare failed or the IDs matched, exit to the host. Run nono there.
 # Keep --profile default so nono does not inherit access to the audit directory.
 # If nono cannot write its log or reports an overlap with protected state,
 # export XDG_STATE_HOME in the host shell and retry. Use a private directory
 # outside /tmp, the host's temporary directory and the stand profile.
 {audit} nono run --profile default --block-net {access} --read-file {binary} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
-# Check that nono reports "net  outbound blocked" before you continue.
-# If neither method works or the launcher fails, stop. Offline use is unverified.
-# In the isolated shell, check command -v ng and ng --version.
-# Follow docs/first-search.md here. Compare shop.rs byte for byte before and after.
-# Exit all shells you opened and confirm they stopped before reporting results.
+# For nono, require both "net  outbound blocked" and a working shell.
+# If neither method works or you cannot confirm isolation, stop. Offline use is unverified.
+# In the isolated sh shell in search, compare both lines with the build. Stop on any difference.
+command -v ng
+ng --version
+
+# Only after a clean installation and confirmed isolation, paste through OFFLINE.
+# Start with an empty search directory. The block checks all three results
+# against docs/first-search.md and stops on any error or mismatch.
+sh -eC <<'OFFLINE'
+cat > shop.rs <<'RUST'
+fn checkout() {{
+    // charge(order) after validation
+    charge(order);
+}}
+RUST
+original=$(sha256sum shop.rs)
+result=$(ng grep -F 'charge(' shop.rs)
+echo "$result"
+test "$result" = '2:    // charge(order) after validation
+3:    charge(order);'
+result=$(ng ast -l rust -p 'charge($A)' shop.rs)
+echo "$result"
+test "$result" = 'shop.rs:3:5: charge(order)'
+result=$(ng search -k 1 'where do we charge an order' .)
+echo "$result"
+test "$result" = 'shop.rs:1-4
+1: fn checkout() {{
+2:     // charge(order) after validation
+3:     charge(order);
+4: }}'
+printf '%s\\n' "$original" | sha256sum -c -
+printf 'Candidate %s\\n' {head}
+ng --version
+date -u '+%Y-%m-%dT%H:%M:%SZ'
+OFFLINE
+# Expect shop.rs: OK, the candidate, its ng version and the UTC completion time.
+# Keep verification open if any step failed or is incomplete. Never combine runs.
+# Type exit in each test shell. Confirm all have closed before cleanup.
 # The workflow runs stand:down on the host.""")
 
 

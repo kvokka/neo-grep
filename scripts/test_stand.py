@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 
+from docs.test_examples import blocks
 from scripts.test_tasks import ROOT, TaskCase
 
 
@@ -57,7 +58,7 @@ class Stand(TaskCase):
         super().setUp()
         # A mise shim on PATH cannot find the host interpreter in a fresh HOME.
         (self.bin / "python").symlink_to(sys.executable)
-        for name in ("git", "cc", "cat", "env"):
+        for name in ("git", "cc", "cat", "env", "date"):
             (self.bin / name).symlink_to(shutil.which(name))
         curl = self.bin / "curl"
         curl.write_text("#!/bin/sh\nexit 1\n")
@@ -82,17 +83,35 @@ class Stand(TaskCase):
     def test_profile(self):
         instructions = self.task("up").stdout
         head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10).strip()
-        self.assertIn(f"git fetch origin {head}", instructions)
-        self.assertIn(f"git checkout --detach {head}", instructions)
-        self.assertIn(f"git clone --no-local --no-checkout {shlex.quote(str(ROOT))}", instructions)
-        self.assertIn('CURL_HOME="$HOME/../slow" mise run fetch-models', instructions)
-        self.assertIn('PATH="$HOME/../no-curl" mise run fetch-models', instructions)
+        self.assertTrue(instructions.startswith(f"# Candidate {head}\n"))
+        install, shared = instructions.split("# Shared index")
+        commands = [line for line in install.splitlines() if line and not line.startswith("#")]
+        self.assertEqual(commands[1:], [
+            f"git clone --no-local --no-checkout {shlex.quote(str(ROOT))} neo-grep",
+            "cd neo-grep",
+            f"git fetch origin {head}",
+            f"git checkout --detach {head}",
+            "git rev-parse HEAD",
+            "mise trust",
+            "mise install",
+            'PATH="$HOME/../no-curl" mise run fetch-models',
+            "command -v curl",
+            'CURL_HOME="$HOME/../slow" mise run fetch-models',
+            "mise run fetch-models",
+            "mise x -- cargo build --locked --release",
+            'export PATH="$PWD/target/release:$PATH"',
+            "command -v ng",
+            "ng --version",
+            "python=$(mise which python)",
+        ])
+        self.assertTrue(commands[0].startswith("(cd "))
+        self.assertIn("# Offline use", shared)
         self.assertFalse(list((self.root / "home").iterdir()))
         self.assertFalse(list((self.root / "search").iterdir()))
         self.assertFalse((self.root / "neo-grep").exists())
         self.assertEqual((self.root / "slow/.curlrc").read_bytes(), b"limit-rate = 256K\n")
 
-        connect = next(line for line in instructions.splitlines() if line.startswith("(cd "))
+        connect = commands[0]
         shell = subprocess.run(
             ["sh", "-c", connect], env={"PATH": os.defpath, "NG_INDEX_DIR": "outside"},
             input="""test -z "$NG_INDEX_DIR" || exit 1
@@ -156,6 +175,59 @@ command -v curl
         for action in ("up", "down"):
             self.assertIn("unowned", self.task(action, 1).stderr)
         self.assertTrue(self.root.exists())
+
+    def test_offline_completion(self):
+        instructions = self.task("up").stdout
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, timeout=10).strip()
+        stamp = "date -u '+%Y-%m-%dT%H:%M:%SZ'"
+        self.assertEqual(instructions.count(stamp), 1)
+        self.assertRegex(instructions, r"(?s)# Shared index.*# Offline use.*unshare --.*"
+                         r"outbound blocked.*unverified.*command -v ng\nng --version\n.*"
+                         r"clean installation.*confirmed isolation")
+        block = instructions[instructions.index("sh -eC <<'OFFLINE'"):].split("\nOFFLINE\n")[0]
+        commands = [line for line in block.splitlines() if line.startswith(("original=", "result=", "printf", "ng ", "date "))]
+        self.assertEqual(commands, [
+            "original=$(sha256sum shop.rs)",
+            "result=$(ng grep -F 'charge(' shop.rs)",
+            "result=$(ng ast -l rust -p 'charge($A)' shop.rs)",
+            "result=$(ng search -k 1 'where do we charge an order' .)",
+            r"""printf '%s\n' "$original" | sha256sum -c -""",
+            f"printf 'Candidate %s\\n' {head}",
+            "ng --version",
+            stamp,
+        ])
+        self.assertTrue(block.endswith(stamp))
+        self.assertIn("exit", instructions.split("\nOFFLINE\n")[1])
+
+    def test_incomplete_offline_check(self):
+        instructions = self.task("up").stdout
+        block = instructions[instructions.index("sh -eC <<'OFFLINE'"):]
+        # Give each search the guide's output except for the selected failure.
+        ng = self.bin / "ng"
+        cases = "\n".join(f"{kind}) echo {shlex.quote(output)} ;;"
+                          for kind, output in zip(("grep", "ast", "search"), blocks("first-search.md", "text"), strict=True))
+        ng.write_text(f"""#!/bin/sh
+if [ "$1" = "$FAIL" ]; then echo unexpected; exit 0; fi
+if [ "$1" = search ] && [ "$FAIL" = checksum ]; then echo edit >> shop.rs; fi
+case "$1" in
+{cases}
+--version) echo version ;;
+esac
+""")
+        ng.chmod(0o700)
+        for failure in ("grep", "ast", "search", "checksum"):
+            with self.subTest(failure=failure):
+                search = self.root / "search" / failure
+                search.mkdir()
+                result = subprocess.run(
+                    ["sh", "-c", block], cwd=search, text=True, capture_output=True, timeout=10,
+                    env={"PATH": f"{self.bin}:{os.defpath}", "FAIL": failure},
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("shop.rs: FAILED" if failure == "checksum" else "unexpected", result.stdout)
+                self.assertNotIn("Candidate", result.stdout)
+                self.assertNotIn("version", result.stdout)
+                self.assertNotRegex(result.stdout, r"T\d\d:\d\d:\d\dZ")
 
     def test_offline_shell(self):
         instructions = self.task("up").stdout
