@@ -74,11 +74,13 @@ Leave other stands and their reservations alone.
 
 Record the candidate, the configuration source, every requested, locked and active version from
 [the tool check](scripts/verify_tools.py), the locked build command, and both release path comparisons.
-Run both [index checks](docs/install.md#verify-a-disposable-installation).
+Run the [index checks](docs/install.md#verify-a-disposable-installation) in `INDEXES`,
+then both [recovery checks](docs/install.md#check-index-recovery) in `RECOVERY`.
 Follow the [offline check](docs/install.md#check-offline-use). If the host denies a network namespace,
 run the printed `nono run` command from the host shell. Leave offline use unverified if you can’t confirm isolation.
 
 Exit the test shells and [save the results](docs/install.md#save-the-results) before cleanup.
 Cleanup deletes the disposable checkout, profile, and search files.
-Run `mise run stand:down` with the same ID and state directory. After an interruption, repeat the task
-or use `mise run stand:down` to discard a partial start.
+Run the printed `CLEANUP` block on the host and check the saved file’s checksum again.
+After an interruption, repeat the block. To discard a partial start, run `mise run stand:down`
+with the same ID and state directory.

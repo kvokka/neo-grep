@@ -153,7 +153,7 @@ if os.environ.get("CURL_HOME"):
                          "Build lookup\nExpected STAND/neo-grep/target/release/ng\n"
                          f"Selected STAND/neo-grep/target/release/ng\nPaths match\nng {version}\n"
                          f"Binary SHA-256 {digest}\n")
-        path, data = self.check_saved_run(instructions, record)
+        path, data, verify = self.check_saved_run(instructions, record)
         resumed = self.task("up").stdout
         self.assertIn(expected[-1], shell(printed_block(resumed, "RESUME")).stdout)
         shell(printed_block(instructions, "SAVE"), 1)
@@ -161,10 +161,27 @@ if os.environ.get("CURL_HOME"):
         self.task("up", STAND_ID="other")
         other = self.state / "neo-grep-other/search/keep"
         other.write_bytes(b"unrelated")
-        for _ in range(2):
-            self.task("down")
+        host = {key: value for key, value in self.env.items() if not key.startswith("STAND_")}
+
+        def on_host(command, code=0):
+            result = subprocess.run(["sh", "-c", command], cwd=self.base, env=host,
+                                    text=True, capture_output=True, timeout=10)
+            self.assertEqual(result.returncode, code, result.stderr)
+            return result.stdout
+
+        for output in (instructions, resumed):
+            on_host(printed_block(output, "CLEANUP"))
+            self.assertFalse(self.root.exists())
+            self.assertTrue(on_host(verify).endswith(": OK\n"))
+            self.assertEqual(self.snapshot(), self.before)
             self.assertEqual(path.read_bytes(), data)
             self.assertEqual(other.read_bytes(), b"unrelated")
+        path.write_bytes(data[:-1])
+        self.assertTrue(on_host(verify, 1).endswith(": FAILED\n"))
+        self.assertEqual(path.read_bytes(), data[:-1])
+        path.unlink()
+        on_host(verify, 1)
+        self.assertFalse(path.exists())
 
     def check_saved_run(self, instructions, record):
         # Keep this a recording test. The examples check the real writers and searches.
@@ -223,6 +240,8 @@ if os.environ.get("CURL_HOME"):
         path, = self.state.glob("evidence-*/run.txt")
         self.assertIn(str(path), saved.stdout)
         data = path.read_bytes()
+        verify = saved.stdout[saved.stdout.index("LC_ALL=C sha256sum -c"):]
+        self.assertTrue(verify.endswith(f"{hashlib.sha256(data).hexdigest()}  {path}\nVERIFY\n"))
         self.assertEqual(data, b"".join((record / name).read_bytes() for name in results))
         digest = hashlib.sha256((release / "ng").read_bytes()).hexdigest()
         self.assertEqual(data.count(f"Binary SHA-256 {digest}\n".encode()), 2)
@@ -232,4 +251,4 @@ if os.environ.get("CURL_HOME"):
         self.assertIn(b'"match  "', data)
         self.assertEqual(data.count(b"Selected STAND/neo-grep/target/release/ng\nPaths match\n"), 2)
         self.assertRegex(data, rb"Build lookup[\s\S]*Offline lookup[\s\S]*shop.rs: OK\nCandidate .*\nng .*\n.*Z\n\Z")
-        return path, data
+        return path, data, verify

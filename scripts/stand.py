@@ -324,8 +324,12 @@ saved=$(mktemp -d {quote(str(root.parent / 'evidence-XXXXXXXX'))})
 cat {results} > "$saved/pending"
 mv "$saved/pending" "$saved/run.txt"
 printf 'Inspect %s/run.txt before sharing. Keep diagnostics private.\\n' "$saved"
+printf '%s\\n' "LC_ALL=C sha256sum -c <<'VERIFY'"
+sha256sum "$saved/run.txt"
+echo VERIFY
 SAVE
-# On the host, use the original STAND_ID and STAND_STATE for mise run stand:down.""")
+# Keep the sha256sum -c block printed by SAVE. It includes the checksum and absolute path.
+# After CLEANUP, paste that block through VERIFY on the host. Expect OK for run.txt.""")
 
 
 def identity(folder, root):
@@ -447,6 +451,12 @@ def run(state, name, up):
         stage.rename(root)
         os.removexattr(state, key)
     instructions(root, repo, head, fresh)
+    print(f"""
+# Close all test shells. On the host, paste through CLEANUP to delete the profile and checkout.
+sh -e <<'CLEANUP'
+cd {quote(str(Path.cwd()))}
+STAND_ID={name} STAND_STATE={quote(str(state))} mise run stand:down
+CLEANUP""")
 
 
 def main():

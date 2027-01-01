@@ -144,7 +144,9 @@ To repeat verification after a failure, keep the old run for inspection and star
 Even after failure, type `exit` in the isolated shell and again in any remaining disposable shell.
 Confirm that all test shells have closed. After a successful offline check, run the printed `SAVE` block
 on the host before cleanup. It creates a private directory under `STAND_STATE` beside the profile.
-Inspect `run.txt` before sharing. Keep each run separate. Never fill gaps from another run.
+Keep the `sha256sum -c` block that `SAVE` prints with the checksum and full path of `run.txt`.
+Inspect the file before sharing.
+Keep each run separate. Never fill gaps from another run.
 
 In `run.txt`, `STAND` replaces the private prefix in all four paths.
 Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-grep/target/release/ng`.
@@ -158,8 +160,12 @@ If a check fails, keep the profile for inspection and start a fresh run.
 Keep the line feeds and leave out terminal prompts, controls, credentials, and private diagnostics.
 
 Cleanup deletes the selected profile, clone, models, and test trees. The saved directory and other
-profiles remain. On the host, run `mise run stand:down` with the original ID and state directory.
-After an interruption, repeat the same command.
+profiles remain. On the host, paste the `CLEANUP` block from the same run of `mise run stand:up`.
+It runs `mise run stand:down` in the original checkout with that profile’s `STAND_ID` and `STAND_STATE`.
+After an interruption, repeat the block.
+
+After cleanup, paste the `sha256sum -c` block from `SAVE` through `VERIFY` in any host shell.
+Expect `OK` for `run.txt`. If the check fails, start fresh with a new ID.
 
 ## Check offline use
 

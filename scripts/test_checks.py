@@ -189,7 +189,8 @@ class Example(unittest.TestCase):
         guide = (ROOT / "docs/install.md").read_text().split("## Verify a disposable installation")[1]
         self.assertRegex(guide, r"(?s)STAND_STATE.*STAND_ID.*stand:up.*jobs = 47.*CLONE.*BUILD.*"
                          r"mise install --locked.*Missing curl.*INDEXES.*0600.*candidates.*read the semantic index.*"
-                         r"NG_NO_INDEX=1.*walk and search.*before.*second writer.*RESUME.*SAVE.*run.txt.*stand:down")
+                         r"NG_NO_INDEX=1.*walk and search.*before.*second writer.*RESUME.*SAVE.*run.txt.*"
+                         r"CLEANUP.*stand:down.*STAND_ID.*STAND_STATE.*sha256sum -c.*SAVE.*VERIFY.*OK.*run.txt")
         self.assertIn("the semantic index is not used", guide)
         self.assertIn("both indexes", guide)
         self.assertIn("Build lookup", guide)
