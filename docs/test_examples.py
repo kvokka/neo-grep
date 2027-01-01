@@ -55,38 +55,50 @@ class HostCopy:
     """Run the guide with a private PATH. The substitute launcher provides no isolation."""
 
     def __init__(self, base):
-        self.home = base / "private home"
+        self.records = base
+        self.home = base / "restricted home"
+        self.home.mkdir(mode=0o500)
+        self.parent = base / "permitted parent"
         self.search = base / "empty directory"
         self.install = base / "selected release"
-        for directory in (self.home, self.search, self.install):
+        for directory in (self.parent, self.search, self.install):
             directory.mkdir(mode=0o700)
         self.ng = self.install / "ng"
         self.launcher = self.install / "nono"
-        self.calls = self.home / "calls"
-        self.other = self.home / "ng"
-        self.other.write_text('#!/bin/sh\necho "$0|$PWD|$*" >> "$HOME/calls"\n')
+        self.calls = base / "calls"
+        self.other = base / "ng"
+        self.other.write_text('#!/bin/sh\necho "$0|$PWD|$*" >> "$RECORDS/calls"\n')
         self.other.chmod(0o700)
         for tool in ("cat", "mkdir", "sha256sum"):
             (self.install / tool).symlink_to(shutil.which(tool))
-        _, self.identify, self.launch, self.recover, self.verify, self.snapshot, self.compare = blocks(
+        _, self.identify, *steps, self.verify, self.snapshot, self.compare = blocks(
             "install.md", "sh"
         )
+        # Substitute only the reader's parent path. Keep all host steps in page order.
+        parent = str(self.parent).replace("'", r"'\''")
+        self.launch = "\n".join(steps).replace("/path/to/parent", parent)
 
     def forward_shell(self):
         # test_offline_host_copy checks every argument up to and after the separator.
         self.launcher.write_text(r"""#!/bin/sh
-printf '%s\n' "$@" > "$HOME/arguments"
-echo "$XDG_STATE_HOME" > "$HOME/state"
+printf '%s\n' "$@" >> "$RECORDS/arguments"
+printf '%s\n' "$XDG_STATE_HOME" >> "$RECORDS/state"
+if [ -z "$XDG_STATE_HOME" ]; then
+    echo "Cannot write to the default audit directory" >&2
+    exit 42
+fi
+[ -d "$XDG_STATE_HOME" ] || { echo "Missing audit directory" >&2; exit 42; }
 while [ "$1" != -- ]; do shift || exit 1; done
 shift
 exec "$@"
 """)
         self.launcher.chmod(0o700)
 
-    def run(self, command, *lines):
+    def run(self, command, *lines, **settings):
         return subprocess.run(
             ["/bin/sh", "-c", command], cwd=self.search, timeout=30, capture_output=True, text=True,
-            env={"PATH": f"{self.install}:{self.home}", "HOME": str(self.home), "NONO_PROFILE": "workspace"},
+            env={"PATH": f"{self.install}:{self.records}", "HOME": str(self.home), "NONO_PROFILE": "workspace",
+                 "RECORDS": str(self.records), **settings},
             input="\n".join([*lines, "exit", ""]),
         )
 

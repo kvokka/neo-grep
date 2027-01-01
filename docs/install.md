@@ -85,24 +85,28 @@ Copy the whole line from `mise run stand:up` that starts with `XDG_STATE_HOME=` 
 It opens the search directory and gives nono read access to the release binary.
 The stand keeps the audit log until cleanup unless you set `XDG_STATE_HOME` to a nonempty path.
 
-For the host copy, stay in the empty directory and run this command in the host shell.
-
-```sh
-nono run --profile default --block-net --allow "$PWD" --read-file "$(command -v ng)" -- /bin/sh -i
-```
-
-If nono can’t write its log or reports an overlap with protected state, give it a new private directory.
-Choose a path outside `/tmp`, the host’s `TMPDIR`, the disposable profile and the directory you pass to `--allow`.
-If your home meets those conditions, run this in the host shell.
-
-```sh
-mkdir -m 700 "$HOME/ng-audit" && export XDG_STATE_HOME="$HOME/ng-audit"
-```
-
-If creation fails, stop and choose a fresh path in both places. Otherwise, retry the same launch command.
+For the host copy, stay in the empty search directory. Before you start nono, choose a parent directory
+where you already have permission to create the audit directory. You don’t need write access to your home directory.
+Keep the audit directory outside `/tmp`, `/var/tmp`, the host’s `TMPDIR`, the disposable profile and every directory
+the isolated shell can write to, including the search directory you pass to `--allow`.
 Don’t grant the shell access to the log directory or other protected data.
 
-Check for `net  outbound blocked` in the nono startup report.
+Replace `/path/to/parent` with the parent’s absolute path. Keep the quotes so paths with spaces work.
+Run the whole block in the host shell.
+
+```sh
+audit_dir='/path/to/parent/ng-audit'
+mkdir -m 700 "$audit_dir" &&
+  XDG_STATE_HOME="$audit_dir" nono run --profile default --block-net \
+    --allow "$PWD" --read-file "$(command -v ng)" -- /bin/sh -i
+```
+
+If `mkdir` fails, stop. Leave any existing directory alone and choose a fresh path before you retry the block.
+The command sets `XDG_STATE_HOME` for nono and its children.
+Your host shell keeps its previous value or leaves it unset, even if the launch fails.
+
+Check for `net  outbound blocked` in the nono startup report. The message alone isn’t enough.
+Wait for the shell to open before you continue.
 Stop and report offline use as unverified if neither method works, the launcher fails, or you can’t confirm isolation.
 
 ### Check the copy
@@ -132,4 +136,7 @@ Then check that the file still matches the original byte for byte.
 printf '%s\n' "$original" | sha256sum -c -
 ```
 
-Expect `shop.rs: OK`. Type `exit` in each test shell and confirm that all have closed before cleanup.
+Expect `shop.rs: OK`. Record the version and the completion time in UTC.
+Type `exit` in each test shell and confirm that all have closed before cleanup.
+For the host copy, a successful `mkdir` leaves a new `ng-audit` directory even if nono fails.
+Keep the log or remove only the directory you created for this run. If in doubt, leave it in place.

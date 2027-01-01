@@ -114,42 +114,103 @@ class Checks(TimedCase):
 
     def test_offline_instructions(self):
         guide = (ROOT / "docs/install.md").read_text().split("## Check offline use")[1]
+        self.assertIn("unshare --user --map-root-user --net sh -i", guide)
+        self.assertIn("readlink /proc/self/ns/net", guide)
         self.assertIn("`mise run stand:up`", guide)
         self.assertIn("`XDG_STATE_HOME=`", guide)
-        self.assertRegex(guide, r"(?s)outside `/tmp`.*`TMPDIR`.*`--allow`")
-        self.assertRegex(guide, r"(?s)`net  outbound blocked`.*Stop.*unverified.*first-search.md")
+        self.assertRegex(guide, r"(?s)outside `/tmp`.*`TMPDIR`.*disposable profile.*`--allow`")
+        self.assertRegex(guide, r"(?s)`net  outbound blocked`.*shell to open.*Stop.*unverified.*first-search.md")
+        self.assertRegex(guide, r"(?s)path and version.*Stop if either differs.*first-search.md")
+        self.assertRegex(guide, r"(?s)shop.rs: OK.*version.*UTC.*`exit`.*all have closed.*only the directory you created")
+
+    def host_copy(self):
+        host = HostCopy(Path(tempfile.mkdtemp(dir=self.root)))
+        shutil.copy(host.other, host.ng)
+        return host
+
+    def launch(self, host, inherited):
+        settings = {}
+        previous = host.parent / "previous state"
+        if inherited:
+            previous.mkdir()
+            (previous / "keep").write_text("original")
+            settings["XDG_STATE_HOME"] = str(previous)
+        # Inspect the same host shell after the command, including on failure.
+        result = host.run(
+            host.launch + '\nstatus=$?\nprintf "%s\\n" "${XDG_STATE_HOME-unset}"\nexit "$status"',
+            "ng grep -F charge shop.rs", **settings,
+        )
+        self.assertEqual(result.stdout, settings.get("XDG_STATE_HOME", "unset") + "\n", result.stderr)
+        if inherited:
+            self.assertEqual(list(previous.iterdir()), [previous / "keep"])
+            self.assertEqual((previous / "keep").read_text(), "original")
+        self.assertFalse(list(host.search.iterdir()))
+        self.assertFalse(list(host.home.iterdir()))
+        return result
 
     def test_offline_host_copy(self):
-        host = HostCopy(self.root)
-        self.assertFalse(host.search.resolve().is_relative_to(ROOT))
-        self.assertEqual(host.identify.splitlines(), ["command -v ng", "ng --version"])
-        self.assertEqual(host.verify, host.identify)
-        shutil.copy(host.other, host.ng)
-        query = "ng grep -F charge shop.rs"
+        for inherited in (False, True):
+            with self.subTest(inherited=inherited):
+                host = self.host_copy()
+                self.assertFalse(host.search.resolve().is_relative_to(ROOT))
+                self.assertEqual(host.identify.splitlines(), ["command -v ng", "ng --version"])
+                self.assertEqual(host.verify, host.identify)
+                host.forward_shell()
+                result = self.launch(host, inherited)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(host.calls.exists(), result.stderr)
+                state = host.parent / "ng-audit"
+                self.assertEqual((host.records / "state").read_text(), f"{state}\n")
+                self.assertEqual(state.stat().st_mode & 0o777, 0o700)
+                self.assertEqual((host.records / "arguments").read_text().splitlines(), [
+                    "run", "--profile", "default", "--block-net", "--allow", str(host.search),
+                    "--read-file", str(host.ng), "--", "/bin/sh", "-i",
+                ])
+                self.assertEqual(host.calls.read_text(), f"{host.ng}|{host.search}|grep -F charge shop.rs\n")
 
-        def refused(code, error):
-            result = host.run(host.launch, query)
-            self.assertEqual(result.returncode, code, result.stderr)
-            self.assertIn(error, result.stderr)
-            self.assertFalse(host.calls.exists())
-            self.assertFalse(list(host.search.iterdir()))
+    def test_offline_launch_failure(self):
+        for inherited in (False, True):
+            for code, error in ((127, "nono"), (42, "protected state")):
+                with self.subTest(inherited=inherited, code=code):
+                    host = self.host_copy()
+                    if code == 42:
+                        self.program(host.launcher, "echo 'net  outbound blocked' >&2\necho 'protected state' >&2\nexit 42")
+                    result = self.launch(host, inherited)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertIn(error, result.stderr)
+                    self.assertFalse(host.calls.exists())
+                    self.assertTrue((host.parent / "ng-audit").is_dir())
 
-        refused(127, "nono")
-        self.program(host.launcher, "echo 'protected state' >&2; exit 42")
-        refused(42, "protected state")
+    def test_offline_setup_failure(self):
+        for inherited in (False, True):
+            with self.subTest(inherited=inherited):
+                host = self.host_copy()
+                host.forward_shell()
+                state = host.parent / "ng-audit"
+                state.mkdir()
+                state.chmod(0o750)
+                keep = state / "keep"
+                keep.write_text("original")
+                before = state.stat().st_ctime_ns
+                result = self.launch(host, inherited)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("File exists", result.stderr)
+                self.assertFalse((host.records / "arguments").exists())
+                self.assertFalse(host.calls.exists())
+                self.assertEqual(state.stat().st_ctime_ns, before)
+                self.assertEqual(state.stat().st_mode & 0o777, 0o750)
+                self.assertEqual(keep.read_text(), "original")
 
+    def test_offline_parent_refuses_creation(self):
+        host = self.host_copy()
         host.forward_shell()
-        result = host.run(host.recover + "\n" + host.launch, query)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        state = host.home / "ng-audit"
-        self.assertEqual((host.home / "state").read_text(), f"{state}\n")
-        self.assertEqual(state.stat().st_mode & 0o777, 0o700)
-        self.assertEqual((host.home / "arguments").read_text().splitlines(), [
-            "run", "--profile", "default", "--block-net", "--allow", str(host.search),
-            "--read-file", str(host.ng), "--", "/bin/sh", "-i",
-        ])
-        self.assertEqual(host.calls.read_text(), f"{host.ng}|{host.search}|grep -F charge shop.rs\n")
-        self.assertFalse(list(host.search.iterdir()))
+        host.parent.chmod(0o500)
+        result = self.launch(host, False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Permission denied", result.stderr)
+        self.assertFalse((host.records / "arguments").exists())
+        self.assertFalse(host.calls.exists())
+        self.assertFalse(list(host.parent.iterdir()))
 
     def test_shared_pins(self):
         def workflow(file, job):
