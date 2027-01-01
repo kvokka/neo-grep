@@ -7,9 +7,9 @@ description: Build ng on Linux and put the binary on your shell’s search path.
 
 # Installation
 
-Verified `2027-01-01T11:00:17Z` on version `0.1.0`.
+Verified `2026-12-31T13:43:18Z` on version `0.1.0`.
 
-On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and the standard shell utilities.
+On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and standard shell utilities including `sha256sum`.
 After you trust the checkout, `mise install` supplies Rust, Cargo, and the other tools in `mise.toml`.
 The build needs network access for Rust dependencies and two models from Hugging Face.
 Start in an empty directory. Review the checkout before you run `mise trust`.
@@ -45,10 +45,14 @@ shared libraries from the glibc version that built the binary.
 If the download reports a missing tool, install it and check that your shell can find it.
 For curl, run `command -v curl` to see its path.
 
-If the build reports a missing file in `models/`, repeat the download.
-After a network error or Ctrl-C, completed files stay in `models/`.
-The task removes the partial file and leaves any previous copy in place.
-Restore access and run `mise run fetch-models` again before you build. The task downloads each file again.
+The task checks the SHA-256 checksum of each model and tokenizer before replacing the file.
+If you see `Invalid download`, the named file was missing or its contents differed from the pinned revision.
+The task stops there. As with a network error or Ctrl-C, it removes the temporary file,
+keeps any previous copy and leaves completed downloads in `models/`.
+
+Check your connection and run `mise run fetch-models` again before building.
+Do the same if the build reports a missing file in `models/`.
+The task downloads and checks all four files again.
 
 ## Try the binary
 

@@ -32,6 +32,8 @@ or the guessed names from 051.
 ## Checks
 
 Run `mise install` and `mise run fetch-models` in a new checkout.
+The download tests serve the four pinned files from `models/`.
+[Retry failed downloads](docs/install.md#retry-a-download) before testing.
 Run `mise run check` for formatting, pedantic Clippy, dependencies, and tests.
 Use `mise run test:checks` for tool pins and the documentation checks on disposable inputs.
 Select one Rust test with `mise run test -- -E 'test(=reference::examples_parse)'`
@@ -60,7 +62,13 @@ Set `STAND_REPO_PLATFORM` to the candidate worktree.
 If you omit the latter, the task reads `STAND_REPO_NEO_GREP`.
 
 Run `mise run stand:up` to prepare a fresh profile and print the commands to clone and test the candidate.
-A second start reuses the profile. Exit 75 means you need to supply the missing prerequisite named in the error.
+A second start reuses the profile.
+
+Exit 75 means you need to supply the missing prerequisite named in the error.
+If setup can’t open `STAND_STATE` or reserve a stand, choose a private directory you can read, enter and write to.
+Check that its filesystem supports user extended attributes and retry `mise run stand:up`.
+Leave other stands and their reservations alone.
+
 Follow the [offline check](docs/install.md#check-offline-use). If the host denies a network namespace,
 run the printed `nono run` command from the host shell. Leave offline use unverified if you can’t confirm isolation.
 

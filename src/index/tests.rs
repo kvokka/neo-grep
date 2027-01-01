@@ -199,11 +199,12 @@ fn a_wrong_posting_is_not_trusted() {
 #[test]
 fn one_build_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
-    let at = dir.path().join("test.idx");
-    let held = lock(&at).unwrap();
-    assert!(held.is_some() && lock(&at).unwrap().is_none());
+    let at = dir.path().join("cache/test.idx");
+    let acquire = || lock(dir.path(), &at, true).unwrap();
+    let held = acquire();
+    assert!(held.is_some() && acquire().is_none());
     drop(held);
-    assert!(lock(&at).unwrap().is_some(), "a lock file without an owner does not block");
+    assert!(acquire().is_some(), "a lock file without an owner does not block");
 }
 
 #[test]

@@ -17,6 +17,13 @@ The [cache directory](docs/indexes.md#choose-a-private-cache) and lock files can
 Each repository gets its own index. Hidden and ignored directories get separate files on demand with
 `--hidden` and `-u`.
 
+Explicit and background builds lock a file named for the repository before changing directories.
+With [an empty cache path](docs/indexes.md#ng_index_dir), the lock file stays in the starting directory.
+Writers that publish at the repository root also lock the root directory itself.
+This protects the same output across launch directories without creating another file.
+Other repositories can still build in the same cache. The process holds the locks through the last rename.
+An interruption releases the locks. The next build can replace a leftover temporary file.
+
 The [text index](src/index.rs) uses three structures.
 
 - The [file table](src/index/table.rs) stores the kind, device, inode, size, change time, and modification

@@ -51,8 +51,12 @@ from the root and repeat the first query. Look for `candidates` when the index a
 - Each query checks for edits. It reads changed files and drops deleted files. Changes to ignore rules
   or a failed checksum can trigger a walk and a rebuild. If a build fails, later queries can still walk.
 - Run `ng index .` at the root to build both indexes there. It can keep a current text index.
-  Omit the path to rebuild the text index at the repository root. If another builder holds the lock,
-  the command reports it and exits with code 0 without waiting. The lock file stays after the build.
+  Omit the path to rebuild the text index at the repository root.
+
+If you see `ng: another process is building the index` on standard error, the command exits with code 0
+without waiting or writing an index. This also applies when two directories share the same output.
+A background build stops quietly and the search continues. The lock file stays after the builder exits.
+After an interruption, run the build again. Leave the lock file in place.
 
 ## What stays on disk
 

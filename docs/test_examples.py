@@ -1,6 +1,5 @@
 """Run the examples against the ng on PATH, in a fresh directory outside Git."""
 
-import errno
 import json
 import os
 import random
@@ -17,6 +16,8 @@ import time
 import tomllib
 import unittest
 from pathlib import Path
+
+from docs.index_builds import IndexBuilds
 
 
 DOCS = Path(__file__).parent
@@ -103,7 +104,7 @@ exec "$@"
         )
 
 
-class Shop(TimedCase):
+class Shop(IndexBuilds, TimedCase):
     def setUp(self):
         super().setUp()
         self.temp = tempfile.TemporaryDirectory()
@@ -361,39 +362,6 @@ class Shop(TimedCase):
             whole = self.run_ng(query, NG_TRACE="1", NG_NO_SPLIT=value)
             self.assertNotIn("search in pieces", whole.stderr)
             self.assertEqual(whole.stdout, split.stdout)
-
-    def test_concurrent_build(self):
-        # Hold the first builder at the ignore file while it owns the lock.
-        rule = self.shop / ".gitignore"
-        (self.shop / ".git").mkdir()
-        os.mkfifo(rule)
-        with subprocess.Popen(
-            ["ng", "index", "."], cwd=self.shop, env=self.env,
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-        ) as builder:
-            try:
-                deadline = time.monotonic() + 5
-                while True:
-                    try:
-                        writer = os.open(rule, os.O_WRONLY | os.O_NONBLOCK)
-                        break
-                    except OSError as error:
-                        if error.errno != errno.ENXIO or builder.poll() is not None or time.monotonic() >= deadline:
-                            raise
-                        time.sleep(0.01)
-                with os.fdopen(writer, "w"):
-                    rule.unlink()
-                    second = self.run_ng("ng index .")
-                    self.assertEqual(second.stdout, "")
-                    self.assertIn("another process is building the index", second.stderr)
-                    self.assertFalse(list(self.home.rglob("*.idx")))
-                _, report = builder.communicate(timeout=10)
-                self.assertEqual(builder.returncode, 0, report)
-                self.assertIn("semantic index written", report)
-            finally:
-                if builder.poll() is None:
-                    builder.kill()
-        self.assertIn("index open", self.run_ng("ng grep charge .", NG_TRACE="1").stderr)
 
     def test_documented_settings(self):
         source = DOCS.parent / "src"

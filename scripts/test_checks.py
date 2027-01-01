@@ -10,7 +10,8 @@ import tempfile
 import tomllib
 
 from docs.test_examples import HostCopy, TimedCase, blocks, load_tests
-from scripts.test_tasks import Fetch, Stand
+from scripts.test_stand import Stand
+from scripts.test_tasks import Fetch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,14 +93,16 @@ class Checks(TimedCase):
                 self.assertIn("home page build", result.stdout)
 
     def test_linux_build(self):
-        intro = (ROOT / "docs/install.md").read_text().split("```sh", 1)[0]
+        guide = (ROOT / "docs/install.md").read_text()
+        entry = "Verified `2026-12-31T13:43:18Z` on version `0.1.0`."
+        self.assertIn(entry, guide.split("```sh", 1)[0].splitlines())
         self.assertEqual(
-            [line for line in intro.splitlines() if line.startswith("Verified ")],
-            ["Verified `2027-01-01T11:00:17Z` on version `0.1.0`."],
+            [line for line in guide.splitlines() if line.lstrip().startswith("Verified")],
+            [entry],
         )
         requirements = (
             "On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), "
-            "a C compiler, curl, and the standard shell utilities."
+            "a C compiler, curl, and standard shell utilities including `sha256sum`."
         )
         for name in ("README.md", "docs/install.md"):
             with self.subTest(page=name):

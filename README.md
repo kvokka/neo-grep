@@ -21,11 +21,11 @@ Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
-On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and the standard shell utilities.
+On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and standard shell utilities including `sha256sum`.
 After you trust the checkout, `mise install` supplies Rust, Cargo, and the other tools in `mise.toml`.
 Review the checkout before running `mise trust`.
 See [installation](docs/install.md) for how to clone the repository and use `ng` outside it.
-If a download stops, [check the missing tool or connection and retry](docs/install.md#retry-a-download).
+If a download stops, [check the error and retry](docs/install.md#retry-a-download).
 
 ```sh
 mise trust
@@ -145,6 +145,8 @@ The first 16 KiB of warnings follow the results.
 
 The server checks for edits on each `search` call. It can answer directly with a usable semantic index
 and keeps up to three search scopes open. The directory and the `hidden` setting define a scope.
+See [memory use between calls](BENCHMARKS.md#a-tool-that-stays-in-memory).
+
 Without a usable index, `search` runs in a child process. These searches share four slots with `grep` and `ast`.
 Set `NG_NO_INDEX` to any value to force this fallback and prevent automatic builds. This includes `0`.
 

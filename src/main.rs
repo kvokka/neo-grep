@@ -128,12 +128,13 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
     let root = index::find_root(&dir);
     let path = index::index_path(&root);
     let fails = || format!("no index for {}, searches walk the tree", root.display());
-    let Some(_lock) = index::lock(&path).with_context(fails)? else {
+    let build_text = args.only != Some(Only::Semantic);
+    let Some(_locks) = index::lock(&root, &path, build_text).with_context(fails)? else {
         eprintln!("ng: another process is building the index");
         return Ok(true);
     };
     let (mut text, mut hidden, mut ignored) = (Ok(()), args.hidden, args.no_ignore);
-    if args.only != Some(Only::Semantic) {
+    if build_text {
         let keeps_text = args.dir.is_some() && index::is_current(&root, &path);
         // Some ignore rules are relative to the current directory. The index is the answer for the root.
         std::env::set_current_dir(&root)?;
@@ -152,11 +153,11 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
             }
         }
     }
-    if hidden && args.only != Some(Only::Semantic) && text.is_ok() {
+    if hidden && build_text && text.is_ok() {
         let fails = "no index of the hidden directories, searches with --hidden walk the tree";
         text = index::build_hidden(&root, &path).context(fails);
     }
-    if ignored && args.only != Some(Only::Semantic) && text.is_ok() {
+    if ignored && build_text && text.is_ok() {
         let fails = "no index of the ignored directories, searches with -u walk the tree";
         text = index::build_ignored(&root, &path).context(fails);
     }

@@ -13,12 +13,19 @@ import subprocess
 import sys
 
 
-FETCH_TOOLS = ("mise", "sh", "mkdir", "mktemp", "mv", "rm")
+FETCH_TOOLS = ("mise", "sh", "mkdir", "mktemp", "mv", "rm", "sha256sum")
 
 
 def missing(message):
     print(message, file=sys.stderr)
     sys.exit(75)
+
+
+def state_access(error):
+    if error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
+        raise error
+    missing("Set STAND_STATE to an accessible private writable directory with user extended attributes "
+            "and retry mise run stand:up.")
 
 
 def candidate():
@@ -213,7 +220,10 @@ def run(state, name, up):
     else:
         # Reserve the empty slot before mkdir, then bind the reservation to
         # its inode before creating even the first byte of the marker.
-        stage = reserve(root, key, root.name.encode())
+        try:
+            stage = reserve(root, key, root.name.encode())
+        except OSError as error:
+            state_access(error)
         stage.mkdir(mode=0o700)
         owner = identity(stage, root)
         os.setxattr(state, key, stage.name.encode() + b" " + owner, os.XATTR_REPLACE)
@@ -236,10 +246,16 @@ def main():
     if os.pathsep in str(state):
         missing("Choose a STAND_STATE directory without the PATH separator ':'.")
     # Serialize startup and shutdown without leaving a lock file in shared state.
-    fd = os.open(state, os.O_DIRECTORY)
+    up = sys.argv[1] == "up"
+    try:
+        fd = os.open(state, os.O_DIRECTORY)
+    except OSError as error:
+        if not up:
+            raise
+        state_access(error)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        run(state, name, sys.argv[1] == "up")
+        run(state, name, up)
     finally:
         os.close(fd)
 

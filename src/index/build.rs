@@ -33,16 +33,27 @@ pub fn spawn_build(root: &Path, args: &[&OsStr]) {
     }
 }
 
-/// The right to write the indexes of the repository whose index is at `path`, until the file is dropped. `None`: another
-/// process is building right now.
-pub fn lock(path: &Path) -> io::Result<Option<File>> {
-    std::fs::create_dir_all(path.parent().unwrap_or(Path::new(".")))?;
-    let lock = File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
-    match lock.try_lock() {
-        Ok(()) => Ok(Some(lock)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(err)) => Err(err),
+/// Keep the launch lock until publication. With a bare filename a text build changes to the root, so
+/// different launch locks can guard the same output. All writers there also lock the root directory
+/// itself, including those that name it explicitly as their cache. Other repositories keep their own locks.
+pub fn lock(root: &Path, path: &Path, build_text: bool) -> io::Result<Option<(File, Option<File>)>> {
+    let cache = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(cache)?;
+    let launch = File::options().create(true).truncate(false).write(true).open(path.with_extension("lock"))?;
+    let at_root = if cache.as_os_str().is_empty() {
+        build_text || std::env::current_dir()? == root
+    } else {
+        cache.canonicalize()? == root
+    };
+    let shared = at_root.then(|| File::open(root)).transpose()?;
+    for file in std::iter::once(&launch).chain(&shared) {
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::Error(err)) => return Err(err),
+        }
     }
+    Ok(Some((launch, shared)))
 }
 
 /// Creates a file to write that only the user can read: the index of a private file tells its content. Never writes to
