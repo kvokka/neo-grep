@@ -1,0 +1,46 @@
+Host shell (local paths replaced with <host-copy>, <search>, and <audit>):
+$ command -v ng
+<host-copy>/ng
+$ ng --version
+ng 0.1.0
+$ audit_dir='<audit>'
+$ mkdir -m 700 "$audit_dir" && XDG_STATE_HOME="$audit_dir" nono run --profile default --block-net --allow "$PWD" --read-file "$(command -v ng)" -- /bin/sh -i
+
+  nono v0.84.0
+  Capabilities:
+  ────────────────────────────────────────────────────
+   r+w  <search> (dir)
+    r   <host-copy>/ng (file)
+       + 54 system/group paths (-v to show)
+   net  outbound blocked
+  ────────────────────────────────────────────────────
+
+  Applying sandbox...
+
+$ command -v ng
+<host-copy>/ng
+$ ng --version
+ng 0.1.0
+$ cat > shop.rs <<'RUST'
+fn checkout() {
+    // charge(order) after validation
+    charge(order);
+}
+RUST
+$ original=$(sha256sum shop.rs)
+$ ng grep -F 'charge(' shop.rs
+2:    // charge(order) after validation
+3:    charge(order);
+$ ng ast -l rust -p 'charge($A)' shop.rs
+shop.rs:3:5: charge(order)
+$ ng search -k 1 'where do we charge an order' .
+shop.rs:1-4
+1: fn checkout() {
+2:     // charge(order) after validation
+3:     charge(order);
+4: }
+$ printf '%s\n' "$original" | sha256sum -c -
+shop.rs: OK
+$ date -u '+%Y-%m-%dT%H:%M:%SZ'
+2027-01-01T11:00:17Z
+$ exit
