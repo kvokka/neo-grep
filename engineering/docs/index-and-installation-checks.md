@@ -42,7 +42,7 @@ and [its check](../../scripts/test_checks.py) keep the prior record for version 
   [milestone record](https://github.com/kvokka/neo-grep/blob/45686a8a0cce3d7eb41b9ef0086b24464d0401fb/ROADMAP.md)
   identify the revision as `8e6faec`.
 - [Commit ca76627](https://github.com/kvokka/neo-grep/commit/ca766271652296bc9d52501a38b56f2b9e8cfd5e)
-  made `sha256sum` a prerequisite. The download task checks all four files on each attempt.
+  made `sha256sum` a prerequisite. The task checks each of the four downloads before replacing its file.
   The [retry instructions](../../docs/install.md#retry-a-download) changed with it.
 - The [run on 73d74b7](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
   passed the revised installation, locked build, and offline searches. It lacks a completion time.
