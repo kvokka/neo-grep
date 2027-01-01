@@ -28,8 +28,8 @@ Keep this shell open and build both indexes.
 ng index .
 ```
 
-Check the paths on standard error. The directory you chose should contain a text index (`.idx`),
-a semantic index (`.sem`), and a lock file (`.lock`). Check that the tutorial directory contains nothing but `shop.rs`.
+Check the paths on standard error. Look for a text index (`.idx`) and a semantic index (`.sem`) in the directory
+you chose. The lock file (`.lock`) belongs in the same directory. Check that the tutorial directory contains nothing but `shop.rs`.
 
 ```sh
 NG_AUTO_INDEX=0 NG_TRACE=0 ng grep -F 'charge(' .
@@ -48,7 +48,7 @@ from the root and repeat the first query. Look for `candidates` when the index a
 - Exact and structural searches share a text index for the repository. Naming a file directly
   bypasses it. Some [options force a walk](troubleshooting.md#a-search-walks).
   The first semantic search can build both indexes. Its semantic index covers the directory you searched.
-- Each query checks for edits, reads changed files, and drops deleted files. Changes to ignore rules
+- Each query checks for edits. It reads changed files and drops deleted files. Changes to ignore rules
   or a failed checksum can trigger a walk and a rebuild. If a build fails, later queries can still walk.
 - Run `ng index .` at the root to build both indexes there. It can keep a current text index.
   Omit the path to rebuild the text index at the repository root. If another builder holds the lock,
@@ -70,7 +70,7 @@ Use `unset` followed by the variable name to restore its default. Changing paths
 
 ### NG_INDEX_DIR
 
-Specify a directory path to override both cache defaults below. A nonempty relative path starts
+A directory path overrides both cache defaults below. A nonempty relative path starts
 in the launching directory. The value `0` names a directory called `0`. Launch later searches
 from the same place to reuse a relative cache, including a background build.
 
