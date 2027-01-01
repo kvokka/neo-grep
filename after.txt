@@ -1,0 +1,49 @@
+mise run stand:up
+# Candidate 2cf01fb3ee7e170f37b89eb429903a68d99e5421
+Parent mise.toml
+[tools]
+jq = "1.7"
+[env]
+OUTSIDE = "ancestor"
+[settings]
+jobs = 47
+
+Printed instructions (selected lines)
+# Fresh profile
+# Inside, verify the parent conflict. Expect OUTSIDE = "ancestor" and jobs = 47.
+cat mise.toml
+# Paste through CLONE. Compare the printed commit before trust.
+# Only if you trust this candidate, paste through BUILD. Expect one configuration.
+# The download check runs mise run fetch-models without curl, interrupts a slow
+# first transfer, checks for partial files and retries all four at normal speed.
+mise install --locked
+"$python" -I scripts/verify_tools.py > "$record/tools"
+"$python" -Iu scripts/check_downloads.py > "$record/downloads"
+set -- mise x -- cargo build --locked --release
+# File and link collisions
+# In neo-grep, paste through INDEXES. With NG_INDEX_DIR empty, ng index finds
+# both outputs. Check two rebuilds with files at both .tmp names, then two with
+# links. Each waits three seconds first. Require new 0600 indexes, unchanged
+# fixtures, candidates and a semantic read without a walk. Compare NG_NO_INDEX=1.
+"$python" -Iu scripts/check_indexes.py collisions > "$TMPDIR/run/collisions"
+# Shared index
+# A separate Git tree tests sibling writers with automatic builds off.
+# Expect a busy exit 0, then a replacement and a root match equal to the walk.
+"$python" -Iu scripts/check_indexes.py shared > "$TMPDIR/run/shared"
+# Offline use
+# If neither method works, stop. Offline use is unverified.
+# Expect shop.rs: OK, candidate, version and UTC time. Never combine runs.
+# Type exit in the isolated shell, then exit in any remaining disposable shell.
+# Confirm all have closed. Only after success, save on the host before cleanup.
+sh -eC <<'SAVE'
+cat tools downloads build collisions shared offline > "$saved/pending"
+mv "$saved/pending" "$saved/run.txt"
+
+Installation guide (selected lines)
+Expect one line that reads `Configuration STAND/neo-grep/mise.toml`.
+In `run.txt`, `STAND` replaces the private prefix in all four paths.
+Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-grep/target/release/ng`.
+
+mise run stand:up (same ID)
+# Resumed profile. Use a fresh ID for installation verification.
+Profile after mise run stand:down: absent

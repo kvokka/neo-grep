@@ -1,0 +1,23 @@
+mise run stand:up
+# Candidate ef069dc9404ee8d2eb3ac3ac781548ee61acf8fd
+Parent mise.toml
+(absent)
+
+Printed instructions (selected lines)
+# Stop if the hash differs from the candidate above. Review the checkout before trust.
+mise install
+mise x -- python -I scripts/verify_tools.py
+mise x -- cargo build --locked --release
+# Shared index
+# Offline use
+# If neither method works or you cannot confirm isolation, stop. Offline use is unverified.
+# Expect shop.rs: OK, the candidate, its ng version and the UTC completion time.
+# Type exit in each test shell. Confirm all have closed before cleanup.
+
+Installation guide (selected lines)
+Under `Configuration`, expect one file, the candidate’s `mise.toml`.
+Keep both pairs of paths. Before sharing, replace the private stand prefix with `STAND` in each path.
+
+mise run stand:up (same ID)
+# Open the disposable shell.
+Profile after mise run stand:down: absent
