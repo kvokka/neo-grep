@@ -15,6 +15,7 @@
 | --- | --- | --- |
 | 2027-01-01 | [`proceed to final checks.`](https://github.com/kvokka/neo-grep/issues/31) | The program finishes local checks and final review. |
 | 2027-01-01 | [`Please keep the confirmation of the Linux installation`](https://github.com/kvokka/neo-grep/issues/27) | The installation guide and its check agree with the completed procedure. |
+| 2027-01-01 | [`If a later change affects the walkthrough, verify it again before updating the record.`](https://github.com/kvokka/neo-grep/issues/27) | A full run of the current steps supplies the version and completion time. |
 | 2027-01-01 | [`The program performs its local checks and final review, then marks the PR ready.`](https://github.com/kvokka/neo-grep/issues/27) | The pull request leaves draft. |
 | 2027-01-01 | [`Leave #29 open for the owner.`](https://github.com/kvokka/neo-grep/issues/27) | The owner receives the open pull request with results for its final commit. |
 
@@ -25,19 +26,27 @@
    run `ng index` first in one directory and then in its sibling. Keep both lock files and let the tree settle
    for more than two seconds. Explain in the index guide why new locks or recent Git rules can force
    a root search to walk until another build.
-2. From those directories, overlap two `ng index` commands. The second must report the busy writer
-   and exit 0 before the first finishes. Show that the first replaces the earlier text index.
-   With automatic builds off, check that the root search uses the replacement and returns the same matches
-   as a search with `NG_NO_INDEX` set. Compare the source bytes before indexing and after both searches.
-   Check the order of the installation instructions locally and run the printed index commands with
-   the local build. Use the installed candidate for the [outstanding check](https://github.com/kvokka/neo-grep/issues/36).
-3. Match the [installation record](docs/install.md) to the [offline check of the host copy](https://github.com/kvokka/neo-grep/blob/955ec35765e64fb5eb9cf2244bb7bfb609eb2a4e/offline-host-copy.txt)
-   of `0.1.0` at `2027-01-01T11:00:17Z`. The supervisor and the [milestone record](https://github.com/kvokka/neo-grep/blob/45686a8a0cce3d7eb41b9ef0086b24464d0401fb/ROADMAP.md)
-   identify the build as `8e6faec`. The [later run on `73d74b7`](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
-   covers the clone, downloads, and build but lacks a completion time.
-   Verify any further change to the procedure before updating the record.
+2. The printed commands must hold the first builder while it owns the lock. Keep the controls outside
+   the repository. Release the builder after the sibling reports the busy writer and exits 0.
+   Limit each wait and show how to stop both processes on failure. Prove that the first builder replaces the earlier text index.
+   With automatic builds off, check that a traced root search uses the replacement and returns the same
+   matches as a search with `NG_NO_INDEX` set. Compare the source bytes before indexing and after both searches.
+   Run the commands as printed with the local build, without extra timing controls.
+   Use the installed candidate for the [outstanding check](https://github.com/kvokka/neo-grep/issues/36).
+3. Keep the [installation entry](docs/install.md) and [its check](scripts/test_checks.py) unchanged.
+   The [offline check of the host copy](https://github.com/kvokka/neo-grep/blob/955ec35765e64fb5eb9cf2244bb7bfb609eb2a4e/offline-host-copy.txt)
+   predates the [model checksum checks](https://github.com/kvokka/neo-grep/commit/ca766271652296bc9d52501a38b56f2b9e8cfd5e).
+   The [later installation](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
+   lacks a completion time. Have setup print commands for the end of a clean installation.
+   After confirming isolation, three successful searches, and a matching source checksum,
+   show the version and use `date -u` to report completion in Coordinated Universal Time (UTC).
 4. Link each correction to its check in the [review evidence](engineering/docs/index-and-installation-checks.md).
    Keep results for each commit distinct. List missing evidence and save new results.
+
+## Next milestone. Record the verified Linux installation
+
+Update the guide and its check together from a complete run of the current procedure.
+Keep verification open until the evidence ties the candidate, version, and UTC completion time to that run.
 
 ## Final review after integration
 
