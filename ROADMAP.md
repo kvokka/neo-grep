@@ -6,34 +6,31 @@
 
 | Received | Direction | Ends when |
 | --- | --- | --- |
-| 2027-01-01 | `привести проект в соответствие с инженерными принципами` | The project meets the [recorded Engineering Principles revision](.engineering-principles.toml) and reviewers can verify the results. |
+| 2027-01-01 | `привести проект в соответствие с инженерными принципами` | Reviewers can verify compliance with the [recorded revision](.engineering-principles.toml). |
 | 2027-01-01 | `результат - pr от neo-grep` | The owner can review the verified changes in a neo-grep pull request to `main`. |
+| 2027-01-01 | `For the next architect, use this evidence for the offline step and keep the namespace denial in the report.` | The review report distinguishes the two runs on the same binary. |
+| 2027-01-01 | `If repeating the check, a process sandbox that blocks outbound connections works here. Keep host-only tools out of the product's dependencies.` | The offline check and dependency review for this update finish. |
 
-## Milestone 2. Verify the Linux build
+## Milestone 3. Verify offline use and recover interrupted checks
 
-🧩 Give readers one list of prerequisites and a way to recover from a failed model download.
+🧩 Let Linux testers finish the [first search](docs/first-search.md) when the host denies a network namespace.
 
-1. Check for the tools that [model downloads](scripts/fetch-models.sh) need before writing to disk.
-   Test failed and interrupted transfers with a substitute for curl. Check that a retry works,
-   partial files disappear, and completed downloads survive.
-2. Check that the [build instructions](README.md#build) and [installation guide](docs/install.md)
-   agree on prerequisites and that the [home page](docs/.vitepress/theme/Home.vue) shows the full build.
-   Test the package version and the [first search](docs/first-search.md) with the built binary.
-3. Prepare an isolated Linux environment for QA with `stand:up` and `stand:down`.
-   Run `mise run check` and `mise run docs` with web links. Include the local results and links to evidence
-   in the build summary. Give reviewers a way to repeat the Engineering Principles comparison from
-   `6077f40866279a3433fc75ae4cef91c192e58c26` to `e6c2cd11e69bfeff036a497b73de03359f2cf5a6`.
-4. QA checks out the candidate commit after cloning and verifies it before setup.
-   Check the missing tool message, recovery from an interrupted download, the real downloads,
-   the locked release build, and the first search offline outside the checkout.
-   Keep the installation guide's verification date until the complete procedure succeeds.
+1. Update the [stand instructions](scripts/stand.py) to explain how to block outbound connections for the installed
+   binary with a sandbox on the host. Leave offline use unverified if neither method can enforce isolation.
+2. Check all three results and compare the example source before and after the searches.
+   Use the independent result for [the tested build](https://github.com/kvokka/neo-grep/commit/01f5666ef1f0cb52629e6d393154fb7675f14ecc).
+   After the full procedure succeeds, record the tested version and the time it finished in Coordinated Universal Time
+   in the [installation guide](docs/install.md).
+3. Make the [stand](AGENTS.md#linux-installation-checks) safe to restart or remove after an interruption
+   while it records ownership or removes the profile. Test both interruptions and protect other directories.
+4. Run `mise run check`, `mise run docs` with web links and the shared hooks.
+   Link each correction to its evidence for reviewers.
 
-## Review the final commit
+## Final review
 
-After QA, the program adds the evidence to [pull request 29](https://github.com/kvokka/neo-grep/pull/29)
-once it contains the final changes.
-Mark it ready for review to start the [hosted checks](.github/workflows/checks.yml).
-Verify the project, hooks, and documentation jobs on that commit. A draft skips those jobs.
+After verification, put the results in [pull request 29](https://github.com/kvokka/neo-grep/pull/29).
+Mark it ready for review once it contains the final commit. Check the [project](.github/workflows/checks.yml),
+[hooks](.github/workflows/git-hooks.yml), and [documentation](.github/workflows/laws-and-docs.yml) jobs on that commit.
 Resolve failures and link the results before handing the open pull request to the owner.
 
 ## Constraints
@@ -46,5 +43,5 @@ Confine edits to dedicated neo-grep worktrees. Leave releases and merges to `mai
 ## Open question
 
 The owner can opt in to a local copy of the shared catalog of environment variables.
-Leave the catalog out pending that choice. In either case, keep the [project defaults](mise.toml)
+Leave the catalog out pending that choice. Keep the [project defaults](mise.toml)
 of 600 seconds for the full check and 300 seconds per test.
