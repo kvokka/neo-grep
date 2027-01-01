@@ -19,50 +19,48 @@
 | 2027-01-01 | [`The program performs its local checks and final review, then marks the PR ready.`](https://github.com/kvokka/neo-grep/issues/27) | The pull request leaves draft. |
 | 2027-01-01 | [`Leave #29 open for the owner.`](https://github.com/kvokka/neo-grep/issues/27) | The owner receives the open pull request with results for its final commit. |
 
-## Milestone 13. Report failed builds and verify index use
+## Milestone 14. Check index recovery on Linux
 
-1. Restore [ShellCheck](hk.pkl) for all handwritten scripts, including the 13 exclusions in
-   experiments 047 through 050. Preserve the arguments and meaning of each run and the published results.
-2. Make [index builds](docs/indexes.md#what-stays-on-disk) report every failed write and cleanup.
-   Keep each failed index intact. A semantic rebuild may recover from damaged input.
-   It must never hide a publication failure by trying again. Check both writers through the command,
-   including simultaneous failures, interruption with an empty cache path, and retry.
-3. Make the [download check](scripts/check_downloads.py) stop its whole job on timeout or interruption,
-   including the final retry. Keep verified files and prevent late writes.
-4. Reject [semantic fallback](src/search/mod.rs) in the [index check](scripts/check_indexes.py)
-   even when a read started and the answer matches a walk. Save enough evidence to tell which search answered.
-   The [previous results](https://github.com/kvokka/neo-grep/tree/ccaa712eebafbd71249587bd659e80155dd3409f)
-   omit that distinction for four semantic answers.
-5. Repeat the [concurrent tasks](engineering/docs/index-and-installation-checks.md#repeated-process-checks)
-   under load with the executable they build. Trace failures and passes to revisions, including
-   [publication](src/index/build.rs) before and after `7d3277e` and cleanup before and after `e798b0b`.
-   Separate fresh reproductions from [missing historical evidence](engineering/docs/index-and-installation-checks.md#earlier-review-scope).
-6. Verify one [fresh Linux installation](docs/install.md#verify-a-disposable-installation) of the repaired candidate.
-   Check the tool selections, download recovery, locked build, file and link collisions, competing writers,
-   and all three offline searches with the same binary. Save the results before cleanup.
+The [installation commands](scripts/stand.py) cover collisions and competing writers.
+They omit two recovery checks for the installed binary.
+The [last installation](https://github.com/kvokka/neo-grep/tree/6251ac8f9b0e8852a63f15ffc7f5954743a27e15)
+can’t confirm those recoveries.
 
-## Next milestone. Confirm the run and finish the review
+1. Have `mise run stand:up` print both recovery commands before offline search.
+   Use the same locked build in separate disposable Git trees with an empty `NG_INDEX_DIR`.
+2. Force both writes to fail in one `ng index` call. Expect exit 2 and an error for each index.
+   Check that both indexes and the source remain intact.
+   Retry without the limit. Expect two replacements and unchanged answers.
+3. Interrupt `ng index --only semantic` after it writes data. Check both old indexes, unrelated files
+   and the partial file’s mode of `0600`. Retry with the partial file in place.
+   Expect a new semantic index and the original text index. Compare the indexed answer with a walk.
+4. Test the printed commands and the [instructions](docs/install.md#verify-a-disposable-installation) together.
+   Keep the [existing comparisons](scripts/check_indexes.py). Require both recovery results in the same
+   [saved record](docs/install.md#save-the-results) as the build, index checks, and offline searches.
 
-Keep the [installation record](docs/install.md) until the full run succeeds. Then update it and
-[its check](scripts/test_checks.py) together. Link the candidate, version, completion time, and results
-in the [review guide](engineering/docs/index-and-installation-checks.md).
-On the merged branch, recheck each criterion and the applicable laws and standards.
+## Next milestone. Confirm the installation
 
-## Evidence still needed
+Keep the current [confirmation](docs/install.md) and [its check](scripts/test_checks.py) together until
+one fresh run verifies the revised procedure. Then update both and link the candidate, version, completion
+time, and results in the [review guide](engineering/docs/index-and-installation-checks.md).
+Repeat the run if the instructions or expected results change again.
 
-- Identify which original findings and mutations have results tied to a commit. Repeat each reproducible check
-  that lacks evidence. Identify any missing inputs and keep unsupported claims out of the report.
-- Check whether both [external benchmarks](src/search/parity.rs) run with the [pinned trees](experiments/bench/README.md)
-  and [reference data](experiments/019-recipe-port/README.md#files). Outside the default suite, record
-  the inputs, results, or exact blockers. Don’t count a skipped test as a pass.
-- Account for each unsupported target in the final link report. Check the three escaped newlines in
-  [experiment data](experiments/051-agent-names/names/names-opus-semble.jsonl) and two dependency references
-  in the [site](docs/site.sh) and [video](video/introduction/package.json). Keep reader links in scope.
+## Open questions for final review
+
+- **Coverage of the merged branch.** Identify any gaps in the [project review](engineering/docs/index-and-installation-checks.md#project-review).
+  Check the applicable laws and standards, including changes since the [recorded revision](.engineering-principles.toml).
+  Distinguish [reproductions](engineering/docs/index-recovery-regressions.md) from observations missing
+  in the [original records](engineering/docs/index-and-installation-checks.md#earlier-review-scope).
+- **Search results on the final commit.** Check for differences from the base in both
+  [external comparisons](src/search/parity.rs). Record the [pinned inputs](experiments/bench/README.md)
+  and results or blockers outside the default suite. Distinguish changes since the base from differences
+  with the [historical reference](experiments/019-recipe-port/README.md#files).
 
 ## Final handoff
 
-After verifying the merged work, retire the temporary plan. Run `mise run check`, `mise run docs`
-with web links and `mise exec -- hk check --all` on the resulting commit. Complete final review.
+After checking each criterion on the merged branch, retire this plan.
+Run `mise run check`, `mise run docs` with web links and `mise exec -- hk check --all` on that commit.
+Account for unsupported links and keep all reader links in scope. Complete final review.
 The workflow then pushes that commit to [pull request 29](https://github.com/kvokka/neo-grep/pull/29)
 for `main` and marks it ready for review.
 
