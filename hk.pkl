@@ -61,7 +61,7 @@ steps {
     step_condition = localOnly
   }
   ["examples"] {
-    glob = buildInputs + guides + List("docs/test_examples.py")
+    glob = buildInputs + guides + List("docs/index_builds.py", "docs/test_examples.py")
     depends = "rustfmt"
     check = "mise run test:examples"
     step_condition = localOnly
