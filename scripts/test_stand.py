@@ -63,7 +63,8 @@ class Stand(TaskCase):
         curl.write_text("#!/bin/sh\nexit 1\n")
         curl.chmod(0o700)
         (self.base / "sitecustomize.py").write_text(INTERRUPT)
-        self.state = self.base / "private state"
+        self.state = self.base / "stands/private state"
+        self.state.parent.mkdir(mode=0o700)
         self.state.mkdir(mode=0o700)
         self.root = self.state / "neo-grep-one"
         self.env.update(STAND_ID="one", STAND_STATE=str(self.state), STAND_REPO_PLATFORM=str(ROOT))
@@ -263,14 +264,15 @@ exec "$@"
             return {key: os.getxattr(self.state, key) for key in os.listxattr(self.state)}
 
         before, attrs = self.state_snapshot(), attributes()
-        for mode in (0o300, 0o500):
-            with self.subTest(mode=oct(mode)):
-                self.state.chmod(mode)
+        for folder, mode in ((self.state, 0o300), (self.state, 0o500),
+                             (self.state, 0o600), (self.state.parent, 0o600)):
+            with self.subTest(folder=folder.name, mode=oct(mode)):
+                folder.chmod(mode)
                 try:
                     result = self.task("up", 75)
-                    self.assertEqual(self.state.stat().st_mode & 0o777, mode)
+                    self.assertEqual(folder.stat().st_mode & 0o777, mode)
                 finally:
-                    self.state.chmod(0o700)
+                    folder.chmod(0o700)
                 self.assertEqual(result.stdout, "")
                 # mise appends its own failure footer after the task exits.
                 report = result.stderr.rstrip().removesuffix("\n[stand:up] ERROR task failed")

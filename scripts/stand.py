@@ -14,6 +14,8 @@ import sys
 
 
 FETCH_TOOLS = ("mise", "sh", "mkdir", "mktemp", "mv", "rm", "sha256sum")
+STATE_GUIDANCE = ("Set STAND_STATE to an accessible private writable directory with user extended attributes "
+                  "and retry mise run stand:up.")
 
 
 def missing(message):
@@ -24,8 +26,7 @@ def missing(message):
 def state_access(error):
     if error.errno not in (errno.EACCES, errno.EPERM, errno.EROFS):
         raise error
-    missing("Set STAND_STATE to an accessible private writable directory with user extended attributes "
-            "and retry mise run stand:up.")
+    missing(STATE_GUIDANCE)
 
 
 def candidate():
@@ -239,16 +240,17 @@ def main():
     name = os.getenv("STAND_ID", "")
     if not re.fullmatch(r"[A-Za-z0-9_.-]+", name):
         missing("Set STAND_ID to a name using letters, digits, dots, underscores or hyphens.")
+    up = sys.argv[1] == "up"
     folder = os.getenv("STAND_STATE")
     if not folder or not Path(folder).is_dir():
-        missing("Set STAND_STATE to an existing private directory.")
+        missing(STATE_GUIDANCE if up and folder else "Set STAND_STATE to an existing private directory.")
     state = Path(folder).resolve()
     if os.pathsep in str(state):
         missing("Choose a STAND_STATE directory without the PATH separator ':'.")
     # Serialize startup and shutdown without leaving a lock file in shared state.
-    up = sys.argv[1] == "up"
     try:
-        fd = os.open(state, os.O_DIRECTORY)
+        # Looking up "." requires search permission. Opening the directory alone only requires read access.
+        fd = os.open(os.path.join(state, ".") if up else state, os.O_DIRECTORY)
     except OSError as error:
         if not up:
             raise
