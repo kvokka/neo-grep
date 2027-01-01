@@ -64,6 +64,6 @@ A second start reuses the profile. Exit 75 means you need to supply the missing 
 Follow the [offline check](docs/install.md#check-offline-use). If the host denies a network namespace,
 run the printed `nono run` command from the host shell. Leave offline use unverified if you can’t confirm isolation.
 
-Exit the test shells before cleanup. Cleanup deletes the disposable checkout, profile and search files.
+Exit the test shells before cleanup. Cleanup deletes the disposable checkout, profile, and search files.
 Run `mise run stand:down` with the same ID and state directory. After an interruption, repeat the task
 or use `mise run stand:down` to discard a partial start.

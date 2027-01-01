@@ -76,7 +76,7 @@ If nono can’t write its audit log, set `XDG_STATE_HOME` in the host shell to a
 Choose a location outside `/tmp` and the directory you pass to `--allow`. Retry the command.
 
 Check for `net  outbound blocked` in the startup report.
-If neither method works, the launcher fails or you can’t confirm isolation, stop and report offline use as unverified.
+Stop and report offline use as unverified if neither method works, the launcher fails, or you can’t confirm isolation.
 
 In the isolated shell, check `command -v ng` and `ng --version` before you run the [first search](first-search.md).
 Compare all three results with the guide. Check that `shop.rs` matches the file you created byte for byte.
