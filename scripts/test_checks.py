@@ -94,12 +94,11 @@ class Checks(TimedCase):
 
     def test_linux_build(self):
         guide = (ROOT / "docs/install.md").read_text()
-        entry = "Verified `2026-12-31T13:43:18Z` on version `0.1.0`."
-        self.assertIn(entry, guide.split("```sh", 1)[0].splitlines())
-        self.assertEqual(
-            [line for line in guide.splitlines() if line.lstrip().startswith("Verified")],
-            [entry],
-        )
+        entry = "Verified `2027-01-01T14:41:11Z` on version `0.1.0`."
+        # Keep the record visible between the title and the first instruction.
+        body = guide.partition("\n---\n")[2]
+        self.assertEqual(body.strip().split("\n\n", 2)[:2], ["# Installation", entry])
+        self.assertEqual(guide.count("Verified"), 1)
         requirements = (
             "On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), "
             "a C compiler, curl, and standard shell utilities including `sha256sum`."
@@ -108,16 +107,20 @@ class Checks(TimedCase):
             with self.subTest(page=name):
                 lines = (ROOT / name).read_text().splitlines()
                 self.assertEqual([line for line in lines if line.startswith("On Linux, install")], [requirements])
-        commands = blocks("install.md", "sh")[0].splitlines()
-        self.assertEqual([line for line in commands if not line.startswith("#")], [
-            "git clone https://github.com/kvokka/neo-grep.git",
-            "cd neo-grep",
+        build = [
             "mise trust",
             "mise install",
             "mise run fetch-models",
             "mise x -- cargo build --locked --release",
             'export PATH="$PWD/target/release:$PATH"',
             "ng --version",
+        ]
+        self.assertEqual(blocks("../README.md", "sh")[0].splitlines(), build)
+        commands = blocks("install.md", "sh")[0].splitlines()
+        self.assertEqual([line for line in commands if not line.startswith("#")], [
+            "git clone https://github.com/kvokka/neo-grep.git",
+            "cd neo-grep",
+            *build,
         ])
 
     def test_offline_instructions(self):
