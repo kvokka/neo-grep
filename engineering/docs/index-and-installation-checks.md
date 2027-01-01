@@ -141,7 +141,9 @@ identifies the target. The [old record](https://github.com/kvokka/neo-grep/blob/
 at `affe840` names `6077f40866279a3433fc75ae4cef91c192e58c26`.
 Its child [e3acce7](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819f7ae6c3b866b78571ed199)
 changed the [record](../../.engineering-principles.toml).
-The installed plugin’s `git rev-parse HEAD` matches it at `e6c2cd11e69bfeff036a497b73de03359f2cf5a6`.
+In the Engineering Principles marketplace clone, `git rev-parse HEAD` matched the record at
+`e6c2cd11e69bfeff036a497b73de03359f2cf5a6` during the review. The installed plugin cache can lack Git metadata.
+
 For the project changes, run `git diff --stat affe840 HEAD` in neo-grep at the build under review.
 Use `git diff affe840 e3acce7` to isolate the record and `git log --oneline e3acce7..HEAD` for later work.
 The [project laws](../laws/README.md) stayed the same. The [earlier results](#earlier-review-scope)
@@ -149,9 +151,21 @@ show what reviewers could trace before the record changed.
 
 ### Shared revision changes
 
-In the installed plugin, run `git diff --stat 6077f408 e6c2cd11`, then
-`git diff 6077f408 e6c2cd11 -- laws standards config hooks/session`.
-The diff covers ten laws and seven standards, including one removal.
+A shallow marketplace clone can lack the earlier revision. You need read access to the Engineering Principles
+source repository. From an empty directory, clone its full history from the marketplace’s `origin`.
+Adjust the Claude Code marketplace path for your installation.
+
+```sh
+marketplace="$HOME/.claude/plugins/marketplaces/engineering-principles"
+git clone "$(git -C "$marketplace" remote get-url origin)" principles-review
+cd principles-review
+git rev-parse 6077f408 e6c2cd11
+git diff --stat 6077f408 e6c2cd11
+git diff 6077f408 e6c2cd11 -- laws standards config hooks/session
+```
+
+Compare the two hashes with the old and new records in the [project review](#project-review).
+The second diff covers ten laws and seven standards, including one removal.
 The plugin’s own setup, site, tests, and assets stay outside project checks.
 The shared environment catalog and workflow release didn’t change.
 
