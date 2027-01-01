@@ -133,7 +133,7 @@ class Example(unittest.TestCase):
 
     def test_linux_build(self):
         guide = (ROOT / "docs/install.md").read_text()
-        entry = "Verified `2027-01-01T14:41:11Z` on version `0.1.0`."
+        entry = "Verified `2027-01-01T18:45:21Z` on version `0.1.0`."
         # Keep the record visible between the title and the first instruction.
         body = guide.partition("\n---\n")[2]
         self.assertEqual(body.strip().split("\n\n", 2)[:2], ["# Installation", entry])
