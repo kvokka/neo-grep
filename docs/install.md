@@ -78,7 +78,7 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
    Enter the checkout and inspect it before you trust it.
 2. Run the `BUILD` block. It checks the commit again before `mise trust`.
    It compares the inputs with Git before and after `mise install --locked`.
-   Under `Configuration`, expect only the candidate’s `mise.toml`.
+   Expect one line that reads `Configuration STAND/neo-grep/mise.toml`.
    Each tool must have the requested, locked, and active versions from this checkout.
 3. In the same block, the download check hides curl for one attempt. Expect `Missing curl`.
    The check interrupts the first slow transfer after data arrives. It checks for partial files and
@@ -113,8 +113,8 @@ Confirm that all test shells have closed. After a successful offline check, run 
 on the host before cleanup. It creates a private directory under `STAND_STATE` beside the profile.
 Inspect `run.txt` before sharing. Keep each run separate. Never fill gaps from another run.
 
+In `run.txt`, `STAND` replaces the private prefix in all four paths.
 Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-grep/target/release/ng`.
-Replace the same private prefix with `STAND` in all four paths. Keep the rest unchanged.
 The file keeps the index answers as JSON strings to preserve spaces.
 Keep the line feeds and leave out terminal prompts, controls, credentials, and private diagnostics.
 
@@ -194,9 +194,7 @@ it compares both paths, the version, and the binary’s checksum with the earlie
 Require the same absolute path to the candidate’s release and the same version.
 Stop if either differs. A second binary can print the same version.
 
-Keep both pairs of paths. Before sharing, replace the private stand prefix with `STAND` in each path.
-Leave the rest unchanged. Both paths in each pair should read `STAND/neo-grep/target/release/ng`.
-Keep other prefixes distinct. A mismatch, an incomplete run, or uncertain isolation leaves verification open.
+A mismatch, an incomplete run, or uncertain isolation leaves verification open.
 Update the verification record after one run on a fresh installation confirms the build, isolation, search results, and checksum.
 
 For the stand, expect all three answers, `shop.rs: OK`, the candidate, the version, and the
