@@ -62,9 +62,10 @@ The [index files](indexes.md#what-stays-on-disk) stay in your cache.
 
 ## Verify a disposable installation
 
-Start in the candidate checkout. Use a private directory outside both worktrees on a Linux filesystem
-that supports user extended attributes. Keep this host shell open. In Bash or sh, run
-`export STAND_STATE="$(mktemp -d)"` and confirm the new directory is outside both worktrees.
+Start in the candidate checkout. Keep this host shell open. In Bash or sh, run
+`export STAND_STATE="$(mktemp -d)"` to create a private directory.
+Check that `$STAND_STATE` points outside both worktrees on a Linux filesystem
+that supports user extended attributes.
 Set `export STAND_REPO_PLATFORM="$PWD"` and `export STAND_ID=trial-1`.
 Use a different ID for each fresh run. Use characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, and `-`.
 
@@ -75,8 +76,9 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
 
 1. Run the `CLONE` block. Compare the result of `git rev-parse HEAD` with the printed candidate.
    Enter the checkout and inspect it before you trust it.
-2. Run the `BUILD` block. It repeats the comparison before trust, runs `mise install --locked`,
-   and compares the inputs with Git. Under `Configuration`, expect a single file, the candidate’s `mise.toml`.
+2. Run the `BUILD` block. It checks the commit again before `mise trust`.
+   It compares the inputs with Git before and after `mise install --locked`.
+   Under `Configuration`, expect only the candidate’s `mise.toml`.
    Each tool must have the requested, locked, and active versions from this checkout.
 3. In the same block, the download check hides curl for one attempt. Expect `Missing curl`.
    The check interrupts the first slow transfer after data arrives. It checks for partial files and
@@ -99,7 +101,7 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
 ### Recover a run
 
 Exit 75 names a missing prerequisite. After an interruption, restore read, write, and search access
-to the same `STAND_STATE`, check support for user extended attributes, and retry with the same ID.
+to the same `STAND_STATE`. Check support for user extended attributes before you retry with the same ID.
 A second start preserves the profile. After a successful build, the `RESUME` block checks the commit,
 inputs, tools, and release again. A resumed installation can’t verify a fresh build.
 To repeat verification after a failure, keep the old run for inspection and start with a new ID.
@@ -109,7 +111,7 @@ To repeat verification after a failure, keep the old run for inspection and star
 Even after failure, type `exit` in the isolated shell and again in any remaining disposable shell.
 Confirm that all test shells have closed. After a successful offline check, run the printed `SAVE` block
 on the host before cleanup. It creates a private directory under `STAND_STATE` beside the profile.
-Inspect `run.txt` before sharing. Keep the output of a single run. Never fill gaps from another run.
+Inspect `run.txt` before sharing. Keep each run separate. Never fill gaps from another run.
 
 Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-grep/target/release/ng`.
 Replace the same private prefix with `STAND` in all four paths. Keep the rest unchanged.
