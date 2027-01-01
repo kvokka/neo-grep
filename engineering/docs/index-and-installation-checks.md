@@ -158,4 +158,14 @@ On `f2ea8f3`, all 34 project checks and 22 examples passed. A dependency failed 
 `mise run check`, `mise run docs` with web links and `mise exec -- hk check --all`.
 The documentation check also flagged two sentences in this record.
 
+On `ba1fd23`, the prose check passed after the edits. All 34 project checks and 22 examples passed.
+All three commands failed while compiling `usage-lib`. Rust rejected the cached copy of
+`strum_macros` because its hash differed from the one that `strum` expected.
+
+With matching artifacts on `ba1fd23`, both reference tests passed locally.
+
+```sh
+mise run test -- -E 'test(=reference::examples_parse) | test(=reference::command_reference)'
+```
+
 Keep each revision’s results together. These checks can’t confirm a clean installation or network isolation.
