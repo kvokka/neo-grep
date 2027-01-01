@@ -100,6 +100,10 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
 
 ### Recover a run
 
+If the final download times out or you interrupt it, the Linux check stops the download job
+and waits for its workers. Completed files stay in place. [Retry the downloads](#retry-a-download)
+to finish a build. Start a fresh verification with a new ID to record a complete run.
+
 Exit 75 names a missing prerequisite. After an interruption, restore read, write, and search access
 to the same `STAND_STATE`. Check support for user extended attributes before you retry with the same ID.
 A second start preserves the profile. After a successful build, the `RESUME` block checks the commit,

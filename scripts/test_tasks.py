@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
 
 from docs.test_examples import TimedCase
 
@@ -60,7 +61,7 @@ if url == os.getenv("FAIL"):
     output.write_text("partial " + url)
     if os.getenv("HOLD"):
         Path("../pid").write_text(f"{os.getpid()} {os.getppid()}")
-        Path("../pid").rename("../active")
+        Path("../pid").rename("../retry" if os.getenv("RETRY") and not os.getenv("CURL_HOME") else "../active")
         signal.alarm(15)
         signal.pause()
     sys.exit(18)  # CURLE_PARTIAL_FILE
@@ -232,3 +233,89 @@ class Fetch(TaskCase):
 
     def test_shell_termination(self):
         self.transfer(2, signal.SIGTERM)
+
+    def retry_controller(self, action):
+        allowed = {url: str(ROOT / path) for path, url in PAYLOADS.items()}
+        curl = self.bin / "curl"
+        curl.write_text(f"""#!{sys.executable}
+import os
+allowed = {allowed!r}
+if os.environ.get("CURL_HOME"):
+    os.environ.update(FAIL=next(iter(allowed)), HOLD="1")
+""" + CURL)
+        curl.chmod(0o700)
+        tools = self.base / "no-curl"
+        tools.mkdir()
+        for tool in self.bin.iterdir():
+            if tool != curl:
+                (tools / tool.name).symlink_to(tool)
+        controller = self.project / "scripts/check_downloads.py"
+        shutil.copy(ROOT / "scripts/check_downloads.py", controller)
+        paths = list(PAYLOADS)
+        active = self.base / "retry"
+        log = self.base / "controller.log"
+        timeout = 2 if action == "timeout" else 30
+        command = [sys.executable, "-Bu", "-c",
+                   f"from scripts import check_downloads as check; check.RETRY_SECONDS={timeout}; check.main()"]
+        env = dict(self.env, FAIL=PAYLOADS[paths[2]], HOLD="1", RETRY="1")
+        neighbour = subprocess.Popen([sys.executable, "-c", "import signal; signal.pause()"], env=self.env)
+        self.addCleanup(neighbour.wait, timeout=3)
+        self.addCleanup(neighbour.kill)
+        with log.open("w") as output, subprocess.Popen(
+            command, cwd=self.project, env=env, stdout=output, stderr=output, start_new_session=True,
+        ) as process:
+            workers = []
+            try:
+                deadline = time.monotonic() + 8
+                while not active.exists():
+                    if process.poll() is not None or time.monotonic() > deadline:
+                        self.fail(log.read_text())
+                    time.sleep(0.01)
+                curl_pid, shell = map(int, active.read_text().split())
+                workers.extend(os.pidfd_open(pid) for pid in (curl_pid, shell))
+                launcher = int(Path(f"/proc/{shell}/stat").read_text().split()[3])
+                self.assertIn(b"partial " + env["FAIL"].encode(), self.snapshot().values())
+                if action == "interrupt":
+                    process.terminate()
+                elif action == "launcher":
+                    os.kill(launcher, signal.SIGKILL)
+                self.assertNotEqual(process.wait(timeout=8), 0, log.read_text())
+                report = log.read_text()
+                self.assertIn("Missing curl.", report)
+                self.assertIn("No partial files or replacements.", report)
+                if action == "timeout":
+                    self.assertIn("timed out", report)
+                self.assertIsNone(neighbour.poll())
+                for pid in (curl_pid, shell, launcher):
+                    with self.assertRaises(ProcessLookupError, msg=f"{pid} survived: {report}"):
+                        os.kill(pid, 0)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                for fd in workers:
+                    try:
+                        signal.pidfd_send_signal(fd, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    finally:
+                        os.close(fd)
+        files = [p for p in (self.project / "models").rglob("*") if p.is_file()]
+        self.assertCountEqual(files, [self.project / p for p in paths[:2]])
+        for path in paths[:2]:
+            self.assertEqual((self.project / path).read_bytes(), (ROOT / path).read_bytes())
+        retry = subprocess.run(self.command, cwd=self.project, env=self.env, timeout=10, capture_output=True)
+        self.assertEqual(retry.returncode, 0, retry.stderr)
+        for path in paths:
+            self.assertEqual((self.project / path).read_bytes(), (ROOT / path).read_bytes())
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux verification")
+    def test_retry_timeout(self):
+        self.retry_controller("timeout")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux verification")
+    def test_retry_interruption(self):
+        self.retry_controller("interrupt")
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux verification")
+    def test_retry_launcher_exit(self):
+        self.retry_controller("launcher")
