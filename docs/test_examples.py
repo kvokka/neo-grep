@@ -96,12 +96,16 @@ class Shop(TimedCase):
         self.assertEqual(self.run_ng("ng --version").stdout, f"ng {package['version']}\n")
 
     def test_first_search(self):
+        self.assertFalse(self.shop.resolve().is_relative_to(DOCS.resolve().parent))
+        source = self.shop / "shop.rs"
+        before = source.read_bytes()
         expected = blocks("first-search.md", "text")
         self.assertEqual(len(expected), 3)
         self.assertEqual(
-            [self.run_ng(cmd).stdout.rstrip("\n") for cmd in self.commands], expected
+            [self.run_ng(cmd).stdout for cmd in self.commands],
+            [block + "\n" for block in expected],
         )
-        self.assertEqual((self.shop / "shop.rs").read_text(), self.source)
+        self.assertEqual(source.read_bytes(), before)
         self.assertFalse(list(self.home.iterdir()))
         readme = blocks("../README.md", "sh")
         self.assertIn(

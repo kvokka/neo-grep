@@ -187,6 +187,43 @@ class Fetch(TaskCase):
         self.transfer(2, signal.SIGTERM)
 
 
+# Inject into the task interpreter only. Stop after a successful filesystem
+# change, before Python can close files or run exception handlers.
+INTERRUPT = """
+import io
+import os
+import sys
+
+stop = os.environ.get('STOP', '')
+remaining = int(stop) if stop.isdigit() else 0
+active = False
+
+def trace(frame, event, function):
+    global remaining, active
+    if event != 'c_return':
+        return
+    name = function.__name__
+    if name == 'flock':
+        active = True
+    if not active:
+        return
+    if name in ('write', '__exit__'):
+        stream = function.__self__
+        if not isinstance(stream, io.IOBase) or stream in (sys.stdout, sys.stderr):
+            return
+    elif name not in ('mkdir', 'rename', 'symlink', 'unlink', 'rmdir', 'open',
+                      'setxattr', 'removexattr'):
+        return
+    print('change', name, file=sys.stderr, flush=True)
+    remaining -= 1
+    if remaining == 0 or name == stop:
+        os._exit(92)
+
+if stop:
+    sys.setprofile(trace)
+"""
+
+
 class Stand(TaskCase):
     def setUp(self):
         super().setUp()
@@ -197,6 +234,7 @@ class Stand(TaskCase):
         curl = self.bin / "curl"
         curl.write_text("#!/bin/sh\nexit 1\n")
         curl.chmod(0o700)
+        (self.base / "sitecustomize.py").write_text(INTERRUPT)
         self.state = self.base / "private state"
         self.state.mkdir()
         self.root = self.state / "neo-grep-one"
@@ -223,7 +261,7 @@ class Stand(TaskCase):
         self.assertFalse(list((self.root / "home").iterdir()))
         self.assertFalse(list((self.root / "search").iterdir()))
         self.assertFalse((self.root / "neo-grep").exists())
-        self.assertIn("limit-rate", (self.root / "slow/.curlrc").read_text())
+        self.assertEqual((self.root / "slow/.curlrc").read_bytes(), b"limit-rate = 256K\n")
 
         connect = next(line for line in instructions.splitlines() if line.startswith("(cd "))
         shell = subprocess.run(
@@ -290,9 +328,150 @@ command -v curl
             self.assertIn("unowned", self.task(action, 1).stderr)
         self.assertTrue(self.root.exists())
 
+    def test_offline_shell(self):
+        instructions = self.task("up").stdout
+        self.assertIn("unshare --user --map-root-user --net", instructions)
+        self.assertIn("XDG_STATE_HOME", instructions)
+        self.assertIn("outbound blocked", instructions)
+        self.assertIn("unverified", instructions)
+        command, = [line for line in instructions.splitlines() if line.startswith("nono ")]
+        release = self.root / "neo-grep/target/release"
+        release.mkdir(parents=True)
+        log = self.base / "calls"
+        host = self.base / "host tools"
+        host.mkdir()
+        (host / "env").symlink_to(shutil.which("env"))
+        for folder in (host, self.root / "bin", release):
+            ng = folder / "ng"
+            ng.write_text(f'#!/bin/sh\necho "$0|$PWD|$HOME|$TMPDIR|$NG_INDEX_DIR" >> {shlex.quote(str(log))}\n')
+            ng.chmod(0o700)
+        launcher = host / "nono"
+
+        def launch():
+            return subprocess.run(
+                ["/bin/sh", "-c", command], cwd=host,
+                env={"PATH": str(host), "HOME": str(host), "NG_INDEX_DIR": "outside"},
+                input="ng grep -F charge shop.rs\n", capture_output=True, text=True, timeout=10,
+            )
+
+        self.assertEqual(launch().returncode, 127)
+        self.assertFalse(log.exists())
+        launcher.write_text("#!/bin/sh\nexit 42\n")
+        launcher.chmod(0o700)
+        self.assertEqual(launch().returncode, 42)
+        self.assertFalse(log.exists())
+        launcher.write_text(f"""#!/bin/sh
+[ "$1" = run ] && [ "$2" = --block-net ] && [ "$3" = --allow ] &&
+[ "$4" = {shlex.quote(str(self.root))} ] && [ "$5" = -- ] || exit 2
+shift 5
+exec "$@"
+""")
+        result = launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(log.read_text(), f"{release}/ng|{self.root}/search|{self.root}/home|{self.root}/tmp|\n")
+
+    def test_substituted_stage(self):
+        self.task("up")
+        (self.root / "search/work").write_text("unfinished")
+        self.task("down", 92, STOP="rename", PYTHONPATH=str(self.base))
+        stage, = self.state.iterdir()
+        saved = stage.rename(self.base / "saved")
+        stage.symlink_to(saved)
+        for action in ("up", "down"):
+            self.assertIn("Refusing", self.task(action, 1).stderr)
+            self.assertTrue(stage.is_symlink())
+        stage.unlink()
+        stage.mkdir()
+        shutil.copy(saved / ".owner", stage)
+        for action in ("up", "down"):
+            self.assertIn("unowned", self.task(action, 1).stderr)
+            self.assertEqual((stage / ".owner").read_bytes(), (saved / ".owner").read_bytes())
+        self.assertEqual((saved / "search/work").read_text(), "unfinished")
+        shutil.rmtree(stage)
+        saved.rename(stage)
+        # rmtree can visit the old marker first, regardless of directory order.
+        (stage / ".owner").unlink()
+        self.task("down")
+        self.assertFalse(list(self.state.iterdir()))
+
+    def test_substituted_marker(self):
+        self.task("up")
+        marker = self.root / ".owner"
+        saved = marker.rename(self.state / "keep")
+        marker.symlink_to(saved)
+        for action in ("up", "down"):
+            self.assertIn("unowned", self.task(action, 1).stderr)
+            self.assertTrue(marker.is_symlink())
+            self.assertTrue(saved.is_file())
+
+    def test_unowned_empty_directory(self):
+        attributes = os.listxattr(self.state)
+        self.root.mkdir()
+        for action in ("up", "down"):
+            self.assertIn("unowned", self.task(action, 1).stderr)
+            self.assertEqual(list(self.state.iterdir()), [self.root])
+            self.assertFalse(list(self.root.iterdir()))
+            self.assertEqual(os.listxattr(self.state), attributes)
+
+    def test_interrupted_setup_and_removal(self):
+        self.task("up", STAND_ID="one.tmp")
+        neighbor = self.state / "neo-grep-one.tmp"
+        (neighbor / "search/keep").write_bytes(b"neighbor")
+        (self.state / "keep").write_bytes(b"unrelated")
+        self.env["PYTHONPATH"] = str(self.base)
+
+        def snapshot():
+            return {
+                p.relative_to(self.state): p.readlink() if p.is_symlink() else
+                p.read_bytes() if p.is_file() else None
+                for p in self.state.rglob("*") if p != self.root / ".owner"
+            }
+
+        def clean():
+            self.task("down")
+            self.assertEqual(snapshot(), before)
+            self.assertEqual(os.listxattr(self.state), attributes)
+
+        def populate():
+            (self.root / "home/neighbor").symlink_to(neighbor)
+            (self.root / "search/shop.rs").write_text("unfinished")
+
+        before = snapshot()
+        attributes = os.listxattr(self.state)
+        start = self.task("up", STOP="0")
+        ready = snapshot()
+        populate()
+        stop = self.task("down", STOP="0")
+        for action, result in (("down", stop), ("up", start)):
+            changes = [line for line in result.stderr.splitlines() if line.startswith("change ")]
+            required = {"rename", "setxattr", "removexattr"}
+            required.update({"mkdir", "open", "write", "symlink"} if action == "up" else {"unlink", "rmdir"})
+            for name in required:
+                self.assertIn("change " + name, changes)
+            for step, event in enumerate(changes, 1):
+                for retry in (("up", "down") if action == "up" else ("down",)):
+                    with self.subTest(action=action, step=step, event=event, retry=retry):
+                        if action == "down":
+                            self.task("up")
+                            populate()
+                        self.task(action, 92, STOP=str(step))
+                        if retry == "up":
+                            self.assertEqual(self.task("up").stdout, start.stdout)
+                            self.assertEqual(snapshot(), ready)
+                        clean()
+
+    def test_missing_candidate(self):
+        attributes = os.listxattr(self.state)
+        result = self.task("up", 75, STAND_REPO_PLATFORM=str(self.base / "absent"))
+        self.assertIn("Set STAND_REPO_PLATFORM", result.stderr)
+        self.assertFalse(list(self.state.iterdir()))
+        self.assertEqual(os.listxattr(self.state), attributes)
+
     def test_missing_prerequisite(self):
+        attributes = os.listxattr(self.state)
         (self.bin / "curl").unlink()
         result = self.task("up", 75)
+        self.assertEqual(os.listxattr(self.state), attributes)
         self.assertIn("Install curl", result.stderr)
         self.assertIn("mise run stand:up", result.stderr)
         self.assertFalse(list(self.state.iterdir()))

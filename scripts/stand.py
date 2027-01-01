@@ -1,11 +1,14 @@
 """Prepare an isolated CLI installation. The operator runs the printed steps."""
 
+import errno
 import fcntl
 import os
 from pathlib import Path
 import re
+import secrets
 from shlex import quote
 import shutil
+import stat
 import subprocess
 import sys
 
@@ -50,6 +53,8 @@ def prepare(root, tools):
             sys.exit(f"Tool changed at {link}. Run mise run stand:down first.")
     # Allow the 16 MB weights to finish within curl's 120 second limit.
     config = root / "slow/.curlrc"
+    if config.is_symlink():
+        sys.exit(f"Refusing to follow {config}")
     if not config.exists():
         with config.open("x") as file:
             file.write("limit-rate = 256K\n")
@@ -57,10 +62,12 @@ def prepare(root, tools):
 
 def instructions(root, repo, head):
     path = f"{root}/bin:{root}/no-curl:{os.defpath}"
-    shell = f'env -i HOME={quote(str(root / "home"))} TMPDIR={quote(str(root / "tmp"))} PATH={quote(path)} sh -i'
+    env = f'env -i HOME={quote(str(root / "home"))} TMPDIR={quote(str(root / "tmp"))}'
+    release = root / "neo-grep/target/release"
+    offline = f'{env} PATH={quote(f"{release}:{path}")}'
     print(f"""# Candidate {head}
 # Open the disposable shell. Resume here on a second start.
-(cd {quote(str(root))} && {shell})
+(cd {quote(str(root))} && {env} PATH={quote(path)} sh -i)
 
 # In a new stand, clone the candidate and verify the commit before trust.
 git clone --no-local --no-checkout {quote(str(repo))} neo-grep
@@ -81,34 +88,86 @@ mise run fetch-models
 mise x -- cargo build --locked --release
 export PATH="$PWD/target/release:$PATH"
 ng --version
-# Follow docs/first-search.md from the separate search directory.
+# For the offline check, start a shell in a new network namespace.
 cd "$HOME/../search"
-# For an offline shell on hosts with user and network namespaces, run
-# unshare --user --map-root-user --net sh -i
-# If unshare is missing or denied, report offline use as unverified.
+# Compare readlink /proc/self/ns/net before and after unshare. The IDs must differ.
+unshare --user --map-root-user --net sh -i
+
+# If unshare is missing or denied, exit to the host and run the nono command there.
+# If nono cannot write its audit log, set XDG_STATE_HOME in the host shell to
+# a private directory for this check outside /tmp and outside the profile.
+nono run --block-net --allow {quote(str(root))} -- {offline} /bin/sh -ec 'cd "$HOME/../search" && exec /bin/sh -i'
+# Check that nono reports "net  outbound blocked" before you continue.
+# If neither method works or the launcher fails, stop. Offline use is unverified.
+# In the isolated shell, check command -v ng and ng --version.
+# Follow docs/first-search.md here. Compare shop.rs byte for byte before and after.
 # Exit the disposable shells before running mise run stand:down on the host.""")
 
 
-def identity(root):
+def identity(folder, root):
     # A copied marker must never authorize removal of another directory.
-    info = root.stat()
-    return f"{root.name} {info.st_dev} {info.st_ino}\n"
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        sys.exit(f"Refusing to use {folder} as a directory")
+    return f"{root.name} {info.st_dev} {info.st_ino}\n".encode()
 
 
-def run(state, name, up):
-    root = state / f"neo-grep-{name}"
+def ownership(root):
+    try:
+        expected = identity(root, root)
+    except FileNotFoundError:
+        return None
     marker = root / ".owner"
-    if root.is_symlink():
-        sys.exit(f"Refusing to follow {root}")
-    if root.exists():
-        if marker.is_symlink() or not marker.is_file() or marker.read_text() != identity(root):
-            sys.exit(f"Refusing to use unowned directory {root}")
-        if not up:
-            shutil.rmtree(root)
-            print(f"Removed {root}", file=sys.stderr)
-    if not up:
-        return
+    if marker.is_symlink() or not marker.is_file() or marker.read_bytes() != expected:
+        sys.exit(f"Refusing to use unowned directory {root}")
+    return expected
 
+
+def require_absent(path):
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return
+    sys.exit(f"Refusing to replace {path}")
+
+
+def reserve(root, key, owner):
+    stage = root.parent / f".ng-{secrets.token_hex(16)}"
+    require_absent(stage)
+    os.setxattr(root.parent, key, stage.name.encode() + b" " + owner, os.XATTR_CREATE)
+    return stage
+
+
+def recover(root, key):
+    # The state directory outlives rmtree. Its attribute is updated atomically
+    # and only names a private staging slot, never a published stand.
+    try:
+        record = os.getxattr(root.parent, key)
+    except OSError as error:
+        if error.errno == errno.ENODATA:
+            return
+        raise
+    token, _, owner = record.partition(b" ")
+    if not re.fullmatch(rb"\.ng-[0-9a-f]{32}", token) or owner.split(b" ")[0] != root.name.encode():
+        sys.exit(f"Refusing invalid reservation for {root}")
+    stage = root.parent / token.decode()
+    try:
+        expected = identity(stage, root)
+    except FileNotFoundError:
+        # Interrupted before mkdir, after publication or after the final rmdir.
+        pass
+    else:
+        if owner == root.name.encode():
+            # Only mkdir can precede the inode record. Never recurse here.
+            stage.rmdir()
+        elif owner == expected:
+            shutil.rmtree(stage)
+        else:
+            sys.exit(f"Refusing to remove unowned directory {stage}")
+    os.removexattr(root.parent, key)
+
+
+def prerequisites(state):
     if sys.platform != "linux":
         missing("Run stand:up on Linux.")
     tools = {}
@@ -120,11 +179,39 @@ def run(state, name, up):
     repo, head = candidate()
     if state.is_relative_to(repo) or state.is_relative_to(Path.cwd()):
         sys.exit("Choose STAND_STATE outside both worktrees.")
-    if not root.exists():
-        root.mkdir(mode=0o700)
-        with marker.open("x") as file:
-            file.write(identity(root))
-    prepare(root, tools)
+    return tools, repo, head
+
+
+def run(state, name, up):
+    root = state / f"neo-grep-{name}"
+    if up:
+        tools, repo, head = prerequisites(state)
+    owner = ownership(root)
+    key = f"user.ng.{name}"
+    recover(root, key)
+
+    if not up:
+        if owner:
+            stage = reserve(root, key, owner)
+            root.rename(stage)
+            recover(root, key)
+            print(f"Removed {root}", file=sys.stderr)
+        return
+
+    if owner:
+        prepare(root, tools)
+    else:
+        # Reserve the empty slot before mkdir, then bind the reservation to
+        # its inode before creating even the first byte of the marker.
+        stage = reserve(root, key, root.name.encode())
+        stage.mkdir(mode=0o700)
+        owner = identity(stage, root)
+        os.setxattr(state, key, stage.name.encode() + b" " + owner, os.XATTR_REPLACE)
+        (stage / ".owner").write_bytes(owner)
+        prepare(stage, tools)
+        require_absent(root)
+        stage.rename(root)
+        os.removexattr(state, key)
     instructions(root, repo, head)
 
 
@@ -151,4 +238,6 @@ if __name__ == "__main__":
     try:
         main()
     except OSError as error:
+        if error.errno == errno.ENOTSUP:
+            missing("Choose STAND_STATE on a filesystem with user extended attributes.")
         sys.exit(f"Cannot prepare or remove the stand: {error}")

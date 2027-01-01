@@ -55,10 +55,15 @@ Run `mise exec -- hk check --all` to check every file and `mise exec -- hk fix -
 ## Linux installation checks
 
 Set `STAND_ID` to a unique name. Limit it to `A-Z`, `a-z`, `0-9`, `.`, `_`, and `-`.
-Set `STAND_STATE` to a private directory outside the worktrees and `STAND_REPO_PLATFORM` to the candidate worktree.
+Set `STAND_STATE` to a private directory outside the worktrees on a filesystem that supports user extended attributes.
+Set `STAND_REPO_PLATFORM` to the candidate worktree.
 If you omit the latter, the task reads `STAND_REPO_NEO_GREP`.
 
 Run `mise run stand:up` to prepare a fresh profile and print the commands to clone and test the candidate.
 A second start reuses the profile. Exit 75 means you need to supply the missing prerequisite named in the error.
-Exit the test shell and run `mise run stand:down` with the same ID and state directory.
-This removes the disposable checkout, profile and search files, even after a partial start.
+Follow the [offline check](docs/install.md#check-offline-use). If the host denies a network namespace,
+run the printed `nono run` command from the host shell. Leave offline use unverified if you can’t confirm isolation.
+
+Exit the test shells before cleanup. Cleanup deletes the disposable checkout, profile and search files.
+Run `mise run stand:down` with the same ID and state directory. After an interruption, repeat the task
+or use `mise run stand:down` to discard a partial start.

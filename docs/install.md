@@ -55,3 +55,28 @@ Restore access and run `mise run fetch-models` again before you build. The task 
 Leave the checkout and run the [first search](first-search.md) in a new directory.
 The searches work offline. To uninstall the copy, remove the binary you installed.
 The [index files](indexes.md#what-stays-on-disk) stay in your cache.
+
+## Check offline use
+
+To test without network access, start a shell with `unshare --user --map-root-user --net sh -i`.
+Run `readlink /proc/self/ns/net` before and after you start the shell. The namespace IDs must differ.
+
+If the host lacks `unshare` or denies the request, you can use nono on the host without a new namespace.
+For a disposable installation, exit the test shell and paste the `nono run` line from `mise run stand:up`
+into the host shell. The test shell might lack nono on its search path.
+The command grants access to the profile, selects its release binary and opens a shell in its search directory.
+
+For a copy on your host’s search path, run this command from a new, empty directory outside the checkout.
+
+```sh
+nono run --block-net --allow "$PWD" --read-file "$(command -v ng)" -- /bin/sh -i
+```
+
+If nono can’t write its audit log, set `XDG_STATE_HOME` in the host shell to a private directory for this check.
+Choose a location outside `/tmp` and the directory you pass to `--allow`. Retry the command.
+
+Check for `net  outbound blocked` in the startup report.
+If neither method works, the launcher fails or you can’t confirm isolation, stop and report offline use as unverified.
+
+In the isolated shell, check `command -v ng` and `ng --version` before you run the [first search](first-search.md).
+Compare all three results with the guide. Check that `shop.rs` matches the file you created byte for byte.
