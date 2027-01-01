@@ -6,26 +6,27 @@
 
 | Received | Direction | Ends when |
 | --- | --- | --- |
-| 2027-01-01 | `привести проект в соответствие с инженерными принципами` | The project meets the Engineering Principles rules for the revision below and records it after verification. |
+| 2027-01-01 | `привести проект в соответствие с инженерными принципами` | The project meets the [recorded Engineering Principles revision](.engineering-principles.toml) and reviewers can verify the results. |
 | 2027-01-01 | `результат - pr от neo-grep` | The owner can review the verified changes in a neo-grep pull request to `main`. |
 
-## First milestone
+## Milestone 2. Verify the Linux build
 
-🧩 Use the Engineering Principles revision installed in Codex when planning began,
-`e6c2cd11e69bfeff036a497b73de03359f2cf5a6`. Read its rules and standards from the plugin's Git history.
-Report differences in other installations or later updates. They neither change the target nor prevent recording it.
+🧩 Give readers one list of prerequisites and a way to recover from a failed model download.
 
-1. Compare the [recorded revision](.engineering-principles.toml) with that target.
-   Check the whole project, starting with the checks themselves. Correct confirmed gaps.
-2. Verify the search and index contracts, the command and agent interfaces, and the published instructions.
-   Help readers choose a private cache outside the source tree.
-   Warn that empty `NG_INDEX_DIR` or `XDG_CACHE_HOME` values can put index and lock files in the source tree.
-   Preserve how empty values and relative paths work.
-   Check which link exceptions still cover addresses without a page for readers.
-3. Complete the review and run `mise run check` and `mise run docs` before recording the target.
-   Keep the previous revision if the review lacks either commit or any required evidence.
-4. Link each result to a test or document in the pull request. Check the hosted results for the proposed commit,
-   resolve failures and leave the pull request open for review.
+1. Check for the tools that [model downloads](scripts/fetch-models.sh) need before writing to disk.
+   Test that a failed transfer preserves existing files and that a retry works.
+2. Follow the [installation guide](docs/install.md) from a clean Linux environment.
+   Build the binary, check its version and run the [first search](docs/first-search.md) outside the checkout.
+3. Give reviewers the comparison from `6077f40866279a3433fc75ae4cef91c192e58c26` to
+   `e6c2cd11e69bfeff036a497b73de03359f2cf5a6` and links to the tests and instructions for each result.
+   Run `mise run check` and `mise run docs` with web links.
+
+## Review the final commit
+
+Add the evidence to [pull request 29](https://github.com/kvokka/neo-grep/pull/29) once it contains the final changes.
+Mark it ready for review to start the [hosted checks](.github/workflows/checks.yml).
+Verify the project, hooks, and documentation jobs on that commit. A draft skips those jobs.
+Resolve failures and link the results before handing the open pull request to the owner.
 
 ## Constraints
 
