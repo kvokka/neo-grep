@@ -141,7 +141,11 @@ command -v curl
         work = self.root / "search/shop.rs"
         work.write_text("unfinished")
         (self.root / "home/other").symlink_to(other)
-        self.assertEqual(self.task("up").stdout, instructions)
+        reopened = self.task("up").stdout
+        self.assertEqual(reopened, instructions)
+        resume = reopened.split("# In a new stand")[0]
+        self.assertRegex(resume, r"(?s)resume after a successful build.*cd neo-grep.*git rev-parse HEAD.*"
+                         r'Stop.*export PATH="\$PWD/target/release:\$PATH".*through python=\$\(mise which python\)')
         self.assertEqual(work.read_text(), "unfinished")
         for _ in range(2):
             self.task("down")

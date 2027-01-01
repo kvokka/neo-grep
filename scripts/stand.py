@@ -177,8 +177,13 @@ def instructions(root, repo, head):
     access = f'--allow {quote(str(root / "search"))} --allow {quote(str(root / "tmp"))}'
     binary = quote(str(release / "ng"))
     print(f"""# Candidate {head}
-# Open the disposable shell. Resume here on a second start.
+# Open the disposable shell.
 (cd {quote(str(root))} && {env} PATH={quote(path)} sh -i)
+
+# To resume after a successful build, run cd neo-grep and git rev-parse HEAD.
+# Stop on error or if the hash differs from the candidate above.
+# Otherwise skip to export PATH="$PWD/target/release:$PATH" below.
+# Repeat through python=$(mise which python) before the shared index check.
 
 # In a new stand, run one command at a time. Except for the two download
 # tests below, stop on any error. A reused installation cannot verify a clean install.
