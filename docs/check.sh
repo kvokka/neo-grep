@@ -19,6 +19,9 @@ for page in index.html indexes.md; do
     status=1
   fi
 done
+if [ -s "$site/index.html" ]; then
+  python -B check_install.py "$site/index.html" || status=1
+fi
 lychee --offline --no-progress --include-fragments --root-dir "$root" --index-files index.html,. \
   --fallback-extensions html "$site/**/*.html" || status=1
 lychee --offline --no-progress --include-fragments --root-dir "$root" --index-files index.html \

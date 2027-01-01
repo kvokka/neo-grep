@@ -9,7 +9,8 @@ import subprocess
 import tempfile
 import tomllib
 
-from docs.test_examples import TimedCase, load_tests
+from docs.test_examples import TimedCase, blocks, load_tests
+from scripts.test_tasks import Fetch, Stand
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,9 +25,11 @@ class Checks(TimedCase):
         self.docs = self.root / "docs"
         self.site = self.docs / ".vitepress/dist"
         self.site.mkdir(parents=True)
-        for name in ("check.sh", "site.toml"):
+        for name in ("check.sh", "check_install.py", "site.toml"):
             shutil.copy(ROOT / "docs" / name, self.docs)
         self.program("docs/site.sh", "exit 0")
+        (self.docs / "install.md").write_text("```sh\nbuild\n```\n```sh\nother\n```\n")
+        self.setup_html = '<section class="setup"><pre><code>build</code></pre></section>'
 
     def program(self, name, body):
         path = self.root / name
@@ -66,16 +69,48 @@ class Checks(TimedCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 self.assertIn(missing.suffix, result.stdout)
             missing.write_text("## Help\n")
-        html.write_text('<h2 id="help">Help</h2><a href="#help">Guide</a>')
+        html.write_text(self.setup_html + '<h2 id="help">Help</h2><a href="#help">Guide</a>')
         markdown.write_text("## Help\n\n[Guide](#help)\n")
         result = self.invoke("./docs/check.sh")
         self.assertEqual(result.returncode, 0, result.stdout)
-        html.write_text('<a href="#bad-html">Guide</a>')
+        html.write_text(self.setup_html + '<a href="#bad-html">Guide</a>')
         markdown.write_text("[Guide](#bad-markdown)\n[Page](absent.md)\n")
         result = self.invoke("./docs/check.sh")
         self.assertNotEqual(result.returncode, 0)
         for error in ("bad-html", "bad-markdown", "absent.md"):
             self.assertIn(error, result.stdout)
+
+    def test_home_build(self):
+        (self.site / "indexes.md").write_text("## Help\n")
+        html = self.site / "index.html"
+        for wrong in ("<main>build</main>", self.setup_html.replace("build", "other"),
+                      self.setup_html.replace("<pre>", "<pre>other</pre><pre>")):
+            with self.subTest(html=wrong):
+                html.write_text(wrong)
+                result = self.invoke("./docs/check.sh")
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("home page build", result.stdout)
+
+    def test_linux_build(self):
+        requirements = (
+            "On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), "
+            "a C compiler, curl, and the standard shell utilities."
+        )
+        for name in ("README.md", "docs/install.md"):
+            with self.subTest(page=name):
+                lines = (ROOT / name).read_text().splitlines()
+                self.assertEqual([line for line in lines if line.startswith("On Linux, install")], [requirements])
+        commands = blocks("install.md", "sh")[0].splitlines()
+        self.assertEqual([line for line in commands if not line.startswith("#")], [
+            "git clone https://github.com/kvokka/neo-grep.git",
+            "cd neo-grep",
+            "mise trust",
+            "mise install",
+            "mise run fetch-models",
+            "mise x -- cargo build --locked --release",
+            'export PATH="$PWD/target/release:$PATH"',
+            "ng --version",
+        ])
 
     def test_shared_pins(self):
         def workflow(file, job):

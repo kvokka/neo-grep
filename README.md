@@ -21,15 +21,19 @@ Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
-On Linux, install Git, [mise](https://mise.jdx.dev), a C compiler, curl, and the standard shell utilities.
+On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and the standard shell utilities.
+After you trust the checkout, `mise install` supplies Rust, Cargo, and the other tools in `mise.toml`.
 Review the checkout before running `mise trust`.
-See [installation](docs/install.md) for the build requirements and how to add `ng` to your path.
+See [installation](docs/install.md) for how to clone the repository and use `ng` outside it.
+If a download stops, [check the missing tool or connection and retry](docs/install.md#retry-a-download).
 
 ```sh
+mise trust
 mise install
 mise run fetch-models
 mise x -- cargo build --locked --release
 export PATH="$PWD/target/release:$PATH"
+ng --version
 ```
 
 ## First search

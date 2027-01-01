@@ -60,10 +60,18 @@ description = "Update the films and their posters"
 run = "./docs/site.sh videos"
 
 ["test:checks"]
-description = "Test project checks on synthetic inputs and compare shared pins"
+description = "Check installation, documentation and tool pins on disposable inputs"
 run = "python -B -m unittest scripts/test_checks.py"
 
 ["test:examples"]
 description = "Run the published examples on the local build"
 run = ["cargo build --locked", "python -B -m unittest docs/test_examples.py"]
 env = { PATH_FOR_NG = "target/debug" }
+
+["stand:up"]
+description = "Prepare a private Linux profile and print the installation checks"
+run = "python -B scripts/stand.py up"
+
+["stand:down"]
+description = "Remove this stand's disposable profile and checkout"
+run = "python -B scripts/stand.py down"

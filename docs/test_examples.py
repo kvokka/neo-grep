@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -89,6 +90,10 @@ class Shop(TimedCase):
             self.assertEqual(done.read(1), b"")
         self.assertEqual(result.returncode, code, (command, result.stderr))
         return result
+
+    def test_version(self):
+        package = tomllib.loads((DOCS.parent / "Cargo.toml").read_text())["package"]
+        self.assertEqual(self.run_ng("ng --version").stdout, f"ng {package['version']}\n")
 
     def test_first_search(self):
         expected = blocks("first-search.md", "text")

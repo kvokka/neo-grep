@@ -9,12 +9,15 @@ description: Build ng on Linux and put the binary on your shell’s search path.
 
 Verified `2026-12-31T13:43:18Z` on version `0.1.0`.
 
-Build from source on Linux with Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, and curl.
-The build downloads Rust dependencies and two models from Hugging Face. Start in an empty directory. Review the repository before you trust it.
+On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and the standard shell utilities.
+After you trust the checkout, `mise install` supplies Rust, Cargo, and the other tools in `mise.toml`.
+The build needs network access for Rust dependencies and two models from Hugging Face.
+Start in an empty directory. Review the checkout before you run `mise trust`.
 
 ```sh
 git clone https://github.com/kvokka/neo-grep.git
 cd neo-grep
+# Review the checkout before continuing.
 mise trust
 mise install
 mise run fetch-models
@@ -37,9 +40,15 @@ Static builds use the linker that comes with Rust. Set `HOME` to your home direc
 so `ng` can find your global Git ignore rules. Without it, a user lookup can still need
 shared libraries from the glibc version that built the binary.
 
-If the build reports a missing file under `models/`, check that the download finished for both models.
-A network error leaves the files that already downloaded in place. Restore access and repeat
-`mise run fetch-models` before building again.
+## Retry a download
+
+If the download reports a missing tool, install it and check that your shell can find it.
+For example, run `command -v curl` to see the path to curl.
+
+If the build reports a missing file in `models/`, repeat the download.
+After a network error or Ctrl-C, completed files stay in `models/`.
+The task removes the partial file and leaves any previous copy in place.
+Restore access and run `mise run fetch-models` again before you build. The task downloads all four files again.
 
 ## Try the binary
 
