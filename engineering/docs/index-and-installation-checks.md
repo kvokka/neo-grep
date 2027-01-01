@@ -42,7 +42,8 @@ and [its check](../../scripts/test_checks.py) keep the prior record for version 
   [milestone record](https://github.com/kvokka/neo-grep/blob/45686a8a0cce3d7eb41b9ef0086b24464d0401fb/ROADMAP.md)
   identify the revision as `8e6faec`.
 - [Commit ca76627](https://github.com/kvokka/neo-grep/commit/ca766271652296bc9d52501a38b56f2b9e8cfd5e)
-  added `sha256sum`, checked all four downloads, and changed the retry instructions.
+  made `sha256sum` a prerequisite. The download task checks all four files on each attempt.
+  The [retry instructions](../../docs/install.md#retry-a-download) changed with it.
 - The [run on 73d74b7](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
   passed the revised installation, locked build, and offline searches. It lacks a completion time.
   The time from the host copy belongs to that earlier run alone.
@@ -135,7 +136,7 @@ On `e2563f0`, all 12 selected checks and 11 examples passed.
 | Build the selected candidate | `test_profile` checks the order from clone and commit comparison through tool installation, download retries, the locked release build, and binary lookup. |
 | Explain a walk after opening the index | `test_recent_ignore_rule` forces a recent Git rule. The root trace showed `index open` and `walk and search`. See the [rebuild steps](../../docs/indexes.md#ng_index_dir). |
 | Reproduce competing writes | `test_printed_shared_index` ran the printed commands. Both launches created locks before the pause. The contender reported the busy writer and exited 0 with the earlier index intact. The winner exited 0 and replaced it. |
-| Identify the replacement | In the same example, the root trace showed `candidates` with automatic builds off. The query without the index gave the same nonempty result. Neither query changed the bytes of the replacement or the source. |
+| Identify the replacement | The root trace showed `candidates` with automatic builds off. The query without the index gave the same nonempty result. Both queries preserved the replacement and source byte for byte. |
 | Stop the writer on interruption | `test_printed_interruption` interrupted the controller during contention and checked that the writer had exited. |
 | Record one run | `test_offline_completion` checks the order. `test_printed_offline_searches` matched all three answers and the checksum before the candidate, version, and UTC time. `test_incomplete_offline_check` rejected each wrong answer and a changed source. |
 
@@ -150,6 +151,11 @@ PATH_FOR_NG=target/debug mise x -- python -B -m unittest docs/test_examples.py \
   -k test_printed_shared_index -k test_printed_interruption -k test_concurrent_build -k test_shared_
 ```
 
-The staged implementation for `e2563f0` passed `mise run check` in the commit hook.
-For each new revision, keep the commit hash with the results of `mise run check`, `mise run docs` with web links
-and `mise exec -- hk check --all`. These checks can’t confirm a clean installation or network isolation.
+## Results by revision
+
+The commit hook ran `mise run check` on the staged implementation for `e2563f0`. It passed.
+On `f2ea8f3`, all 34 project checks and 22 examples passed. A dependency failed to compile in
+`mise run check`, `mise run docs` with web links and `mise exec -- hk check --all`.
+The documentation check also flagged two sentences in this record.
+
+Keep each revision’s results together. These checks can’t confirm a clean installation or network isolation.
