@@ -65,7 +65,7 @@ Run `mise run stand:up` to prepare a fresh profile and print the commands to clo
 A second start reuses the profile.
 
 Exit 75 means you need to supply the missing prerequisite named in the error.
-If setup can’t open `STAND_STATE` or reserve a stand, choose a private directory you can read, enter and write to.
+If setup can’t open `STAND_STATE` or reserve a stand, choose a private directory you can read, enter, and write to.
 Check that its filesystem supports user extended attributes and retry `mise run stand:up`.
 Leave other stands and their reservations alone.
 

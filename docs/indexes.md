@@ -55,7 +55,7 @@ from the root and repeat the first query. Look for `candidates` when the index a
 
 If you see `ng: another process is building the index` on standard error, the command exits with code 0
 without waiting or writing an index. This also applies when two directories share the same output.
-A background build stops quietly and the search continues. The lock file stays after the builder exits.
+A background build stops without printing this message and the search continues. The lock file stays after the builder exits.
 After an interruption, run the build again. Leave the lock file in place.
 
 ## What stays on disk

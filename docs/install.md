@@ -45,14 +45,14 @@ shared libraries from the glibc version that built the binary.
 If the download reports a missing tool, install it and check that your shell can find it.
 For curl, run `command -v curl` to see its path.
 
-The task checks the SHA-256 checksum of each model and tokenizer before replacing the file.
-If you see `Invalid download`, the named file was missing or its contents differed from the pinned revision.
+The task checks the `SHA-256` checksum of each model and tokenizer before replacing the file.
+`Invalid download` means the task could not find the file or its contents differed from the pinned revision.
 The task stops there. As with a network error or Ctrl-C, it removes the temporary file,
 keeps any previous copy and leaves completed downloads in `models/`.
 
 Check your connection and run `mise run fetch-models` again before building.
 Do the same if the build reports a missing file in `models/`.
-The task downloads and checks all four files again.
+The task downloads and checks each file again.
 
 ## Try the binary
 
