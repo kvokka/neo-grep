@@ -65,7 +65,7 @@ mise run test:checks -- -k test_linux_build -k test_invalid_download -k test_sta
 mise run test:examples -- -k test_concurrent_build -k test_shared_
 ```
 
-For the later `0600` cases, copy only [the stand tests](../../scripts/test_stand.py) from `6e88a8e` to a disposable
+For the later `0600` cases, copy [the stand test file](../../scripts/test_stand.py) from `6e88a8e` to a disposable
 checkout of `9ab0358`. Run `mise run test:checks -- -k test_state_access` there and on `6e88a8e`.
 
 | Case | Before the fix | After the fix (`ca76627` unless noted) |
