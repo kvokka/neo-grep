@@ -192,7 +192,7 @@ Each refusal must fail the command. The test then checks what survived and wheth
 | Move the first payload away during the fourth transfer | The task returned 0 with a missing file. | The task identified the missing input and failed. |
 | Fail a test command, reproduction, or worker in a batch | The launcher returned 0 in nine failure cases. | The launcher returned failure in each case. Each successful run completed the original batches. |
 | Fail each exact stage, or omit or misspell the part of experiment 049 | Earlier stages could fail before a successful last stage. Unknown parts passed. | Each failure stopped the run with the stage in the error. Invalid selections exited 2. |
-| Populate the accuracy cache. Have the timing tool report exit 2 for an index build. | The old script cleared the accuracy cache. The launcher ran 14 builds. | The script preserved the cache. The first failed build stopped indexing. |
+| Populate the accuracy cache. Return exit 2 from an index build. | The old script cleared the accuracy cache. The launcher ran 14 builds. | The script preserved the cache. The first failed build stopped indexing. |
 | Refuse the fresh binary copy | The old script continued and exited 0. | The failure stopped the run before sampling the copy. |
 | Return different answers or an error from `ab` in experiment 048 | The tables printed differences and passed. The last pipeline command hid the error. | The comparisons returned failure. Equal no-match exits still passed. |
 | Omit the checksum file or change hidden queries while scoring default results | Each default comparison passed. | Both failed. Scoring resumed after a complete export. |
