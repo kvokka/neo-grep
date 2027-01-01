@@ -150,7 +150,7 @@ and [record update](https://github.com/kvokka/neo-grep/commit/e3acce7ce83b434819
 name T3 review loop `3dcb021013df28d7a476b5bd4174923b`.
 The local checkpoints at 06:55:49 and 06:59:27 UTC both have parent `affe840` and its exact Git tree
 `b9d15f5cdee50575e15267d4a9d7748be5a087c4`.
-The tree showed no changes before or after the second round. Each step’s completion marker records `0 0`.
+The working tree matched that hash before and after the second round. Each step’s completion marker records `0 0`.
 The times below come from the start and finish markers on 2027-01-01, in UTC.
 
 | Step | Time | Local result |

@@ -87,7 +87,7 @@ directory. To protect its log, nono then refuses to start.
 For a disposable installation, use the shell from `mise run stand:up` for the entire build.
 It limits mise to the checkout and excludes parent, user, and system settings.
 Compare `git rev-parse HEAD` with the printed candidate before trust.
-Require that checkout’s `mise.toml` as the single configuration source.
+Require exactly one configuration source, the candidate’s `mise.toml`.
 Keep the tool check’s list of requested and selected versions. Each must match `mise.toml` and `mise.lock`.
 
 Record the successful `mise x -- cargo build --locked --release` and run the printed `RELEASE` block.
