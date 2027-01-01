@@ -1,0 +1,116 @@
+"$python" -Iu - <<'PY'
+import errno
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+# Treat closing the terminal or stopping this script like Ctrl-C.
+signal.signal(signal.SIGHUP, signal.default_int_handler)
+signal.signal(signal.SIGTERM, signal.default_int_handler)
+home = Path(tempfile.mkdtemp(dir=os.environ["TMPDIR"]))
+repo = home / "repo"
+print("Shared index check in", repo)
+os.environ.update(HOME=str(home), NG_INDEX_DIR="")
+subprocess.run(["git", "init", "-q", repo], check=True, timeout=10)
+source = repo / "shop.rs"
+original = b"fn checkout() { charge(order); }\n"
+source.write_bytes(original)
+left, right = repo / "left", repo / "right"
+left.mkdir()
+right.mkdir()
+
+# Each sibling needs its own launch lock. Leave both in place.
+for directory in (left, right):
+    subprocess.run(["ng", "index"], cwd=directory, check=True, timeout=10)
+    assert source.read_bytes() == original
+index, = repo.glob("*.idx")
+for directory in (left, right):
+    assert (directory / index.with_suffix(".lock").name).is_file()
+# A new lock or recent Git ignore rule can force a walk. Leave the tree
+# quiet for more than two seconds before rebuilding the root index.
+time.sleep(3)
+
+def snapshot():
+    assert source.read_bytes() == original
+    info = index.stat()
+    return info.st_ino, info.st_ctime_ns, index.read_bytes()
+
+before = snapshot()
+print("Earlier index", before[0])
+# The builder reads Git settings after locking. Hold that read open
+# outside the repository until the other command has exited.
+pipe = home / ".gitconfig"
+os.mkfifo(pipe)
+with subprocess.Popen(["ng", "index"], cwd=left) as first:
+    try:
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                writer = os.open(pipe, os.O_WRONLY | os.O_NONBLOCK)
+                break
+            except OSError as error:
+                if error.errno != errno.ENXIO or first.poll() is not None or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
+        with os.fdopen(writer, "w"):
+            pipe.unlink()
+            second = subprocess.run(["ng", "index"], cwd=right, capture_output=True, timeout=5)
+            sys.stderr.buffer.write(second.stderr)
+            second.check_returncode()
+            assert not second.stdout and second.stderr == b"ng: another process is building the index\n"
+            assert first.poll() is None and snapshot() == before
+            print("right exited", second.returncode, "while left was running. Index", index.stat().st_ino)
+        # Closing the pipe releases the first writer.
+        first.wait(timeout=10)
+        assert first.returncode == 0
+    finally:
+        if first.poll() is None:
+            first.terminate()
+            try:
+                first.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                first.kill()
+
+replacement = snapshot()
+assert replacement[0] != before[0]
+print("left exited", first.returncode, "and replaced the index with", replacement[0])
+query = ["ng", "grep", "-t", "rust", "charge", "."]
+indexed = subprocess.run(query, cwd=repo, env=dict(os.environ, NG_AUTO_INDEX="0", NG_TRACE="1"),
+                         capture_output=True, check=True, timeout=10)
+sys.stderr.buffer.write(indexed.stderr)
+assert b"ng trace: candidates:" in indexed.stderr and snapshot() == replacement
+walked = subprocess.run(query, cwd=repo, env=dict(os.environ, NG_NO_INDEX="1"),
+                        stdout=subprocess.PIPE, check=True, timeout=10)
+assert indexed.stdout == walked.stdout and walked.stdout and snapshot() == replacement
+sys.stdout.buffer.write(indexed.stdout + walked.stdout)
+print("Source unchanged")
+PY
+
+Output (disposable location omitted):
+ng: index written to 4260ed98630d0cdd.idx
+ng: semantic index written to 4260ed98630d0cdd.sem
+ng: index written to 4260ed98630d0cdd.idx
+ng: semantic index written to 4260ed98630d0cdd.sem
+Earlier index 428750002
+ng: another process is building the index
+right exited 0 while left was running. Index 428750002
+ng: index written to 4260ed98630d0cdd.idx
+ng: semantic index written to 4260ed98630d0cdd.sem
+left exited 0 and replaced the index with 428750007
+ng trace: start: 0.00 ms
+ng trace: index open: 1.03 ms
+ng trace: pick: 0.05 ms
+ng trace: stat rule files: 0.10 ms
+ng trace: stat dirs: 0.20 ms
+ng trace: stat files: 0.22 ms
+ng trace: list changed dirs: 0.97 ms
+ng trace: candidates: 0.07 ms
+ng trace: setup: 0.12 ms
+ng trace: search: 0.18 ms
+./shop.rs:1:fn checkout() { charge(order); }
+./shop.rs:1:fn checkout() { charge(order); }
+Source unchanged

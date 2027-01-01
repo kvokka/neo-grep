@@ -1,0 +1,60 @@
+$ git rev-parse HEAD
+d4011d8efc9ac510244b14377b6bc48840c05283
+$ mise install
+61/61
+$ PATH="$HOME/../no-curl" mise run fetch-models
+Missing curl. Install it on PATH and retry mise run fetch-models.
+$ CURL_HOME="$HOME/../slow" mise run fetch-models
+^C
+$ mise run fetch-models
+$ mise x -- cargo build --locked --release
+Finished `release` profile [optimized] target(s) in 3m 18s
+$ ng --version
+ng 0.1.0
+$ readlink /proc/self/ns/net
+net:[4026532361]
+$ unshare --user --map-root-user --net sh -i
+unshare: unshare failed: Operation not permitted
+$ [printed nono command]
+net  outbound blocked
+$ ng --version
+ng 0.1.0
+sh -eC <<'OFFLINE'
+cat > shop.rs <<'RUST'
+fn checkout() {
+    // charge(order) after validation
+    charge(order);
+}
+RUST
+original=$(sha256sum shop.rs)
+result=$(ng grep -F 'charge(' shop.rs)
+echo "$result"
+test "$result" = '2:    // charge(order) after validation
+3:    charge(order);'
+result=$(ng ast -l rust -p 'charge($A)' shop.rs)
+echo "$result"
+test "$result" = 'shop.rs:3:5: charge(order)'
+result=$(ng search -k 1 'where do we charge an order' .)
+echo "$result"
+test "$result" = 'shop.rs:1-4
+1: fn checkout() {
+2:     // charge(order) after validation
+3:     charge(order);
+4: }'
+printf '%s\n' "$original" | sha256sum -c -
+printf 'Candidate %s\n' d4011d8efc9ac510244b14377b6bc48840c05283
+ng --version
+date -u '+%Y-%m-%dT%H:%M:%SZ'
+OFFLINE
+2:    // charge(order) after validation
+3:    charge(order);
+shop.rs:3:5: charge(order)
+shop.rs:1-4
+1: fn checkout() {
+2:     // charge(order) after validation
+3:     charge(order);
+4: }
+shop.rs: OK
+Candidate d4011d8efc9ac510244b14377b6bc48840c05283
+ng 0.1.0
+2027-01-01T14:41:11Z
