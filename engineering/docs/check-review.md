@@ -178,8 +178,9 @@ Run from the project root. Keep the commit, counts, skipped tests, elapsed time,
 
 ```sh
 git rev-parse HEAD
-mise run test:checks -- -k Measurements -k Stages -k Batches -k Comparison -k test_replacement_failure -k test_missing_after_last_transfer
-mise run test -- -E 'binary(exact_review) & (test(/^finding_(12|19|21)_/) | test(prerequisites::)) | test(search::parity::benchmark::)'
+mise run test:checks -- -k Measurements -k Stages -k Batches -k Comparison -k Accuracy -k Daemon -k Hooks \
+  -k test_saved_installation_bytes -k test_replacement_failure -k test_missing_after_last_transfer
+mise run test -- -E 'binary(exact_review) & (test(/^finding_(12|19|21)_/) | test(prerequisites::)) | test(search::parity::benchmark::) | test(closed_pipe) | test(=accuracy_requires_a_real_index_read)'
 ```
 
 For the external runs, see [experiment 019](../../experiments/019-recipe-port/README.md#verify-a-revision).
@@ -187,6 +188,29 @@ The default checks use disposable trees. The [batch tests](../../scripts/test_ba
 at pipes until the entire batch arrives. Check the calls, completions, and diagnostics together.
 The [measurement tests](../../scripts/test_measurements.py) supply a private home and replace the expensive tools.
 Don’t run an earlier cleanup script in your own directories.
+
+### Benchmark safeguards
+
+On 2027-01-02 UTC, disposable inputs on Linux Arm64 exposed these failures at `cf3640f`.
+The last column describes the checks at `0e6a928`. These observations cover the drivers and their
+failure paths. They don’t update the archived measurements or verify the external corpora.
+
+| Input | Before | After |
+| --- | --- | --- |
+| [Closed pipe](../../tests/grep_split.rs) with a readable last file | The test passed without running the search. | A read must fail with `PermissionDenied`. The full search exits 2 on the last file. Closing the reader after 100 bytes gives exit 0. |
+| [Experiment 049](../../scripts/test_batches.py) with a caller’s export directory | Both Cargo calls inherited the destination. The substitute wrote `ng.kdl` and `tools.json`. | The launcher clears the export setting before Cargo runs. The directory contents match the original bytes after success or failure. |
+| [Resident clients](../../scripts/test_daemon.py) with a neighbor on the shared address | The t3code client contacted the neighbor. The driver looked up memory by process name. | The run stops on a bind failure, a missing listener, or a different query address. The child that answers supplies the samples. Cleanup leaves the neighbor running. |
+| [Accuracy](../../scripts/test_accuracy.py) after an empty build | The driver passed without an index. | Each indexed query needs a read from its own build. A walk or late error fails even with equal answers. The [Rust test](../../tests/search_index.rs) reads a real index and then damages it. |
+| [Matching search errors](../../scripts/test_measurements.py) | Experiments 003 and 047 counted two empty answers with exit 2 as equal. Ordinary structural rejections passed. | The checks reject unexpected exits from either tool, including sorted searches and repetitions. They require exit 8 for `cpp-06` and reject it elsewhere. |
+| [Fuzz workers](../../scripts/test_batches.py) with no answers or a signal after one answer | All four launchers passed after workers skipped some or all comparisons. | Each worker must report a positive count. The [worker tests](../../scripts/test_measurements.py) distinguish skips from unexpected errors, including failures on individual files. |
+| [Paired scores](../../scripts/test_comparison.py) after removing the manifest | Experiment 019 printed intervals. | The scorers check the references, modes, stages and query order under each root’s checksums. A changed input blocks output. Complete exports pass on retry. |
+| [One staged input](../../scripts/test_hooks.py) | The local hook missed the scorers, measurement driver, saved record recipe, and helper imports. | The hook selects the check for each file alone. Each broken input fails and each correction passes. |
+
+The [server setup](../../experiments/bench/README.md#zvec-grep-server) links the pinned 0.3.1 source.
+The process tests use a substitute with a shared default address across homes. They leave port 7999 alone.
+Confirm the installed server and client behavior before using new timings.
+See [paired exports](../../experiments/019-recipe-port/README.md#pair-two-verified-exports) for the bootstrap
+and the separate checks for the older base.
 
 ### Failure cases by revision
 
