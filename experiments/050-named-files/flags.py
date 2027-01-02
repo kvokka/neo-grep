@@ -13,7 +13,6 @@ scratch = tempfile.TemporaryDirectory()
 D = Path(scratch.name)
 prepare(D, "050")
 
-D = Path(os.environ["NG"]).parent / "big"
 CASES = {
     "text 20 MB, -C2, some matches": ["-C2", "Worker", "20MB.txt"], "text 20 MB, -C2, no match": ["-C2", "zzzq", "20MB.txt"],
     "text 20 MB, -m1": ["-m1", "pull", "20MB.txt"], "text 20 MB, -b, many matches": ["-b", "pull", "20MB.txt"],

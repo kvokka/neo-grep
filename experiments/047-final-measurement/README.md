@@ -381,4 +381,6 @@ the worker’s seed, mode, and output. An unsuccessful batch waits for all its c
 A search with no matches or the invalid pattern in cpp-06 can give the same nonzero status on both sides.
 A timing sample must agree with the reference status. A difference in answers fails the comparison
 after the table. File and key order still follow the rules of the individual comparisons.
+With the archived 047 binary, the suite now fails on the order of `labels` in sg16 and sg17.
+[Experiment 049](../049-final-measurement-2/README.md) records the fix.
 The published measurements above predate these checks.

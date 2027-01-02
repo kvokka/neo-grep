@@ -43,12 +43,26 @@ def checks(group):
             yield c["id"], "sg", repo, ["run", "-l", c["lang"], "-p", c["pattern"], c["path"]], {}
 
 
+def grep_json(stdout, ripgrep):
+    # Only ripgrep prints a final summary (including elapsed_total). Keep an unexpected one from ng.
+    lines = stdout.splitlines(keepends=True)
+    if ripgrep and lines and json.loads(lines[-1])["type"] == "summary":
+        lines.pop()
+    for i, line in enumerate(lines):
+        if b'"elapsed"' in line and json.loads(line)["type"] == "end":
+            # Mask the flat duration object, keeping every other byte for --sort path.
+            lines[i] = re.sub(rb'"elapsed":\s*\{[^}]*\}', b'"elapsed":{}', line)
+    return b"".join(lines)
+
+
 def search(argv, cwd, env=None):
     result = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True)
     # ast-grep rejects the deliberately invalid cpp-06 pattern with exit 8.
     structural = argv[0] == "ast-grep" or argv[1] == "ast"
     if result.returncode not in ((0, 1, 8) if structural else (0, 1, 2)):
         raise RuntimeError((argv, result.returncode, result.stderr[:300]))
+    if not structural and "--json" in argv:
+        result.stdout = grep_json(result.stdout, argv[0] == "rg")
     return result
 
 

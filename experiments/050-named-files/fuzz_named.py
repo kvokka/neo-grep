@@ -119,7 +119,7 @@ for seed in range(seed0, seed0 + rounds):
         if g[:2] != r[:2]:
             at = next((i for i, (x, y) in enumerate(zip(g[0], r[0])) if x != y), min(len(g[0]), len(r[0])))
             print("DIFF seed", seed, mode, a, "size", len(data), "exit", g[1], r[1], "bytes", len(g[0]), len(r[0]), "from", at, used)
-            print("  ng", g[0][max(0, at - 60) : at + 100], "\n  rg", r[0][max(0, at - 60) : at + 100], "\n  rg says", r[2][:300], "\n  ng says", g[2][-300:], "\n  file", base)
+            print("  ng", g[0][max(0, at - 60) : at + 100], "\n  rg", r[0][max(0, at - 60) : at + 100], "\n  rg says", r[2][:300], "\n  ng says", g[2][-300:])
             sys.exit(1)
 scratch.cleanup()
 print("ok", total, "skipped", skipped, count)

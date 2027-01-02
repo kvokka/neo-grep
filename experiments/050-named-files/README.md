@@ -100,7 +100,10 @@ With one of these flags, or with a pattern such as `foo\w*`, one thread holds th
 
 ## Flags that 049 did not have
 
-[flags.py](flags.py), the same way. The two `--json` rows count as "not the same output" in the script because both programs print how long they took; without `elapsed` the bytes are equal.
+The archived [flags.py](flags.py) results mark both `--json` rows as different.
+On a rerun, the script searches the files it prepares in a private directory under `TMPDIR`.
+Both comparisons ignore the time in each file’s `end` record and the final summary that only ripgrep prints.
+A changed match or count still fails the stage, as does a different record order with `--sort path`.
 
 | file | wall before | wall | CPU before | CPU | RSS before | RSS | RSS, no huge pages | wall ms: `rg`, `ng` | CPU ms | MiB |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

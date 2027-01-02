@@ -228,12 +228,91 @@ echo "$PWD" >> "$HOME_LOG"
             self.assertTrue(self.jobs.read_text())
             self.preserved(self.tmp)
 
+    def test_fuzzer_mismatch(self):
+        self.program(self.cache / "ng", 'echo different')
+        for script in ("048-named-paths/fuzz_big.py", "050-named-files/fuzz_named.py"):
+            with self.subTest(script=script):
+                log = self.invoke(sys.executable, self.x / script, self.cache / "ng", "123", "1", ok=False)
+                self.assertIn("DIFF seed 123", log)
+                self.assertNotIn(str(self.tmp), log)
+                self.assertFalse(list(self.tmp.iterdir()))
+
     def queries(self, tool):
         suite = self.x / "003-exact-structural-baselines"
         (suite / "queries.tsv").write_text(
             f"id\ttool\tcategory\targs\nfirst\t{tool}\tsample\tfirst\nlast\t{tool}\tsample\tlast\n"
         )
         return suite
+
+    def fast_samples(self):
+        # A clear win avoids the automatic second run of 30 rounds.
+        self.program(self.cache / "bin/spawn", """
+if [ "$1" = "$NG" ]; then echo "1 1 1024 0"; else echo "2 2 2048 0"; fi
+""")
+
+    def test_named_measurements(self):
+        self.fast_samples()
+        self.protect(self.cache / "big")
+        self.protect(self.tmp)
+        for name in ("flow/CHANGELOG.md", "OpenTripPlanner/pom.xml", "juju/.git/objects/pack/test.pack",
+                     "OrchardCore/src/OrchardCore.Modules/OrchardCore.Resources/wwwroot/Scripts/monaco-esm/monaco-loader.js.map"):
+            path = self.x / "_data/heldout" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"pull Worker Zone\n" * 512)
+        self.program("git", """
+test "$1" = show && test "$2" = a4abdfb612d45ef8e3808889d1ae5588ad0171a4:src/grep.rs || exit 19
+echo 'fn pull() {}'
+""")
+        search = """
+for file do :; done
+test -s "$file" || exit 17
+echo "$PWD" >> "$HOME/jobs"
+"""
+        self.program("rg", search)
+        self.program(self.cache / "ng", search)
+        for script, extra, count in ((self.x / FINAL / "named.py", ["050"], 17),
+                                     (self.x / "050-named-files/flags.py", [], 16)):
+            with self.subTest(script=script.name):
+                self.jobs.write_text("")
+                out = self.cache / script.with_suffix(".json").name
+                self.invoke(sys.executable, script, out, "1", *extra)
+                rows = json.loads(out.read_bytes())["rows"]
+                self.assertEqual(len(rows), count)
+                self.assertEqual(len({r["id"] for r in rows}), count)
+                self.assertTrue(all(r["rounds"] == 1 for r in rows))
+                if script.name == "flags.py":
+                    self.assertEqual([r["args"] for r in rows if "--json" in r["args"]],
+                                     [["--json", "pull", "20MB.txt"], ["--json", "ripgrep", "4MB.bin"]])
+                paths = self.jobs.read_text().splitlines()
+                self.assertEqual(len(paths), 4 * count)
+                self.assertEqual({Path(p).parent for p in paths}, {self.tmp})
+                self.preserved(self.tmp)
+                self.preserved(self.cache / "big")
+
+    def test_json_measurements(self):
+        self.fast_samples()
+        suite = self.x / "003-exact-structural-baselines"
+        (suite / "queries.tsv").write_text("id\ttool\tcategory\targs\njson\trg\tsample\t--json pull file\n")
+        out = self.cache / "out.json"
+        args = (sys.executable, self.first / "measure.py", out, "1", "suite")
+        match = '{"type":"match","data":{"lines":{"text":"pull"}}}'
+        end = '{"type":"end","data":{"stats":{"elapsed":{"secs":1,"human":"1s"},"matches":1}}}'
+        summary = '{"type":"summary","data":{"elapsed_total":{"secs":2,"human":"2s"}}}'
+        self.program("rg", f"cat <<'EOF'\n{match}\n{end}\n{summary}\nEOF")
+        later = end.replace('"secs":1', '"secs":3').replace('1s', '3s')
+        for records, same, ordered in (
+            ([match, later], True, True),
+            ([match.replace("pull", "push"), later], False, False),
+            ([match, later.replace('"matches":1', '"matches":2')], False, False),
+            ([later, match], True, False),
+            ([match, later, summary], False, False),
+        ):
+            with self.subTest(records=records):
+                self.program(self.cache / "ng", "cat <<'EOF'\n" + "\n".join(records) + "\nEOF")
+                log = self.invoke(*args, ok=same and ordered)
+                self.assertIn(f"same {same} {ordered}", log)
+                if not ordered:
+                    self.assertIn("Missing or different search results", log)
 
     def test_measurements_reject_bad_samples(self):
         self.queries("rg")

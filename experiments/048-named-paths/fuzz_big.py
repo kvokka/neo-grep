@@ -87,7 +87,7 @@ for s in range(seed0, seed0 + rounds):
                 print("DIFF seed", s, a, more, "exit", g[1], r[1])
                 if isinstance(g[0], list):
                     print("  ng only", [x[:200] for x in g[0] if x not in r[0]][:5], "\n  rg only", [x[:200] for x in r[0] if x not in g[0]][:5])
-                print("  rg says", r[2][:300], "\n  files in", base)
+                print("  rg says", r[2][:300])
                 sys.exit(1)
 scratch.cleanup()
 print("ok", total, "indexed", indexed, "with output", with_output)
