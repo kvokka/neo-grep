@@ -13,35 +13,40 @@ See [new reproductions and concurrent runs](index-recovery-regressions.md) for t
 
 ## Linux installation records
 
-The [disposable installation](../../docs/install.md#verify-a-disposable-installation) of
-[71b7ad5](https://github.com/kvokka/neo-grep/commit/71b7ad5b6bfaede4ff69c294a04c5e728fa99649)
-finished at `2027-01-01T22:04:29Z` on version `0.1.0`.
-The entry relies on [the four results](https://github.com/kvokka/neo-grep/tree/9ab13fe8e768a396d5ceb12616596a8dc1e525c3)
-from run 14-2 alone. The supervisor checked the saved file [after cleanup](#check-the-saved-bytes).
+Run 16-2 verified the [disposable installation](../../docs/install.md#verify-a-disposable-installation)
+of [e1371ec](https://github.com/kvokka/neo-grep/commit/e1371eca42c3b02ac370da26feb241d1fdc86643)
+on Linux. The [installation result](https://github.com/kvokka/neo-grep/blob/9d124adcda8d3f06e89c70462332b91ee942daa7/linux-install.txt)
+gives version `0.1.0` and completion at `2027-01-02T01:00:46Z`. All line numbers below refer to that file.
+The supervisor [checked the saved file after cleanup](#check-the-saved-bytes).
 
-Run `git diff 71b7ad5 HEAD` in neo-grep. The diff through `9a5ec4f` contains one roadmap edit.
-This review changes the confirmation, its check, and the engineering notes.
-Leave verification open for any procedure whose prerequisites, steps, defaults, or expected results change.
-The [stand](../../scripts/stand.py) used a fresh Linux profile, a local `git clone --no-local --no-checkout`,
-the exact candidate, and `mise install --locked`. The opening GitHub clone and plain `mise install` remain unverified by this run.
+Run `git diff e1371ec HEAD` in neo-grep. The diff shows one roadmap edit through `b9cfd64`.
+This review changes the confirmation, its checks, and the engineering notes.
+Repeat verification if prerequisites, steps, defaults, or expected results change.
+The [stand](../../scripts/stand.py) used a fresh profile, a local `git clone --no-local --no-checkout`,
+and `mise install --locked`. The run didn’t test a GitHub clone or plain `mise install`.
+It doesn’t cover a resumed profile or a copy elsewhere on the host.
 
 ### Tools and release
 
-1. The [build and index results](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/recovery-commands.txt)
-   start with one configuration, `STAND/neo-grep/mise.toml`. The [tool check](../../scripts/verify_tools.py)
-   requires the same tool names and one installed, active version per name from that file.
-   Compare the 19 rows from ast-grep through yq with [requests](../../mise.toml) and [locks](../../mise.lock).
-   Each active version equals its lock. Python resolves from `3.15` to `3.15.3` and
-   hyperfine from `latest` to `2.0.0`. The stand compares the manifest, lock, `tasks.toml`, and `Cargo.lock` with Git.
-2. Without curl, the task exited 1 before downloading. Interrupting the first Shimmer transfer after data
-   arrived gave exit 130. The [controller](../../scripts/check_downloads.py) confirmed that the interruption left neither partial files nor replacements.
-   The retry produced all four [pinned digests](../../scripts/fetch-models.sh) for the Shimmer and Blink
-   weights and tokenizers. The build ran `mise x -- cargo build --locked --release`.
-3. In the [saved record](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/recovery-record.txt),
-   compare `Build lookup` and `Offline lookup`. Both expected and selected paths show
-   `STAND/neo-grep/target/release/ng` with the private prefix replaced. The stand checks the absolute
-   and resolved paths. Both stages identify the same candidate, `ng 0.1.0`, and binary `SHA-256`
-   `1379fa4c3490308bb40885ddb36970e05d3932f3bef8de06233f0abfc5b2a4e1`.
+1. Lines 3 to 22 show one configuration, `STAND/neo-grep/mise.toml`, and 19 tools.
+   Compare each request with [mise.toml](../../mise.toml) and each lock with [mise.lock](../../mise.lock).
+   Each active version matches its lock, including Python `3.15` at `3.15.3` and hyperfine `latest` at `2.0.0`.
+   The [tool check](../../scripts/verify_tools.py) requires one active installation per tool from that configuration.
+   The stand compares the manifest, lock, `tasks.toml`, and `Cargo.lock` with Git before and after installation.
+2. Lines 23 to 28 show exit 1 without curl before any download. The [controller](../../scripts/check_downloads.py)
+   interrupted the first Shimmer transfer after data arrived. It confirmed exit 130 without partial files or replacements.
+   Compare the four retry checksums for the Shimmer and Blink weights and tokenizers with
+   the [pinned digests](../../scripts/fetch-models.sh).
+3. Lines 29 to 36 and 149 to 165 tie `mise x -- cargo build --locked --release` to offline use.
+   Both lookups show `STAND/neo-grep/target/release/ng` for the expected and selected paths.
+   The stand checks the absolute and resolved paths before replacing the private prefix.
+   Both stages identify the same candidate, `ng 0.1.0`, and binary `SHA-256`
+   `35a7a15a5b85c73c93acac749c1c735c363baf36249b2494cd9d4d2ebd505966`.
+
+The separate [tokenizer exercise](https://github.com/kvokka/neo-grep/blob/9d124adcda8d3f06e89c70462332b91ee942daa7/model-destination.txt)
+used a copy after `BUILD`. A directory and then a symlink at `models/shimmer/tokenizer.json` each caused exit 1.
+Each refusal preserved the contents. The block moved each conflict aside. The retry matched all four digests.
+This output stays outside `run.txt`.
 
 ### Indexes and offline answers
 
@@ -51,12 +56,12 @@ It requires one `candidates` trace for exact search or one `read the semantic in
 It rejects a walk or any diagnostic outside the trace, even after a successful read.
 Each independent walk sets `NG_NO_INDEX=1`. Both answers must match the fixture with `shop.rs` and `charge(order)`.
 
-| Result | Comparisons | Files and outcomes |
+| Lines | Comparisons | Files and outcomes |
 | --- | --- | --- |
-| `files 1` through `links 2` in the build results | 8 | Each query passed twice with ordinary files and twice with symlinks at the old `.idx.tmp` and `.sem.tmp` paths. Each build replaced both indexes and preserved the fixtures, link targets, unrelated file, and source. |
-| `shared passed` in the same file | 2 | The right writer reported contention and exited 0 while the left held the lock. The right writer left both indexes unchanged. The left exited 0 and replaced both. Both root queries passed. |
-| [Failed writes](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/write-errors.txt) | 6 | Both queries passed before failure, after failure, and after retry. With a zero file size limit and `SIGXFSZ` ignored, `ng index` reported separate `File too large` errors for text and semantic writes and exited 2. Retrying without the limit replaced both indexes. |
-| [Interrupted write](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/semantic-interrupt.txt) | 3 | Semantic search passed before interruption, after it, and after retry. `SIGXFSZ` stopped `ng index --only semantic` with a 128-byte partial file at mode `0600`. The retry replaced the semantic index and kept the text index and partial file unchanged. |
+| 37 to 81 | 8 | Each query passed twice with ordinary files and twice with symlinks at the old `.idx.tmp` and `.sem.tmp` paths. Each build replaced both indexes and preserved the fixtures, link targets, unrelated file, and source. |
+| 82 to 94 | 2 | The right writer reported contention and exited 0 while the left held the lock. The right writer left both indexes unchanged. The left exited 0 and replaced both. Both root queries passed. |
+| 95 to 128 | 6 | Both queries passed before failure, after failure, and after retry. With a zero file size limit and `SIGXFSZ` ignored, `ng index` reported separate `File too large` errors for text and semantic writes and exited 2. Retrying without the limit replaced both indexes. |
+| 129 to 147 | 3 | Semantic search passed before interruption, after it, and after retry. `SIGXFSZ` stopped `ng index --only semantic` with a 128-byte partial file at mode `0600`. The retry replaced the semantic index and kept the text index and partial file unchanged. |
 
 Both failures preserved both prior indexes, the source, and unrelated files. The retries also preserved
 the source and unrelated files. The controller compares inodes, change times, modes, and contents or link destinations.
@@ -68,40 +73,49 @@ See `test_printed_read_error`, both `test_printed_missing_` cases, and `test_pri
 [The walk test](../../docs/index_builds.py) changes a Git rule after indexing and rejects fallback after a semantic read.
 The [save test](../../scripts/test_isolation.py) rejects missing, truncated, or reordered evidence before publication.
 
-The saved record confirms `net  outbound blocked` in the [nono fallback](../../docs/install.md#check-offline-use).
-It leaves the `unshare` namespace route open. Compare the [first search](../../docs/first-search.md)
+Line 148 confirms `net  outbound blocked` in the [nono fallback](../../docs/install.md#check-offline-use).
+The run didn’t verify isolation with `unshare`. Compare the [first search](../../docs/first-search.md)
 with the offline answers. Exact search found the comment and call on lines 2 and 3.
 Structural search matched `shop.rs:3:5: charge(order)`. Semantic search returned the function at `shop.rs:1-4`.
 The source checksum passed (`shop.rs: OK`) before the final candidate, version, and Coordinated Universal Time (UTC).
 
 ### Check the saved bytes
 
-Download the raw [recovery-record.txt](https://github.com/kvokka/neo-grep/blob/9ab13fe8e768a396d5ceb12616596a8dc1e525c3/recovery-record.txt). Run this in its directory.
-Keep the line feed after the time. Exclude the opening description and final checksum line.
+Download the raw [linux-install.txt](https://github.com/kvokka/neo-grep/blob/9d124adcda8d3f06e89c70462332b91ee942daa7/linux-install.txt).
+Run this in its directory. Take lines 3 through 165, including the line feed after the time.
+Leave out both introductory lines, the blank line, checksum, and status.
 
 ```sh
 python3 - <<'PYTHON'
 from hashlib import sha256
 from pathlib import Path
 
-lines = Path("recovery-record.txt").read_bytes().splitlines(keepends=True)
-saved = b"".join(lines[1:-1])
+lines = Path("linux-install.txt").read_bytes().splitlines(keepends=True)
+saved = b"".join(lines[2:165])
 print(len(saved), sha256(saved).hexdigest())
 PYTHON
 ```
 
-Expect `9018` and `d9740fb548719eab5c34a7c290b3874de15af4429efcdfac21784bc66c1230e7`.
-The published checksum precedes cleanup. After the workflow removed the stand in `stand-down-14-2`,
-the [supervisor](https://github.com/kvokka/neo-grep/issues/43#issuecomment-8292345559)
-ran `LC_ALL=C sha256sum -c` with that checksum and observed `OK` at `2027-01-01T22:06:19Z`.
+Expect 9,018 bytes and `SHA-256` `344c616b36fa54800f1eea16bc4e0821d57d7585da6f1c1ba9c699501c0990fa`.
+This matches line 167. It tells you what the workflow saved before cleanup. It can’t show what survived.
 
-In automation, [test_isolated_inputs](../../scripts/test_isolation.py) runs the printed `CLEANUP` and `VERIFY`
-commands on disposable inputs without inherited stand settings. It repeats cleanup, checks the saved bytes
-and a neighboring stand, then rejects a truncated or missing record.
-A later attempt on identical code failed while formatting the Git transcript. Its T3 step holds the details.
-This confirmation excludes that attempt.
+For managed runs, the QA operator keeps the original checksum and path from `SAVE` for the supervisor.
+After the workflow removes the profile, the supervisor runs `sha256sum -c` with that checksum on the surviving `run.txt`.
+Line 168 still says `Post-cleanup verification pending.` The milestone 16 report also left this check open.
+The supervisor’s T3 log for run 16-2 records `OK` at `2027-01-02T01:02:29Z` for the same checksum.
+For your own profile, follow [Save the results](../../docs/install.md#save-the-results) through `VERIFY`.
+
+Run `mise run test:checks -- -k test_saved_installation_bytes -k test_isolated_inputs`.
+The [extraction test](../../scripts/test_checks.py) checks the recipe on a synthetic record.
+[The isolation test](../../scripts/test_isolation.py) runs the printed cleanup twice without inherited stand settings.
+After each cleanup it confirms removal and verifies the saved bytes and an unrelated profile.
+It rejects a truncated or missing file.
 
 ### Earlier installations
+
+Run 14-2 verified [71b7ad5](https://github.com/kvokka/neo-grep/blob/dae55a2ee942e2940565688e6316575bd2cece30/engineering/docs/index-and-installation-checks.md#linux-installation-records)
+at `2027-01-01T22:04:29Z`. A later attempt failed while formatting the Git transcript. See its T3 step for details.
+Neither contributes evidence to run 16-2.
 
 The [run](https://github.com/kvokka/neo-grep/tree/ccaa712eebafbd71249587bd659e80155dd3409f) on [2cf01fb](https://github.com/kvokka/neo-grep/commit/2cf01fb3ee7e170f37b89eb429903a68d99e5421)
 finished at `2027-01-01T18:45:21Z` on version `0.1.0`. The tool list excluded the parent’s jq.
@@ -110,33 +124,9 @@ The [earlier review](https://github.com/kvokka/neo-grep/blob/71b7ad5b6bfaede4ff6
 All eight collision pairs matched. The contention check skipped semantic search.
 The traces couldn’t rule out a fallback to memory on four semantic reads. They contribute nothing to the [19 indexed comparisons](#indexes-and-offline-answers). See the [later regression](index-recovery-regressions.md#new-comparisons).
 
-The [earlier Linux run](https://github.com/kvokka/neo-grep/blob/39f7611a44732876acc0aeb6248c938061361eb0/installation-time.txt)
-on [d4011d8](https://github.com/kvokka/neo-grep/commit/d4011d8efc9ac510244b14377b6bc48840c05283)
-finished at `2027-01-01T14:41:11Z` on version `0.1.0`.
-After missing curl and an interrupted transfer, the retry succeeded. The locked release build took
-three minutes and 18 seconds. The host denied `unshare`. The nono shell confirmed the three answers
-and source checksum. The `61/61` count from `mise install` can’t identify the configuration
-or selected versions. The transcript omits the absolute paths. Matching versions alone can’t identify a binary.
-
-In a separate [shared index run](https://github.com/kvokka/neo-grep/blob/39f7611a44732876acc0aeb6248c938061361eb0/shared-index.txt)
-on the same candidate, writers ran in sibling directories. The second writer reported a busy index and exited 0
-while the first still held the lock. The earlier index kept inode `428750002` and its contents.
-The first writer exited 0 and replaced it with inode `428750007`.
-With `NG_AUTO_INDEX=0`, the root trace showed `candidates`. With `NG_NO_INDEX=1`, the walk returned the same
-nonempty match. The checks compared the replacement and the source byte for byte after each query.
-
-- The [host copy](https://github.com/kvokka/neo-grep/blob/955ec35765e64fb5eb9cf2244bb7bfb609eb2a4e/offline-host-copy.txt)
-  ran version `0.1.0` with outbound traffic blocked. All three searches passed, and the source checksum matched.
-  The run ended at `2027-01-01T11:00:17Z`. The transcript omits the build and commit hash.
-  The [supervisor on issue 27](https://github.com/kvokka/neo-grep/issues/27) and the
-  [milestone record](https://github.com/kvokka/neo-grep/blob/45686a8a0cce3d7eb41b9ef0086b24464d0401fb/ROADMAP.md)
-  identify the revision as `8e6faec`.
-- [Commit ca76627](https://github.com/kvokka/neo-grep/commit/ca766271652296bc9d52501a38b56f2b9e8cfd5e)
-  made `sha256sum` a prerequisite. The task checks each of the four downloads before replacing its file.
-  The [retry instructions](../../docs/install.md#retry-a-download) changed with it.
-- The [run on 73d74b7](https://github.com/kvokka/neo-grep/blob/c8f9ddaf2208bd1fde452bcb8921a9052a45c13d/model-install.txt)
-  passed the revised installation, locked build, and offline searches. It lacks a completion time.
-  The time from the host copy belongs to that earlier run alone.
+The [older installations](https://github.com/kvokka/neo-grep/blob/dae55a2ee942e2940565688e6316575bd2cece30/engineering/docs/index-and-installation-checks.md#earlier-installations)
+on `d4011d8`, `8e6faec`, and `73d74b7` lack tool, path, build, or time evidence.
+The separate shared index run on `d4011d8` checked one text query.
 
 ### Verification and resume checks
 
@@ -145,11 +135,10 @@ The [entry checks](../../scripts/test_checks.py) under `-k test_linux_build` req
 They reject the previous time, either adjacent second, version `0.1.1`, omission, duplication,
 an HTML comment, and placement after the first instruction. Select `-k test_stand_guide` for the recovery steps.
 
-With the guide from `658f6bb` and the check from `a4d8814`, the check failed at the old time.
-On `658f6bb` the guide passed. Repeat with one change per disposable copy. Each change failed the check.
-
-- Restore `2027-01-01T14:41:11Z`, change the seconds to `20` or `22`, or change the version to `0.1.1`.
-- Delete the line, append a second copy, wrap the line in an HTML comment, or move it below the first instruction.
+In a disposable copy of `b9cfd64`, replace `docs/install.md` with the reviewed guide.
+Run `mise run test:checks -- -k test_linux_build`. The old check failed because it expected `2027-01-01T22:04:29Z`.
+Repeat with the revised `scripts/test_checks.py`. Both tests pass, including rejection of seconds `45` and `47` around `46`.
+See [earlier mutations](https://github.com/kvokka/neo-grep/blob/dae55a2ee942e2940565688e6316575bd2cece30/engineering/docs/index-and-installation-checks.md#verification-and-resume-checks) for `658f6bb`.
 
 On `3ef6cae`, the old check accepted the December record after the first instruction if it still came before the shell block.
 
@@ -180,6 +169,9 @@ The [local results](#local-checks-before-the-revision-change) precede the change
 For the project changes, run `git diff --stat affe840 HEAD` in neo-grep at the build under review.
 Use `git diff affe840 e3acce7` to isolate the record and `git log --oneline e3acce7..HEAD` for later work.
 The [project laws](../laws/README.md) and the recorded revision haven’t changed since `e3acce7`.
+Check with `git diff e3acce7 HEAD -- engineering/laws .engineering-principles.toml`.
+See [the later repairs](check-review.md#repairs-through-e1371ec) for the checks after run 14-2
+and [the remaining comparisons](check-review.md#final-comparisons) for handoff.
 
 ### Shared revision changes
 

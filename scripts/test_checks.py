@@ -1,5 +1,6 @@
 """Exercise project checks on disposable inputs, without building the site or contacting services."""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -165,7 +166,7 @@ class Example(unittest.TestCase):
                 self.assertIn("home page build", result.stdout)
 
     def assert_installation_entry(self, guide):
-        entry = "Verified `2027-01-01T22:04:29Z` on version `0.1.0`."
+        entry = "Verified `2027-01-02T01:00:46Z` on version `0.1.0`."
         # Keep the record visible between the title and the first instruction.
         body = guide.partition("\n---\n")[2]
         self.assertEqual(body.strip().split("\n\n", 2)[:2], ["# Installation", entry])
@@ -177,8 +178,9 @@ class Example(unittest.TestCase):
         instruction = next(line for line in guide.splitlines() if line.startswith("On Linux, install"))
         for change in (
             "Verified `2027-01-01T18:45:21Z` on version `0.1.0`.",
-            entry.replace("29Z", "28Z"),
-            entry.replace("29Z", "30Z"),
+            "Verified `2027-01-01T22:04:29Z` on version `0.1.0`.",
+            entry.replace("46Z", "45Z"),
+            entry.replace("46Z", "47Z"),
             entry.replace("0.1.0", "0.1.1"),
             "",
             f"{entry}\n\n{entry}",
@@ -188,6 +190,17 @@ class Example(unittest.TestCase):
                 self.assert_installation_entry(guide.replace(entry, change))
         with self.assertRaises(AssertionError):
             self.assert_installation_entry(guide.replace(f"{entry}\n\n{instruction}", f"{instruction}\n\n{entry}"))
+
+    def test_saved_installation_bytes(self):
+        commands = blocks("../engineering/docs/index-and-installation-checks.md", "sh")
+        recipe, = [command for command in commands if "linux-install.txt" in command]
+        saved = b"Configuration example\n" + b"answer  \n" * 161 + b"completion time\n"
+        (self.root / "linux-install.txt").write_bytes(
+            b"Commands\nSaved record follows:\n" + saved + b"\nChecksum\nPending\n"
+        )
+        result = self.invoke("sh", "-ec", recipe)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(result.stdout, f"{len(saved)} {hashlib.sha256(saved).hexdigest()}\n")
 
     def test_linux_build(self):
         self.assert_installation_entry((ROOT / "docs/install.md").read_text())

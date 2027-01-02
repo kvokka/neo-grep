@@ -148,6 +148,29 @@ compare invalid transfers, access errors, and overlapping builds.
 The [later regressions](index-recovery-regressions.md) trace publication failures, protocol mutations,
 process cleanup and incomplete records to their own revisions. None can establish an earlier run.
 
+## Repairs through e1371ec
+
+Start with the [shared revision changes](index-and-installation-checks.md#shared-revision-changes)
+and [project review](index-and-installation-checks.md#project-review).
+Run `git diff --stat dae55a2 e1371ec` to see what changed after the previous installation review.
+The table maps the laws and standards to the later checks. The [recorded comparisons](#failure-cases-by-revision)
+give the inputs and outcomes for the cases that ran on each side of a repair.
+
+| Rules | Revision and evidence |
+| --- | --- |
+| Development, integrations, and the [project code rules](../laws/code.md) | At `6aded12`, [download tests](../../scripts/test_tasks.py) cover conflicts and failed replacements at every destination. `test_missing_after_last_transfer` moves a completed file before the final check. The task must fail and identify the missing path. |
+| Commands, checks, and [experiments](../laws/experiments.md) | At `6aded12`, [batch](../../scripts/test_batches.py) and [stage](../../scripts/test_stages.py) tests require experiments 047 through 050 to report worker and stage errors. See [the later comparisons](#named-files-and-match-output) at `92092a8` for JSON output, named files, and seeds. |
+| Irreversible actions and test isolation | In the [measurement tests](../../scripts/test_measurements.py) at `6aded12`, run `test_setup_failure`, `test_overlap_and_interruption`, and `test_fuzzer_scratch`. Check that setup errors stop sampling, concurrent copies use distinct directories, and interruption removes each private copy. The fuzzers must leave existing data alone. |
+| Verification and tests | At `6aded12`, [exact search cases](../../tests/exact_review.rs) 12 and 19 require permission errors on a directory and a file. Case 21 requires a terminal, the headings, and a successful exit. The [prerequisite tests](../../tests/exact_review/prerequisites.rs) reject readable inputs and missing or faulty terminal helpers. |
+| Shared and project experiments, test coverage | At `6aded12`, [export tests](../../src/search/parity/benchmark.rs) require stems, files, and complete query output in both modes. The [scoring tests](../../scripts/test_comparison.py) reject stale files, missing checksums, and changes to query order or count. |
+| Documentation, verification, and site checks | `6aded12` and `466d66f` added [link exceptions](#reconcile-source-links) for machine inputs and corrected the package pattern. The [project documentation rules](../laws/documentation.md) keep published conclusions in Vale. The [verification standard](index-and-installation-checks.md#changes-after-the-record) requires a fresh run after the download changes. |
+
+At `e1371ec`, run `mise run test:checks -- -k test_isolated_inputs -k test_stand_guide`.
+The [tokenizer test](../../scripts/test_isolation.py) runs the printed block with local payloads.
+It rejects an unrelated transfer error, an invalid retry, and a write through the link.
+Compare the [separate live exercise](index-and-installation-checks.md#tools-and-release) with that test.
+The [installation record](index-and-installation-checks.md#linux-installation-records) covers the fresh build.
+
 ## Required checks
 
 Use the [test prerequisites](../../README.md#test-prerequisites) and the four pinned files.
@@ -155,7 +178,7 @@ Run from the project root. Keep the commit, counts, skipped tests, elapsed time,
 
 ```sh
 git rev-parse HEAD
-mise run test:checks -- -k Measurements -k Stages -k Batches -k Comparison -k test_replacement_failure
+mise run test:checks -- -k Measurements -k Stages -k Batches -k Comparison -k test_replacement_failure -k test_missing_after_last_transfer
 mise run test -- -E 'binary(exact_review) & (test(/^finding_(12|19|21)_/) | test(prerequisites::)) | test(search::parity::benchmark::)'
 ```
 
@@ -267,8 +290,12 @@ Match each unsupported occurrence to a file and line on that commit, including r
 Compare the sum with the full report. For a new occurrence, inspect its source and follow the reader’s link.
 Fix broken reader links. Check [the exceptions](../../lychee.toml) for machine inputs.
 
+Compare `git diff 9385f8c 6aded12 -- lychee.toml` with `git diff 6aded12 466d66f -- lychee.toml`.
+The first change excludes prediction data and the Git package specifications.
+The second writes the colon as `[:]` so Lychee stops reading part of its own pattern as a host.
+
 On `942cb1a`, the source report counted 1,635 successes, 362 exclusions, five unsupported occurrences,
-and zero errors. Locate the five with these searches on both commits.
+and zero errors. Repeat these searches on that revision and the review commit.
 
 ```sh
 mise x -- rg -n -o -F -e '\nphp://stderr' -e '\nhttps://latest.nvm.sh' experiments/051-agent-names/names/names-opus-semble.jsonl
@@ -285,3 +312,23 @@ mise x -- rg -n -F 'git+https' docs/site.sh video/introduction/package.json
 Check that the report no longer lists those five as unsupported.
 A path exception removes a file before counting addresses. Don’t add three to the exclusion count.
 Keep any remaining unsupported occurrences in the report.
+
+## Final comparisons
+
+The supervisor reported matching tree details and 128 JSON outputs on `6aded12` and `c93e7fd`.
+It doesn’t cover [the changes at `92092a8`](#named-files-and-match-output) or the final head.
+Repeat [experiment 019](../../experiments/019-recipe-port/README.md#verify-a-revision) on the base and final head.
+Compare all 64 trees and 1,491 queries in each mode (default and hidden).
+Report differences from the historical recipe apart from changes since the base.
+
+On the reviewed commit, record `git rev-parse HEAD` and time each command below.
+Keep the [project limits](../laws/code.md#checks) of 300 seconds per test and 600 seconds per check.
+
+```sh
+mise run check
+mise run docs
+mise exec -- hk check --all
+```
+
+Report each outcome, duration, skip, and blocker. Keep source links with web access separate from offline HTML and Markdown totals.
+The supervisor repeats the comparisons and [link accounting](#reconcile-source-links) at handoff and checks hosted results on the published head.
