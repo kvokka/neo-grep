@@ -12,6 +12,8 @@ because it writes its index into the tree. `build` leaves the indexes that the o
 import json
 import os
 import random
+import tempfile
+from contextlib import ExitStack
 import re
 import shutil
 import statistics
@@ -23,6 +25,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 EXP = HERE.parent
+sys.path.insert(0, str(EXP / "bench"))
+import daemon  # noqa: E402
+
 WORK = EXP / "_cache" / "029"
 DATA = EXP / "_data"
 NG = str(WORK / "ng")
@@ -59,9 +64,25 @@ for line in sys.stdin:
 def env_of(repo, tool):
     index = WORK / "idx" / repo / tool
     index.mkdir(parents=True, exist_ok=True)
-    mode = "server" if "server" in tool else "direct"
-    return {**os.environ, "NG_INDEX_DIR": str(index), "SEMBLE_CACHE_LOCATION": str(index), "ZVEC_GREP_MODE": mode,
-            "ZVEC_GREP_HOME": str(DATA / "zg-home"), "ZVEC_GREP_MODEL_CACHE": str(DATA / "zg-models")}
+    if tool == "zvec":
+        return daemon.environment(os.environ["ZVEC_GREP_HOME"], DATA / "zg-models", "direct")
+    return {**os.environ, "NG_INDEX_DIR": str(index), "SEMBLE_CACHE_LOCATION": str(index)}
+
+
+def private_run(main):
+    def run():
+        with daemon.managed() as stack:
+            home = stack.enter_context(tempfile.TemporaryDirectory(prefix="zg-direct-"))
+            old = os.environ.get("ZVEC_GREP_HOME")
+            os.environ["ZVEC_GREP_HOME"] = home
+            try:
+                return main()
+            finally:
+                if old is None:
+                    del os.environ["ZVEC_GREP_HOME"]
+                else:
+                    os.environ["ZVEC_GREP_HOME"] = old
+    return run
 
 
 def tree_of(repo, tool):
@@ -74,6 +95,9 @@ def ask(tool, query, *extra):
         return [NG, "search", "-k", K, *extra, "--", query]
     if tool.startswith("semble"):
         return [SEMBLE, "search", "-k", K, *(ALL if "all" in tool else []), *extra, "--", query, "."]
+    if tool == "zvec-server":
+        # Positional paths otherwise bypass the daemon even in server mode.
+        return [ZG, "--limit", K, *extra, f"--hybrid={query}"]
     return [ZG, "--limit", K, *extra, "--", query]
 
 
@@ -82,7 +106,12 @@ def run(cmd, cwd, env, output=None, ok=(0,)):
     with open(output or os.devnull, "w") as out:
         started = time.perf_counter()
         process = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL)
-        _, status, usage = os.wait4(process.pid, 0)
+        try:
+            with daemon.deadline():
+                _, status, usage = os.wait4(process.pid, 0)
+        except BaseException:
+            daemon.stop(process)
+            raise
         wall = (time.perf_counter() - started) * 1e3
     process.returncode = os.waitstatus_to_exitcode(status)
     if process.returncode not in ok:
@@ -167,10 +196,12 @@ def bring_up_to_date(repo):
     run([ZG, "--index", "."], tree_of(repo, "zvec"), env_of(repo, "zvec"), ok=(0, 1))
 
 
-def daemon(repo, on):
-    subprocess.run([ZG, "--server", "on" if on else "off"], env=env_of(repo, "zvec-server"), capture_output=True, check=on)
-    if on:
-        return int(subprocess.run(["pgrep", "-f", "zg.*--server run"], capture_output=True, text=True).stdout.split()[0])
+def server():
+    return daemon.server(ZG, DATA / "zg-models")
+
+
+def query(server, repo, phrase, *extra, **kwargs):
+    return server.query(run, ask("zvec-server", phrase, *extra), tree_of(repo, "zvec"), **kwargs)
 
 
 def ticks(pid):
@@ -194,7 +225,6 @@ def stage_trees(_repo):
 
 
 def stage_build(repo):
-    daemon(repo, False)
     q = queries(repo)[0]
     commands = {
         "ng": [NG, "index"],
@@ -233,7 +263,6 @@ def stage_build(repo):
 
 
 def stage_query(repo):
-    daemon(repo, False)
     bring_up_to_date(repo)
     tools = ["ng", "semble", "semble-all", "zvec"]
     samples = {t: [] for t in tools}
@@ -248,18 +277,18 @@ def stage_query(repo):
 
 
 def stage_resident(repo):
-    daemon(repo, False)
     bring_up_to_date(repo)
-    pid = daemon(repo, True)
-    empty = memory(pid)
-    servers, tools = {}, ["ng", "zvec-server", "semble", "semble-all"]
-    samples, idle = {t: [] for t in tools}, {"zvec-server before the first query": empty}
-    try:
+    with ExitStack() as stack:
+        zg = stack.enter_context(server())
+        servers, tools = {}, ["ng", "zvec-server", "semble", "semble-all"]
+        samples, idle = {t: [] for t in tools}, {"zvec-server before the first query": zg.sample(memory)}
         for tool in tools[2:]:
             content = "all" if "all" in tool else "code"
             servers[tool] = subprocess.Popen([sys.executable, "-c", SEMBLE_SERVER, content], cwd=tree_of(repo, tool), text=True,
                                              env=env_of(repo, tool), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-            assert servers[tool].stdout.readline() == "ready\n"
+            stack.callback(daemon.stop, servers[tool])
+            if daemon.line(servers[tool]) != "ready\n":
+                raise RuntimeError(f"{tool} did not start")
         for round_ in range(-1, 5):
             # One tool at a time: the BLAS threads of semble go on spinning after an answer and slow down whoever runs next.
             for tool in shuffled(tools, round_):
@@ -267,25 +296,20 @@ def stage_resident(repo):
                 for i, q in enumerate(queries(repo) if round_ >= 0 else queries(repo)[:3]):
                     if tool in servers:
                         print(json.dumps(q), file=servers[tool].stdin, flush=True)
-                        wall, cpu = json.loads(servers[tool].stdout.readline())
+                        wall, cpu = json.loads(daemon.line(servers[tool]))
                         row = {"wall": wall, "cpu": cpu}
                     else:
-                        before = ticks(pid)
-                        row = run(ask(tool, q), tree_of(repo, tool), env_of(repo, tool))
-                        row["daemon_cpu"] = ticks(pid) - before  # in steps of 10 ms: only the mean says something
+                        before = zg.sample(ticks)
+                        row = query(zg, repo, q) if tool == "zvec-server" else run(ask(tool, q), tree_of(repo, tool), env_of(repo, tool))
+                        row["daemon_cpu"] = zg.sample(ticks) - before  # in steps of 10 ms: only the mean says something
                     if round_ >= 0:
                         samples[tool].append({"round": round_, "query": i, **row})
         time.sleep(30)
-        before = ticks(pid)
+        before = zg.sample(ticks)
         time.sleep(30)
-        idle["zvec-server"] = memory(pid) | {"cpu_per_s": (ticks(pid) - before) / 30}
+        idle["zvec-server"] = zg.sample(memory) | {"cpu_per_s": (zg.sample(ticks) - before) / 30}
         for tool, process in servers.items():
             idle[tool] = memory(process.pid)
-    finally:
-        for process in servers.values():
-            process.kill()
-            process.wait()
-        daemon(repo, False)
     return {"samples": samples, "idle": idle}
 
 
@@ -298,23 +322,31 @@ def stage_edit(repo):
         text = {"comment": comment, "function": function}[kind].format(f"{PHRASE} {nonce}")
         (tree_of(repo, tool) / edited).write_bytes(original + b"\n" + text.encode())
 
-    def first_query(tool, kind, nonce, what, *extra, pid=None):
-        before = ticks(pid) if pid else 0
-        # The daemon refuses to answer (1) with `--refresh wait` when any file of the repository has failed, as in galaxy.
-        row = run(ask(tool, PHRASE, *extra), tree_of(repo, tool), env_of(repo, tool), out, (0, 1) if pid else (0,))
-        row |= {"tool": what, "edit": kind, "seen": nonce in out.read_text() if kind else None, "daemon_cpu": ticks(pid) - before if pid else 0}
+    def first_query(tool, kind, nonce, what, *extra, zg=None):
+        if zg:
+            before = zg.sample(ticks)
+            # A failed file in galaxy makes --refresh wait return 1.
+            ok = (0, 1) if repo == "galaxy" and extra[-2:] == ("--refresh", "wait") else (0,)
+            row = query(zg, repo, PHRASE, *extra, output=out, ok=ok)
+            row["daemon_cpu"] = zg.sample(ticks) - before
+        else:
+            row = run(ask(tool, PHRASE, *extra), tree_of(repo, tool), env_of(repo, tool), out)
+            row["daemon_cpu"] = 0
+        row |= {"tool": what, "edit": kind, "seen": nonce in out.read_text() if kind else None}
         print({k: round(v) if isinstance(v, float) else v for k, v in row.items()}, f"load {os.getloadavg()[0]:.1f}", flush=True)
         rows.append(row)
         return row["seen"]
 
     # zvec-grep prints the beginning of an entity: in full, the new line shows if it is found
     full, wait = ("--preview", "full"), ("--refresh", "wait")
-    daemon(repo, False)
     mains = ["ng", "semble", "semble-all"]
     index = Path(env_of(repo, "ng")["NG_INDEX_DIR"])
     stamps = lambda: sorted((f.name, f.stat().st_mtime_ns) for f in index.iterdir())  # noqa: E731
     before = stamps()
-    try:
+    with ExitStack() as cleanup:
+        for tool in ("ng", "zvec"):
+            path = tree_of(repo, tool) / edited
+            cleanup.callback(path.write_bytes, path.read_bytes())
         for _ in range(3):
             for tool in (*mains, "zvec"):
                 first_query(tool, None, "nonce", tool)
@@ -329,31 +361,28 @@ def stage_edit(repo):
             first_query("zvec", kind, nonce, "zvec --refresh wait", *full, *wait)
         rebuilt = stamps() != before or bool(subprocess.run(["pgrep", "-f", f"{NG} index"], capture_output=True).stdout)
 
-        pid = daemon(repo, True)
-        for _ in range(3):
-            first_query("zvec-server", None, "nonce", "zvec-server", pid=pid)
-        for r in range(5):
-            nonce, cpu, started = f"nonce{r}b", ticks(pid), time.perf_counter()
-            edit("zvec", "function", nonce)
-            seen = first_query("zvec-server", "function", nonce, "zvec-server", *full, pid=pid)
-            while not seen and time.perf_counter() - started < 120:
-                time.sleep(1)
-                run(ask("zvec-server", PHRASE, *full, "--refresh", "off"), tree_of(repo, "zvec"), env_of(repo, "zvec-server"), out)
-                seen = nonce in out.read_text()
-            rows[-1] |= {"seen_after_s": time.perf_counter() - started if seen else None, "refresh_cpu": ticks(pid) - cpu}
-            print(rows[-1], flush=True)
-            nonce = f"nonce{r}c"
-            edit("zvec", "function", nonce)
-            first_query("zvec-server", "function", nonce, "zvec-server --refresh wait", *full, *wait, pid=pid)
-        time.sleep(30)
-        after = memory(pid)
-    finally:
-        daemon(repo, False)
-        for tool in ("ng", "zvec"):
-            (tree_of(repo, tool) / edited).write_bytes(original)
+        with server() as zg:
+            for _ in range(3):
+                first_query("zvec-server", None, "nonce", "zvec-server", zg=zg)
+            for r in range(5):
+                nonce, cpu, started = f"nonce{r}b", zg.sample(ticks), time.perf_counter()
+                edit("zvec", "function", nonce)
+                seen = first_query("zvec-server", "function", nonce, "zvec-server", *full, zg=zg)
+                while not seen and time.perf_counter() - started < 120:
+                    time.sleep(1)
+                    query(zg, repo, PHRASE, *full, "--refresh", "off", output=out)
+                    seen = nonce in out.read_text()
+                rows[-1] |= {"seen_after_s": time.perf_counter() - started if seen else None, "refresh_cpu": zg.sample(ticks) - cpu}
+                print(rows[-1], flush=True)
+                nonce = f"nonce{r}c"
+                edit("zvec", "function", nonce)
+                first_query("zvec-server", "function", nonce, "zvec-server --refresh wait", *full, *wait, zg=zg)
+            time.sleep(30)
+            after = zg.sample(memory)
     return {"rows": rows, "ng_index_rebuilt": rebuilt, "daemon_after_refreshes": after, "edited": edited, "edited_bytes": len(original)}
 
 
+@private_run
 def main():
     stage, repos = sys.argv[1], sys.argv[2:] or list(REPOS)
     if stage == "trees":

@@ -15,8 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "047-final-measu
 import measure  # noqa: E402
 
 
-def run(argv, cwd):
-    done = measure.search([*argv, "--json=stream"], cwd)
+def run(argv, cwd, allowed):
+    done = measure.search([*argv, "--json=stream"], cwd, allowed=allowed)
     return done.returncode, done.stdout
 
 
@@ -34,7 +34,8 @@ for group in sys.argv[2].split(","):
     for check, tool, cwd, args, _ in measure.checks(group):
         if tool != "sg":
             continue
-        theirs, ours = ([run([*command, *args], cwd) for _ in range(int(sys.argv[1]))] for command in (["ast-grep"], [measure.NG, "ast"]))
+        allowed = measure.statuses(group, check, tool)
+        theirs, ours = ([run([*command, *args], cwd, allowed) for _ in range(int(sys.argv[1]))] for command in (["ast-grep"], [measure.NG, "ast"]))
         for level, view in LEVELS.items():
             first = view(theirs[0])
             if all(view(r) == first for r in theirs):

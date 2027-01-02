@@ -55,28 +55,32 @@ def grep_json(stdout, ripgrep):
     return b"".join(lines)
 
 
-def search(argv, cwd, env=None):
+def statuses(group, check, tool):
+    # The C++ suite deliberately includes one invalid structural pattern.
+    return (8,) if (group, check, tool) == ("cpp", "cpp-06", "sg") else (0, 1)
+
+
+def search(argv, cwd, env=None, allowed=(0, 1)):
     result = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True)
-    # ast-grep rejects the deliberately invalid cpp-06 pattern with exit 8.
+    if result.returncode not in allowed:
+        raise RuntimeError((argv, "unexpected exit", result.returncode, result.stderr[:300]))
     structural = argv[0] == "ast-grep" or argv[1] == "ast"
-    if result.returncode not in ((0, 1, 8) if structural else (0, 1, 2)):
-        raise RuntimeError((argv, result.returncode, result.stderr[:300]))
     if not structural and "--json" in argv:
         result.stdout = grep_json(result.stdout, argv[0] == "rg")
     return result
 
 
-def output(argv, cwd, env, tool):
+def output(argv, cwd, env, tool, allowed):
     """rg: the sorted lines. sg: every record with all of its fields, sorted. And the exit code."""
-    done = search(argv, cwd, env)
+    done = search(argv, cwd, env, allowed)
     if tool == "rg":
         return done.returncode, sorted(done.stdout.split(b"\n"))
     return done.returncode, sorted(json.dumps(json.loads(line), sort_keys=True) for line in done.stdout.splitlines())
 
 
-def same(tool, args, cwd, env):
+def same(tool, args, cwd, env, allowed):
     base, ng = (["rg", "-n", *args], [NG, "grep", *args]) if tool == "rg" else (["ast-grep", *args, "--json=stream"], [NG, "ast", *args, "--json=stream"])
-    a, b = output(base, cwd, env, tool), output(ng, cwd, env, tool)
+    a, b = output(base, cwd, env, tool, allowed), output(ng, cwd, env, tool, allowed)
     matches = len(a[1]) - (tool == "rg")  # the last line ends with \n
     ordered = None
     if tool == "rg":  # in one order the two can be compared byte for byte
@@ -125,7 +129,7 @@ def main():
             if not only.search(check):
                 continue
             env = {**os.environ, **extra}
-            verdict, expected = same(tool, args, cwd, env)
+            verdict, expected = same(tool, args, cwd, env, statuses(group, check, tool))
             row = {"group": group, "id": check, "tool": tool, "args": args, **verdict}
             samples, row["first"] = rounds_of(n, tool, args, cwd, env, expected), None
             ratios = compare(samples)

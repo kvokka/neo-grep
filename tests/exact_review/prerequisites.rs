@@ -1,19 +1,11 @@
 //! A blocked assertion must fail the test that needed it.
 
+use crate::common::denied;
 use std::fs;
-use std::io::{ErrorKind, Result};
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 
 pub(super) const TERMINAL: &str = "Install util-linux script on PATH with -qec support and allow a pseudo-terminal";
-
-pub(super) fn denied<T>(result: Result<T>) {
-    assert_eq!(
-        result.err().map(|e| e.kind()),
-        Some(ErrorKind::PermissionDenied),
-        "Run as an unprivileged user on a filesystem that enforces mode 000"
-    );
-}
 
 #[test]
 #[should_panic(expected = "Run as an unprivileged user")]

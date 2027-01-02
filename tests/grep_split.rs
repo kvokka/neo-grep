@@ -125,20 +125,36 @@ fn prints_in_path_order() {
     }
 }
 
+#[test]
+#[should_panic(expected = "Run as an unprivileged user")]
+fn closed_pipe_rejects_a_readable_file() {
+    check_pipe(0o600);
+}
+
+#[test]
+#[should_panic(expected = "Run as an unprivileged user")]
+fn closed_pipe_rejects_a_missing_file() {
+    common::denied(std::fs::read(Fixture::new("missing").root.join("last")));
+}
+
 /// When nobody reads on, the rest is not searched. The last file would be an error.
 #[test]
 fn a_closed_pipe_stops_the_search() {
+    check_pipe(0o000);
+}
+
+fn check_pipe(mode: u32) {
     let fixture = Fixture::new("pipe");
     for i in 0..300 {
         fixture.write(&format!("{i:03}"), "a needle in a line\n".repeat(5_000));
     }
     fixture.write("last", "needle\n").index();
     let last = fixture.root.join("last");
-    std::fs::set_permissions(&last, std::fs::Permissions::from_mode(0o000)).unwrap();
-    if std::fs::read(&last).is_ok() {
-        return; // root reads everything
-    }
-    assert_eq!(fixture.ng(&["needle"]).output.code, Some(2));
+    std::fs::set_permissions(&last, std::fs::Permissions::from_mode(mode)).unwrap();
+    common::denied(std::fs::read(&last));
+    let full = fixture.ng(&["needle"]);
+    assert_eq!(full.output.code, Some(2));
+    assert!(full.stderr.contains("last"), "{}", full.stderr);
     let mut command = fixture.command(env!("CARGO_BIN_EXE_ng"), "");
     let mut child = command.args(["grep", "needle"]).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     child.stdout.take().unwrap().read_exact(&mut [0; 100]).unwrap();

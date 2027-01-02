@@ -14,6 +14,7 @@ An adapter has the same shape as in bench.py: (repo_path, query, top_k) -> ranke
 """
 
 import argparse
+from contextlib import contextmanager, nullcontext
 import json
 import math
 import os
@@ -55,16 +56,21 @@ SPAN_METRICS = (*METRICS, "r100L", "cov5")
 # ---------------------------------------------------------------- adapters
 
 
+@contextmanager
 def _zvec(preview):
-    """Through the daemon of zg."""
-    search = bench._zvec(preview, lambda repo: repo.with_name(repo.name + "-zg") if repo.parent == HELDOUT else ZG_TREE, "server")
+    data = EXP / "_data"
+    with bench.daemon.server(data / "zg-install/node_modules/.bin/zg", data / "zg-models") as server:
+        def tree(repo):
+            return repo.with_name(repo.name + "-zg") if repo.parent == HELDOUT else ZG_TREE
 
-    def daemon_rss_mb():
-        pid = subprocess.run(["pgrep", "-f", "zg.*--server run"], capture_output=True, text=True).stdout.split()[0]
-        return int(re.search(r"VmHWM:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())[1]) / 1024
+        search = bench._zvec(preview, tree, "server", server)
 
-    search.rss_mb = daemon_rss_mb
-    return search
+        def peak(pid):
+            return int(re.search(r"VmHWM:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())[1]) / 1024
+
+        search.fail_fast = True
+        search.rss_mb = lambda: server.sample(peak)
+        yield search
 
 
 ADAPTERS = {
@@ -158,6 +164,8 @@ def evaluate(search, root, queries=None):
         try:
             hits, error = search(root, q["query"], K), None
         except Exception as e:  # a crashing tool scores 0 on that query, the run goes on
+            if getattr(search, "fail_fast", False):
+                raise
             hits, error = [], str(e)[:300]
         ms = (time.perf_counter() - started) * 1000
         rows.append({"id": q["id"], "class": q["class"], "query": q["query"], "ms": round(ms, 2),
@@ -192,22 +200,23 @@ def cmd_run(args):
     head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if head != commit:
         sys.exit(f"{root} is not at {commit[:10]} (run `uv run t3.py sync`)")
-    search = ADAPTERS[args.tool]()
-    started = time.perf_counter()
-    search(root, "warm up the index", K)  # the first call builds the index or loads it
-    first_s = time.perf_counter() - started
-    rows, summary = evaluate(search, root, load_queries(queries))
-    rss = getattr(search, "rss_mb", None)
-    usage = {w: resource.getrusage(w).ru_maxrss / 1024 for w in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)}
-    lat = sorted(r["ms"] for r in rows)
-    cost = {
-        "first_call_s": round(first_s, 2),
-        "p50_ms": round(statistics.median(lat), 1),
-        "p95_ms": round(lat[int(len(lat) * 0.95)], 1),
-        # in-process tools: this process; CLI tools: the largest child; daemon: the daemon
-        "peak_rss_mb": round(rss() if rss else usage[resource.RUSAGE_SELF if args.tool in ("semble", "semble-all") else resource.RUSAGE_CHILDREN]),
-        "errors": sum("error" in r for r in rows),
-    }
+    adapter = ADAPTERS[args.tool]()
+    with adapter if args.tool.startswith("zvec-grep") else nullcontext(adapter) as search:
+        started = time.perf_counter()
+        search(root, "warm up the index", K)  # the first call builds the index or loads it
+        first_s = time.perf_counter() - started
+        rows, summary = evaluate(search, root, load_queries(queries))
+        rss = getattr(search, "rss_mb", None)
+        usage = {w: resource.getrusage(w).ru_maxrss / 1024 for w in (resource.RUSAGE_SELF, resource.RUSAGE_CHILDREN)}
+        lat = sorted(r["ms"] for r in rows)
+        cost = {
+            "first_call_s": round(first_s, 2),
+            "p50_ms": round(statistics.median(lat), 1),
+            "p95_ms": round(lat[int(len(lat) * 0.95)], 1),
+            # in-process tools: this process; CLI tools: the largest child; daemon: the daemon
+            "peak_rss_mb": round(rss() if rss else usage[resource.RUSAGE_SELF if args.tool in ("semble", "semble-all") else resource.RUSAGE_CHILDREN]),
+            "errors": sum("error" in r for r in rows),
+        }
     out = Path(args.out) if args.out else bench.RESULTS_DIR / f"t3-{args.tool}-{args.scope}.json"
     out.write_text(json.dumps({"tool": args.tool, "scope": args.scope, "cost": cost, "summary": summary, "queries": rows}, indent=1) + "\n")
     print_tables([out])

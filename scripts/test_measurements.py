@@ -28,7 +28,7 @@ exit "${STATUS:-0}"
 """
 
 
-class Measurements(TimedCase):
+class MeasurementFixture(TimedCase):
     def setUp(self):
         super().setUp()
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -80,6 +80,8 @@ class Measurements(TimedCase):
         self.assertEqual((folder / "linked").readlink(), Path("dir"))
         self.assertFalse(list((folder / "dir").iterdir()))
 
+
+class Measurements(MeasurementFixture):
     def test_cold_builds(self):
         self.protect(self.tree)
         caller = self.home / "caller"
@@ -119,32 +121,6 @@ class Measurements(TimedCase):
             self.assertIn("index" if env.get("STATUS") is None else "spawn", log)
             self.assertEqual(len(self.jobs.read_text().splitlines()), int(bool(env)))
             self.assertFalse(list(self.cache.glob("text.*")))
-
-    def test_accuracy(self):
-        self.protect(self.tree)
-        (self.home / "repo").mkdir()
-        self.program("uv", """
-if [ "$2" = python ]; then echo "$HOME/repo"; exit "${FAIL_LIST:-0}"; fi
-echo "$2 $NG_INDEX_DIR" >> "$HOME/jobs"
-""")
-        self.program("python3", "exit 0")
-        for experiment, name in ((FIRST, "047r"), (FINAL, "049")):
-            cache = self.x / "_cache" / name
-            cache.mkdir(exist_ok=True)
-            self.program(cache / "ng", 'echo "$* $NG_INDEX_DIR" >> "$HOME/jobs"; exit "${CODE:-0}"')
-            self.protect(cache / "idx-acc-memory")
-            (cache / "idx-acc-index").symlink_to(self.tree)
-            for env in ({}, {"FAIL_LIST": "12"}, {"CODE": "2"}):
-                self.jobs.write_text("")
-                self.invoke("sh", self.x / experiment / "accuracy.sh", self.x, ok=not env, **env)
-                jobs = self.jobs.read_text().splitlines()
-                self.assertEqual(len(jobs), 2 if "FAIL_LIST" in env else 3 if env else 6)
-                if not env:
-                    self.assertNotEqual(jobs[0].split()[-1], jobs[-1].split()[-1])
-                self.preserved(cache / "idx-acc-memory")
-                self.preserved(self.tree)
-                self.assertTrue((cache / "idx-acc-index").is_symlink())
-                self.assertFalse(list(cache.glob("accuracy.*")))
 
     def test_rss_copy(self):
         self.protect(self.tmp)
@@ -236,6 +212,50 @@ echo "$PWD" >> "$HOME_LOG"
                 self.assertIn("DIFF seed 123", log)
                 self.assertNotIn(str(self.tmp), log)
                 self.assertFalse(list(self.tmp.iterdir()))
+
+    def test_fuzzer_failures(self):
+        # Seed 2 names several files behind a byte order mark. Seed 4
+        # includes the slow multiline anchor. Inject timeouts at exec.
+        named = self.x / "050-named-files/fuzz_named.py"
+        big = self.x / "048-named-paths/fuzz_big.py"
+        regular = self.x / "015-exact-path-fixes/fuzz.py"
+        ng = self.cache / "ng"
+        inject = """
+import os, runpy, subprocess, sys
+execute = subprocess.run
+def run(cmd, **kwargs):
+    if cmd[0] == "rg" and (os.environ["FAULT"] == "all" or "-U" in cmd and "^" in cmd):
+        raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+    return execute(cmd, **kwargs)
+subprocess.run = run
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+runpy.run_path(sys.argv[0])
+"""
+        log = self.invoke(sys.executable, "-c", inject, named, ng, "4", "1", FAULT="anchor")
+        self.assertIn("skipped 1", log)
+        self.assertIn("rg -U ^ timeout", log)
+        for worker in (named, big, regular):
+            args = (worker, ng, "4", "1")
+            self.assertIn("unexpected timeout", self.invoke(sys.executable, "-c", inject, *args, FAULT="all", ok=False))
+            self.program("rg", "exit 127")
+            self.assertIn("unexpected exit 127", self.invoke(sys.executable, *args, ok=False))
+            self.program("rg", "exit 0")
+            self.assertIn("no completed comparisons", self.invoke(sys.executable, worker, ng, "4", "0", ok=False))
+        for worker, seed, retry, group in ((named, "2", '-n -H', '*--sort*'), (big, "123", '-g', '*')):
+            # Force a difference only on the multi-file request.
+            self.program("rg", f"""
+case "$*" in *"{retry}"*) exit 17 ;; esac
+case "$*" in
+    {group}) case "$*" in *" a"|*" b"|*" c"|*" d"|*" ./a") ;; *) echo group ;; esac ;;
+esac
+""")
+            log = self.invoke(sys.executable, worker, ng, seed, "1", ok=False)
+            self.assertIn("unexpected exit 17", log)
+            self.assertNotIn("ok ", log)
+        self.program("rg", "exit 2")
+        self.program(ng, 'if [ "$1" = grep ]; then exit 2; fi')
+        self.assertIn("exit codes [0, 0, 60]", self.invoke(sys.executable, regular, ng, "33", "1"))
 
     def queries(self, tool):
         suite = self.x / "003-exact-structural-baselines"
@@ -337,12 +357,49 @@ exit "${STATUS:-0}"
         self.program(self.cache / "ng", 'exit "$BASE"')
         self.invoke(*args, CODE="1", BASE="1")
 
+    def test_missing_input(self):
+        suite = self.queries("rg")
+        (suite / "queries.tsv").write_text("id\ttool\tcategory\targs\nmissing\trg\tsample\tneedle absent.txt\n")
+        for exe, key in (("rg", "BASE"), (self.cache / "ng", "CAND")):
+            self.program(exe, f"""
+case "$*" in
+    --version) exit 0 ;;
+    *--sort*) exit "${{SORT:-0}}" ;;
+    *absent.txt*) exit "${{{key}:-0}}" ;;
+esac
+""")
+        self.program("ast-grep", "exit 0")
+        self.program("hyperfine", """
+if [ "$1" = --version ]; then exit 0; fi
+while [ "$1" != --export-json ]; do shift; done
+row='{"measurements":[{"time_wall_clock":{"value":1},"time_user":{"value":1},"time_system":{"value":1},"memory_peak_resident":{"value":1},"exit_code":2}]}'
+echo '{"results":['"$row"','"$row"']}' > "$2"
+""")
+        self.program(self.cache / "bin/spawn", 'echo "1 1 1024 2"')
+        measure = (sys.executable, self.first / "measure.py", self.cache / "out.json", "1", "suite")
+        for base, cand in (("2", "2"), ("2", "0"), ("0", "2")):
+            env = dict(BASE=base, CAND=cand, SORT="2")
+            self.assertIn("failed (2)", self.invoke("bash", suite / "run.sh", "missing", NG_RG=self.env["NG"], ok=False, **env))
+            self.assertIn("absent.txt", self.invoke(*measure, ok=False, **env))
+        self.assertIn("--sort", self.invoke(*measure, SORT="2", ok=False))
+        self.assertIn("inconsistent measurement", self.invoke("bash", suite / "run.sh", "missing", NG_RG=self.env["NG"], ok=False))
+
     def test_stable_checks(self):
         self.queries("sg")
         self.program("ast-grep", 'exit "${BASE:-0}"')
         self.program(self.cache / "ng", 'exit "${CODE:-0}"')
         args = (sys.executable, self.x / FINAL / "stable.py", "2", "suite")
-        self.invoke(*args, BASE="8", CODE="8")
+        self.assertIn("8", self.invoke(*args, BASE="8", CODE="8", ok=False))
+        cpp = self.x / "039-ast-cpp/cpp.jsonl"
+        cpp.parent.mkdir()
+        rows = (EXPERIMENTS / "039-ast-cpp/cpp.jsonl").read_text().splitlines()
+        cpp.write_text(next(line for line in rows if json.loads(line)["id"] == "cpp-06") + "\n")
+        self.assertIn("cpp-06 bytes equal", self.invoke(*args[:-1], "cpp", BASE="8", CODE="8"))
+        self.invoke(*args[:-1], "cpp", ok=False)
+        self.program(self.cache / "bin/spawn", 'echo "1 2 3072 8"')
+        measure = (sys.executable, self.first / "measure.py", self.cache / "out.json", "1", "cpp")
+        self.assertIn("cpp-06", self.invoke(*measure, BASE="8", CODE="8"))
+        self.invoke(*measure, BASE="8", CODE="1", ok=False)
         log = self.invoke(*args, CODE="1", ok=False)
         self.assertIn("DIFFERENT", log)
         self.assertIn("last", log)

@@ -30,6 +30,9 @@ finish() {
       echo "${labels[i]} failed ($code)" >&2
       cat "$work/$i" >&2 || :
       failed=1
+    elif ! summary=$(tail -n 1 "$work/$i") || [[ ! $summary =~ ^ok[[:space:]][1-9][0-9]*[[:space:]] ]]; then
+      echo "${labels[i]}: no completed comparisons" >&2
+      failed=1
     else
       echo "${labels[i]}"
       tail -n "$1" "$work/$i" || failed=1

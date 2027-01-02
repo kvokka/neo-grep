@@ -11,8 +11,11 @@ import tempfile
 import tomllib
 
 from docs.test_examples import HostCopy, TimedCase, blocks, load_tests
+from scripts.test_accuracy import Accuracy
 from scripts.test_batches import Batches
 from scripts.test_comparison import Comparison
+from scripts.test_daemon import Daemon
+from scripts.test_hooks import Hooks
 from scripts.test_measurements import Measurements
 from scripts.test_stages import Stages
 from scripts.test_stand import Stand

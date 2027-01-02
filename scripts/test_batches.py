@@ -24,6 +24,10 @@ MODES = [
     "ends", "ends", "ends hidden", "ends absolute", "ends ignored", "hidden absolute ignored",
 ]
 CARGO = """
+if [ -n "$NG_REFERENCE_DIR" ]; then
+    echo export > "$NG_REFERENCE_DIR/ng.kdl"
+    echo schema > "$NG_REFERENCE_DIR/tools.json"
+fi
 echo "cargo $* rounds=${NG_FUZZ_ROUNDS-}" >> "$HOME/jobs"
 echo 'test result: ok. 1 passed'
 if [ "$FAIL" = "$3" ]; then
@@ -103,7 +107,7 @@ class Batches(TimedCase):
                 for i in range(9)
             ]
 
-    def equality(self, number, fail="", detail="worker diagnostic"):
+    def equality(self, number, fail="", detail="worker diagnostic", empty=False):
         script = self.x / CASES[number][0] / "equality.sh"
         ng = {47: self.x / "_cache/047r/ng", 49: self.x / "_cache/049/ng"}.get(number, self.home / "ng")
         argument = self.x if number in (47, 49) else ng
@@ -113,6 +117,12 @@ class Batches(TimedCase):
             "PATH": f"{self.home}:/usr/bin:/bin", "HOME": str(self.home),
             "FAIL": fail, "DETAIL": detail, "EVENTS": str(writer),
         }
+        caller = self.home / "caller"
+        caller.mkdir()
+        original = {} if empty else {"ng.kdl": b"command", "tools.json": b"schema"}
+        for name, data in original.items():
+            (caller / name).write_bytes(data)
+        env["NG_REFERENCE_DIR"] = str(caller)
         output = self.enterContext(tempfile.TemporaryFile())
         batches = list(self.batches(number, ng))
         for batch in batches:
@@ -152,6 +162,8 @@ class Batches(TimedCase):
                 process.wait(timeout=5)
         output.seek(0)
         log = output.read().decode()
+        if number == 49:
+            self.assertEqual({p.name: p.read_bytes() for p in caller.iterdir()}, original)
         if launched:
             self.assertCountEqual((self.home / "finished").read_text().splitlines(), launched, log)
             self.assertEqual(log.count("ok 100 indexed 5"), len(launched) - launched.count(fail), log)
@@ -178,6 +190,9 @@ class Batches(TimedCase):
             f"{self.x}/047-final-measurement/repro033.py",
             f"{self.x}/046-astra-review-2/repro.py",
         ])
+
+    def test_049_empty_reference_directory(self):
+        self.equality(49, empty=True)
 
     def test_050(self):
         self.equality(50)
@@ -223,3 +238,53 @@ class Batches(TimedCase):
         self.assertIn("worker diagnostic", log)
         self.assertIn("named", log)
         self.assertIn("seed 44500000", log)
+
+    def test_worker_evidence(self):
+        for folder in ("015-exact-path-fixes", "048-named-paths", "050-named-files"):
+            (self.x / folder).mkdir(exist_ok=True)
+            for source in (EXPERIMENTS / folder).glob("*.py"):
+                shutil.copy(source, self.x / folder)
+        # The scheduling tests above cover every seed. Run one real worker
+        # per entry point here, with one round and cheap search commands.
+        import sys
+        (self.home / "python3").write_text("""#!/bin/sh
+case "$1" in */repro*.py) exit 0 ;; esac
+if [ "$3" != "$SEED" ]; then echo "ok 10 skipped 0"; exit; fi
+if [ "$FAULT" = silent ]; then exit 0; fi
+if [ "$FAULT" = zero ]; then echo "ok 0 skipped 1"; exit 0; fi
+script=$1 ng=$2 seed=$3
+shift 4
+exec "$PYTHON" -B "$script" "$ng" "$seed" 1 "$@"
+""")
+        (self.home / "rg").write_text("""#!/bin/sh
+if [ "$1" = --version ]; then echo ripgrep; exit; fi
+ulimit -c 0
+if [ "$FAULT" = skipped ] || { [ "$FAULT" = some ] && [ ! -e "$FLAG" ]; }; then
+    touch "$FLAG"
+    echo 'thread main panicked at grep-matcher-0.1.10/src/lib.rs:82: assertion failed: start <= end' >&2
+    kill -ABRT $$
+fi
+if [ "$FAULT" = signal ] && [ -e "$FLAG" ]; then kill -TERM $$; fi
+touch "$FLAG"
+""")
+        for number, seed in ((47, 9000000), (48, 1000), (49, 11000000), (50, 40000000)):
+            script = self.x / CASES[number][0] / "equality.sh"
+            ng = {47: self.x / "_cache/047r/ng", 49: self.x / "_cache/049/ng"}.get(number, self.home / "ng")
+            ng.write_text("#!/bin/sh\nexit 0\n")
+            ng.chmod(0o700)
+            for fault in ("skipped", "signal", "some", "silent", "zero"):
+                with self.subTest(number=number, fault=fault):
+                    env = dict(HOME=str(self.home), PATH=f"{self.home}:/usr/bin:/bin", SEED=str(seed), PYTHON=sys.executable,
+                               FAULT=fault, FLAG=str(self.home / f"seen-{number}-{fault}"))
+                    run = subprocess.run(["sh", script, self.x if number in (47, 49) else ng], cwd=self.home, env=env,
+                                         capture_output=True, text=True, timeout=20)
+                    log = run.stdout + run.stderr
+                    self.assertEqual(run.returncode == 0, fault == "some", log)
+                    self.assertIn(str(seed), log)
+                    if fault in ("skipped", "some"):
+                        self.assertIn("grep-matcher", log)
+                        self.assertNotIn("ok 0 ", run.stdout)
+                    if fault == "signal":
+                        self.assertIn("signal", log)
+                    if fault in ("silent", "zero"):
+                        self.assertIn("no completed comparisons", log)

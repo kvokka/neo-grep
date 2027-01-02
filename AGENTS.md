@@ -79,8 +79,10 @@ then both [recovery checks](docs/install.md#check-index-recovery) in `RECOVERY`.
 Follow the [offline check](docs/install.md#check-offline-use). If the host denies a network namespace,
 run the printed `nono run` command from the host shell. Leave offline use unverified if you can’t confirm isolation.
 
-Exit the test shells and [save the results](docs/install.md#save-the-results) before cleanup.
-Cleanup deletes the disposable checkout, profile, and search files.
-Run the printed `CLEANUP` block on the host and check the saved file’s checksum again.
-After an interruption, repeat the block. To discard a partial start, run `mise run stand:down`
-with the same ID and state directory.
+Exit the test shells and [save the results](docs/install.md#save-the-results).
+In [managed QA](docs/install.md#workflow-cleanup), stop after `SAVE`. Keep the original checksum and path
+for the supervisor to verify the surviving record after the workflow removes the profile.
+For [manual cleanup](docs/install.md#manual-cleanup), run the printed `CLEANUP` block on the host.
+It deletes the disposable checkout, profile, and search files. Repeat it after an interruption.
+Run the checksum block from `SAVE` through `VERIFY` and check for `OK` on `run.txt`.
+To discard a partial start, run `mise run stand:down` with the same ID and state directory.

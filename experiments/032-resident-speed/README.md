@@ -209,6 +209,9 @@ galaxy: load 2.6 to 1.3
 
 ## Files
 
+For a new run, use the [server setup and retry steps](../bench/README.md#zvec-grep-server).
+Use a separate checkout and copies of the trees for each job. The tables above describe the archived run.
+
 | file | what |
 | --- | --- |
 | `speed.py` | all measurements, on top of `resident.py` of 030 |

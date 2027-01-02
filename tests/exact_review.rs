@@ -287,7 +287,7 @@ fn finding_12_a_build_with_a_hole_is_not_published() {
     f.write("d/f", "needle\n").write("keep", "abc\n");
     let mode = |mode| fs::set_permissions(f.root.join("d"), fs::Permissions::from_mode(mode)).unwrap();
     mode(0o000);
-    prerequisites::denied(fs::read_dir(f.root.join("d")));
+    common::denied(fs::read_dir(f.root.join("d")));
     check_refused(&f, "Permission denied");
     assert!(!fs::read_dir(f.index_dir()).unwrap().any(|f| f.unwrap().path().extension().is_some_and(|e| e == "idx")));
     assert_eq!(f.ng(&["needle"]).output.code, Some(2), "ripgrep fails on the directory too");
@@ -296,7 +296,7 @@ fn finding_12_a_build_with_a_hole_is_not_published() {
     f.index();
     check(&f, &["needle"], &["d/f:1:needle"]);
     mode(0o000);
-    prerequisites::denied(fs::read_dir(f.root.join("d")));
+    common::denied(fs::read_dir(f.root.join("d")));
     assert_eq!(f.ng(&["needle"]).output.code, Some(2), "the index must not hide the error");
     mode(0o755);
     f.index();
@@ -405,7 +405,7 @@ fn finding_19_errors_do_not_hide_results() {
     check_in(&f, "", &["-g", "*.nothing", "abc"], 2, &[]);
 
     fs::set_permissions(f.root.join("f"), fs::Permissions::from_mode(0o000)).unwrap();
-    prerequisites::denied(fs::read(f.root.join("f")));
+    common::denied(fs::read(f.root.join("f")));
     check_in(&f, "", &["abc"], 2, &["d/f:1:abc"]);
     check_in(&f, "", &["absent"], 2, &[]);
     f.index();

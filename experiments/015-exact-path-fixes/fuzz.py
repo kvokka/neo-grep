@@ -14,6 +14,9 @@ import signal
 import tempfile
 import os, random, shutil, subprocess, sys, re, time
 
+from oracle import Oracle
+
+oracle = Oracle()
 N = sys.argv[1]
 seed0 = int(sys.argv[2])
 rounds = int(sys.argv[3])
@@ -125,7 +128,9 @@ E = env()
 
 
 def run(p, a, cwd, **more):
-    r = subprocess.run(p + a, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, env=E | more)
+    r = oracle.search(s, p, a, cwd, E | more, compare_errors=True)
+    if r is None:
+        return None
     # The run time, and the summary record, which `ng` does not print.
     out = re.sub(rb'"elapsed":{[^}]*}', b"", re.sub(rb'{[^\n]*"elapsed_total":[^\n]*\n', b"", r.stdout))
     lines = re.split(rb"(?<=[\n\0])", out)
@@ -274,8 +279,8 @@ for s in range(seed0, seed0 + rounds):
                 cwd = R.choice([base, base + "/up", base + "/home"])
             a = args(R, root, cwd)
             r = run(["rg", "-n"], a, cwd)
-            if r[1] < 0:
-                continue  # ripgrep 16 panics on `-m 1 -C 2 -v` in a file larger than its buffer, and `ng` too
+            if r is None:
+                continue
             for more in {}, {"NG_NO_INDEX": "1"}:
                 g = run([N, "grep"], a, cwd, **more)
                 tot += 1
@@ -294,4 +299,4 @@ for s in range(seed0, seed0 + rounds):
                     print("  ng says", [l for l in g[2].split(b"\n") if b"trace" not in l][:3])
                     sys.exit(1)
 scratch.cleanup()
-print("ok", tot, "indexed", idx, "with --hidden", idx_hidden, "with -u", idx_ignored, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)
+oracle.finish(tot, "indexed", idx, "with --hidden", idx_hidden, "with -u", idx_ignored, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)

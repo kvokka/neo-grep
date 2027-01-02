@@ -178,6 +178,9 @@ tried and gains nothing.
 
 ## Files
 
+For a new run, use the [server setup and retry steps](../bench/README.md#zvec-grep-server).
+Use a separate checkout and copies of the trees for each job. The tables above describe the archived run.
+
 | file | what |
 | --- | --- |
 | `resident.py` | all measurements, on top of `cost.py` of 029; its docstring has the commands |

@@ -375,12 +375,25 @@ Run [rss.sh](rss.sh) in the cache after those stages. Keep the cache and tempora
 t3code. Allow room for two copies of each semantic tree. Keep a completed directory until every
 reader has finished. Use separate checkouts for simultaneous result sets.
 
-The accuracy jobs, named files, fresh executable copy, and each fuzz worker use disposable space.
-The commands stop on setup, copy, build, or measurement errors. Check the named stage’s log or
-the worker’s seed, mode, and output. An unsuccessful batch waits for all its children and fails.
-A search with no matches or the invalid pattern in cpp-06 can give the same nonzero status on both sides.
-A timing sample must agree with the reference status. A difference in answers fails the comparison
-after the table. File and key order still follow the rules of the individual comparisons.
+For experiments 047 through 050, use a new result directory or disposable checkout after a failure.
+Check the named stage’s log and repeat that stage with the same inputs. Leave other jobs’ files and
+servers alone. See [server setup](../bench/README.md#zvec-grep-server) for bind conflicts and retries.
+
+- Run `accuracy.sh "$X"` on settled trees. Memory searches set `NG_NO_INDEX=1`. Indexed searches
+  unset it even if the caller supplied an empty value or `0`. Each tree has its own fresh index.
+  Require a successful read on every query, no walk or late error, and agreement with the stored
+  queries and scores. Check the cache logs and rebuild through the launcher after a failure.
+- For `equality.sh`, use an unprivileged account on a filesystem that enforces mode 000.
+  A readable last file invalidates the closed-pipe check. Experiment 049 ignores `NG_REFERENCE_DIR`
+  in both release test runs. Use the command reference generator for intentional exports.
+- Check each fuzz worker’s seed, modes and final `ok` count. Skips list ripgrep’s `grep-matcher`
+  assertion or the multiline `-U ^` timeout separately. A skipped case proves no agreement.
+  Unexpected failures and workers without completed comparisons fail the batch after its children finish.
+  Repeat a failure with the logged seed and modes. The regular worker also compares errors on generated paths.
+- For timings, accept exit 0 or 1 (no match). Only the invalid structural pattern `cpp-06` requires
+  exit 8 on both sides. Each sample must match the reference status. A difference in answers fails
+  the comparison. File and key order follow the rules of the individual comparisons.
+
 With the archived 047 binary, the suite now fails on the order of `labels` in sg16 and sg17.
 [Experiment 049](../049-final-measurement-2/README.md) records the fix.
 The published measurements above predate these checks.

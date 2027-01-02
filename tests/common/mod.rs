@@ -10,6 +10,17 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+/// # Panics
+/// Fails the prerequisite unless the operating system refused access.
+#[track_caller]
+pub fn denied<T>(result: std::io::Result<T>) {
+    assert_eq!(
+        result.err().map(|e| e.kind()),
+        Some(std::io::ErrorKind::PermissionDenied),
+        "Run as an unprivileged user on a filesystem that enforces mode 000"
+    );
+}
+
 pub struct Fixture {
     dir: tempfile::TempDir,
     pub root: PathBuf,

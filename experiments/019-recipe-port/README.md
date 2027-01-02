@@ -172,7 +172,7 @@ From `experiments/bench`, with `BENCH_REPOS` at the benchmark repositories and `
 | `HF_HUB_OFFLINE=1 mise x -- uv run --with snowballstemmer python ../019-recipe-port/reference.py bench` | every stage of recipe.py for all queries, and the stems, in `_cache/019` (3 min, under the heavy lock). `fixture ../../tests/recipe` rewrites the expected values of the fixture |
 | `cargo test --release -- --ignored --nocapture benchmark_trees` (in the root) | phase A against that |
 | `cargo test --release -- --ignored benchmark_queries`, then `mise x -- uv run python ../019-recipe-port/compare.py [ours\|ours-hidden]` | phases B and C |
-| `mise x -- uv run --with numpy python ../019-recipe-port/interval.py A B` | intervals between two directories of `benchmark_queries` |
+| `mise x -- python ../019-recipe-port/interval.py A B` | intervals between two directories of `benchmark_queries` |
 | `python3 ../019-recipe-port/cost.py OLD NEW DIR [FILE]` | the cost table |
 
 The reference top 10 of 017 is `_cache/017/recipe-top10.json`. The new run of recipe.py that the tables use gives the same NDCG to four
@@ -192,9 +192,14 @@ Stop on failure. The two selections each need one passing test.
 ```sh
 mise x -- flock experiments/_cache/heavy.lock cargo test --locked --release --bin ng benchmark_trees -- --ignored --nocapture
 mise x -- flock experiments/_cache/heavy.lock cargo test --locked --release --bin ng benchmark_queries -- --ignored --nocapture
+```
+
+Run the following only in a checkout whose exporter writes checksums.
+
+```sh
 cd experiments/bench
-mise x -- uv run python ../019-recipe-port/compare.py ours
-mise x -- uv run python ../019-recipe-port/compare.py ours-hidden
+mise x -- python ../019-recipe-port/compare.py ours
+mise x -- python ../019-recipe-port/compare.py ours-hidden
 ```
 
 Check all 63 semble names from `bench/data/repos.json` plus t3code. For each mode require 1,251 semble
@@ -208,3 +213,24 @@ On the candidate, starting the export invalidates `queries.sha256`. The exporter
 results and publishes the checksums after both modes finish. Both scorer commands verify both modes and
 the references. A missing or stale file, an interrupted export, or a changed input requires a fresh export.
 Leave unrelated files in place. Fix missing references at the source before retrying.
+
+## Pair two verified exports
+
+From `experiments/bench`, set `A` and `B` to the absolute paths of two complete export roots.
+Each needs its own `queries.sha256`, `reference`, `ours` and `ours-hidden`. Pass the mode directories.
+
+```sh
+mise x -- python ../019-recipe-port/interval.py "$A/ours" "$B/ours"
+mise x -- python ../019-recipe-port/interval.py "$A/ours" "$B/ours-hidden"
+```
+
+The table gives B minus A on dev, test and all. Both commands check every stage and query position,
+including repeated questions, in both modes and the references at each root. Wait for writers to finish.
+After a failure, regenerate the affected export and retry. Never copy or invent checksums.
+The exporter at `c93e7fd` wrote none, so use only the fresh files, counts and order checks above
+for that separate base comparison. Neither scorer accepts its exports.
+
+The paired bootstrap still takes 5,000 draws with replacement, sampling semble repositories and then
+their queries, or t3code queries directly. It uses Python’s standard library so the required checks can
+run without NumPy. Seed 0 gives a different sequence from NumPy’s `default_rng(0)`. The point estimates
+use the same differences, but interval endpoints can change. Keep archived intervals with their original run.

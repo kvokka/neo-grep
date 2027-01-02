@@ -35,7 +35,7 @@ count() { # label tool command
   code=0
   if [[ $2 == sg ]]; then cmd+=" --json=stream"; fi
   eval "$cmd" </dev/null > "$tmp/raw" || code=$?
-  if ((code > 2)) && [[ $2 != sg || $code != 8 ]]; then echo "$id: $cmd failed ($code)" >&2; exit "$code"; fi
+  if ((code > 1)); then echo "$id: $cmd failed ($code)" >&2; exit "$code"; fi
   if [[ $2 == sg ]]; then norm=$(sg_norm < "$tmp/raw" | LC_ALL=C sort)
   else norm=$(LC_ALL=C sort "$tmp/raw"); fi
   if [[ -n $norm ]]; then n=$(wc -l <<<"$norm"); fi
@@ -54,14 +54,12 @@ tail -n +2 "$here/queries.tsv" | while IFS=$'\t' read -r id tool category args; 
   if [[ $tool == rg && $J1 == 1 ]]; then labels+=(base-j1) cmds+=("$base -j1 $args"); fi
   if [[ -n $cand ]]; then labels+=(cand) cmds+=("$cand $args"); fi
   hf=()
-  accepted=1
   for i in "${!cmds[@]}"; do
     count "${labels[$i]}" "$tool" "${cmds[$i]}"
-    if ((code > 1)); then accepted+=",$code"; fi
     hf+=(-n "${labels[$i]}" "${cmds[$i]}")
   done
   echo ">> $id ($category)" >&2
-  hyperfine -N --ignore-failure="$accepted" --style none --warmup "$WARMUP" --runs "$RUNS" --export-json "$tmp/$id.json" "${hf[@]}" \
+  hyperfine -N --ignore-failure=1 --style none --warmup "$WARMUP" --runs "$RUNS" --export-json "$tmp/$id.json" "${hf[@]}" \
     > /dev/null 2>> "$out/hyperfine.log" < /dev/null
   mv -T "$tmp/$id.json" "$out/$id.json"
 done

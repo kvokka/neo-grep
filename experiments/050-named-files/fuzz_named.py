@@ -11,6 +11,12 @@ import signal
 import tempfile
 import os, random, re, shutil, subprocess, sys
 
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "015-exact-path-fixes"))
+from oracle import Oracle
+
+oracle = Oracle()
 N, seed0, rounds, modes = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4:] or ["nul", "long"]
 
 
@@ -64,15 +70,14 @@ def content(R, mode):
 
 
 def run(p, a):
-    try:
-        r = subprocess.run(p + a, cwd=base, stdin=subprocess.DEVNULL, capture_output=True, env=E, timeout=20)
-    except subprocess.TimeoutExpired:
-        return b"", -1, b"timeout"
+    r = oracle.search(seed, p, a, base, E)
+    if r is None:
+        return None
     return re.sub(rb'"elapsed":{[^}]*}', b"", re.sub(rb'{[^\n]*"elapsed_total":[^\n]*\n', b"", r.stdout)), r.returncode, r.stderr
 
 
 count = {"pieces": 0, "pieces, a NUL byte": 0, "pieces, a long line": 0, "as mapped": 0, "whole": 0, "with output": 0, "ripgrep unlike itself": 0}
-total = skipped = 0
+total = 0
 for seed in range(seed0, seed0 + rounds):
     R = random.Random(seed)
     if os.path.exists(base):
@@ -93,12 +98,31 @@ for seed in range(seed0, seed0 + rounds):
         if len(names) > 1:
             a = ["--sort", "path", *a]
         r = run(["rg", "-n"], a)
-        if r[1] < 0:
-            skipped += 1  # ripgrep 16 panics on `-m 1 -C 2 -v`, and `-U ^` takes it minutes in some files
+        if r is None:
             continue
         g = run([N, "grep"], [x for x in a if x != "--binary"])  # `ng` has no such flag, and for a named file it changes nothing
-        total += 1
         used = set(USED.findall(g[2]))
+        same = g[:2] == r[:2]
+        if not same and len(names) > 1 and data.startswith(MARKS):
+            # ripgrep reads a file with a mark through the buffer of the thread, which a long line in the file before has made
+            # larger, and then finds the NUL byte earlier. So each file alone must show the difference.
+            rest, unlike = [x for x in a if x not in names], 0
+            for name in names:
+                x = run(["rg", "-n", "-H"], [*rest, name])
+                if x is None:
+                    break
+                y = run([N, "grep", "-H"], [x for x in rest if x != "--binary"] + [name])
+                unlike += x[:2] != y[:2]
+            if x is None:
+                continue
+            count["ripgrep unlike itself"] += 1
+            same = not unlike
+        if not same:
+            at = next((i for i, (x, y) in enumerate(zip(g[0], r[0])) if x != y), min(len(g[0]), len(r[0])))
+            print("DIFF seed", seed, mode, a, "size", len(data), "exit", g[1], r[1], "bytes", len(g[0]), len(r[0]), "from", at, used)
+            print("  ng", g[0][max(0, at - 60) : at + 100], "\n  rg", r[0][max(0, at - 60) : at + 100], "\n  rg says", r[2][:300], "\n  ng says", g[2][-300:])
+            sys.exit(1)
+        total += 1
         pieces = b"search in pieces" in used
         count["pieces"] += pieces
         count["pieces, a NUL byte"] += pieces and b"\0" in data
@@ -106,20 +130,5 @@ for seed in range(seed0, seed0 + rounds):
         count["as mapped"] += b"search as mapped" in used
         count["whole"] += not used
         count["with output"] += len(r[0]) > 0
-        if g[:2] != r[:2] and len(names) > 1 and data.startswith(MARKS):
-            # ripgrep reads a file with a mark through the buffer of the thread, which a long line in the file before has made
-            # larger, and then finds the NUL byte earlier. So each file alone must show the difference.
-            rest, unlike = [x for x in a if x not in names], 0
-            for name in names:
-                x, y = run(["rg", "-n", "-H"], [*rest, name]), run([N, "grep", "-H"], [x for x in rest if x != "--binary"] + [name])
-                unlike += x[:2] != y[:2]
-            count["ripgrep unlike itself"] += 1
-            if not unlike:
-                continue
-        if g[:2] != r[:2]:
-            at = next((i for i, (x, y) in enumerate(zip(g[0], r[0])) if x != y), min(len(g[0]), len(r[0])))
-            print("DIFF seed", seed, mode, a, "size", len(data), "exit", g[1], r[1], "bytes", len(g[0]), len(r[0]), "from", at, used)
-            print("  ng", g[0][max(0, at - 60) : at + 100], "\n  rg", r[0][max(0, at - 60) : at + 100], "\n  rg says", r[2][:300], "\n  ng says", g[2][-300:])
-            sys.exit(1)
 scratch.cleanup()
-print("ok", total, "skipped", skipped, count)
+oracle.finish(total, count)

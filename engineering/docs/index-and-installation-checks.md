@@ -20,7 +20,10 @@ gives version `0.1.0` and completion at `2027-01-02T01:00:46Z`. All line numbers
 The supervisor [checked the saved file after cleanup](#check-the-saved-bytes).
 
 Run `git diff e1371ec HEAD` in neo-grep. The diff shows one roadmap edit through `b9cfd64`.
-This review changes the confirmation, its checks, and the engineering notes.
+The review updated the confirmation, its checks, and the engineering notes.
+The [workflow cleanup paragraph](../../docs/install.md#workflow-cleanup) also records the handoff after `SAVE`.
+The operator keeps the original checksum and path. The supervisor checks the surviving record after teardown.
+[Manual operators](../../docs/install.md#manual-cleanup) clean up and check the saved file themselves.
 Repeat verification if prerequisites, steps, defaults, or expected results change.
 The [stand](../../scripts/stand.py) used a fresh profile, a local `git clone --no-local --no-checkout`,
 and `mise install --locked`. The run didn’t test a GitHub clone or plain `mise install`.

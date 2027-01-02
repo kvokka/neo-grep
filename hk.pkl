@@ -8,7 +8,10 @@ local fixtures = "tests/{fixtures,recipe}/**"
 
 local buildInputs = List(
   "build.rs", "src/**", "tests/**", ".cargo/**", "scripts/**",
-  "{Cargo,mise}.{toml,lock}", "{deny,rustfmt,tasks}.toml"
+  "{Cargo,mise}.{toml,lock}", "{deny,rustfmt,tasks}.toml",
+  "experiments/{008-lexical,017-consolidation}/golden.json",
+  "experiments/bench/data/{repos.json,annotations/*.json}",
+  "experiments/005-t3code-evalset/queries.jsonl", "experiments/047-final-measurement/indexed.py"
 )
 local guides = List("README.md", "docs/*.md", "docs/reference.py")
 
@@ -41,7 +44,11 @@ steps {
   ["project_checks"] {
     glob = List(
       ".github/workflows/**", "docs/{check.sh,check_install.py,site.sh,site.toml,test_examples.py}",
-      "README.md", "docs/install.md", "docs/.vitepress/theme/Home.vue",
+      "README.md", "docs/{install,indexes,first-search}.md", "docs/.vitepress/theme/Home.vue",
+      "docs/{index_builds,index_failures}.py", "engineering/docs/index-and-installation-checks.md",
+      "**/*.sh", "experiments/bench/*.py", "experiments/039-ast-cpp/cpp.jsonl",
+      "experiments/{003,015,019,021,029,030,032,047,048,049,050}-*/*.py",
+      "experiments/{047-final-measurement/spawn,048-named-paths/ab}.c",
       "video/*/package.json", "hk.pkl"
     )
     check = "mise run test:checks"

@@ -63,23 +63,14 @@ def deep_semble(content):
     ]
 
 
-def deep_zvec():
-    search = t3._zvec("full")
-    # zg lists no files: a file is indexed when a query limited to it returns something
-    import subprocess
-
-    env = {**os.environ, "ZVEC_GREP_HOME": str(t3.EXP / "_data/zg-home"), "ZVEC_GREP_MODE": "server"}
-    exe = str(t3.EXP / "_data/zg-install/node_modules/.bin/zg")
-
+def deep_zvec(search):
     class Files(dict):
         def __contains__(self, path):
             if path not in self.keys():
-                out = subprocess.run([exe, "--limit", "1", "-g", "/" + path, "--refresh", "off", "--color", "never", "--", "a the code"],
-                                     cwd=t3.ZG_TREE, env=env, capture_output=True, text=True).stdout
-                self[path] = out.startswith("#1 ")
+                self[path] = search.contains(path, t3.ZG_TREE)
             return self[path]
 
-    return Files(), lambda q: search(None, q, 100)
+    return Files(), lambda q: search(t3.FAIR, q, 100)
 
 
 def analyse(name, result, indexed, deep):
@@ -126,7 +117,8 @@ def analyse(name, result, indexed, deep):
 
 
 if __name__ == "__main__":
-    out = {"zvec-grep": analyse("zvec-grep", "t3-zvec-grep-fair.json", *deep_zvec())}
+    with t3._zvec("full") as search:
+        out = {"zvec-grep": analyse("zvec-grep", "t3-zvec-grep-fair.json", *deep_zvec(search))}
     for name, content in (("semble", ("code",)), ("semble-all", ("code", "docs", "config"))):
         out[name] = analyse(name, f"t3-{name}-fair.json", *deep_semble(content))
     (HERE / "failures.json").write_text(json.dumps(out, indent=1) + "\n")

@@ -410,3 +410,36 @@ fn only_builds_one_index() {
     assert_eq!(semantic_indexes(&f).len(), 1);
     assert!(search(&f, "", &["SessionStore"], &[]).is_from_index());
 }
+
+#[test]
+fn accuracy_requires_a_real_index_read() {
+    let f = Fixture::new("accuracy");
+    f.write("code.rs", "fn invoice() {}");
+    age(&f.root);
+    std::thread::sleep(Duration::from_millis(50));
+    std::fs::create_dir(f.index_dir()).unwrap();
+    let wrapper = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/047-final-measurement/indexed.py");
+    let run = |args: &[&str]| {
+        f.command("python", "")
+            .arg(&wrapper)
+            .arg(env!("CARGO_BIN_EXE_ng"))
+            .args(args)
+            .env("NG_NO_INDEX", "0")
+            .output()
+            .unwrap()
+    };
+    let build = run(&["index", "."]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let query = || run(&["search", "--json", "--", "invoice"]);
+    let answer = query();
+    assert!(answer.status.success(), "{}", String::from_utf8_lossy(&answer.stderr));
+    assert!(String::from_utf8_lossy(&answer.stdout).contains("code.rs"));
+    let cache = fs::read_dir(f.index_dir()).unwrap().next().unwrap().unwrap().path();
+    let index =
+        fs::read_dir(cache).unwrap().map(|p| p.unwrap().path()).find(|p| p.extension().unwrap() == "sem").unwrap();
+    fs::write(index, "damaged").unwrap();
+    let failed = query();
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("Unverified semantic index read"));
+    assert_eq!(failed.stdout, b"");
+}

@@ -28,7 +28,7 @@ run_029, serve_030 = cost.run, resident.serve
 
 
 def run(cmd, cwd, env, output=None, ok=(0,)):
-    if output:
+    if output or env.get("ZVEC_GREP_MODE") == "server":
         return run_029(cmd, cwd, env, output, ok)
     wall, cpu, rss, code = subprocess.run([C / "bin/spawn", *cmd], cwd=cwd, env=env, stdout=subprocess.PIPE, text=True, check=True).stdout.split()
     if int(code) not in ok:
