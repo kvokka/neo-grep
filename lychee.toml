@@ -14,7 +14,7 @@ exclude_path = [
 exclude = [
   # Git package specifications for the site and video tools have no reader page.
   # The JSON command ends the address with an escaped quote.
-  '^git[+]https://github[.]com/kvokka/kvokka-harness-plugins@[0-9a-f]{40}#subdirectory=plugins/project-video[\\]?$',
+  '^git[+]https[:]//github[.]com/kvokka/kvokka-harness-plugins@[0-9a-f]{40}#subdirectory=plugins/project-video[\\]?$',
   # Bun installs these local assets for the film build. Git omits node_modules.
   '^file[:]///.*/video/introduction/node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx/(click-soft|key-press|typing)[.]mp3$',
   '^file[:]///.*/video/introduction/node_modules/@fontsource/inter/files/inter-latin-700-normal[.]woff2$',
