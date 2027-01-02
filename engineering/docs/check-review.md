@@ -215,7 +215,7 @@ Use the retry outputs from `test_replacement_failure` in a disposable copy of th
 On Linux Arm64, `mise x -- cargo build --locked --release` succeeded in 77 seconds with the pinned files.
 The local transfer double supplied the data. This result leaves the [Linux installation record](index-and-installation-checks.md#linux-installation-records) unchanged.
 
-### Named files and JSON
+### Named files and match output
 
 On 2027-01-02 UTC, the Linux Arm64 checks compared `466d66faf7ebf28376ec8469171e67503b689be7`
 with `92092a8042d94fedad63fa331183b0c25e060d8a`. Copy `scripts/test_measurements.py` from the later revision
@@ -225,14 +225,14 @@ into a disposable copy of the earlier tree. Run this command on both.
 mise run test:checks -- -k test_named_measurements -k test_json_measurements -k test_fuzzer_mismatch
 ```
 
-The tests run the Python scripts with small held-out files and doubles for Git, the search tools and the timer.
+The tests run the Python scripts with small held-out files and doubles for Git, the search tools, and the timer.
 The earlier stage checks recorded the schedule without running those scripts.
-The three tests reported five failures on the earlier revision and passed on the later one.
+The earlier revision had five failures across three tests. All three passed on the later revision.
 
 | Input | Earlier observation | Result after the change |
 | --- | --- | --- |
-| Run one round with an existing `big` directory | `flags.py` stopped with `NameError` after preparing its files. | All 17 named cases and 16 flag cases ran under `TMPDIR`. The directory stayed intact. |
-| Vary the times for one match. Give only ripgrep a summary. | Both comparisons reported a difference. | Both passed. Changing a match, a count or the order with `--sort path` failed the command. |
+| Run one round with an existing `big` directory | `flags.py` stopped with `NameError` after preparing its files. | All 17 named cases and 16 flag cases ran under `TMPDIR`. The tests left the existing `big` directory unchanged. |
+| Vary the times for one match in JSON output. Include a summary in ripgrep output and omit it from `ng` output. | Both comparisons reported a difference. | Both passed. Changing a match, a count, or the order with `--sort path` failed the command. |
 | Change the answer for seed 123 in `fuzz_big.py` and `fuzz_named.py` | Both failed and printed a path they had removed. | Both failed with the seed and left out the deleted path. |
 
 ## Reconcile source links
