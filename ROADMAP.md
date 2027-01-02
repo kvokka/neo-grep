@@ -27,11 +27,16 @@
    Keep experiment 049 from writing [command exports](src/reference.rs) to a caller’s directory.
 2. Give the [semantic measurements](experiments/029-search-cost/cost.py) and
    [resident runs](experiments/030-resident-mode/resident.py) their own daemon state.
-   Each run measures and stops its own process. Protect other runs through interruption and retry.
+   Confirm that the run owns the process and address serving its queries before measuring or stopping the server.
+   Cover the callers in 029, 032, 047, and 049 and the [t3code benchmark](experiments/bench/t3.py).
+   [Experiment 002](experiments/002-zvec-grep/README.md#process-and-packaging) records a shared address.
+   Test a refused bind and a client connecting to a neighboring server. Reject both.
+   Protect neighboring jobs and their data through failure, interruption, cleanup, and retry.
 3. Require evidence that each [indexed accuracy query](experiments/047-final-measurement/accuracy.sh)
    in 047 and 049 used its index. Keep the memory run independent.
-   Check both inputs to the [interval calculation](experiments/019-recipe-port/interval.py)
-   for a complete export and correct query order before scoring.
+   For [paired intervals](experiments/019-recipe-port/interval.py), check each mode and query order
+   with the references and checksums from its own export. Reject exports without checksums.
+   Keep the [base comparison](experiments/019-recipe-port/README.md#verify-a-revision) independent of intervals.
 4. Reject matching execution errors in [003](experiments/003-exact-structural-baselines/run.sh)
    and [047](experiments/047-final-measurement/measure.py), including timing runs.
    Keep valid no-match results and intentional invalid inputs.
@@ -41,9 +46,14 @@
    the [saved record instructions](engineering/docs/index-and-installation-checks.md#check-the-saved-bytes).
    Verify each repair on disposable inputs. Update the rerun instructions and
    [review evidence](engineering/docs/check-review.md#required-checks).
+   Align the [agent instructions](AGENTS.md#linux-installation-checks) and the review with the
+   [division of cleanup duties](docs/install.md#workflow-cleanup).
 
 ## Open questions for review
 
+- Check whether zvec-grep 0.3.1 lets the server and client select a private address.
+  Without confirmation, stop before measuring when another server owns `127.0.0.1:7999`.
+  Distinguish verified behavior of the real tool from tests with a substitute.
 - Identify any checks that still need external tools or data. List the missing inputs for the checked revision.
 - Determine whether the final commit preserves the answers of `c93e7fd` across 64 trees and 1,491 queries per mode.
   Distinguish changes since the base from differences with the historical recipe.
