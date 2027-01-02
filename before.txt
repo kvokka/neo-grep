@@ -1,0 +1,9 @@
+Experiment 003 with synthetic search and timing tools.
+Query: needle absent.txt
+
+rg: absent.txt: No such file or directory
+ng: absent.txt: No such file or directory
+>> file (exact)
+id     matches      base ms     cpu    MiB      cand ms     cpu    MiB  ratio  same
+file         0          1.0     1.0    1.0          1.0     1.0    1.0   1.00  yes
+Comparison exit code: 0
