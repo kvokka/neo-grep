@@ -174,6 +174,14 @@ The save step compares each file’s checksum with the value from its stage.
 If a check fails, keep the profile for inspection and start a fresh run.
 Keep the line feeds and leave out terminal prompts, controls, credentials, and private diagnostics.
 
+#### Workflow cleanup
+
+The QA operator stops after `SAVE` and keeps the block with the original checksum and path for the supervisor.
+After the workflow removes the profile, the supervisor must run that block through `VERIFY` on the host.
+The installation remains unverified until `sha256sum -c` reports `OK` for `run.txt`.
+
+#### Manual cleanup
+
 Cleanup deletes the selected profile, clone, models, and test trees. The saved directory and other
 profiles remain. On the host, paste the `CLEANUP` block from the same run of `mise run stand:up`.
 It runs `mise run stand:down` in the original checkout with that profile’s `STAND_ID` and `STAND_STATE`.

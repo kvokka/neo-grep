@@ -236,6 +236,10 @@ class Example(unittest.TestCase):
                          r"mise install --locked.*Missing curl.*INDEXES.*0600.*candidates.*read the semantic index.*"
                          r"NG_NO_INDEX=1.*walk and search.*before.*second writer.*RESUME.*SAVE.*run.txt.*"
                          r"CLEANUP.*stand:down.*STAND_ID.*STAND_STATE.*sha256sum -c.*SAVE.*VERIFY.*OK.*run.txt")
+        managed = guide.partition("#### Workflow cleanup")[2].partition("#### Manual cleanup")[0]
+        self.assertRegex(managed, r"(?s)QA operator stops after `SAVE`.*original checksum and path.*"
+                         r"After the workflow removes the profile, the supervisor must run.*"
+                         r"VERIFY.*sha256sum -c.*OK.*run.txt")
         self.assertIn("the semantic index is not used", guide)
         self.assertIn("both indexes", guide)
         self.assertIn("Build lookup", guide)

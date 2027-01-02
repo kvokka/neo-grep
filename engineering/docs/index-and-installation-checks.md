@@ -99,11 +99,11 @@ PYTHON
 Expect 9,018 bytes and `SHA-256` `344c616b36fa54800f1eea16bc4e0821d57d7585da6f1c1ba9c699501c0990fa`.
 This matches line 167. It tells you what the workflow saved before cleanup. It can’t show what survived.
 
-For managed runs, the QA operator keeps the original checksum and path from `SAVE` for the supervisor.
-After the workflow removes the profile, the supervisor runs `sha256sum -c` with that checksum on the surviving `run.txt`.
-Line 168 still says `Post-cleanup verification pending.` The milestone 16 report also left this check open.
-The supervisor’s T3 log for run 16-2 records `OK` at `2027-01-02T01:02:29Z` for the same checksum.
-For your own profile, follow [Save the results](../../docs/install.md#save-the-results) through `VERIFY`.
+For [workflow cleanup](../../docs/install.md#workflow-cleanup), QA keeps the original checksum and path from `SAVE`.
+Line 168 says `Post-cleanup verification pending.` The milestone 16 report also left this check open.
+After cleanup, the supervisor ran `sha256sum -c` with that checksum on the surviving `run.txt`.
+The supervisor’s T3 log for run 16-2 records `OK` at `2027-01-02T01:02:29Z`. The public result omits this check.
+For your own profile, follow [manual cleanup](../../docs/install.md#manual-cleanup) through `VERIFY`.
 
 Run `mise run test:checks -- -k test_saved_installation_bytes -k test_isolated_inputs`.
 The [extraction test](../../scripts/test_checks.py) checks the recipe on a synthetic record.

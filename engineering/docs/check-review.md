@@ -315,8 +315,9 @@ Keep any remaining unsupported occurrences in the report.
 
 ## Final comparisons
 
-The supervisor reported matching tree details and 128 JSON outputs on `6aded12` and `c93e7fd`.
-It doesn’t cover [the changes at `92092a8`](#named-files-and-match-output) or the final head.
+The supervisor’s T3 journal entry at `2027-01-01T23:58:24Z` reports the results of `benchmark_trees` and `benchmark_queries`.
+The sorted tree details and checksums of all 128 JSON files matched on `6aded12` and `c93e7fd`.
+That comparison doesn’t cover [the changes at `92092a8`](#named-files-and-match-output) or the final head.
 Repeat [experiment 019](../../experiments/019-recipe-port/README.md#verify-a-revision) on the base and final head.
 Compare all 64 trees and 1,491 queries in each mode (default and hidden).
 Report differences from the historical recipe apart from changes since the base.
