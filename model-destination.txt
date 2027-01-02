@@ -1,0 +1,20 @@
+Sent: printed TOKENIZER block in the disposable shell after BUILD.
+Candidate e1371eca42c3b02ac370da26feb241d1fdc86643
+Testing mise run fetch-models in STAND/tmp/tokenizer-y__s5l8v
+mise trusted [local path]
+[fetch-models] $ sh scripts/fetch-models.sh
+Cannot install models/shimmer/tokenizer.json. Check permissions. Move any conflicting directory or link aside and retry mise run fetch-models.
+[fetch-models] ERROR task failed
+directory at models/shimmer/tokenizer.json refused, exit 1. Contents preserved. Moved to saved-directory.
+[fetch-models] $ sh scripts/fetch-models.sh
+Cannot install models/shimmer/tokenizer.json. Check permissions. Move any conflicting directory or link aside and retry mise run fetch-models.
+[fetch-models] ERROR task failed
+symlink at models/shimmer/tokenizer.json refused, exit 1. Contents preserved. Moved to saved-link.
+[fetch-models] $ sh scripts/fetch-models.sh
+19c678d93f5680294327eb08cd33d25c96c8393344e7097d7833cb039a187f5d models/shimmer/model.safetensors
+dbe21f216e39951df09e272ebf6627eaea54c9ccc1a3a0ea5c48ba6b6f6c0a35 models/shimmer/tokenizer.json
+afaf3ca9c7b23fe7f15f2b815b3c506f2aa2440c0d0482a2d5c2e453c09aa625 models/blink-code-16M-int8/model.safetensors
+e045b2a8f3fefb32d2a3e3a0b50ef7c9bfa019387513d80cbb17bc4368d964d1 models/blink-code-16M-int8/tokenizer.json
+Tokenizer retry passed.
+
+Shell exit: 0

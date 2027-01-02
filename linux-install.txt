@@ -1,0 +1,168 @@
+Sent: stand CLONE, BUILD, INDEXES, RECOVERY, isolated OFFLINE and SAVE blocks.
+Saved record follows:
+Configuration STAND/neo-grep/mise.toml
+ast-grep requested 0.51 locked 0.51.4 active 0.51.4
+bun requested 1.5.0 locked 1.5.0 active 1.5.0
+cargo-deny requested 0.22.3 locked 0.22.3 active 0.22.3
+cargo-nextest requested 0.9.154 locked 0.9.154 active 0.9.154
+ffmpeg requested 9.1.0 locked 9.1.0 active 9.1.0
+github:Boshen/cargo-shear requested 1.14.1 locked 1.14.1 active 1.14.1
+github:bnjbvr/cargo-machete requested 0.10.1 locked 0.10.1 active 0.10.1
+github:kvokka/gh-workflows requested v0.1.0 locked 0.1.0 active 0.1.0
+hk requested 2.19.0 locked 2.19.0 active 2.19.0
+hyperfine requested latest locked 2.0.0 active 2.0.0
+lychee requested 0.24.2 locked 0.24.2 active 0.24.2
+python requested 3.15 locked 3.15.3 active 3.15.3
+ripgrep requested 16.0 locked 16.0.0 active 16.0.0
+rust requested 1.100.1 locked 1.100.1 active 1.100.1
+shellcheck requested 0.12.0 locked 0.12.0 active 0.12.0
+usage requested 7.8.0 locked 7.8.0 active 7.8.0
+uv requested 0.13 locked 0.13.17 active 0.13.17
+vale requested 3.33.2 locked 3.33.2 active 3.33.2
+yq requested 4.55.1 locked 4.55.1 active 4.55.1
+Missing curl. Exit 1, no downloads.
+Interrupted models/shimmer/model.safetensors after data arrived, exit 130. No partial files or replacements.
+19c678d93f5680294327eb08cd33d25c96c8393344e7097d7833cb039a187f5d models/shimmer/model.safetensors
+dbe21f216e39951df09e272ebf6627eaea54c9ccc1a3a0ea5c48ba6b6f6c0a35 models/shimmer/tokenizer.json
+afaf3ca9c7b23fe7f15f2b815b3c506f2aa2440c0d0482a2d5c2e453c09aa625 models/blink-code-16M-int8/model.safetensors
+e045b2a8f3fefb32d2a3e3a0b50ef7c9bfa019387513d80cbb17bc4368d964d1 models/blink-code-16M-int8/tokenizer.json
+Candidate e1371eca42c3b02ac370da26feb241d1fdc86643
+mise x -- cargo build --locked --release
+Build lookup
+Expected STAND/neo-grep/target/release/ng
+Selected STAND/neo-grep/target/release/ng
+Paths match
+ng 0.1.0
+Binary SHA-256 35a7a15a5b85c73c93acac749c1c735c363baf36249b2494cd9d4d2ebd505966
+files 1 unchanged b05379990555cbdc.idx.tmp b05379990555cbdc.sem.tmp and protected data
+b05379990555cbdc.idx mode 0600 inode 436779766 -> 436779773
+b05379990555cbdc.sem mode 0600 inode 436779767 -> 436779774
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+files 2 unchanged b05379990555cbdc.idx.tmp b05379990555cbdc.sem.tmp and protected data
+b05379990555cbdc.idx mode 0600 inode 436779773 -> 436779791
+b05379990555cbdc.sem mode 0600 inode 436779774 -> 436779792
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+links 1 unchanged b05379990555cbdc.idx.tmp b05379990555cbdc.sem.tmp and protected data
+b05379990555cbdc.idx mode 0600 inode 436779791 -> 436779820
+b05379990555cbdc.sem mode 0600 inode 436779792 -> 436779821
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+links 2 unchanged b05379990555cbdc.idx.tmp b05379990555cbdc.sem.tmp and protected data
+b05379990555cbdc.idx mode 0600 inode 436779820 -> 436779829
+b05379990555cbdc.sem mode 0600 inode 436779821 -> 436779830
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+collisions passed. Source unchanged.
+right exited 0 while left was running. Both indexes unchanged.
+left exited 0
+6eefb504cbfd3850.idx mode 0600 inode 436779873 -> 436779877
+6eefb504cbfd3850.sem mode 0600 inode 436779874 -> 436779878
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+shared passed. Source unchanged.
+Before the failed writes
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+ng index with a zero file size limit and SIGXFSZ ignored exited 2.
+Text index write failed. File too large.
+Semantic index write failed. File too large.
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Both indexes, source and unrelated files unchanged.
+Retry ng index
+6a600aaeddf67e3d.idx mode 0600 inode 436779940 -> 436779969
+6a600aaeddf67e3d.sem mode 0600 inode 436779941 -> 436779970
+Query ng grep -t rust charge .
+Index evidence: candidates. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "./shop.rs:1:fn checkout() { charge(order); }\n"
+Walked "./shop.rs:1:fn checkout() { charge(order); }\n"
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Retry replaced both indexes.
+Combined retry passed.
+Before the interruption
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+SIGXFSZ stopped ng index --only semantic. Partial file 128 bytes, mode 0600.
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Both indexes, source and unrelated files unchanged.
+Retry ng index --only semantic
+b102dfe613595898.sem mode 0600 inode 436780020 -> 436780022
+Query ng search charge .
+Index evidence: read the semantic index. Checked all diagnostics, no fallback. Answer matches NG_NO_INDEX=1.
+Indexed "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Walked "shop.rs:1-1\n1: fn checkout() { charge(order); }\n"
+Retry replaced the semantic index. Text index and partial file unchanged.
+Semantic retry passed.
+nono: net  outbound blocked (confirmed in shell)
+Binary SHA-256 35a7a15a5b85c73c93acac749c1c735c363baf36249b2494cd9d4d2ebd505966
+Offline lookup
+Expected STAND/neo-grep/target/release/ng
+Selected STAND/neo-grep/target/release/ng
+Paths match
+2:    // charge(order) after validation
+3:    charge(order);
+shop.rs:3:5: charge(order)
+shop.rs:1-4
+1: fn checkout() {
+2:     // charge(order) after validation
+3:     charge(order);
+4: }
+shop.rs: OK
+Candidate e1371eca42c3b02ac370da26feb241d1fdc86643
+ng 0.1.0
+2027-01-02T01:00:46Z
+
+Original saved record SHA-256: 344c616b36fa54800f1eea16bc4e0821d57d7585da6f1c1ba9c699501c0990fa
+Post-cleanup verification pending.
