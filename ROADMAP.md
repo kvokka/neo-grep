@@ -22,49 +22,39 @@
 | 2027-01-02 | `Preserve it separately.` | Final review keeps the later failure in its T3 step separate from the accepted evidence. |
 | 2027-01-02 | `Proceed to the verification record and final handoff. No main merge.` | The owner receives the open pull request for review. |
 
-## Milestone 16. Protect files and detect incomplete checks
+## Milestone 17. Confirm the Linux installation and finish the review
 
-1. Give the [measurement scripts](experiments/047-final-measurement/README.md#files) private working space.
-   Preserve the corpus, existing files, links, and other runs through setup failures, interruption, and cleanup.
-   Keep the indexes available to the stages that need them.
-2. Make every comparison in experiments 047 through 050 report failures to its caller.
-   Check the status of each stage and parallel worker, including [batches in experiment 050](experiments/050-named-files/fuzz.sh).
-   Keep the arguments, seeds, rounds, diagnostics, and published results.
-3. Require real permission errors and terminal output in the [exact search tests](tests/exact_review.rs).
-   Block a check that lacks the means to exercise its assertions.
-4. Reject empty or incomplete [external comparisons](src/search/parity.rs).
-   Require current results for the [pinned queries](experiments/bench/README.md) in both modes.
-   Cover failures in the default suite with disposable inputs.
-5. Stop [model installation](scripts/fetch-models.sh) when a directory or a link to one occupies a required filename.
-   Preserve its contents. Check all four destinations and [explain recovery](docs/install.md#retry-a-download).
-6. Complete the [evidence by revision](engineering/docs/index-and-installation-checks.md#earlier-review-scope).
-   Repeat each reproducible check that lacks a result, including failed rendering and missing site output
-   on both sides of [ca1ce3d](https://github.com/kvokka/neo-grep/commit/ca1ce3d79f5da4a5bf7ab4d7a15b25099097cb00).
-   Identify missing inputs. Separate new observations from the original review.
-7. Match each unsupported source link to its location and purpose. Check the three escaped newlines
-   in [experiment data](experiments/051-agent-names/names/names-opus-semble.jsonl) and the two dependency
-   references in the [site builder](docs/site.sh) and [video commands](video/introduction/package.json).
-   Keep every reader link in scope.
-
-## Next milestone. Confirm the installation and finish the review
-
-Verify the [Linux procedure](docs/install.md#verify-a-disposable-installation) after the download repair.
-Keep each run separate. Require complete verification before updating the confirmation and its check together.
-Check the merged changes for compliance with the applicable laws and standards.
+1. Match [the saved installation](https://github.com/kvokka/neo-grep/blob/9d124adcda8d3f06e89c70462332b91ee942daa7/linux-install.txt)
+   to [the candidate](https://github.com/kvokka/neo-grep/commit/e1371eca42c3b02ac370da26feb241d1fdc86643).
+   Confirm the build, 19 indexed answers, both recoveries, and all three offline searches.
+   Match the saved bytes to the checksum the supervisor verified after cleanup.
+   Keep the [tokenizer retry](https://github.com/kvokka/neo-grep/blob/9d124adcda8d3f06e89c70462332b91ee942daa7/model-destination.txt)
+   separate from the installation record.
+2. Check that the [procedure](docs/install.md#verify-a-disposable-installation) still matches that run.
+   Update the confirmation and [its check](scripts/test_checks.py) together for version `0.1.0` at
+   `2027-01-02T01:00:46Z`. Show readers how to [verify the saved bytes](engineering/docs/index-and-installation-checks.md#check-the-saved-bytes).
+   Explain who checks the checksum after cleanup when the workflow manages the profile.
+3. Bring the [project review](engineering/docs/index-and-installation-checks.md#project-review) through the merged changes.
+   Trace each applicable law and standard to evidence, including the [download and comparison checks](engineering/docs/check-review.md#required-checks).
+   Distinguish later reproductions from original observations.
+4. Run `mise run check`, `mise run docs` with web links and `mise exec -- hk check --all`.
+   Report results, skips and blockers for the commit under review.
 
 ## Open questions for final review
 
-- Identify which original findings still lack an observation tied to a revision. Report each gap and its cause.
-- Determine whether the final commit preserves the results of `c93e7fd` on the same 64 trees and 1,491 queries.
-  Compare both modes and distinguish any change from differences with the [historical reference](experiments/019-recipe-port/README.md#files).
+- Identify findings that lack evidence for the revision under review. Explain how missing inputs limit verification.
+- Determine whether the final commit preserves the answers of `c93e7fd` on all 64 trees and 1,491 queries in each mode.
+  Separate changes since the base from differences with the [historical reference](experiments/019-recipe-port/README.md#files).
 
 ## Final handoff
 
-After checking each merged criterion, retire this plan. On that commit run `mise run check`, `mise run docs`
-with web links and `mise exec -- hk check --all`. Account for every unsupported link and rerun both external comparisons.
+After verifying each merged criterion, retire this plan. Repeat all three local checks on that commit.
+The supervisor [accounts for source links](engineering/docs/check-review.md#reconcile-source-links)
+and checks both [external comparisons](src/search/parity.rs) on the same [pinned inputs](experiments/bench/README.md)
+in default and hidden modes.
+
 After final review the workflow publishes the commit and marks [pull request 29](https://github.com/kvokka/neo-grep/pull/29)
 ready for review. Confirm that it targets `main`.
-
 The supervisor confirms the published head and links [Project checks](.github/workflows/checks.yml),
 [Git hooks](.github/workflows/git-hooks.yml), and [Laws and documentation](.github/workflows/laws-and-docs.yml)
 for that commit. A draft, missing results, failures, or an overrun leave the handoff open.
