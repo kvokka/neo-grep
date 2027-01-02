@@ -43,7 +43,8 @@ to `repo_path`. `start_line`/`end_line` may be `None` (the hit covers the whole 
 | `zvec-grep-short` | the same, a hit is the lines that the CLI prints. On this benchmark only 34 targets have lines, and 9 of 1251 queries score differently |
 
 zvec-grep writes its index into the tree, so its adapters copy each repository to `_data/semble-bench-zg/` (a reflink on btrfs) and
-index the benchmark root there on the first query. Delete that directory for a build from nothing.
+index the benchmark root there on the first query. Use a fresh disposable checkout for a cold build.
+Give simultaneous jobs separate checkouts, indexed copies and result files.
 
 Latency in the result file (`first_ms`, `p50_ms`) is wall time per adapter call on a shared machine: use it to
 compare tools run back to back, not as an absolute number.
@@ -82,9 +83,25 @@ mise x -- uv run t3.py selftest
 
 Tools: those of `bench.py` plus `semble-all` (code, docs and config), `ripgrep-hidden`, `zvec-grep` (a hit is the
 whole entity) and `zvec-grep-short` (a hit is the lines the CLI prints). The zvec-grep adapters need the index in
-`_data/t3code-zg` and leave its daemon running: stop it with `zg --server off`. `--scope default` runs on the real checkout, with the
+`_data/t3code-zg` and the [server setup](#zvec-grep-server) below. `--scope default` runs on the real checkout, with the
 vendored `.repos/`. semble needs 2.6 GB (fair) or 5 GB (default): prefix it with `flock ../_cache/heavy.lock`.
 To score an in-process pipeline from Python: `t3.evaluate(search, root)` returns the per-query rows and the summary.
+
+### zvec-grep server
+
+Use the [0.3.1 install](../002-zvec-grep/README.md) and its model cache. On Linux, allow access to
+`/proc/net/tcp` and the child’s file descriptors. The t3code adapter and the resident measurements
+start `zg --server run --listen` in a private home on a random high loopback port.
+The [server](https://github.com/zvec-ai/zvec-grep/blob/v0.3.1/rust/crates/zg-daemon/src/controller.rs)
+records its address and query URL separately. The [client](https://github.com/zvec-ai/zvec-grep/blob/v0.3.1/rust/crates/zg-daemon/src/lib.rs)
+reads that URL from the same home in server mode. Port zero is invalid. The default address in 002
+remains available to other jobs. Direct mode needs no server.
+
+The [helper](daemon.py) checks readiness, the child PID, the record and the listening socket.
+It stops only its own child. A bind conflict, changed listener, failed query or failed shutdown
+invalidates the run. Leave other servers and their files alone. Check the error and retry the stage
+to get a new home and port. Discard partial results. The regression tests use a substitute on loopback.
+Confirm the installed binary’s behavior before publishing a measurement.
 
 ### Held-out and tuning sets (`--scope juju`, `otp`, `iggy`, `galaxy`, `gravitino`, `velox`, `orchard`, `flow`)
 

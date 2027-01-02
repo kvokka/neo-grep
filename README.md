@@ -6,7 +6,7 @@ Use `ng` to search a codebase from a terminal or an AI coding agent.
 Start with a question when you don’t know the name. Once you find a call,
 search for its syntax to skip comments that mention it.
 
-[Install ng](docs/install.md) · [First search](docs/first-search.md) · [User guides](docs/README.md)
+[Install ng](docs/install.md) · [First search](docs/first-search.md) · [User guides](https://kvokka.github.io/neo-grep/)
 
 | Command | Finds | Reference tool |
 | --- | --- | --- |
@@ -14,25 +14,37 @@ search for its syntax to skip comments that mention it.
 | `ng ast` | Code that matches a syntax pattern or rule | `ast-grep` |
 | `ng search` | Code, comments, and documentation that answer a question | `semble`, `zvec-grep` |
 
-Each command runs without a server. The first query starts a background index build in a Git repository.
-Later queries compare the index with files on disk to pick up edits.
+Each command runs without a server. A directory search in a Git repository can start a background build.
+[Choose a private cache](docs/indexes.md#choose-a-private-cache) before searching.
+Indexes can contain data from ignored files. Empty cache paths can put files in your working tree.
 Agents that use the Model Context Protocol (MCP) can call [`ng mcp`](#ng-mcp).
 
 ## Build
 
-From the checkout, you need Git, [mise](https://mise.jdx.dev), a C compiler, and curl.
-See [installation](docs/install.md) for the build requirements and how to add `ng` to your path.
+On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and standard shell utilities including `sha256sum`.
+After you trust the checkout, `mise install` supplies Rust, Cargo, and the other tools in `mise.toml`.
+Review the checkout before running `mise trust`.
+See [installation](docs/install.md) for how to clone the repository and use `ng` outside it.
+If a download stops, [check the error and retry](docs/install.md#retry-a-download).
 
 ```sh
+mise trust
 mise install
 mise run fetch-models
 mise x -- cargo build --locked --release
 export PATH="$PWD/target/release:$PATH"
+ng --version
 ```
+
+## Test prerequisites
+
+To run `mise run check`, use an unprivileged Linux account and a temporary filesystem that enforces mode `000`
+on files and directories. Install `script` from util-linux on your search path. It must support `-qec`
+and have access to a pseudo-terminal. See [how to repeat the checks](engineering/docs/check-review.md#required-checks).
 
 ## First search
 
-In an empty directory, create a Rust file and find the payment call.
+In an empty directory outside Git, create a Rust file and find the payment call.
 The first command overwrites `shop.rs` if it exists.
 
 ```sh
@@ -124,7 +136,8 @@ For other clients, add the command to their configuration file.
 { "mcpServers": { "ng": { "command": "ng", "args": ["mcp"] } } }
 ```
 
-The server searches its starting directory and resolves relative paths from there.
+The server resolves relative paths from its starting directory. Clients can also request other paths
+that the server can read. Check the [access and cache settings](docs/agents.md) before connecting.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
@@ -136,21 +149,26 @@ Each tool requires its first argument. The rest take defaults.
 The `grep` and `ast` tools report truncation at 1,000 lines or 1 MiB. Set `max_results` to change the line limit for `grep`.
 The first 16 KiB of warnings follow the results.
 
-The server keeps the search index open between `search` calls and uses about 50 MB of memory.
-Each call checks for edits. Up to four child processes handle `grep` and `ast` concurrently.
-Cancel a request with `notifications/cancelled` to end the call without a response.
+The server checks for edits on each `search` call. It can answer directly with a usable semantic index
+and keeps up to three search scopes open. The directory and the `hidden` setting define a scope.
+See [memory use between calls](BENCHMARKS.md#a-tool-that-stays-in-memory).
+
+Without a usable index, `search` runs in a child process. These searches share four slots with `grep` and `ast`.
+Set `NG_NO_INDEX` to any value to force this fallback and prevent automatic builds. This includes `0`.
+
+To [cancel a call](docs/agents.md#cancel-a-call), send `notifications/cancelled` with the original ID in
+`params.requestId`. If the server processes it while the child call waits or runs, it drops the call without a reply.
+A direct search can reply before the server reads the cancellation. Match replies by ID and ignore unwanted results.
 
 ## Indexes
 
-Run `ng index [--only text|semantic] [--hidden] [--no-ignore] [DIR]` to build or rebuild indexes.
-Outside a Git repository, run this command yourself. Otherwise each search walks the tree.
+Check the [cache location](docs/indexes.md#ng_index_dir) before running
+`ng index [--only text|semantic] [--hidden] [--no-ignore] [DIR]`.
+Outside Git, run this command yourself to enable index reuse.
+The text index serves `ng grep` and `ng ast`. The semantic index serves `ng search`.
 
-The [cache directory](docs/indexes.md) defaults to `neo-grep` under `XDG_CACHE_HOME` or the user’s cache directory.
-It holds a text index for `ng grep` and `ng ast`, plus a semantic index for `ng search`.
-The default setup leaves the repository untouched.
-
-- **Hidden directories.** A search with `--hidden` or inside a hidden directory such as `.github` adds an index for hidden directories, including `.git`.
-- **Ignored directories.** A search with `-u` or `--no-ignore` adds an index for directories such as `node_modules`.
+- **Hidden directories.** A text or syntax search with `--hidden` or inside a hidden directory such as `.github` can add an index for hidden directories, including `.git`.
+- **Ignored directories.** A search with `-u` or `--no-ignore` can add an index for directories such as `node_modules`.
   Past 100,000 files or 1 GiB, `ng` skips that index and walks the tree for `-u`.
   Later rebuilds refresh the extra indexes alongside the main index.
 - **File contents.** Flags such as `-g` and `-t` can select ignored or hidden files such as `.env` in directories the index visits.
@@ -158,16 +176,19 @@ The default setup leaves the repository untouched.
 
 Each query compares sizes, timestamps, and inodes with the disk.
 It reads new and changed files and drops deleted files.
-A change to an ignore file triggers a walk and a background rebuild.
-A checksum failure triggers the same recovery and a diagnostic on standard error.
+A change to an ignore file or a checksum failure can trigger a walk and a
+[background rebuild](docs/indexes.md#when-searches-build).
 
 ## Environment variables
 
-See [settings and defaults](docs/indexes.md#environment-variables) for how to set and reset each variable.
+See [settings and defaults](docs/indexes.md#environment-variables) for each variable and the
+`XDG_CACHE_HOME` and `HOME` fallbacks. Unset a switch to reset it.
+`NG_AUTO_INDEX` checks for the value `0`. Any value, even `0` or an empty string,
+enables the other switches.
 
 | Variable | Effect |
 | --- | --- |
-| `NG_INDEX_DIR` | Directory for index files |
+| `NG_INDEX_DIR` | Directory for indexes and locks. Use a private absolute path. |
 | `NG_AUTO_INDEX=0` | Never start a background build |
 | `NG_NO_INDEX` | Skip the indexes. Exact search scans files and semantic search works in memory. |
 | `NG_NO_PREFILTER` | `ng ast` parses every file of the language, as ast-grep does |

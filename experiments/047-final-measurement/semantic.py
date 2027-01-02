@@ -1,7 +1,6 @@
 """The stages of 029 (build, query, edit) and 030 (latency, pause, memory, and edit as `editmcp`) with the binary of this experiment.
 
-    cd experiments/bench
-    ../047-final-measurement/stage.sh NAME mise x -- uv run ../047-final-measurement/semantic.py STAGE REPO...
+    mise x -- experiments/047-final-measurement/semantic.sh "$PWD/experiments"
 
 Changed against the originals: the binary and the index directory; a command without kept output starts from spawn.c, because the
 peak RSS of a child starts with that of its parent, and Python is as large as `ng search`; no binary of before; background builds
@@ -18,20 +17,20 @@ cost = resident.cost
 for name in ("NG_AUTO_INDEX", "NG_INDEX_DIR"):
     os.environ.pop(name, None)
 C = cost.EXP / "_cache/047r"
-cost.WORK = C / "029"
-cost.WORK.mkdir(exist_ok=True)
-if not (cost.WORK / "trees").exists():
-    (cost.WORK / "trees").symlink_to(cost.EXP / "_cache/029/trees")
+cost.WORK = Path(os.environ["SEMANTIC_WORK"])
+if sys.argv[1] == "build" and not (cost.WORK / "trees").exists():
+    cost.stage_trees(None)
 cost.NG = resident.NG = resident.MAIN = str(C / "ng")
 cost.HERE = resident.HERE = HERE
 run_029, serve_030 = cost.run, resident.serve
 
 
 def run(cmd, cwd, env, output=None, ok=(0,)):
-    if output:
+    if output or env.get("ZVEC_GREP_MODE") == "server":
         return run_029(cmd, cwd, env, output, ok)
-    wall, cpu, rss, code = subprocess.run([C / "bin/spawn", *cmd], cwd=cwd, env=env, capture_output=True, text=True).stdout.split()
-    assert int(code) in ok, (cmd[0], code)  # not the query: some sets are held out
+    wall, cpu, rss, code = subprocess.run([C / "bin/spawn", *cmd], cwd=cwd, env=env, stdout=subprocess.PIPE, text=True, check=True).stdout.split()
+    if int(code) not in ok:
+        raise RuntimeError((cmd[0], code))  # not the query: some sets are held out
     return {"wall": float(wall), "cpu": float(cpu), "rss": int(rss) / 1024, "code": int(code)}
 
 

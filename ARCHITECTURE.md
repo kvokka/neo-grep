@@ -12,9 +12,25 @@ See [the benchmarks](BENCHMARKS.md) for costs and trade-offs.
 
 ## The index and its freshness
 
-The cache under `$XDG_CACHE_HOME/neo-grep` restricts access to the owner.
+The [builder](src/index/build.rs) creates index files with mode `0600`.
+The [cache directory](docs/indexes.md#choose-a-private-cache) and lock files can have wider permissions.
 Each repository gets its own index. Hidden and ignored directories get separate files on demand with
 `--hidden` and `-u`.
+
+Explicit and background builds lock a file named for the repository before changing directories.
+With [an empty cache path](docs/indexes.md#ng_index_dir), the lock file stays in the starting directory.
+Writers that publish at the repository root also lock the root directory itself.
+This protects the same output across launch directories without creating another file.
+Other repositories can still build in the same cache. The process holds the locks through the last rename.
+An interruption releases the locks.
+
+Each writer creates a private file beside its destination. Before renaming the file over that one output
+or removing it after a failure, the writer checks that its device and inode match those of the open file.
+The same rule covers the [semantic index](src/search/store.rs) and the empty marker for an oversized
+ignored tree. If the [store](src/search/store.rs) can’t prepare segments from the old index, it tries
+again from source. It publishes the result once. The [command](src/main.rs) reports each outcome
+and runs the semantic build even after a text failure. A storage error leaves the previous output in place. Later builds leave
+[interrupted writes](docs/indexes.md#what-stays-on-disk) alone.
 
 The [text index](src/index.rs) uses three structures.
 
@@ -26,14 +42,14 @@ The [text index](src/index.rs) uses three structures.
 
 The [freshness check](src/index/freshness.rs) starts with `stat` calls.
 
-1. A change to an ignore file invalidates the file selection. The query walks the tree and starts a background rebuild.
+1. A change to an ignore file invalidates the file selection. The query can walk the tree and request a rebuild.
 2. For a changed directory, the query lists its contents again and adds new files to the candidates.
 3. For a changed file, the query searches the file regardless of its trigrams.
 4. Edits near build time can leave identical timestamps. The query checks files with modification times
    within two seconds before the build even when their stamps match.
 
-Without an index, the first query walks the tree and starts a [background build](src/index/build.rs)
-in a Git repository. Elsewhere, run `ng index` to start a build.
+Without an index, a directory query can start a [background build](src/index/build.rs)
+in a Git repository. See [build conditions](docs/indexes.md#when-searches-build).
 
 ## `ng grep`
 
@@ -107,11 +123,16 @@ Enough changes trigger a background rebuild.
 
 The [Model Context Protocol server](src/mcp.rs) uses standard input and output.
 
-- The `search` tool keeps open indexes and parsed tables for the last three directories.
-  It checks freshness alongside ranking. If it detects an edit, it discards the result and repeats the query with the changes.
-- The `grep` and `ast` tools run in child processes. The server runs up to four at once. Further requests wait in a queue.
-  The server reports truncation at the default limits of 1,000 lines or 1 MiB.
-- Cancellation stops the corresponding child without a response. End of input stops the remaining children.
+- [`search::resident`](src/search/mod.rs) tries the semantic index on the input thread.
+  `Resident` keeps indexes and parsed tables for up to three recent [scopes](src/search/walk.rs).
+  Each includes the directory, repository root and `hidden` setting.
+  [Freshness checks](src/search/index.rs) run alongside ranking. An edit makes the query run again with the changes.
+- If `resident` returns `None`, the server delegates to `ng search`. Setting `NG_NO_INDEX` to any value makes the child search in memory and prevents automatic builds. This includes `0`. Otherwise the server can use a new index on a later call.
+  Fallback searches, `grep` and `ast` share four child slots. Further child calls wait in a queue.
+  The default output limits of 1,000 lines or 1 MiB apply to `grep` and `ast`.
+- A [cancellation](docs/agents.md#cancel-a-call) removes a queued call or stops a running child by ID and suppresses
+  its reply. The input thread writes a direct answer before reading the next message.
+  End of input clears the queue and stops the remaining children.
 
 ## Correctness checks
 

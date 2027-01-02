@@ -1,7 +1,6 @@
 //! `ng mcp`: the three searches as tools of a Model Context Protocol server, one JSON-RPC message per line on standard
-//! input and output. `search` runs in here and keeps the opened index. `grep` and `ast` run as a child process, which
-//! costs a few milliseconds: an answer can be large, and its memory goes with the process. Clients send calls without
-//! waiting for the answers, so a slow child does not hold up the others.
+//! input and output. A resident `search` answers before the input loop reads the next message. Other searches share
+//! the child queue with `grep` and `ast`, so the loop can process cancellations while those calls wait or run.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{self, BufRead, BufReader, Read, Write};

@@ -26,7 +26,7 @@ int main(int argc, char **argv) {
     }
     struct rusage u;
     int status;
-    wait4(pid, &status, 0, &u);
+    if (pid < 0 || wait4(pid, &status, 0, &u) < 0) return perror("spawn"), 1;
     clock_gettime(CLOCK_MONOTONIC, &b);
     printf("%.3f %.3f %ld %d\n", (b.tv_sec - a.tv_sec) * 1e3 + (b.tv_nsec - a.tv_nsec) / 1e6,
            (u.ru_utime.tv_sec + u.ru_stime.tv_sec) * 1e3 + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e3, u.ru_maxrss,

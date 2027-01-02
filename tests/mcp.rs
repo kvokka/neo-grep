@@ -2,8 +2,11 @@
 
 pub mod common;
 
+use std::fs;
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use common::{Fixture, Server, set_old};
 use serde_json::{Value, json};
@@ -28,28 +31,30 @@ fn command(f: &Fixture) -> Command {
 #[test]
 fn a_client_gets_its_answers() {
     let f = fixture("mcp-protocol");
-    let mut server = Server::start(command(&f));
-    let initialize = |version: &str| json!({ "protocolVersion": version, "capabilities": {}, "clientInfo": {} });
-    for (asked, given) in [("2025-06-18", "2025-06-18"), ("2025-11-25", "2025-11-25"), ("1900-01-01", "2025-11-25")] {
-        let result = &server.ask("initialize", &initialize(asked))["result"];
-        assert_eq!(result["protocolVersion"], given);
+    let versions = ["2026-07-28", "2025-11-25", "2025-06-18", "2024-11-05"];
+    for asked in versions[1..].iter().copied().chain(["1900-01-01"]) {
+        let mut server = Server::start(command(&f));
+        let initialize = json!({ "protocolVersion": asked, "capabilities": {}, "clientInfo": {} });
+        let result = &server.ask("initialize", &initialize)["result"];
+        let expected = if asked == "1900-01-01" { "2025-11-25" } else { asked };
+        assert_eq!(result["protocolVersion"], expected);
         assert_eq!((&result["capabilities"]["tools"], &result["serverInfo"]["name"]), (&json!({}), &json!("ng")));
+        // A notification has no answer: the next one is that of ping.
+        server.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+        assert_eq!(server.ask("ping", &Value::Null)["result"], json!({}));
+        server.stop();
     }
-    // A notification has no answer: the next one is that of `ping`.
-    server.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
-    assert_eq!(server.ask("ping", &Value::Null)["result"], json!({}));
 
-    // The newer protocol has no handshake.
+    // A new server must handle the per-request protocol without a handshake.
+    let mut server = Server::start(command(&f));
     let meta = |version: &str| json!({ "_meta": { "io.modelcontextprotocol/protocolVersion": version } });
-    let found = server.ask("server/discover", &meta("2026-07-28"));
-    assert_eq!(found["result"]["supportedVersions"][0], "2026-07-28");
+    let found = server.ask("server/discover", &meta(versions[0]));
+    assert_eq!(found["result"]["supportedVersions"], json!(versions));
     let refusal = server.ask("tools/list", &meta("1900-01-01"));
-    assert_eq!(
-        (&refusal["error"]["code"], &refusal["error"]["data"]["requested"]),
-        (&json!(-32022), &json!("1900-01-01"))
-    );
+    assert_eq!(refusal["error"]["code"], -32022);
+    assert_eq!(refusal["error"]["data"], json!({ "supported": versions, "requested": "1900-01-01" }));
 
-    let tools = server.ask("tools/list", &json!({}))["result"]["tools"].clone();
+    let tools = server.ask("tools/list", &meta(versions[0]))["result"]["tools"].clone();
     let names: Vec<&str> = tools.as_array().unwrap().iter().map(|tool| tool["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["search", "grep", "ast"]);
     assert_eq!(tools[0]["inputSchema"]["required"], json!(["query"]));
@@ -154,65 +159,111 @@ fn an_error_tells_what_is_wrong() {
     server.stop();
 }
 
-/// A pipe without a writer holds up the first call until a thread writes to it.
 #[test]
 fn a_slow_call_does_not_hold_up_the_next_ones() {
     let f = fixture("mcp-slow");
-    let pipe = f.root.join("pipe");
-    assert!(f.command("mkfifo", "").arg(&pipe).status().unwrap().success());
     let mut server = Server::start(command(&f));
-    let (answered, wait) = std::sync::mpsc::channel::<()>();
-    let writer = std::thread::spawn(move || {
-        let _ = wait.recv_timeout(Duration::from_secs(20));
-        std::fs::write(pipe, "total\n").unwrap();
-    });
-    let call = |id: &str, tool: &str, arguments: Value| {
-        let params = json!({ "name": tool, "arguments": arguments });
-        json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }).to_string()
-    };
-    server.send(&call("slow", "grep", json!({ "pattern": "total", "path": "pipe" })));
-    server.send(&call("search", "search", json!({ "query": "tax" })));
-    server.send(&call("grep", "grep", json!({ "pattern": "tax" })));
+    let mut writer = block_grep(&f, &mut server, 1);
+    server.send(&request("search", "search", &json!({ "query": "tax" })));
+    server.send(&request("grep", "grep", &json!({ "pattern": "tax" })));
     let mut fast = [server.read()["id"].clone(), server.read()["id"].clone()];
     fast.sort_by_key(Value::to_string);
     assert_eq!(fast, ["grep", "search"]);
-    drop(answered);
-    assert_eq!(server.read()["id"], "slow");
-    writer.join().unwrap();
+    writeln!(writer, "total").unwrap();
+    drop(writer);
+    assert_eq!(server.read()["id"], 1);
     server.stop();
 }
 
-/// The pipe never gets a writer: only the cancellation, or the end of the input, ends that search.
+fn request(id: impl Into<Value>, tool: &str, arguments: &Value) -> String {
+    let id = id.into();
+    let params = json!({ "name": tool, "arguments": arguments });
+    json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }).to_string()
+}
+
+fn cancel(id: u32) -> String {
+    json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": id } }).to_string()
+}
+
+/// A nonblocking writer opens only once the child is reading. Keep it open without sending any data.
+fn block_grep(f: &Fixture, server: &mut Server, id: u32) -> fs::File {
+    let pipe = format!("pipe{id}");
+    assert!(f.command("mkfifo", "").arg(&pipe).status().unwrap().success());
+    server.send(&request(id, "grep", &json!({ "pattern": "total", "path": pipe })));
+    wait_for_reader(f, &pipe)
+}
+
+fn wait_for_reader(f: &Fixture, pipe: &str) -> fs::File {
+    let start = Instant::now();
+    loop {
+        match fs::File::options().write(true).custom_flags(libc::O_NONBLOCK).open(f.root.join(pipe)) {
+            Ok(writer) => return writer,
+            Err(err) if err.raw_os_error() == Some(libc::ENXIO) => {
+                assert!(start.elapsed() < Duration::from_secs(10), "no reader for {pipe}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            Err(err) => panic!("{pipe}: {err}"),
+        }
+    }
+}
+
 #[test]
 fn a_cancelled_call_ends_without_an_answer() {
     let f = fixture("mcp-cancel");
-    assert!(f.command("mkfifo", "").arg(f.root.join("pipe")).status().unwrap().success());
-    let mut server = Server::start(command(&f));
-    let call = |id: u32| {
-        let params = json!({ "name": "grep", "arguments": { "pattern": "total", "path": "pipe" } });
-        json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": params }).to_string()
-    };
-    // More than run at once, so the last ones are cancelled before they start.
-    for id in 1..=6 {
-        server.send(&call(id));
+    let mut cmd = command(&f);
+    // Skip the server's own freshness check so that only the child reads the pipe.
+    cmd.env("NG_NO_INDEX", "0");
+    let mut server = Server::start(cmd);
+    // Hold a fallback search inside the walk, while it reads the directory's ignore rules.
+    f.write("slow/other.rs", "fn other() {}\n");
+    assert!(f.command("mkfifo", "").arg("slow/.ignore").status().unwrap().success());
+    server.send(&request(1, "search", &json!({ "query": "other", "path": "slow" })));
+    let _rules = wait_for_reader(&f, "slow/.ignore");
+    let _writers = [2, 3, 4].map(|id| block_grep(&f, &mut server, id));
+
+    // Both calls must wait for a child slot.
+    server.send(&request(5, "search", &json!({ "query": "tax", "path": "src" })));
+    server.send(&request(6, "grep", &json!({ "pattern": "total", "path": "pipe2" })));
+    assert_eq!(server.ask("ping", &Value::Null)["result"], json!({}));
+    for id in [5, 6, 1] {
+        server.send(&cancel(id));
     }
-    std::thread::sleep(Duration::from_millis(100));
-    for id in 1..=6 {
-        server.send(
-            &json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": id } })
-                .to_string(),
-        );
+    // Only cancelling the running call can free this slot.
+    assert_eq!(
+        server.call("grep", &json!({ "pattern": "tax", "path": "src", "count": true })),
+        ("src/shop.rs:1\n".into(), false)
+    );
+    for id in 2..=4 {
+        server.send(&cancel(id));
     }
-    // A place is free again, and the first answer is this one.
-    assert_eq!(server.call("grep", &json!({ "pattern": "tax", "count": true })).0, "src/shop.rs:1\n");
-    server.send(&call(7));
+    // All four slots are available again. Closing the input must stop all four children.
+    let _last = [7, 8, 9, 10].map(|id| block_grep(&f, &mut server, id));
+    server.stop();
+}
+
+#[test]
+fn an_indexed_search_replies_before_the_next_cancellation() {
+    let f = fixture("mcp-direct");
+    let expected = command(&f).args(["search", "tax"]).output().unwrap();
+    assert!(expected.status.success());
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
+    // Even with no free child slot, the input loop answers before it reads the next message.
+    let _writers = [1, 2, 3, 4].map(|id| block_grep(&f, &mut server, id));
+    let query = request(5, "search", &json!({ "query": "tax" }));
+    server.send(&format!("{query}\n{}", cancel(5)));
+    server.send(r#"{"jsonrpc":"2.0","id":6,"method":"ping"}"#);
+    let answer = server.read();
+    assert_eq!(answer["id"], 5);
+    assert_eq!(answer["result"]["isError"], false);
+    assert_eq!(answer["result"]["content"][0]["text"], String::from_utf8(expected.stdout).unwrap());
+    assert_eq!(server.read(), json!({ "jsonrpc": "2.0", "id": 6, "result": {} }));
+    assert_eq!(server.call("search", &json!({ "query": "tax" })).0, answer["result"]["content"][0]["text"]);
     server.stop();
 }
 
 /// The client is gone while a call runs that nothing else can end: the answer to the ping cannot be written.
 #[test]
 fn a_client_that_is_gone_leaves_no_server() {
-    use std::io::Write;
     use std::process::Stdio;
     let f = fixture("mcp-gone");
     assert!(f.command("mkfifo", "").arg(f.root.join("pipe")).status().unwrap().success());
@@ -221,9 +272,8 @@ fn a_client_that_is_gone_leaves_no_server() {
     let mut process = common::ServerProcess(server);
     let server = &mut process.0;
     let mut input = server.stdin.take().unwrap();
-    let params = json!({ "name": "grep", "arguments": { "pattern": "total", "path": "pipe" } });
-    writeln!(input, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params })).unwrap();
-    std::thread::sleep(Duration::from_millis(100));
+    writeln!(input, "{}", request(1, "grep", &json!({ "pattern": "total", "path": "pipe" }))).unwrap();
+    let _writer = wait_for_reader(&f, "pipe");
     drop(server.stdout.take());
     writeln!(input, r#"{{"jsonrpc":"2.0","id":2,"method":"ping"}}"#).unwrap();
     drop(input);
@@ -271,7 +321,11 @@ fn a_new_index_is_picked_up() {
         command.env("NG_AUTO_INDEX", "1");
         command
     });
-    let mut is_child = || server.call("search", &json!({ "query": "tax" })).0.contains("ng trace");
+    let mut is_child = || {
+        let (text, failed) = server.call("search", &json!({ "query": "tax" }));
+        assert!(!failed && text.contains("Adds the tax"), "{text}");
+        text.contains("ng trace")
+    };
     assert!(is_child());
     let mut calls = 0;
     while is_child() {
@@ -280,4 +334,103 @@ fn a_new_index_is_picked_up() {
         std::thread::sleep(Duration::from_millis(100));
     }
     server.stop();
+}
+
+/// The server appends a child's stderr to its stdout. Its own trace never enters the reply.
+fn check_child(f: &Fixture, server: &mut Server, path: &str, bypass: Option<&str>, marker: &str) {
+    let mut cli = command(f);
+    if let Some(value) = bypass {
+        cli.env("NG_NO_INDEX", value);
+    }
+    let output = cli.args(["search", "tax", path]).output().unwrap();
+    assert!(output.status.success());
+    let expected = String::from_utf8(output.stdout).unwrap();
+    assert!(expected.contains(marker), "{expected}");
+    let (text, failed) = server.call("search", &json!({ "query": "tax", "path": path }));
+    assert!(!failed, "{text}");
+    let (result, trace) = text.split_once("ng trace: start:").expect("expected a child search");
+    assert_eq!(result, expected);
+    assert!(trace.contains("ng trace: rank:") && !trace.contains("semantic index"), "{trace}");
+}
+
+#[test]
+fn a_missing_index_delegates_each_search_and_sees_edits() {
+    let f = fixture("mcp-missing");
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
+    check_child(&f, &mut server, "src", None, "Adds the tax");
+    f.write("src/shop.rs", "fn tax() -> u32 { 42 }\n");
+    check_child(&f, &mut server, "src", None, "42");
+    server.stop();
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn no_index_bypasses_the_store_and_prevents_automatic_builds() {
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::process::CommandExt;
+
+    use nix::errno::Errno;
+    use nix::sys::{prctl, wait::waitpid};
+    use nix::unistd::Pid;
+
+    let f = fixture("mcp-bypass");
+    let cache = || {
+        fs::read_dir(f.index_dir())
+            .unwrap()
+            .map(|entry| {
+                let path = entry.unwrap().path();
+                let meta = path.metadata().unwrap();
+                let bytes = fs::read(&path).unwrap();
+                (path, (meta.ino(), meta.modified().unwrap(), bytes))
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let before = cache();
+    // A build can outlive both the search child and the server. Adopt those processes and
+    // wait for this server's group alone before inspecting the cache, even for the control.
+    let previous = prctl::get_child_subreaper().unwrap();
+    prctl::set_child_subreaper(true).unwrap();
+    let run = |bypass: Option<&str>| {
+        let mut cmd = f.command(env!("CARGO_BIN_EXE_ng"), "");
+        cmd.process_group(0).env("NG_AUTO_INDEX", "1");
+        if let Some(value) = bypass {
+            cmd.env("NG_NO_INDEX", value);
+        }
+        let mut server = Server::start(cmd);
+        let group = Pid::from_raw(-i32::try_from(server.id()).unwrap());
+        if bypass.is_some() {
+            check_child(&f, &mut server, ".", bypass, "Adds the tax");
+            f.write("src/shop.rs", "fn tax() -> u32 { 42 }\n");
+            check_child(&f, &mut server, ".", bypass, "42");
+        } else {
+            let expected = command(&f).args(["search", "tax"]).output().unwrap();
+            assert!(expected.status.success());
+            assert_eq!(
+                server.call("search", &json!({ "query": "tax" })),
+                (String::from_utf8(expected.stdout).unwrap(), false)
+            );
+        }
+        check_child(&f, &mut server, "src", bypass, "42");
+        server.stop();
+        let mut builds = 0;
+        loop {
+            match waitpid(group, None) {
+                Ok(_) => builds += 1,
+                Err(Errno::ECHILD) => break,
+                Err(err) => panic!("waiting for the index build: {err}"),
+            }
+        }
+        builds
+    };
+    for value in ["0", "", "1"] {
+        f.write("src/shop.rs", "/// Adds the tax.\nfn total() {}\n");
+        assert_eq!(run(Some(value)), 0);
+        assert!(cache() == before, "NG_NO_INDEX={value:?} changed the cache");
+    }
+    run(None);
+    prctl::set_child_subreaper(previous).unwrap();
+    let control = f.command(env!("CARGO_BIN_EXE_ng"), "").args(["search", "tax", "src"]).output().unwrap();
+    assert!(control.status.success());
+    assert!(String::from_utf8(control.stderr).unwrap().contains("read the semantic index"));
 }

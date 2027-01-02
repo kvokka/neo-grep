@@ -41,7 +41,7 @@ def serve(repo, work):
     try:
         return serve_030(repo, lambda tools: work(tools | {"ng-mcp-main": lambda q: before.search(q)[1]}))
     finally:
-        before.process.kill()
+        cost.daemon.stop(before.process)
 
 
 def with_before(stage, repo):

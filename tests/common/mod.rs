@@ -10,6 +10,17 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 
+/// # Panics
+/// Fails the prerequisite unless the operating system refused access.
+#[track_caller]
+pub fn denied<T>(result: std::io::Result<T>) {
+    assert_eq!(
+        result.err().map(|e| e.kind()),
+        Some(std::io::ErrorKind::PermissionDenied),
+        "Run as an unprivileged user on a filesystem that enforces mode 000"
+    );
+}
+
 pub struct Fixture {
     dir: tempfile::TempDir,
     pub root: PathBuf,
@@ -122,13 +133,17 @@ impl Fixture {
 
 fn run(command: &mut Command) -> Run {
     let out = command.output().unwrap();
+    // Only ripgrep prints a summary. Keep any unexpected one from ng visible to the comparison.
+    let ripgrep_json = command.get_program() == "rg" && command.get_args().any(|arg| arg == "--json");
     // A NUL byte ends a path then, and is content otherwise.
     let null = command.get_args().any(|arg| arg == "-0" || arg == "--null");
     let mut lines: Vec<String> = out
         .stdout
         .split_inclusive(|&b| b == b'\n' || b == 0 && null)
+        .filter(|line| {
+            !ripgrep_json || !serde_json::from_slice::<Value>(line).is_ok_and(|row| row["type"] == "summary")
+        })
         .map(|line| line.escape_ascii().to_string())
-        .filter(|line| !line.contains(r#"\"elapsed_total\":"#)) // the summary record, which `ng` does not print
         .map(|line| without_elapsed(&line))
         .collect();
     if !command.get_args().any(|arg| arg == "path") {
@@ -235,6 +250,11 @@ impl Server {
         let result = &answer["result"];
         assert_eq!(result["content"][0]["type"], "text", "{answer}");
         (result["content"][0]["text"].as_str().unwrap().to_owned(), result["isError"].as_bool().unwrap())
+    }
+
+    #[must_use]
+    pub fn id(&self) -> u32 {
+        self.process.0.id()
     }
 
     /// Ends it as a client does.

@@ -352,3 +352,48 @@ The partial files of the referee run before this one were not used.
 | `semantic.sh DIR`, `accuracy.sh DIR`, `equality.sh DIR` | stages 5 and 6; 7; 8 |
 | `tables.py exact`, `tables.py semantic` | [tables-exact.md](results/tables-exact.md), [tables-semantic.md](results/tables-semantic.md) |
 | `results/*.json` | every sample |
+
+## Repeat the comparisons
+
+Use a disposable checkout. The commands replace the named result files and logs.
+Keep the data trees and the experiment caches separate. Set up the pinned tools with mise,
+put the release binary at `experiments/_cache/047r/ng`, and compile [spawn.c](spawn.c)
+to `experiments/_cache/047r/bin/spawn`. From the checkout root run:
+
+```sh
+X=$PWD/experiments
+E=$X/047-final-measurement
+mise x -- "$E/stage.sh" index sh "$E/index.sh"
+mise x -- "$E/exact.sh" "$X"
+```
+
+Each of the fourteen t3code builds starts empty. The last build and the eight held-out indexes
+stay together. `text.current` records that directory for later stages. The caller’s `NG_INDEX_DIR`
+and older indexes stay intact. Run `semantic.sh` with the same argument as `exact.sh` to prepare
+private copies of the 029 trees and retain the final indexes under the path in `semantic.current`.
+Run [rss.sh](rss.sh) in the cache after those stages. Keep the cache and temporary space outside
+t3code. Allow room for two copies of each semantic tree. Keep a completed directory until every
+reader has finished. Use separate checkouts for simultaneous result sets.
+
+For experiments 047 through 050, use a new result directory or disposable checkout after a failure.
+Check the named stage’s log and repeat that stage with the same inputs. Leave other jobs’ files and
+servers alone. See [server setup](../bench/README.md#zvec-grep-server) for bind conflicts and retries.
+
+- Run `accuracy.sh "$X"` on settled trees. Memory searches set `NG_NO_INDEX=1`. Indexed searches
+  unset it even if the caller supplied an empty value or `0`. Each tree has its own fresh index.
+  Require a successful read on every query, no walk or late error, and agreement with the stored
+  queries and scores. Check the cache logs and rebuild through the launcher after a failure.
+- For `equality.sh`, use an unprivileged account on a filesystem that enforces mode 000.
+  A readable last file invalidates the closed-pipe check. Experiment 049 ignores `NG_REFERENCE_DIR`
+  in both release test runs. Use the command reference generator for intentional exports.
+- Check each fuzz worker’s seed, modes and final `ok` count. Skips list ripgrep’s `grep-matcher`
+  assertion or the multiline `-U ^` timeout separately. A skipped case proves no agreement.
+  Unexpected failures and workers without completed comparisons fail the batch after its children finish.
+  Repeat a failure with the logged seed and modes. The regular worker also compares errors on generated paths.
+- For timings, accept exit 0 or 1 (no match). Only the invalid structural pattern `cpp-06` requires
+  exit 8 on both sides. Each sample must match the reference status. A difference in answers fails
+  the comparison. File and key order follow the rules of the individual comparisons.
+
+With the archived 047 binary, the suite now fails on the order of `labels` in sg16 and sg17.
+[Experiment 049](../049-final-measurement-2/README.md) records the fix.
+The published measurements above predate these checks.

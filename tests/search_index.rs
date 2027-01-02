@@ -286,6 +286,32 @@ fn the_default_rules_hold_for_what_the_index_lists() {
     server.stop();
 }
 
+/// Count the semantic files the server still has open after each reply.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_server_keeps_three_scopes_including_the_hidden_setting() {
+    let f = fixture("sem-scopes");
+    index(&f);
+    let build = f.command(env!("CARGO_BIN_EXE_ng"), "").args(["index", "gen"]).output().unwrap();
+    assert!(build.status.success());
+    let stores = semantic_indexes(&f);
+    assert_eq!(stores.len(), 4);
+    let mut server = Server::start(f.command(env!("CARGO_BIN_EXE_ng"), ""));
+    let descriptors = format!("/proc/{}/fd", server.id());
+    for (path, hidden, count) in [(".", false, 1), (".", true, 2), ("src", false, 3), ("gen", false, 3)] {
+        let args = json!({ "query": "class", "path": path, "hidden": hidden });
+        let (text, failed) = server.call("search", &args);
+        assert!(!failed && !text.contains("ng trace"), "{args}: {text}");
+        let kept = fs::read_dir(&descriptors)
+            .unwrap()
+            .map(|fd| fs::read_link(fd.unwrap().path()).unwrap())
+            .filter(|target| stores.contains(target))
+            .count();
+        assert_eq!(kept, count, "{args}");
+    }
+    server.stop();
+}
+
 /// Without a text index, and where it does not know the searched directory, the walk gives the list.
 #[test]
 fn the_index_works_without_the_text_index() {
@@ -383,4 +409,37 @@ fn only_builds_one_index() {
     build(&["--only", "semantic"]);
     assert_eq!(semantic_indexes(&f).len(), 1);
     assert!(search(&f, "", &["SessionStore"], &[]).is_from_index());
+}
+
+#[test]
+fn accuracy_requires_a_real_index_read() {
+    let f = Fixture::new("accuracy");
+    f.write("code.rs", "fn invoice() {}");
+    age(&f.root);
+    std::thread::sleep(Duration::from_millis(50));
+    std::fs::create_dir(f.index_dir()).unwrap();
+    let wrapper = Path::new(env!("CARGO_MANIFEST_DIR")).join("experiments/047-final-measurement/indexed.py");
+    let run = |args: &[&str]| {
+        f.command("python", "")
+            .arg(&wrapper)
+            .arg(env!("CARGO_BIN_EXE_ng"))
+            .args(args)
+            .env("NG_NO_INDEX", "0")
+            .output()
+            .unwrap()
+    };
+    let build = run(&["index", "."]);
+    assert!(build.status.success(), "{}", String::from_utf8_lossy(&build.stderr));
+    let query = || run(&["search", "--json", "--", "invoice"]);
+    let answer = query();
+    assert!(answer.status.success(), "{}", String::from_utf8_lossy(&answer.stderr));
+    assert!(String::from_utf8_lossy(&answer.stdout).contains("code.rs"));
+    let cache = fs::read_dir(f.index_dir()).unwrap().next().unwrap().unwrap().path();
+    let index =
+        fs::read_dir(cache).unwrap().map(|p| p.unwrap().path()).find(|p| p.extension().unwrap() == "sem").unwrap();
+    fs::write(index, "damaged").unwrap();
+    let failed = query();
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("Unverified semantic index read"));
+    assert_eq!(failed.stdout, b"");
 }

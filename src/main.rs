@@ -127,13 +127,15 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
     };
     let root = index::find_root(&dir);
     let path = index::index_path(&root);
-    let fails = || format!("no index for {}, searches walk the tree", root.display());
-    let Some(_lock) = index::lock(&path).with_context(fails)? else {
+    let fails = || format!("cannot lock indexes for {}", root.display());
+    let build_text = args.only != Some(Only::Semantic);
+    let Some(_locks) = index::lock(&root, &path, build_text).with_context(fails)? else {
         eprintln!("ng: another process is building the index");
         return Ok(true);
     };
-    let (mut text, mut hidden, mut ignored) = (Ok(()), args.hidden, args.no_ignore);
-    if args.only != Some(Only::Semantic) {
+    let mut failures = Vec::new();
+    let (mut hidden, mut ignored) = (args.hidden, args.no_ignore);
+    if build_text {
         let keeps_text = args.dir.is_some() && index::is_current(&root, &path);
         // Some ignore rules are relative to the current directory. The index is the answer for the root.
         std::env::set_current_dir(&root)?;
@@ -146,26 +148,35 @@ fn build_index(args: &IndexArgs) -> anyhow::Result<bool> {
             // Where `--hidden` was used once it will be again, and the old one does not fit a new index. The same for `-u`.
             hidden |= hidden_at.exists();
             ignored |= ignored_at.exists();
-            text = index::build(&root, &path).with_context(fails);
-            if text.is_ok() {
-                eprintln!("ng: index written to {}", path.display());
+            match index::build(&root, &path) {
+                Ok(()) => eprintln!("ng: index written to {}", path.display()),
+                Err(err) => failures.push(format!("cannot build text index {}: {err}", path.display())),
+            }
+        }
+        // The ignored index also uses the hidden index to find skipped directories.
+        for (requested, name, target, build) in [
+            (hidden, "hidden", hidden_at, index::build_hidden as fn(&_, &_) -> _),
+            (ignored, "ignored", ignored_at, index::build_ignored),
+        ] {
+            if !requested {
+                continue;
+            }
+            if failures.is_empty() {
+                match build(&root, &path) {
+                    Ok(()) => eprintln!("ng: {name} index written to {}", target.display()),
+                    Err(err) => failures.push(format!("cannot build {name} index {}: {err}", target.display())),
+                }
+            } else {
+                failures.push(format!("skipped {name} index after an earlier failure"));
             }
         }
     }
-    if hidden && args.only != Some(Only::Semantic) && text.is_ok() {
-        let fails = "no index of the hidden directories, searches with --hidden walk the tree";
-        text = index::build_hidden(&root, &path).context(fails);
-    }
-    if ignored && args.only != Some(Only::Semantic) && text.is_ok() {
-        let fails = "no index of the ignored directories, searches with -u walk the tree";
-        text = index::build_ignored(&root, &path).context(fails);
-    }
-    // It works without a text index too, only slower.
     if args.only != Some(Only::Text) {
-        let path =
-            search::build(&dir, args.hidden).with_context(|| format!("no semantic index for {}", dir.display()))?;
-        eprintln!("ng: semantic index written to {}", path.display());
+        match search::build(&dir, args.hidden) {
+            Ok(path) => eprintln!("ng: semantic index written to {}", path.display()),
+            Err(err) => failures.push(format!("cannot build semantic index for {}: {err}", dir.display())),
+        }
     }
-    text?;
+    anyhow::ensure!(failures.is_empty(), "{}", failures.join("\nng: "));
     Ok(true)
 }

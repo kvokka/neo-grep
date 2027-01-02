@@ -240,6 +240,9 @@ It is a number for **zvec-grep 0.2.1**, the TypeScript version before the rewrit
 
 ## Files
 
+For a new run, use the [server setup and retry steps](../bench/README.md#zvec-grep-server).
+Use a separate checkout and copies of the trees for each job. The tables above describe the archived run.
+
 | file | what |
 | --- | --- |
 | `cost.py` | all measurements of part 1; its docstring has the commands |

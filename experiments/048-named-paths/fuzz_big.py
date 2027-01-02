@@ -6,10 +6,28 @@ Usage: fuzz_big.py NG SEED ROUNDS. Each round writes four files and makes 40 com
 What ripgrep prints of a file that it leaves at a NUL byte depends on the files that the same thread has read before: a buffer
 that a long line made larger stays so, and more or fewer lines come out. So a difference counts only when a search of one file
 alone shows it too."""
+import signal
+import tempfile
 import os, random, re, shutil, subprocess, sys, time
 
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "015-exact-path-fixes"))
+from oracle import Oracle
+
+oracle = Oracle()
 N, seed0, rounds = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-base = f"/tmp/ngbig-{os.getpid()}"
+
+
+# Reuse only a child of our private directory, even when a PID is reused.
+def interrupted(signum, _frame):
+    sys.exit(128 + signum)
+
+
+for sig in (signal.SIGHUP, signal.SIGTERM):
+    signal.signal(sig, interrupted)
+scratch = tempfile.TemporaryDirectory(prefix="ng-fuzz-")
+base = scratch.name + "/case"
 E = {k: v for k, v in os.environ.items() if not k.startswith("NG_")}
 E |= {"HOME": base, "NG_INDEX_DIR": base + "/cache", "NG_AUTO_INDEX": "0", "NG_TRACE": "1"}
 OLD = 1000000000
@@ -39,7 +57,9 @@ def content(R):
 
 
 def run(p, a, **more):
-    r = subprocess.run(p + a, cwd=base + "/r", stdin=subprocess.DEVNULL, capture_output=True, env=E | more)
+    r = oracle.search(s, p, a, base + "/r", E | more)
+    if r is None:
+        return None
     out = re.sub(rb'"elapsed":{[^}]*}', b"", re.sub(rb'{[^\n]*"elapsed_total":[^\n]*\n', b"", r.stdout))
     return out if "--sort" in a else sorted(re.split(rb"(?<=[\n\0])", out)), r.returncode, r.stderr
 
@@ -47,7 +67,8 @@ def run(p, a, **more):
 total = indexed = with_output = 0
 for s in range(seed0, seed0 + rounds):
     R = random.Random(s)
-    shutil.rmtree(base, ignore_errors=True)
+    if os.path.exists(base):
+        shutil.rmtree(base)
     os.makedirs(base + "/r/.git")
     for name in "abcd":
         with open(f"{base}/r/{name}", "wb") as f:
@@ -64,17 +85,27 @@ for s in range(seed0, seed0 + rounds):
             a.append("-uuu")
         a += ["-e", R.choice(patterns), *paths]
         r = run(["rg", "-n"], a)
-        if r[1] < 0:
+        if r is None:
             continue
         for more in {}, {"NG_NO_INDEX": "1"}:
             g = run([N, "grep"], a, **more)
-            total, indexed, with_output = total + 1, indexed + (b"trace: candidates" in g[2]), with_output + (len(r[0]) > 1)
             alone = [[*a, "-g", name] for name in "abcd"] if paths in ([], ["."]) else []
-            if g[:2] != r[:2] and not (alone and all(run(["rg", "-n"], b)[:2] == run([N, "grep"], b, **more)[:2] for b in alone)):
+            same = g[:2] == r[:2]
+            if not same and alone:
+                for b in alone:
+                    single = run(["rg", "-n"], b)
+                    if single is None or single[:2] != run([N, "grep"], b, **more)[:2]:
+                        break
+                else:
+                    same = True
+                if single is None:
+                    continue
+            if not same:
                 print("DIFF seed", s, a, more, "exit", g[1], r[1])
                 if isinstance(g[0], list):
                     print("  ng only", [x[:200] for x in g[0] if x not in r[0]][:5], "\n  rg only", [x[:200] for x in r[0] if x not in g[0]][:5])
-                print("  rg says", r[2][:300], "\n  files in", base)
+                print("  rg says", r[2][:300])
                 sys.exit(1)
-shutil.rmtree(base)
-print("ok", total, "indexed", indexed, "with output", with_output)
+            total, indexed, with_output = total + 1, indexed + (b"trace: candidates" in g[2]), with_output + (len(r[0]) > 1)
+scratch.cleanup()
+oracle.finish(total, "indexed", indexed, "with output", with_output)

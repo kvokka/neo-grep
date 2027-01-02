@@ -34,10 +34,10 @@ use rank::{Hit, Query};
 use segment::Chunk;
 use walk::Rules;
 
-/// Directories that a server keeps at hand. Each takes about 10 MB for ten thousand files.
+/// Search scopes that a server keeps at hand. Each takes about 10 MB for ten thousand files.
 const MAX_KEPT: usize = 3;
 
-/// What `resident` keeps between two calls, the last directory last.
+/// What `resident` keeps between two calls, the most recently used scope last.
 #[derive(Default)]
 pub struct Resident(Vec<(Rules, Kept)>);
 

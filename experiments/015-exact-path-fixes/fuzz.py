@@ -10,13 +10,28 @@ start outside of the repository, and some patterns need a byte outside of ASCII.
 common, and half of the repositories have a `.git` file with a relative path.
 """
 
+import signal
+import tempfile
 import os, random, shutil, subprocess, sys, re, time
 
+from oracle import Oracle
+
+oracle = Oracle()
 N = sys.argv[1]
 seed0 = int(sys.argv[2])
 rounds = int(sys.argv[3])
 hidden, absolute, ignored, ends = (mode in sys.argv[4:] for mode in ("hidden", "absolute", "ignored", "ends"))
-base = f"/tmp/ngfuzz-{os.getpid()}"
+
+
+# Reuse only a child of our private directory, even when a PID is reused.
+def interrupted(signum, _frame):
+    sys.exit(128 + signum)
+
+
+for sig in (signal.SIGHUP, signal.SIGTERM):
+    signal.signal(sig, interrupted)
+scratch = tempfile.TemporaryDirectory(prefix="ng-fuzz-")
+base = scratch.name + "/case"
 OLD = 1000000000
 names = ["a", "b", "src", "skip", ".h", "x.rs", "y.ts", "z.txt", ".c.rs", "w.log", "deep"]
 rules = [
@@ -113,7 +128,9 @@ E = env()
 
 
 def run(p, a, cwd, **more):
-    r = subprocess.run(p + a, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, env=E | more)
+    r = oracle.search(s, p, a, cwd, E | more, compare_errors=True)
+    if r is None:
+        return None
     # The run time, and the summary record, which `ng` does not print.
     out = re.sub(rb'"elapsed":{[^}]*}', b"", re.sub(rb'{[^\n]*"elapsed_total":[^\n]*\n', b"", r.stdout))
     lines = re.split(rb"(?<=[\n\0])", out)
@@ -225,7 +242,8 @@ codes = [0, 0, 0]
 used_after = 0
 for s in range(seed0, seed0 + rounds):
     R = random.Random(s)
-    shutil.rmtree(base, ignore_errors=True)
+    if os.path.exists(base):
+        shutil.rmtree(base)
     root = base + "/up/root"
     if ends and R.random() < 0.5:
         put(root + "/.git", "gitdir: .admin\n")
@@ -251,7 +269,7 @@ for s in range(seed0, seed0 + rounds):
                     os.utime(os.path.join(d, f), (OLD, OLD), follow_symlinks=False)
                 os.utime(d, (OLD, OLD))
             time.sleep(0.03)
-            b = subprocess.run([N, "index"] + (["--only", "text"] if hidden or ignored else []) + ["--hidden"] * hidden + ["--no-ignore"] * ignored, cwd=root, env=E, capture_output=True)
+            subprocess.run([N, "index"] + (["--only", "text"] if hidden or ignored else []) + ["--hidden"] * hidden + ["--no-ignore"] * ignored, cwd=root, env=E, check=True)
         else:
             for _ in range(R.randrange(1, 4)):
                 edit(R, root)
@@ -261,8 +279,8 @@ for s in range(seed0, seed0 + rounds):
                 cwd = R.choice([base, base + "/up", base + "/home"])
             a = args(R, root, cwd)
             r = run(["rg", "-n"], a, cwd)
-            if r[1] < 0:
-                continue  # ripgrep 16 panics on `-m 1 -C 2 -v` in a file larger than its buffer, and `ng` too
+            if r is None:
+                continue
             for more in {}, {"NG_NO_INDEX": "1"}:
                 g = run([N, "grep"], a, cwd, **more)
                 tot += 1
@@ -280,5 +298,5 @@ for s in range(seed0, seed0 + rounds):
                     print("  rg says", r[2].split(b"\n")[:3])
                     print("  ng says", [l for l in g[2].split(b"\n") if b"trace" not in l][:3])
                     sys.exit(1)
-shutil.rmtree(base)
-print("ok", tot, "indexed", idx, "with --hidden", idx_hidden, "with -u", idx_ignored, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)
+scratch.cleanup()
+oracle.finish(tot, "indexed", idx, "with --hidden", idx_hidden, "with -u", idx_ignored, "indexed after edits", used_after, "with output", with_output, "exit codes", codes)

@@ -8,7 +8,10 @@ local fixtures = "tests/{fixtures,recipe}/**"
 
 local buildInputs = List(
   "build.rs", "src/**", "tests/**", ".cargo/**", "scripts/**",
-  "{Cargo,mise}.{toml,lock}", "{deny,rustfmt,tasks}.toml"
+  "{Cargo,mise}.{toml,lock}", "{deny,rustfmt,tasks}.toml",
+  "experiments/{008-lexical,017-consolidation}/golden.json",
+  "experiments/bench/data/{repos.json,annotations/*.json}",
+  "experiments/005-t3code-evalset/queries.jsonl", "experiments/047-final-measurement/indexed.py"
 )
 local guides = List("README.md", "docs/*.md", "docs/reference.py")
 
@@ -25,17 +28,10 @@ steps {
     exclude = "experiments/042-heldout-sets-3/pooled_{flow,orchard}.jsonl"
   }
 
-  // These scripts produced the published measurements and stay as they ran. Many split unquoted variables on purpose.
-  // Without patches, like the shared step: they would add those quotes.
+  // A suggested patch can change how arguments are grouped.
   ["shellcheck"] = (Builtins.shellcheck) {
     check_diff = null
     check_after_diff = false
-    exclude = List(
-      "experiments/047-final-measurement/{accuracy,equality,exact,index,rss,semantic}.sh",
-      "experiments/048-named-paths/{equality,named}.sh",
-      "experiments/049-final-measurement-2/{accuracy,equality,exact,semantic}.sh",
-      "experiments/050-named-files/equality.sh"
-    )
   }
 
   // The experiments are packages of their own, and `cargo fmt` of the check leaves them out too.
@@ -45,6 +41,19 @@ steps {
   }
   ["markers"] { check = "check-markers" }
   ["file_lines"] { check = "check-file-lines {{files}}" }
+  ["project_checks"] {
+    glob = List(
+      ".github/workflows/**", "docs/{check.sh,check_install.py,site.sh,site.toml,test_examples.py}",
+      "README.md", "docs/{install,indexes,first-search}.md", "docs/.vitepress/theme/Home.vue",
+      "docs/{index_builds,index_failures}.py", "engineering/docs/index-and-installation-checks.md",
+      "**/*.sh", "experiments/bench/*.py", "experiments/039-ast-cpp/cpp.jsonl",
+      "experiments/{003,015,019,021,029,030,032,047,048,049,050}-*/*.py",
+      "experiments/{047-final-measurement/spawn,048-named-paths/ab}.c",
+      "video/*/package.json", "hk.pkl"
+    )
+    check = "mise run test:checks"
+    step_condition = localOnly
+  }
   ["check"] {
     glob = buildInputs
     depends = "rustfmt"
@@ -52,7 +61,7 @@ steps {
     step_condition = localOnly
   }
   ["examples"] {
-    glob = buildInputs + guides + List("docs/test_examples.py")
+    glob = buildInputs + guides + List("docs/index_builds.py", "docs/index_failures.py", "docs/test_examples.py")
     depends = "rustfmt"
     check = "mise run test:examples"
     step_condition = localOnly

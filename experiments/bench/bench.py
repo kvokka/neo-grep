@@ -12,6 +12,8 @@ Metrics follow semble's benchmarks/metrics.py, so semble's numbers are reproduci
 """
 
 import argparse
+import daemon
+import tempfile
 import json
 import math
 import os
@@ -104,24 +106,23 @@ def _neo_grep():
     return search
 
 
-def _zvec(preview, tree_of, mode):
-    """zg v0.3.1. `full`: the hit is the whole entity. `short` (CLI default): the printed lines.
-
-    zvec-grep writes its index into the tree, so `tree_of(repo_path)` gives the indexed copy to search. `mode`: "direct"
-    (one process opens the index and answers) or "server" (through the daemon, which is started and left running).
-    """
+def _zvec(preview, tree_of, mode, server=None):
+    """The direct adapter opens the index itself. The server adapter borrows an owned daemon."""
     home = HERE.parent / "_data"
-    env = {**os.environ, "ZVEC_GREP_HOME": str(home / "zg-home"), "ZVEC_GREP_MODEL_CACHE": str(home / "zg-models"),
-           "ZVEC_GREP_MODE": mode}
     exe = str(home / "zg-install/node_modules/.bin/zg")
-    if mode == "server":
-        _run([exe, "--server", "on"], home, env=env)
+
+    def client(cmd, cwd):
+        if mode == "server":
+            return server.query(_run, cmd, cwd)
+        with tempfile.TemporaryDirectory() as private:
+            return _run(cmd, cwd, env=daemon.environment(private, home / "zg-models", "direct"))
+
     head = re.compile(r"#\d+ (.+?):(\d+)(?:-(\d+))?$")
 
     def search(repo_path, query, top_k):
         cmd = [exe, "--limit", str(top_k), "--preview", "short", "--color", "never", "--refresh", "off", "--", query]
         hits = []
-        for line in _run(cmd, tree_of(repo_path), env=env).splitlines():
+        for line in client(cmd, tree_of(repo_path)).splitlines():
             if m := head.match(line):
                 hits.append({"path": m[1], "start_line": int(m[2]), "end_line": int(m[3] or m[2]), "shown": []})
             elif hits and (m := re.match(r"\s*(\d+)(?:: |:$|\t)", line)):
@@ -132,7 +133,10 @@ def _zvec(preview, tree_of, mode):
                 h["start_line"], h["end_line"] = min(shown), max(shown)
         return hits
 
-    search.index = lambda tree: _run([exe, "--index", ".", "--color", "never"], tree, env=env)
+    search.index = lambda tree: client([exe, "--index", ".", "--color", "never"], tree)
+    search.contains = lambda path, tree: client(
+        [exe, "--limit", "1", "-g", "/" + path, "--refresh", "off", "--color", "never", "--", "a the code"], tree
+    ).startswith("#1 ")
     return search
 
 

@@ -118,3 +118,6 @@ ripgrep maps the file and copies nothing. Without mmap in our code the CPU time 
 
 - 128 KB of the tables that are relocated at every start belong to `unicode-normalization-alignments`, which only `ng search` uses. Tables without pointers would save that and 32 page faults on every run of `ng`. `src/search/` was not to be touched here.
 - The limits (768 KB per thread, pieces of 60 KB, the waits for long lines) were chosen on about 20 of the checks above, not on trees that nobody had looked at.
+
+See [experiment 047](../047-final-measurement/README.md#repeat-the-comparisons) for
+private work directories, retained indexes, and failure diagnostics on a rerun.

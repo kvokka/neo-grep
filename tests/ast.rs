@@ -41,9 +41,7 @@ fn age(path: &Path) {
 /// The tree that the queries run on, in a new directory `tree` below the returned one, and its index.
 fn fixture(name: &str) -> tempfile::TempDir {
     let fixtures = Path::new(FIXTURES);
-    // `target` can be a link, and the index knows a file by its real path.
-    let target = Path::new(env!("CARGO_TARGET_TMPDIR")).canonicalize().expect("find the target directory");
-    let dir = tempfile::Builder::new().prefix(name).tempdir_in(target).unwrap();
+    let dir = tempfile::Builder::new().prefix(name).tempdir().unwrap();
     let work = dir.path();
     let tree = work.join("tree");
     copy(&fixtures.join("tree"), &tree);
@@ -95,6 +93,7 @@ fn ng(work: &Path, args: &[&str], env: &str) -> Output {
 
 fn queries() -> Vec<Value> {
     let queries = std::fs::read_to_string(Path::new(FIXTURES).join("queries.jsonl")).expect("read the queries");
+    assert!(!queries.trim().is_empty(), "no structural queries in queries.jsonl");
     queries.lines().map(|line| serde_json::from_str(line).expect(line)).collect()
 }
 
@@ -130,7 +129,19 @@ fn prefilter_and_index_do_not_change_the_result() {
         let args = [vec!["ast"], arguments(&query), vec!["--json=stream"]].concat();
         let reference = ng(&args, "NG_NO_PREFILTER");
         let matches = reference.stdout.split_inclusive(|&b| b == b'\n').count();
-        assert_eq!(Some(matches as u64), query["expected_matches"].as_u64(), "{query}");
+        let mut expected = query["expected_matches"].as_u64().unwrap();
+        // The archived counts predate the two Markdown paragraphs matched by ast-grep 0.51.4.
+        if matches!(query["id"].as_str(), Some("log-any-language" | "md-meta" | "throw-any-language")) {
+            let paragraphs: Vec<_> = serde_json::Deserializer::from_slice(&reference.stdout)
+                .into_iter::<Value>()
+                .map(Result::unwrap)
+                .filter(|row| row["file"] == "other/notes.md")
+                .map(|row| row["range"]["start"]["line"].as_u64().unwrap())
+                .collect();
+            assert_eq!(paragraphs, [2, 4], "{query}");
+            expected += 2;
+        }
+        assert_eq!(matches as u64, expected, "{query}");
         for env in ["NG_NO_INDEX", "NG_WITH_INDEX"] {
             let got = ng(&args, env);
             assert_eq!(got.status, reference.status, "{env} {query}");
@@ -308,10 +319,38 @@ fn a_rule_prints_the_json_of_ast_grep() {
 #[test]
 fn rewriting_is_refused() {
     let dir = tempfile::tempdir().unwrap();
-    copy(&Path::new(FIXTURES).join("tree"), &dir.path().join("tree"));
-    for flag in ["--rewrite=x", "-rx", "-U", "--update-all"] {
-        let output = ng(dir.path(), &["ast", "-p", "x", flag], "NG_NO_INDEX");
-        assert_eq!(output.status.code(), Some(2), "{flag}");
-        assert!(String::from_utf8_lossy(&output.stderr).contains("only searches"), "{flag}");
+    let tree = dir.path().join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    let file = tree.join("shop.rs");
+    let source = b"fn checkout() { charge(order); }\n";
+    write(&file, source);
+    let query = ["ast", "-l", "rust", "-p", "charge($A)", "shop.rs"];
+    let matched = ng(dir.path(), &query, "NG_NO_INDEX");
+    assert!(matched.status.success());
+    assert!(String::from_utf8_lossy(&matched.stdout).contains("charge(order)"));
+
+    for flags in [
+        &["--rewrite=refund($A)"][..],
+        &["--rewrite", "refund($A)"],
+        &["-rrefund($A)"],
+        &["-r", "refund($A)"],
+        &["-U", "-r", "refund($A)"],
+        &["--update-all", "--rewrite=refund($A)"],
+        &["-i", "-r", "refund($A)"],
+        &["--interactive", "--rewrite=refund($A)"],
+    ] {
+        let output = ng(dir.path(), &[&query[..], flags].concat(), "NG_NO_INDEX");
+        assert_eq!(output.status.code(), Some(2), "{flags:?}");
+        let diagnostic = String::from_utf8_lossy(&output.stderr);
+        let flag = match flags[0] {
+            "--rewrite=refund($A)" => "--rewrite",
+            "-rrefund($A)" => "-r",
+            other => other,
+        };
+        assert!(diagnostic.contains(&format!("unexpected argument '{flag}'")), "{flags:?}: {diagnostic}");
+        assert!(diagnostic.contains("only searches and never changes a file"), "{flags:?}");
+        assert_eq!(std::fs::read_dir(&tree).unwrap().count(), 1, "{flags:?}");
+        assert!(file.symlink_metadata().unwrap().is_file());
+        assert_eq!(std::fs::read(&file).unwrap(), source, "{flags:?}");
     }
 }

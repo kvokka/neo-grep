@@ -199,11 +199,12 @@ fn a_wrong_posting_is_not_trusted() {
 #[test]
 fn one_build_at_a_time() {
     let dir = tempfile::tempdir().unwrap();
-    let at = dir.path().join("test.idx");
-    let held = lock(&at).unwrap();
-    assert!(held.is_some() && lock(&at).unwrap().is_none());
+    let at = dir.path().join("cache/test.idx");
+    let acquire = || lock(dir.path(), &at, true).unwrap();
+    let held = acquire();
+    assert!(held.is_some() && acquire().is_none());
     drop(held);
-    assert!(lock(&at).unwrap().is_some(), "a lock file without an owner does not block");
+    assert!(acquire().is_some(), "a lock file without an owner does not block");
 }
 
 #[test]
@@ -236,5 +237,33 @@ fn global_rules_that_depend_on_the_current_directory() {
         ("a*/b", "src", false),
     ] {
         assert_eq!(is_cwd_free(rule, cwd, |name| name == "there"), expected, "{rule} in {cwd}");
+    }
+}
+
+#[test]
+fn a_substituted_temporary_file_is_never_published_or_removed() {
+    for fail in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index");
+        std::fs::write(&path, "old").unwrap();
+        let mut substitute = PathBuf::new();
+        let result = publish(&path, |_| {
+            let name = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).find(|p| p != &path).unwrap();
+            std::fs::rename(&name, dir.path().join("moved"))?;
+            std::fs::write(&name, "unrelated")?;
+            substitute = name;
+            if fail { Err(io::Error::other("write failed")) } else { Ok(()) }
+        });
+        let error = result.unwrap_err();
+        assert!(error.to_string().contains("temporary index was replaced"));
+        if fail {
+            assert_eq!(error.kind(), io::ErrorKind::Other);
+            assert!(error.to_string().contains("write failed"));
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"old");
+        assert_eq!(std::fs::read(&substitute).unwrap(), b"unrelated");
+        publish(&path, |mut file| std::io::Write::write_all(&mut file, b"new")).unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+        assert_eq!(std::fs::read(substitute).unwrap(), b"unrelated");
     }
 }

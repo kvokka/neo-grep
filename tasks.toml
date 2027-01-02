@@ -1,6 +1,6 @@
 [check]
 description = "Check formatting, lints, dependencies, and tests"
-run = 'mise run --timeout "${CI_BUDGET_SECONDS}s" --continue-on-error lint ::: test'
+run = 'mise run --timeout "${CI_BUDGET_SECONDS}s" --continue-on-error lint ::: test ::: test:checks'
 
 [lint]
 run = 'mise run --continue-on-error "lint:*"'
@@ -35,7 +35,10 @@ run = "sh scripts/fetch-models.sh"
 
 [docs]
 description = "Check the site, examples, prose and links"
-depends = ["docs:check", "test:examples"]
+run = "mise run --continue-on-error docs:check ::: test:examples ::: docs:prose"
+
+["docs:prose"]
+description = "Check prose and links in the source tree"
 run = "check-docs"
 
 ["docs:build"]
@@ -56,7 +59,20 @@ run = "bun run --bun vitepress preview . --strictPort"
 description = "Update the films and their posters"
 run = "./docs/site.sh videos"
 
+["test:checks"]
+description = "Check installation, documentation and tool pins on disposable inputs"
+run = "python -B -m unittest scripts/test_checks.py"
+
 ["test:examples"]
 description = "Run the published examples on the local build"
-run = ["cargo build --locked", "python -B -m unittest docs/test_examples.py"]
+# Match nextest’s target selection and profile so active children keep their executable.
+run = ["cargo test --locked --workspace --no-run", "python -B -m unittest docs/test_examples.py"]
 env = { PATH_FOR_NG = "target/debug" }
+
+["stand:up"]
+description = "Prepare a private Linux profile and print the installation checks"
+run = "python -B scripts/stand.py up"
+
+["stand:down"]
+description = "Remove this stand's disposable profile and checkout"
+run = "python -B scripts/stand.py down"

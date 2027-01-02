@@ -13,17 +13,22 @@ from repos import HELDOUT, REPOS, set_dir  # noqa: E402
 def run(cmd, cwd):
     """Output, wall ms, CPU ms and peak RSS in MB of the fastest of three runs. The RSS comes from GNU time in a fourth run: a child of this process starts with our own."""
     with tempfile.NamedTemporaryFile("r") as rss:
-        subprocess.run(["/usr/bin/time", "-f", "%M", "-o", rss.name, *cmd], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        timed = subprocess.run(["/usr/bin/time", "-f", "%M", "-o", rss.name, *cmd], cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if timed.returncode not in (0, 1):
+            raise RuntimeError((cmd, timed.returncode, timed.stderr[:300]))
         peak = int(rss.read().split()[-1]) / 1024  # "Command exited with non-zero status 1" comes first when nothing matches
     best = None
     for _ in range(3):
         before, start = resource.getrusage(resource.RUSAGE_CHILDREN), time.perf_counter()
-        out = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True).stdout
+        result = subprocess.run(cmd, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True)
+        if result.returncode != timed.returncode:
+            raise RuntimeError((cmd, result.returncode, result.stderr[:300]))
+        out = result.stdout
         wall, after = (time.perf_counter() - start) * 1e3, resource.getrusage(resource.RUSAGE_CHILDREN)
         cpu = (after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime) * 1e3
         if best is None or wall < best[1]:
             best = (out, wall, cpu, peak)
-    return best
+    return (*best, timed.returncode)
 
 
 def ast_key(out):
@@ -42,12 +47,12 @@ def main(ng, names):
         for check in map(json.loads, (set_dir(name) / "exact.jsonl").read_text().splitlines()):
             args = [*check["flags"], "-e", check["pattern"], check["path"]]
             base, cand = run(["rg", "-n", *args], repo), run([ng, "grep", *args], repo)
-            same = sorted(base[0].splitlines()) == sorted(cand[0].splitlines())
+            same = base[4] == cand[4] and sorted(base[0].splitlines()) == sorted(cand[0].splitlines())
             rows.append(("grep", check["id"], same, base[1], cand[1], base[2], cand[2], base[3], cand[3]))
         for check in map(json.loads, (set_dir(name) / "structural.jsonl").read_text().splitlines()):
             args = ["run", "-l", check["lang"], "-p", check["pattern"], "--json=stream", check["path"]]
             base, cand = run(["ast-grep", *args], repo), run([ng, "ast", *args], repo)
-            same = ast_key(base[0]) == ast_key(cand[0])
+            same = base[4] == cand[4] and ast_key(base[0]) == ast_key(cand[0])
             rows.append(("ast", check["id"], same, base[1], cand[1], base[2], cand[2], base[3], cand[3]))
     print("tool\tid\tsame\tbase ms\tng ms\tbase cpu\tng cpu\tbase MB\tng MB")
     for tool, check, same, bw, cw, bc, cc, bm, cm in rows:

@@ -21,7 +21,7 @@ use super::encode::{CHUNKING, EMBEDDING, Encoded, PARSING, SORTING, WEIGHING, en
 use super::index::{File, reusable};
 use super::segment::{Data, Lists, Outlined, Segment, Writer};
 use super::walk::{Found, Rules};
-use crate::index::{Entry, Reader, Stamp, checksum, create_private, index_path, invalid, now_ns, read_range};
+use crate::index::{Entry, Reader, Stamp, checksum, index_path, invalid, now_ns, publish, read_range};
 use crate::scope::trace;
 
 /// Change this with the format, and with everything that changes what is stored for the same file: the chunker, the
@@ -144,10 +144,19 @@ impl Store {
 pub fn build(rules: &Rules) -> io::Result<PathBuf> {
     // A damaged index is no source.
     let old = Store::open(rules, |_| ()).unwrap_or_default();
-    match write(rules, old.as_ref()) {
-        Err(_) if old.is_some() => write(rules, None),
+    let prepared = match prepare(rules, old.as_ref()) {
+        Err(_) if old.is_some() => prepare(rules, None),
         result => result,
-    }
+    }?;
+    // Rebuilding can recover unreadable segments, but cannot repair an output failure.
+    write(store_path(rules), &prepared)
+}
+
+struct Prepared {
+    sections: [(u32, Vec<u8>); NAMES.len()],
+    reused: usize,
+    made: usize,
+    chunks: u32,
 }
 
 /// Where the chunks of a new index come from: a segment, and the new number of each of its chunks.
@@ -156,7 +165,7 @@ struct Source<'a> {
     numbers: Vec<Option<u32>>,
 }
 
-fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
+fn prepare(rules: &Rules, old: Option<&Store>) -> io::Result<Prepared> {
     trace("start");
     let built = now_ns();
     let found = rules.walk()?;
@@ -220,28 +229,32 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
         (OUTLINES, outlines),
     ];
 
-    let path = store_path(rules);
-    let tmp = path.with_extension("sem.tmp");
+    Ok(Prepared { sections, reused: places.len() - missing.len(), made: missing.len(), chunks })
+}
+
+fn write(path: PathBuf, prepared: &Prepared) -> io::Result<PathBuf> {
+    let Prepared { sections, reused, made, chunks } = prepared;
     let mut head = MAGIC.to_vec();
     head.extend(u32::try_from(sections.len()).expect("fixed section count").to_le_bytes());
     let mut at = (head.len() + sections.len() * DIR_ENTRY + 8) as u64;
-    for (id, data) in &sections {
+    for (id, data) in sections {
         head.extend(id.to_le_bytes());
         let len = data.len() as u64;
         head.extend([at, len, checksum(u64::from(*id), data)].into_iter().flat_map(u64::to_le_bytes));
         at += len;
     }
     head.extend(checksum(0, &head).to_le_bytes());
-    let mut out = BufWriter::new(create_private(&tmp)?);
-    for data in std::iter::once(&head).chain(sections.iter().map(|(_, data)| data)) {
-        out.write_all(data)?;
-    }
-    out.into_inner()?;
-    // Not synced: after a power loss the checksums tell.
-    fs::rename(&tmp, &path)?;
+    publish(&path, |file| {
+        let mut out = BufWriter::new(file);
+        for data in std::iter::once(&head).chain(sections.iter().map(|(_, data)| data)) {
+            out.write_all(data)?;
+        }
+        // Not synced: after a power loss the checksums tell.
+        out.flush()
+    })?;
 
     let ms = |counter: &AtomicU64| counter.load(atomic::Ordering::Relaxed) / 1_000_000;
-    let sizes = NAMES.iter().zip(&sections).map(|(name, (_, data))| format!("{name} {}", data.len() / 1000));
+    let sizes = NAMES.iter().zip(sections).map(|(name, (_, data))| format!("{name} {}", data.len() / 1000));
     trace(&format!(
         "write; thread time in ms: parsing {}, chunking {}, weighing {} with vectors {}, sorting {}; {} files reused, \
          {} made, {chunks} chunks; KB: {}",
@@ -250,8 +263,8 @@ fn write(rules: &Rules, old: Option<&Store>) -> io::Result<PathBuf> {
         ms(&WEIGHING),
         ms(&EMBEDDING),
         ms(&SORTING),
-        places.len() - missing.len(),
-        missing.len(),
+        reused,
+        made,
         sizes.collect::<Vec<_>>().join(", ")
     ));
     Ok(path)

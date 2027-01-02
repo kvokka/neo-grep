@@ -1,12 +1,12 @@
 """Paired bootstrap between two directories that `benchmark_queries` wrote: B minus A. Repos are resampled, then their queries.
 
-From experiments/bench:  mise x -- uv run --with numpy python ../019-recipe-port/interval.py A B
+From experiments/bench:  mise x -- python ../019-recipe-port/interval.py A B
 """
+import random
 import sys
+from statistics import fmean, quantiles
 
-import numpy as np
-
-from compare import SPLIT, T3DEV, as_hits, bench, load, t3
+from compare import SPLIT, T3DEV, as_hits, bench, verified, t3
 
 
 def per_query(runs):
@@ -18,14 +18,29 @@ def per_query(runs):
     return semble, {m: {i: s[m]["ndcg10"] for i, s in scored} for m in ("file", "span")}
 
 
-(sa, ta), (sb, tb) = (per_query(load(d)) for d in sys.argv[1:3])
-rng = np.random.default_rng(0)
-for split in ("dev", "test", "all"):
-    repos = [r for r in sa if split == "all" or r in SPLIT[split]]
-    diff = [np.subtract(sb[r], sa[r]) for r in repos]
-    draws = [np.mean([rng.choice(diff[i], len(diff[i])).mean() for i in rng.integers(0, len(diff), len(diff))]) for _ in range(5000)]
-    print(f"| {split} semble | {np.mean([d.mean() for d in diff]):+.4f} | [{np.percentile(draws, 2.5):+.4f}, {np.percentile(draws, 97.5):+.4f}] |")
-    for m in ("file", "span"):
-        d = np.array([tb[m][i] - ta[m][i] for i in ta[m] if split == "all" or (i in T3DEV) == (split == "dev")])
-        draws = rng.choice(d, (5000, len(d))).mean(1)
-        print(f"| {split} t3code {m} | {d.mean():+.4f} | [{np.percentile(draws, 2.5):+.4f}, {np.percentile(draws, 97.5):+.4f}] |")
+def intervals(a, b):
+    (sa, ta), (sb, tb) = per_query(a), per_query(b)
+    rng = random.Random(0)
+
+    def resample(values):
+        return fmean(rng.choices(values, k=len(values)))
+
+    def row(label, mean, draws):
+        cuts = quantiles(draws, n=40, method="inclusive")
+        return f"| {label} | {mean:+.4f} | [{cuts[0]:+.4f}, {cuts[-1]:+.4f}] |"
+
+    for split in ("dev", "test", "all"):
+        repos = [r for r in sa if split == "all" or r in SPLIT[split]]
+        diff = [[y - x for x, y in zip(sa[r], sb[r], strict=True)] for r in repos]
+        draws = [fmean(resample(group) for group in rng.choices(diff, k=len(diff))) for _ in range(5000)]
+        yield row(f"{split} semble", fmean(map(fmean, diff)), draws)
+        for m in ("file", "span"):
+            d = [tb[m][i] - ta[m][i] for i in ta[m] if split == "all" or (i in T3DEV) == (split == "dev")]
+            yield row(f"{split} t3code {m}", fmean(d), [resample(d) for _ in range(5000)])
+
+
+if len(sys.argv) != 3:
+    sys.exit("Expected two export mode directories: interval.py A B")
+with verified(*sys.argv[1:]) as ((_, a), (_, b)):
+    output = list(intervals(a, b))
+print(*output, sep="\n")

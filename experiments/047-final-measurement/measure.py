@@ -43,33 +43,63 @@ def checks(group):
             yield c["id"], "sg", repo, ["run", "-l", c["lang"], "-p", c["pattern"], c["path"]], {}
 
 
-def output(argv, cwd, env, tool):
+def grep_json(stdout, ripgrep):
+    # Only ripgrep prints a final summary (including elapsed_total). Keep an unexpected one from ng.
+    lines = stdout.splitlines(keepends=True)
+    if ripgrep and lines and json.loads(lines[-1])["type"] == "summary":
+        lines.pop()
+    for i, line in enumerate(lines):
+        if b'"elapsed"' in line and json.loads(line)["type"] == "end":
+            # Mask the flat duration object, keeping every other byte for --sort path.
+            lines[i] = re.sub(rb'"elapsed":\s*\{[^}]*\}', b'"elapsed":{}', line)
+    return b"".join(lines)
+
+
+def statuses(group, check, tool):
+    # The C++ suite deliberately includes one invalid structural pattern.
+    return (8,) if (group, check, tool) == ("cpp", "cpp-06", "sg") else (0, 1)
+
+
+def search(argv, cwd, env=None, allowed=(0, 1)):
+    result = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True)
+    if result.returncode not in allowed:
+        raise RuntimeError((argv, "unexpected exit", result.returncode, result.stderr[:300]))
+    structural = argv[0] == "ast-grep" or argv[1] == "ast"
+    if not structural and "--json" in argv:
+        result.stdout = grep_json(result.stdout, argv[0] == "rg")
+    return result
+
+
+def output(argv, cwd, env, tool, allowed):
     """rg: the sorted lines. sg: every record with all of its fields, sorted. And the exit code."""
-    done = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True)
+    done = search(argv, cwd, env, allowed)
     if tool == "rg":
         return done.returncode, sorted(done.stdout.split(b"\n"))
     return done.returncode, sorted(json.dumps(json.loads(line), sort_keys=True) for line in done.stdout.splitlines())
 
 
-def same(tool, args, cwd, env):
+def same(tool, args, cwd, env, allowed):
     base, ng = (["rg", "-n", *args], [NG, "grep", *args]) if tool == "rg" else (["ast-grep", *args, "--json=stream"], [NG, "ast", *args, "--json=stream"])
-    a, b = output(base, cwd, env, tool), output(ng, cwd, env, tool)
+    a, b = output(base, cwd, env, tool, allowed), output(ng, cwd, env, tool, allowed)
     matches = len(a[1]) - (tool == "rg")  # the last line ends with \n
     ordered = None
     if tool == "rg":  # in one order the two can be compared byte for byte
-        ordered = [subprocess.run([*c, "--sort", "path", *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL, capture_output=True).stdout for c in (base[:2], ng[:2])]
-        ordered = ordered[0] == ordered[1]
-    return {"matches": matches, "same": a == b, "bytes_sorted_by_path": ordered}
+        ordered = [search([*c, "--sort", "path", *args], cwd, env) for c in (base[:2], ng[:2])]
+        if [o.returncode for o in ordered] != [a[0], b[0]]:
+            raise RuntimeError(("sorted search failed", args, [o.returncode for o in ordered]))
+        ordered = ordered[0].stdout == ordered[1].stdout
+    return {"matches": matches, "same": a == b, "bytes_sorted_by_path": ordered}, a[0]
 
 
-def rounds_of(n, tool, args, cwd, env):
+def rounds_of(n, tool, args, cwd, env, expected):
     base = ["rg", "-n", *args] if tool == "rg" else ["ast-grep", *args]
     calls = {"base": [SPAWN, *base], "plain": [SPAWN, "-n", *base], "ng": [SPAWN, NG, "grep" if tool == "rg" else "ast", *args]}
     samples = {name: [] for name in calls}
     for i in range(-1, n):
         for name in random.sample(list(calls), 3):
-            wall, cpu, rss, code = subprocess.run(calls[name], cwd=cwd, env=env, capture_output=True, text=True).stdout.split()
-            assert int(code) < 127, (name, args, code)
+            wall, cpu, rss, code = subprocess.run(calls[name], cwd=cwd, env=env, stdout=subprocess.PIPE, text=True, check=True).stdout.split()
+            if int(code) != expected:
+                raise RuntimeError((name, args, "exit", code, "expected", expected))
             if i >= 0:
                 samples[name].append([float(wall), float(cpu), int(rss) / 1024])
     return samples
@@ -99,18 +129,21 @@ def main():
             if not only.search(check):
                 continue
             env = {**os.environ, **extra}
-            row = {"group": group, "id": check, "tool": tool, "args": args, **same(tool, args, cwd, env)}
-            samples, row["first"] = rounds_of(n, tool, args, cwd, env), None
+            verdict, expected = same(tool, args, cwd, env, statuses(group, check, tool))
+            row = {"group": group, "id": check, "tool": tool, "args": args, **verdict}
+            samples, row["first"] = rounds_of(n, tool, args, cwd, env, expected), None
             ratios = compare(samples)
             if n < 30 and max(r[2] for r in ratios.values()) > 0.95:
                 row["first"] = {"ratios": ratios, "samples": samples}
-                samples = rounds_of(30, tool, args, cwd, env)
+                samples = rounds_of(30, tool, args, cwd, env, expected)
                 ratios = compare(samples)
             row |= {"ratios": ratios, "samples": samples, "rounds": len(samples["ng"])}
             rows.append(row)
             cells = "  ".join(f"{m} {r:.2f} [{lo:.2f} {hi:.2f}]{'' if hi < 1 else ' TIE' if lo <= 1 else ' LOST'}" for m, (r, lo, hi) in ratios.items() if m in (*METRICS, "rss plain"))
             print(f"{check:14} same {row['same']} {row['bytes_sorted_by_path']}  n={row['rounds']}  {cells}", flush=True)
             out.write_text(json.dumps({"load": [start, os.getloadavg()], "rows": rows}) + "\n")
+    if not rows or not all(row["same"] and row["bytes_sorted_by_path"] is not False for row in rows):
+        sys.exit("Missing or different search results")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
 Needs the indexes that `cost.py build` of 029 has left. Every stage writes its samples to results/REPO-STAGE.json.
 """
 
+from contextlib import ExitStack
 import json
 import os
 import re
@@ -50,11 +51,16 @@ class Semble:
     def __init__(self, repo, tool):
         self.process = subprocess.Popen([sys.executable, "-c", SEMBLE_SERVER, "all" if "all" in tool else "code"], text=True,
                                         cwd=cost.tree_of(repo, tool), env=cost.env_of(repo, tool), stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        assert self.process.stdout.readline() == "ready\n"
+        try:
+            if cost.daemon.line(self.process) != "ready\n":
+                raise RuntimeError(f"{tool} did not start")
+        except BaseException:
+            cost.daemon.stop(self.process)
+            raise
 
     def search(self, query, reload=False, seen="\0"):
         print(json.dumps({"query": query, "reload": reload, "seen": seen}), file=self.process.stdin, flush=True)
-        wall, cpu, shown = json.loads(self.process.stdout.readline())
+        wall, cpu, shown = json.loads(cost.daemon.line(self.process))
         return {"wall": wall, "cpu": cpu, "seen": shown}
 
 
@@ -65,14 +71,18 @@ class Mcp:
         # The same index directory as that of the row of `ng search`.
         self.process = subprocess.Popen([NG, "mcp"], cwd=cost.tree_of(repo, "ng"), env=cost.env_of(repo, "ng") | env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE if env else None)
-        self.ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={"name": "bench", "version": "1"})
+        try:
+            self.ask("initialize", protocolVersion="2025-11-25", capabilities={}, clientInfo={"name": "bench", "version": "1"})
+        except BaseException:
+            cost.daemon.stop(self.process)
+            raise
 
     def ask(self, method, **params):
         line = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode() + b"\n"
         started = time.perf_counter()
         self.process.stdin.write(line)
         self.process.stdin.flush()
-        answer = self.process.stdout.readline()
+        answer = cost.daemon.line(self.process)
         wall = (time.perf_counter() - started) * 1e3
         return json.loads(answer)["result"], wall
 
@@ -105,35 +115,43 @@ def stage_equal(repo):
     queries = [json.loads(line)["query"] for line in (cost.EXP / cost.REPOS[repo][1]).read_text().splitlines()]
     different = []
     for query in queries:
-        printed = [subprocess.run([ng, *cost.ask("ng", query)[1:]], cwd=tree, env=env, capture_output=True, text=True).stdout for ng in (NG, MAIN)]
+        printed = [subprocess.run([ng, *cost.ask("ng", query)[1:]], cwd=tree, env=env, capture_output=True, text=True, check=True).stdout for ng in (NG, MAIN)]
         if not printed[0] == printed[1] == server.search(query)[0].replace("No matches", ""):
             different.append(query)
     server.process.kill()
+    server.process.wait()
     print(repo, len(queries), "queries,", len(different), "different", different)
     return {"queries": len(queries), "different": different}
 
 
 def serve(repo, work):
     """Runs `work` with a function per tool that asks it one question, and returns its result and the memory of the servers after it."""
-    cost.daemon(repo, False)
     cost.bring_up_to_date(repo)
-    pid, mcp, sembles = cost.daemon(repo, True), Mcp(repo), {t: Semble(repo, t) for t in ("semble", "semble-all")}
+    with ExitStack() as stack:
+        zg = stack.enter_context(cost.server())
+        mcp, sembles = companions(stack, repo)
 
-    def zvec(query):
-        before = cost.ticks(pid)
-        row = cost.run(cost.ask("zvec-server", query), cost.tree_of(repo, "zvec-server"), cost.env_of(repo, "zvec-server"))
-        return row | {"daemon_cpu": cost.ticks(pid) - before}
+        def zvec(query):
+            before = zg.sample(cost.ticks)
+            row = cost.query(zg, repo, query)
+            return row | {"daemon_cpu": zg.sample(cost.ticks) - before}
 
-    tools = {"ng": lambda q: one_process(NG, repo, q), "ng-main": lambda q: one_process(MAIN, repo, q), "ng-mcp": lambda q: mcp.search(q)[1],
-             "zvec-server": zvec, **{t: server.search for t, server in sembles.items()}}
-    try:
+        tools = {"ng": lambda q: one_process(NG, repo, q), "ng-main": lambda q: one_process(MAIN, repo, q),
+                 "ng-mcp": lambda q: mcp.search(q)[1], "zvec-server": zvec,
+                 **{t: server.search for t, server in sembles.items()}}
         result = work(tools)
         time.sleep(30)
-        return result, {"zvec-server": memory(pid), "ng-mcp": memory(mcp.process.pid), **{t: memory(s.process.pid) for t, s in sembles.items()}}
-    finally:
-        for server in (mcp, *sembles.values()):
-            server.process.kill()
-        cost.daemon(repo, False)
+        return result, {"zvec-server": zg.sample(memory), "ng-mcp": memory(mcp.process.pid),
+                        **{t: memory(s.process.pid) for t, s in sembles.items()}}
+
+
+def companions(stack, repo):
+    mcp, sembles = Mcp(repo), {}
+    stack.callback(cost.daemon.stop, mcp.process)
+    for tool in ("semble", "semble-all"):
+        sembles[tool] = Semble(repo, tool)
+        stack.callback(cost.daemon.stop, sembles[tool].process)
+    return mcp, sembles
 
 
 def stage_latency(repo):
@@ -174,21 +192,22 @@ def stage_edit(repo):
     path = cost.tree_of(repo, "ng") / edited
     original = subprocess.run(["git", "show", f"HEAD:{edited}"], cwd=cost.tree_of(repo, "ng"), capture_output=True, check=True).stdout
     out, rows = cost.WORK / "edit.out", []
-    mcp, sembles = Mcp(repo), {t: Semble(repo, t) for t in ("semble", "semble-all")}
+    with cost.daemon.managed() as stack:
+        mcp, sembles = companions(stack, repo)
+        stack.callback(path.write_bytes, path.read_bytes())
 
-    def ng(nonce):
-        row = cost.run(cost.ask("ng", cost.PHRASE), cost.tree_of(repo, "ng"), cost.env_of(repo, "ng"), out)
-        return row | {"seen": nonce in out.read_text()}
+        def ng(nonce):
+            row = cost.run(cost.ask("ng", cost.PHRASE), cost.tree_of(repo, "ng"), cost.env_of(repo, "ng"), out)
+            return row | {"seen": nonce in out.read_text()}
 
-    def served(nonce):
-        text, row = mcp.search(cost.PHRASE)
-        return row | {"seen": nonce in text}
+        def served(nonce):
+            text, row = mcp.search(cost.PHRASE)
+            return row | {"seen": nonce in text}
 
-    ask = {"ng": ng, "ng-mcp": served}
-    for tool, server in sembles.items():
-        ask[tool] = lambda nonce, server=server: server.search(cost.PHRASE, seen=nonce)
-        ask[f"{tool}, loaded again"] = lambda nonce, server=server: server.search(cost.PHRASE, reload=True, seen=nonce)
-    try:
+        ask = {"ng": ng, "ng-mcp": served}
+        for tool, server in sembles.items():
+            ask[tool] = lambda nonce, server=server: server.search(cost.PHRASE, seen=nonce)
+            ask[f"{tool}, loaded again"] = lambda nonce, server=server: server.search(cost.PHRASE, reload=True, seen=nonce)
         for tool in ask:
             ask[tool]("warm up")
         for r, kind in enumerate(["comment"] * 5 + ["function"] * 5):
@@ -206,10 +225,6 @@ def stage_edit(repo):
                 time.sleep(1)
                 rows.append({"tool": tool, "call": 1, **ask[tool](nonce)})
             print(r, {f"{x['tool']} {x['call']}": (round(x["wall"], 1), x["seen"]) for x in rows[-10:]}, flush=True)
-    finally:
-        path.write_bytes(original)
-        for server in (mcp, *sembles.values()):
-            server.process.kill()
     return {"rows": rows}
 
 
@@ -227,6 +242,7 @@ def stage_memory(repo):
     time.sleep(10)
     idle_cpu = cost.ticks(server.process.pid) - before
     server.process.kill()
+    server.process.wait()
     print(repo, [(r["calls"], round(r["rss"])) for r in rows], "idle CPU in 10 s:", idle_cpu)
     return {"rows": rows, "idle_cpu": idle_cpu, "queries": len(queries)}
 
@@ -270,15 +286,17 @@ def stage_child(repo):
                 if kind == "server":
                     row = server.call(tool, **arguments)[1]
                 else:
-                    row = cost.run([NG, *line], tree, env, "/tmp/030-child.out", (0, 1))
+                    row = cost.run([NG, *line], tree, env, cost.WORK / "030-child.out", (0, 1))
                 if round_ >= 0:
                     rows.append({"call": " ".join(line), "kind": kind, "wall": row["wall"]})
     server.process.kill()
+    server.process.wait()
     for call in dict.fromkeys(r["call"] for r in rows):
         print(repo, call, {k: round(statistics.median(r["wall"] for r in rows if (r["call"], r["kind"]) == (call, k)), 2) for k in ("server", "command")})
     return {"rows": rows}
 
 
+@cost.private_run
 def main():
     stage, repos = sys.argv[1], sys.argv[2:] or list(cost.REPOS)
     for repo in repos:

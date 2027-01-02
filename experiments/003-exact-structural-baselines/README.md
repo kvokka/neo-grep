@@ -27,7 +27,11 @@ ONLY='^sg' RUNS=20 ./run.sh sg-only                # subset
 2. runs one hyperfine invocation over all commands of the query (baseline, `rg -j1`, candidate), so compared tools run
    back to back; per-run wall, user, sys and peak RSS go to `results/<name>/<id>.json`;
 3. writes `summary.tsv` and prints the table. With a candidate it prints `ratio` (candidate / baseline wall median)
-   and `same` = `yes` (count and hash equal), `count` (only count equal) or `NO`.
+   and `same` = `yes` when count, hash and exit status agree, or `NO` otherwise.
+
+For new runs, only exits 0 and 1 (no match) qualify. Each measured repetition must repeat its command’s
+initial status. Two empty answers after an error give no comparison. Fix the input or command and retry
+with a fresh result name. Discard partial output from a failed run.
 
 "out lines" for rg means output lines: matching lines by default, files for `-l`, `path:count` lines for `-c`, and
 context lines plus `--` separators for `-C2`. A replacement must print the same lines for `same = yes`.
