@@ -138,10 +138,8 @@ git checkout --detach {head}
 {revision}
 CLONE
 cd neo-grep
-# Inspect the checkout, including mise.toml, mise.lock, tasks.toml and scripts/.
-# Only if you trust this candidate, paste through BUILD. Expect one configuration.
-# The download check runs mise run fetch-models without curl, interrupts a slow
-# first transfer, checks for partial files and retries all four at normal speed.
+# Inspect mise.toml, mise.lock, tasks.toml and scripts/. Paste through BUILD only if you trust the checkout.
+# Expect one configuration, missing curl, an interrupted transfer, no partial files and four downloads on retry.
 sh -eC <<'BUILD'
 test ! -e "$TMPDIR/resumed" && test ! -L "$TMPDIR/resumed" || exit 1
 {revision}
@@ -172,6 +170,15 @@ printf 'Binary SHA-256 %s\\n' "${{digest%% *}}" >> "$record/build"
 (cd "$record" && sha256sum {records["built"]} > built)
 cat "$record/build"
 BUILD
+
+# After BUILD, test a directory and a symlink at models/shimmer/tokenizer.json in a separate copy.
+sh -e <<'TOKENIZER'
+test "$PWD" = {quote(str(root / "neo-grep"))}
+{revision}
+{inputs} scripts/fetch-models.sh
+python=$(mise which python)
+"$python" -Iu scripts/check_downloads.py tokenizer
+TOKENIZER
 
 # File and link collisions
 # In neo-grep, paste through INDEXES. With NG_INDEX_DIR empty, ng index finds

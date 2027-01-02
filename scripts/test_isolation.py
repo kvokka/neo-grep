@@ -153,6 +153,7 @@ if os.environ.get("CURL_HOME"):
                          "Build lookup\nExpected STAND/neo-grep/target/release/ng\n"
                          f"Selected STAND/neo-grep/target/release/ng\nPaths match\nng {version}\n"
                          f"Binary SHA-256 {digest}\n")
+        self.check_tokenizer(instructions, shell, checkout)
         path, data, verify = self.check_saved_run(instructions, record)
         resumed = self.task("up").stdout
         self.assertIn(expected[-1], shell(printed_block(resumed, "RESUME")).stdout)
@@ -182,6 +183,48 @@ if os.environ.get("CURL_HOME"):
         path.unlink()
         on_host(verify, 1)
         self.assertFalse(path.exists())
+
+    def check_tokenizer(self, instructions, shell, checkout):
+        order = ["BUILD", "TOKENIZER", "INDEXES"]
+        self.assertEqual([line for line in instructions.splitlines() if line in order], order)
+        command = printed_block(instructions, "TOKENIZER")
+        original = {name: (checkout / name).stat().st_ino for name in PAYLOADS}
+        tmp = self.root / "tmp"
+        log = tmp / "requests"
+        urls = list(PAYLOADS.values())
+        result = shell(command)
+        self.assertEqual(log.read_text().splitlines(), [urls[0], urls[0], *urls])
+        for kind in ("directory", "symlink"):
+            self.assertIn(f"{kind} at models/shimmer/tokenizer.json refused, exit 1", result.stdout)
+        self.assertEqual(result.stderr.count("retry mise run fetch-models"), 2)
+        copy, = tmp.glob("tokenizer-*")
+        self.assertEqual((copy / "saved-link").readlink(), copy / "target")
+        for folder in (copy / "saved-directory", copy / "target"):
+            self.assertEqual(list(folder.iterdir()), [folder / "keep"])
+            self.assertEqual((folder / "keep").read_bytes(), b"unrelated")
+        for name, inode in original.items():
+            self.assertEqual((checkout / name).stat().st_ino, inode)
+            self.assertEqual((copy / name).read_bytes(), (ROOT / name).read_bytes())
+            self.assertFalse((copy / name).is_symlink())
+            self.assertIn(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), result.stdout)
+        self.assertIn("Tokenizer retry passed.", result.stdout)
+
+        # A failed transfer before the obstruction is not a successful refusal.
+        failed = shell(f"export FAIL={urls[0]}\n" + command, 1)
+        self.assertIn("Expected refusal", failed.stderr)
+        self.assertNotIn("retry passed", failed.stdout)
+        self.assertEqual(log.read_text().splitlines(), [urls[0], urls[0], *urls, urls[0]])
+        failed = shell(f"export FAIL={urls[-1]} INVALID=wrong\n" + command, 1)
+        self.assertIn("Invalid download", failed.stderr)
+        self.assertNotIn("retry passed", failed.stdout)
+
+        # Even the right refusal and exit code cannot excuse a write through the link.
+        with (self.bin / "curl").open("a") as curl:
+            curl.write('dest = Path("models/shimmer/tokenizer.json")\n'
+                       'if dest.is_symlink(): (dest / "extra").touch()\n')
+        failed = shell(command, 1)
+        self.assertIn("Unexpected change after refusal", failed.stderr)
+        self.assertNotIn("retry passed", failed.stdout)
 
     def check_saved_run(self, instructions, record):
         # Keep this a recording test. The examples check the real writers and searches.

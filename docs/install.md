@@ -59,6 +59,9 @@ For a network error, check your connection. After fixing the problem, run `mise 
 Do the same if the build reports a missing file in `models/`.
 The task downloads and checks each file again.
 
+To test a blocked download, use the `TOKENIZER` block in a [disposable installation](#verify-a-disposable-installation).
+It creates both conflicts in a separate copy of the download task. Leave your own files in place.
+
 ## Try the binary
 
 Leave the checkout and run the [first search](first-search.md) in a new directory.
@@ -89,6 +92,13 @@ The shell limits mise to the checkout. It excludes parent, user, and system sett
    The check interrupts the first slow transfer after data arrives. It checks for partial files and
    replacements, then runs `mise run fetch-models` again. Look for four checksums before
    `mise x -- cargo build --locked --release`. Compare the absolute paths and version under the build result.
+
+   To check the retry instructions, paste the `TOKENIZER` block in the same shell after `BUILD`.
+   It copies the task and its mise settings into a fresh directory under `$TMPDIR` and runs `mise trust` there.
+   At `models/shimmer/tokenizer.json`, it first creates a nonempty directory, then a link to another one.
+   Expect exit 1 and retry advice for each attempt. The block checks the contents and the completed download,
+   moves each conflict aside and runs `mise run fetch-models` again. Look for the same four checksums
+   and `Tokenizer retry passed.` Keep this output separate from `run.txt`. Cleanup removes the copy.
 4. Run the `INDEXES` block. In a new Git tree with an empty [`NG_INDEX_DIR`](indexes.md#ng_index_dir),
    `ng index` identifies the text and semantic files. The check rebuilds twice with distinct files
    at both former `.tmp` paths, then twice with links to disposable data. Each new index must have

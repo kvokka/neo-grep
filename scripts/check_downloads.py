@@ -1,12 +1,15 @@
-"""Exercise fetch-models in the fresh clone before the locked build."""
+"""Exercise fetch-models in the fresh clone or a separate copy of its download task."""
 
+from contextlib import chdir
 import ctypes
 import hashlib
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -45,10 +48,18 @@ def stop(task):
     sys.exit("Download workers did not exit. Inspect the disposable profile before cleanup.")
 
 
-def download(root, *, slow=False):
+def download(root, *, slow=False, conflict=None):
     env = dict(os.environ, CURL_HOME=str(root / "slow")) if slow else os.environ
-    task = subprocess.Popen(FETCH, env=env, start_new_session=True, stdout=sys.stderr)
+    task = subprocess.Popen(FETCH, env=env, start_new_session=True, stdout=sys.stderr,
+                            stderr=subprocess.PIPE if conflict else None)
     try:
+        if conflict:
+            _, error = task.communicate(timeout=RETRY_SECONDS)
+            sys.stderr.buffer.write(error)
+            if (task.returncode != 1 or f"Cannot install {conflict}.".encode() not in error
+                    or b"aside and retry mise run fetch-models" not in error):
+                sys.exit(f"Expected refusal at {conflict} with retry advice, got exit {task.returncode}.")
+            return task.returncode
         if slow:
             deadline = time.monotonic() + 120
             while not any(p.stat().st_size for p in FIRST.parent.glob(FIRST.name + ".*")):
@@ -75,13 +86,66 @@ def download(root, *, slow=False):
     print(f"Interrupted {FIRST} after data arrived, exit {status}. No partial files or replacements.")
 
 
-def main():
+def digest(path):
+    if path.is_symlink() or not path.is_file():
+        sys.exit(f"Expected a regular file at {path}.")
+    with path.open("rb") as data:
+        return hashlib.file_digest(data, "sha256").hexdigest()
+
+
+def payloads():
+    return {MODELS / model / name: digest(MODELS / model / name)
+            for model in ("shimmer", "blink-code-16M-int8")
+            for name in ("model.safetensors", "tokenizer.json")}
+
+
+def tokenizer(root):
+    expected = payloads()
+    copy = Path(tempfile.mkdtemp(prefix="tokenizer-", dir=root / "tmp"))
+    (copy / "scripts").mkdir()
+    for name in ("mise.toml", "mise.lock", "tasks.toml", "scripts/fetch-models.sh"):
+        shutil.copyfile(name, copy / name)
+    print(f"Testing mise run fetch-models in STAND/tmp/{copy.name}")
+    with chdir(copy):
+        subprocess.run(["mise", "trust"], check=True, timeout=30, stdout=sys.stderr)
+        dest = FIRST.with_name("tokenizer.json")
+        dest.parent.mkdir(parents=True)
+        target = copy / "target"
+        for kind, folder, backup in (("directory", dest, "saved-directory"), ("symlink", target, "saved-link")):
+            folder.mkdir()
+            keep = folder / "keep"
+            keep.write_bytes(b"unrelated")
+            if kind == "symlink":
+                dest.symlink_to(target)
+            before = dest.lstat()
+            allowed = set(MODELS.rglob("*")) | {FIRST}
+            status = download(root, conflict=dest)
+            if (not os.path.samestat(before, dest.lstat()) or (kind == "symlink" and dest.readlink() != target)
+                    or list(folder.iterdir()) != [keep] or keep.is_symlink()
+                    or keep.read_bytes() != b"unrelated" or digest(FIRST) != expected[FIRST]
+                    or set(MODELS.rglob("*")) != allowed):
+                sys.exit(f"Unexpected change after refusal at {dest}. Inspect the copy before cleanup.")
+            dest.rename(backup)
+            print(f"{kind} at {dest} refused, exit {status}. Contents preserved. Moved to {backup}.")
+        download(root)
+        if payloads() != expected:
+            sys.exit("Retry differs from the locked build inputs.")
+        for path, checksum in expected.items():
+            print(checksum, path)
+        print("Tokenizer retry passed.")
+
+
+def main(*args):
     signal.signal(signal.SIGHUP, signal.default_int_handler)
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     # PR_SET_CHILD_SUBREAPER applies to this controller alone.
     if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0):
         raise OSError(ctypes.get_errno(), "cannot supervise downloads")
     root = Path.cwd().parent
+    if args == ("tokenizer",):
+        return tokenizer(root)
+    if args:
+        sys.exit("Expected no arguments or tokenizer.")
     if MODELS.exists() or MODELS.is_symlink():
         sys.exit("Expected a fresh clone without models/.")
     refused = subprocess.run(FETCH, env=dict(os.environ, PATH=str(root / "no-curl")),
@@ -93,12 +157,9 @@ def main():
     download(root, slow=True)
     # The task verifies the pins before each rename. Record the four resulting files.
     download(root)
-    for model in ("shimmer", "blink-code-16M-int8"):
-        for name in ("model.safetensors", "tokenizer.json"):
-            path = MODELS / model / name
-            with path.open("rb") as data:
-                print(hashlib.file_digest(data, "sha256").hexdigest(), path)
+    for path, checksum in payloads().items():
+        print(checksum, path)
 
 
 if __name__ == "__main__":
-    main()
+    main(*sys.argv[1:])
