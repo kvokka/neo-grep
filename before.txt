@@ -1,0 +1,33 @@
+# Installation
+
+Verified `2027-01-01T22:04:29Z` on version `0.1.0`.
+
+On Linux, install Git, [mise](https://mise.jdx.dev/getting-started.html), a C compiler, curl, and standard shell utilities including `sha256sum`.
+
+### Save the results
+
+Even after failure, type `exit` in the isolated shell and again in any remaining disposable shell.
+Confirm that all test shells have closed. After a successful offline check, run the printed `SAVE` block
+on the host before cleanup. It creates a private directory under `STAND_STATE` beside the profile.
+Keep the `sha256sum -c` block that `SAVE` prints with the checksum and full path of `run.txt`.
+Inspect the file before sharing.
+Keep each run separate. Never fill gaps from another run.
+
+In `run.txt`, `STAND` replaces the private prefix in all four paths.
+Check both `Build lookup` and `Offline lookup`. Each pair must show `STAND/neo-grep/target/release/ng`.
+Compare the candidate and binary `SHA-256` at the locked build and offline search.
+For each file and link rebuild and the separate competing writers, look for both query commands,
+their index evidence, the result of checking all diagnostics and agreement with the walk.
+Check both [recovery results](#check-index-recovery) for the expected errors, surviving files,
+replacements, and comparisons. The file keeps answers as JSON strings to preserve spaces.
+The save step compares each file’s checksum with the value from its stage.
+If a check fails, keep the profile for inspection and start a fresh run.
+Keep the line feeds and leave out terminal prompts, controls, credentials, and private diagnostics.
+
+Cleanup deletes the selected profile, clone, models, and test trees. The saved directory and other
+profiles remain. On the host, paste the `CLEANUP` block from the same run of `mise run stand:up`.
+It runs `mise run stand:down` in the original checkout with that profile’s `STAND_ID` and `STAND_STATE`.
+After an interruption, repeat the block.
+
+After cleanup, paste the `sha256sum -c` block from `SAVE` through `VERIFY` in any host shell.
+Expect `OK` for `run.txt`. If the check fails, start fresh with a new ID.
